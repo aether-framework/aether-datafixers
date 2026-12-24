@@ -114,7 +114,7 @@ Two pages of one kind can look different.
 | Kind | Title form | Prose words | Payload | starts within |
 | --- | --- | --- | --- | --- |
 | `hub` | the section | up to 150 | cards | 40 words |
-| `quickstart` | what runs | 300 - 600 | code, data | 100 words |
+| `quickstart` | what runs | 250 - 600 | code, data | 100 words |
 | `tutorial` | what gets built | 300 - 1,300 | code, data, procedure | 100 words |
 | `howto` | imperative verb phrase | 200 - 900 | code, data, procedure | 150 words |
 | `concept` | noun phrase or question | 400 - 1,400 | data, table, diagram | 200 words |
@@ -308,7 +308,7 @@ or `Version 1` and `Version 2`.
   unknown to the builder) `[gate]`.
 - At most 30 lines on how-to, concept, and reference pages, 60 on the others; longer blocks are `collapsible="true"` with
   a `collapsed-title` `[gate]`.
-- Lines up to 80 characters fit the column `[warn]`; 100 is the limit, except for printed output `[gate]`.
+- Lines up to 80 characters fit the column, 75 inside a procedure step `[warn]`; 100 is the limit, except for printed output `[gate]`.
 - No `...`, no line numbers, no `$ ` typed into the code (use `prompt="$"`) `[gate]`. No foo, bar, MyClass `[gate]`.
 - Versions and coordinates are variables: `%version%`, `%group%:%core%` `[gate]`. Inside a code block they work only with
   `ignore-vars="false"`.
@@ -325,8 +325,10 @@ fragments without `[warn]`. Numbers only for a sequence. Term and description pa
 `[gate]`; each starts with an imperative `[warn]`. A step that can fail says how to see that it worked.
 
 **Tables.** For things with two or more attributes. A header row; a unique first column; no empty, merged, or multi-paragraph
-cell; at most 5 columns `[gate]`. Aim for three columns and code under 30 characters per cell: long inline code does not
-wrap. No paragraph repeats the table.
+cell; at most 5 columns `[gate]`. No paragraph repeats the table.
+*Width:* columns do not wrap well. If two columns together hold more than about 75 characters in one row, the table gets a
+scroll bar and hides the rest. Keep cells to a few words and inline code under 30 characters; aim for two or three columns.
+Longer explanations belong in a `<deflist>`.
 
 **Boxes.** `<warning>` for data loss, irreversible actions, and security. `<note>` for a condition that some readers need.
 `<tip>` rarely. At most one per chapter and three per page, two sentences, 50 words, no block inside, never first on the page
@@ -341,7 +343,8 @@ documentation.
 
 **Diagrams.** Only if all three hold: it shows order, containment, or a decision; the reader must hold more than three parts at
 once; the data before and after does not already show it. PlantUML only, at most 12 nodes, labels up to 4 words, no colors
-`[gate]`. The text carries the same information.
+`[gate]`. The text carries the same information. *Width:* a wide diagram shrinks to the column and becomes hard to read. A
+left-to-right chain fits with about 60 characters of box and label text; use short names, or draw it from top to bottom.
 
 **Images.** `alt` with 40 to 150 characters `[gate]`, and a second file `NAME_dark.svg`. Code and terminal output are text, not pictures.
 

@@ -1,3 +1,43 @@
 query	expected first url
 glossary	glossary.html
 data version	glossary.html#term-data-version
+nothing changed no error	migration-problems-and-fixes.html
+undo a migration	back-up-and-go-back.html
+roll back to an older version	back-up-and-go-back.html
+backup	back-up-and-go-back.html
+exception message	exceptions-and-messages.html
+FixException	when-a-fix-fails.html
+data without a version	start-with-existing-data.html
+where to store the version	where-the-version-lives.html
+how to number versions	version-numbers.html
+rename a field	rename-a-field.html
+add a field with a default	add-a-field.html
+remove a field	remove-a-field.html
+skipped releases which fixes run	which-fixes-run.html
+change a released fix	rules-for-released-fixes.html
+test old files	test-old-files.html
+test a single fix	test-a-single-fix.html
+lose data unknown fields	missing-and-unexpected-values.html
+list entries of different kinds	migrate-entries-by-kind.html
+split a field	split-and-merge-fields.html
+string to number	change-the-type-of-a-value.html
+move a field into an object	move-a-field.html
+nested field	change-nested-data.html
+delete old fixes	retire-old-versions.html
+migrate on load	migrate-on-load.html
+migrate many files	migrate-many-files.html
+performance memory	time-and-memory.html
+thread safe	share-a-fixer-between-threads.html
+rolling update of a service	roll-out-a-new-version.html
+when to use datafixers	when-to-use-datafixers.html
+maven dependency	install.html
+spring boot	set-up-spring-boot.html
+disable spring boot	spring-boot-properties.html
+actuator endpoint	check-migrations-with-actuator.html
+check files in ci pipeline	check-files-in-a-pipeline.html
+exit code	exit-codes-and-output.html
+yaml	migrate-yaml-with-snakeyaml.html
+toml	migrate-toml.html
+optics lens prism	optics-in-short.html
+java record codec	read-data-into-a-record.html
+upgrade from 0.5	upgrade-from-0-5.html

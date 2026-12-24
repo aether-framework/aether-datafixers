@@ -31,7 +31,7 @@ SECTIONS = tuple(SECTION_PREFIXES)
 # The widest word bounds a page of each kind may ask for.
 BOUNDS = {
     "hub": (0, 150),
-    "quickstart": (300, 600),
+    "quickstart": (250, 600),
     "tutorial": (300, 1300),
     "howto": (200, 900),
     "concept": (400, 1400),
@@ -154,6 +154,19 @@ def depends_findings(rows: list[Row]) -> list[Finding]:
     return found
 
 
+def search_case_findings(rows: list[Row], root: Path) -> list[Finding]:
+    """Check that every search case expects a planned page."""
+    path = root / "build-config/docsite/search-cases.tsv"
+    if not path.is_file():
+        return []
+    pages = {PurePosixPath(row["file"]).stem + ".html" for row in rows}
+    lines = path.read_text(encoding="utf-8").splitlines()[1:]
+    return [
+        Finding(1, "search-cases", f"search-cases.tsv:{number}: no page {line!r}")
+        for number, line in enumerate(lines, start=2) if line and line.split("\t")[-1].split("#")[0] not in pages
+    ]
+
+
 def validate_pages(rows: list[Row], root: Path) -> list[Finding]:
     """Validate page rows against the inventory contract."""
     if not rows:
@@ -214,6 +227,7 @@ def validate_pages(rows: list[Row], root: Path) -> list[Finding]:
             findings.append(Finding(1, "tree-breadth", f"section {section!r} has {entries} entries", True))
 
     findings.extend(depends_findings(rows))
+    findings.extend(search_case_findings(rows, root))
     topics = root / "docs/topics"
     inventoried = {row["file"] for row in rows}
     for path in sorted(topics.rglob("*.topic")):
@@ -280,6 +294,12 @@ def self_test() -> int:
         extra.write_text("<topic/>\n", encoding="utf-8")
         if {finding.rule for finding in validate_pages(baseline, root)} != {"tree-reachable"}:
             raise AssertionError("a topic without an inventory row was accepted")
+        extra.unlink()
+        cases_path = root / "build-config/docsite/search-cases.tsv"
+        cases_path.parent.mkdir(parents=True)
+        cases_path.write_text("query\texpected first url\nold\ttest-1.html#a\ngone\tgone.html\n", encoding="utf-8")
+        if [finding.rule for finding in validate_pages(baseline, root)] != ["search-cases"]:
+            raise AssertionError("a search case without a page was judged wrongly")
         table = root / "PAGES.tsv"
         for text in ("wrong\theader\n", "\t".join(COLUMNS) + "\nshort\trow\n", "\t".join(COLUMNS) + "\n" + "\t" * 14 + "\n"):
             table.write_text(text, encoding="utf-8")

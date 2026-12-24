@@ -49,6 +49,7 @@ at the same time. `extract-snippets.py` takes a lock and touches only the snippe
 | `gen-tree.py` | writes `docs/datafixers.tree` from `PAGES.tsv` and the topics that exist |
 | `gen-glossary.py` | writes the glossary page from `docs/cfg/glossary.xml` |
 | `build-site.py --out DIR` | builds and checks the whole site; needs the Writerside builder, 5 GB of memory, and a minute |
+| `build-javadoc.py --out DIR --jars JARS` | builds one API documentation for all modules and looks up every `%api%` link |
 | `COMMAND --self-test` | tests the script itself |
 
 ## Who changes what
@@ -62,6 +63,37 @@ at the same time. `extract-snippets.py` takes a lock and touches only the snippe
 
 A new page needs a row in `PAGES.tsv` first. Then run `gen-tree.py`. A new version of the library needs `version` in
 `docs/v.list` and the instance version in `docs/writerside.cfg`; the check compares them with the Maven build.
+
+## Build the site and the API documentation for upload
+
+Nothing here publishes. Each command writes a folder that a maintainer uploads.
+
+1. Bring the generated files up to date and check everything:
+
+   ```shell
+   python3 build-config/docsite/extract-snippets.py
+   python3 build-config/docsite/gen-glossary.py
+   python3 build-config/docsite/gen-tree.py
+   python3 build-config/docsite/check-pages.py --complete
+   ```
+
+2. Build the API documentation. Upload the content of `DIR/api` to the address in the variable `api` of `docs/v.list`,
+   **before** the site: every class link of the site points there.
+
+   ```shell
+   mvn compile dependency:copy-dependencies -DoutputDirectory=DIR/jars -DexcludeGroupIds=de.splatgames.aether.datafixers
+   python3 build-config/docsite/build-javadoc.py --out DIR/api --jars DIR/jars
+   ```
+
+3. Build the site. Upload the content of `DIR/docs/site` to the address in `web-root` of `docs/cfg/buildprofiles.xml`.
+
+   ```shell
+   python3 build-config/docsite/build-site.py --out DIR/docs
+   ```
+
+`DIR` is an absolute path outside the repository. Run one site build at a time. While planned pages are missing, the build
+fails with REF002 and CNF024, which is correct. To look at such a site, add `--keep`: the command prints the scratch folder that
+holds the pages.
 
 ## Common findings
 

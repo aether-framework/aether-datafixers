@@ -899,6 +899,10 @@ def check_search(root: Path, site: Path, cases: Path | None = None) -> list[tupl
     if completed.returncode != 0:
         output = (completed.stdout + completed.stderr).strip()
         return [("site-search", f"search test failed: {output}")]
+    # A page that exists but ranks low for its query is a question for the writers, not a broken site.
+    for line in completed.stdout.splitlines():
+        if ": warning: " in line and cases is None:
+            print(line)
     return []
 
 

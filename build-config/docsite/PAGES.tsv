@@ -3,7 +3,7 @@ GS-home	get-started	-	0	get-started/home.topic	hub	Aether Datafixers	A01	todo	-	
 GS-what	get-started	-	10	get-started/what-datafixers-does.topic	concept	What Datafixers does	A01	todo	-	400	1400	-	-	-
 GS-when	get-started	-	20	get-started/when-to-use-datafixers.topic	concept	When to use Datafixers	A01	todo	-	400	1400	-	-	GS-what
 GS-install	get-started	-	30	get-started/install.topic	howto	Add Datafixers to a project	A01	todo	-	200	900	-	-	-
-GS-quickstart	get-started	-	40	get-started/load-your-first-old-file.topic	quickstart	Load your first old settings file	A01	todo	-	300	600	-	-	GS-install
+GS-quickstart	get-started	-	40	get-started/load-your-first-old-file.topic	quickstart	Load your first old settings file	A01	todo	-	250	600	-	-	GS-install
 GS-tut-1	get-started	Tutorial	50	get-started/tutorial-rename-a-setting.topic	tutorial	Rename a setting	A01	todo	-	300	1300	-	-	GS-quickstart
 GS-tut-2	get-started	Tutorial	60	get-started/tutorial-store-the-version.topic	tutorial	Store the version in the file	A01	todo	-	300	1300	-	-	GS-tut-1
 GS-tut-3	get-started	Tutorial	70	get-started/tutorial-group-settings.topic	tutorial	Group settings into an object	A01	todo	-	300	1300	-	-	GS-tut-2
