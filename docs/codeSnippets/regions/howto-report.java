@@ -1,6 +1,7 @@
 public static void print(AetherDataFixer fixer, TaggedDynamic settings,
                          int storedVersion) {
-    DiagnosticContext context = DiagnosticContext.create();
+    DiagnosticContext context = DiagnosticContext.create(
+            DiagnosticOptions.builder().prettyPrintSnapshots(false).build());
     fixer.update(settings, new DataVersion(storedVersion),
             fixer.currentVersion(), context);
 

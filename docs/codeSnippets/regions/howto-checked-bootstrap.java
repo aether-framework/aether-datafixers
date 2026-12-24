@@ -1,5 +1,7 @@
 public final class EditorMigrations implements DataFixerBootstrap {
 
+    public static final DataVersion CURRENT = new DataVersion(2);
+
     @Override
     public void registerSchemas(SchemaRegistry schemas) {
         schemas.register(new EditorSchemaV1());

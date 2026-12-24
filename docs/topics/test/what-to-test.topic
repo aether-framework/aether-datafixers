@@ -5,17 +5,20 @@
        id="what-to-test" title="What to test in a migration">
     <link-summary id="summary">Which old files belong in your tests, which mistakes each kind of test finds, and why a green test of one fix is not enough.</link-summary>
     <web-summary rel="summary"/>
-    <p>Test that every file an old release could have written still loads with the right values. The first file here comes
-        from version 2 of a text editor, and somebody changed it by hand. Version 4 loads it without an exception:</p>
+    <p>Write one test first: <a href="test-old-files.topic">load a saved file of every released data version</a> with the load
+        method of your application. Saved files hold what nobody would invent. Version 4 of a text editor loads this one, which
+        somebody changed by hand:</p>
     <compare type="top-bottom" first-title="Saved by version 2" second-title="Loaded by version 4">
         <code-block lang="json" src="samples/howto/old-settings/saved/v2-auto-save-by-hand.json"/>
         <code-block lang="json" src="samples/howto/old-settings/expected/v2-auto-save-by-hand.json"/>
     </compare>
     <p>The <tooltip term="fix">fix</tooltip> does what it was written for. It turns <code>on</code> and <code>off</code> into a
-        boolean and keeps every other text. Still, <code>autoSave</code> is a text in version 4, where the code of the editor
-        expects a boolean. Nobody would have invented this file for a test of the fix.</p>
-    <p>So you need two kinds of tests: saved old files through your own load method, and small pieces of data through a
-        single fix.</p>
+        boolean and keeps every other text. The code of the editor expects a boolean and gets a text.</p>
+    <p>The result is still right, because a guess would delete what somebody wrote. The test tells you that the code behind the
+        migration has to cope with a text here. <a href="missing-and-unexpected-values.topic">Missing and unexpected
+        values</a> has the reasons.</p>
+    <p>Write the second kind of test next: <a href="test-a-single-fix.topic">test each fix that converts a value</a> with the
+        values that your files lack.</p>
     <chapter title="Why a green test can hide a broken migration" id="why-green-is-not-enough">
         <p>A fix that finds nothing to do hands the data on without an exception. A mistyped field name, a wrong version, and a
             fix that nobody registered all look like success. A test that only calls <code>update</code> passes in all three
@@ -34,11 +37,13 @@
             <tr><td>The fix does not cover a value it should know</td><td>Single fix, many values</td></tr>
             <tr><td>The fix fails on a missing field</td><td>Single fix, data without the field</td></tr>
             <tr><td>The field had another name or place in old files</td><td>Saved file</td></tr>
-            <tr><td>The fix is not registered, or under another type name</td><td>Saved file</td></tr>
+            <tr><td>The fix is not registered, or under another type name</td><td>Saved file, or single fix through your
+                <tooltip term="bootstrap">bootstrap</tooltip></td></tr>
             <tr><td>A later fix undoes or breaks an earlier one</td><td>Saved file of the oldest version</td></tr>
             <tr><td>A released fix was changed</td><td>Saved files of all versions</td></tr>
-            <tr><td>The new version is not written</td><td>Saved file, if the expected data has the version</td></tr>
-            <tr><td>Saving drops a field</td><td>Second load of the saved result</td></tr>
+            <tr><td>The load method does not set the new version</td><td>Saved file, if the expected data has the
+                version</td></tr>
+            <tr><td>Saving drops the version or another field</td><td>Saved file, loaded and saved again</td></tr>
         </table>
         <p>If you have time for one kind only, take the saved files. They run through the same code as every file in
             production: reading the version, choosing the fixes, and writing the result.</p>
@@ -54,15 +59,16 @@
             <li><p>a file with fields that your code does not know, for example from an extension</p></li>
             <li><p>a file from every bug report about lost settings</p></li>
         </list>
-        <p>Save the file of the current version on the day of its release. Later, you need an old installation to get
+        <p>Remove personal data before you commit a file. Save the file of the current version on the day of its release. Later, you need an old installation to get
             one.</p>
     </chapter>
     <chapter title="What a test of a single fix adds" id="single-fix">
         <p>A saved file has one value per field. If <code>autoSave</code> could hold <code>on</code>, <code>off</code>,
             <code>ON</code>, or nothing, you would need four files. A test of the single fix covers them in a few lines, and
             it names the fix that is wrong.</p>
-        <p>Write it when you write the fix, for the values and gaps you can think of. You do not need to test that a rule of the
-            library renames a field. Test the decisions you made: which default, which conversion, and what stays as it was.</p>
+        <p>Write it when you write the fix, for the values and gaps you can think of. A plain
+            rename needs two short tests, one with the field and one without it. Spend your time on the decisions you made:
+            which default, which conversion, and what stays as it was.</p>
     </chapter>
     <chapter title="What schema checks add" id="schema-checks">
         <p>If your schemas describe the fields, the build can also
@@ -71,10 +77,6 @@
             of tests.</p>
     </chapter>
     <seealso>
-        <category ref="tasks">
-            <a href="test-old-files.topic">Test the whole chain with old files</a>
-            <a href="test-a-single-fix.topic">Test a single fix</a>
-        </category>
         <category ref="concepts">
             <a href="rules-for-released-fixes.topic"/>
         </category>

@@ -25,25 +25,23 @@ package de.splatgames.aether.datafixers.examples.docs.howto.test;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonParser;
-import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
-import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
-import de.splatgames.aether.datafixers.core.AetherDataFixer;
-import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
+import de.splatgames.aether.datafixers.core.fix.DataFixerBuilder;
+import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsMigrations;
 import de.splatgames.aether.datafixers.testkit.TestData;
+import de.splatgames.aether.datafixers.testkit.harness.MigrationTester;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static de.splatgames.aether.datafixers.testkit.assertion.AetherAssertions.assertThat;
 
 class TestDataTest {
-
-    private final AetherDataFixer fixer = new DataFixerRuntimeFactory()
-            .create(SettingsMigrations.CURRENT, new SettingsMigrations());
 
     @Test
     void theBuilderMakesTheShownData() {
@@ -100,13 +98,38 @@ class TestDataTest {
     }
     // @end
 
-    // @start region="howto-test-data-migrate"
-    @SuppressWarnings("unchecked")
-    private Dynamic<JsonElement> migrate(Dynamic<JsonElement> old, int version) {
-        TaggedDynamic settings = new TaggedDynamic(SettingsMigrations.SETTINGS, old);
-        TaggedDynamic current = fixer.update(
-                settings, new DataVersion(version), fixer.currentVersion());
-        return (Dynamic<JsonElement>) current.value();
+    // @start region="howto-test-data-known-values"
+    @ParameterizedTest
+    @CsvSource({"on, true", "off, false"})
+    void turnsAutoSaveIntoABoolean(String value, boolean expected) {
+        Dynamic<JsonElement> old = TestData.gson().object()
+                .put("autoSave", value)
+                .put("width", 1280)
+                .put("height", 800)
+                .build();
+
+        assertThat(migrate(old, 2)).hasBooleanField("autoSave", expected);
     }
     // @end
+
+    // @start region="howto-test-data-migrate"
+    private static Dynamic<JsonElement> migrate(
+            Dynamic<JsonElement> old, int version) {
+        return MigrationTester.<JsonElement>forFixer(fixer())
+                .forType(SettingsMigrations.SETTINGS)
+                .withInput(old)
+                .from(version)
+                .to(SettingsMigrations.CURRENT)
+                .migrate();
+    }
+    // @end
+
+    private static DataFixer fixer() {
+        SettingsMigrations migrations = new SettingsMigrations();
+        migrations.registerSchemas(new SimpleSchemaRegistry());
+
+        DataFixerBuilder fixes = new DataFixerBuilder(SettingsMigrations.CURRENT);
+        migrations.registerFixes(fixes);
+        return fixes.build();
+    }
 }

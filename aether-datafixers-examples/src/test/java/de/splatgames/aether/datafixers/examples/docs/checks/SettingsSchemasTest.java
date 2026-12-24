@@ -32,7 +32,6 @@ import de.splatgames.aether.datafixers.examples.docs.support.VisibleFields;
 import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsMigrations;
 import de.splatgames.aether.datafixers.schematools.analysis.FixCoverage;
 import de.splatgames.aether.datafixers.schematools.analysis.MigrationAnalyzer;
-import de.splatgames.aether.datafixers.schematools.validation.ConventionRules;
 import de.splatgames.aether.datafixers.schematools.validation.SchemaValidator;
 import de.splatgames.aether.datafixers.schematools.validation.ValidationResult;
 import org.junit.jupiter.api.Test;
@@ -48,7 +47,6 @@ class SettingsSchemasTest {
                 new SettingsMigrations())
                 .validateStructure()
                 .validateConventions()
-                .withConventions(ConventionRules.RELAXED)
                 .validate();
 
         assertThat(result.issues()).isEmpty();
@@ -62,8 +60,7 @@ class SettingsSchemasTest {
     void everyChangeOfTheSettingsHasAFix() {
         FixCoverage coverage = MigrationAnalyzer.forBootstrap(migrations)
                 .from(1)
-                .to(2)
-                .includeFieldLevel(true)
+                .to(EditorMigrations.CURRENT)
                 .analyzeCoverage();
 
         assertThat(coverage.gapsForType(new TypeReference("settings"))).isEmpty();

@@ -6,11 +6,16 @@
     <link-summary id="summary">Test one fix with JUnit: old data in, expected data out, plus the settings that lack the field or hold another value.</link-summary>
     <web-summary rel="summary"/>
     <p>Give the fix a small piece of old data and compare the complete result with the data you expect. The testkit builds
-        both pieces and runs the fix. The following test covers a fix that renames <code>colorScheme</code> to
-        <code>theme</code>.</p>
+        both pieces and runs the fix. The following test covers a fix that
+        <a href="rename-a-field.topic">renames <code>colorScheme</code> to <code>theme</code></a>.</p>
     <code-block lang="java" src="regions/howto-test-rule-fix.java"/>
     <p>The test compares every field, so a lost <code>fontSize</code> fails it too. The order of the fields does not
         matter.</p>
+    <p><code>SettingsMigrations</code> is the class that <a href="register-schemas-and-fixes.topic">registers your fixes</a>.
+        The method <code>fixer()</code> is a small helper in the same test class. Apart from your own classes, the test needs
+        these imports:</p>
+    <code-block lang="java" src="regions/howto-test-rule-fix-imports.java" collapsible="true"
+                collapsed-title="Imports of RenameColorSchemeTest.java"/>
     <chapter title="Add the testkit" id="add-the-testkit">
         <p>The testkit is a separate module for the test scope. It brings JUnit Jupiter and AssertJ along.</p>
         <tabs group="build-tool">
@@ -29,8 +34,8 @@
     </chapter>
     <chapter title="Run the fix that your application registers" id="use-the-real-registration">
         <p><code>MigrationTester</code> needs a <tooltip term="fixer">fixer</tooltip>. Let your own
-            <tooltip term="bootstrap">bootstrap</tooltip> fill it. The test then also notices a fix that was
-            never registered or that is registered under another type name.</p>
+            <tooltip term="bootstrap">bootstrap</tooltip> fill it in the method <code>fixer()</code>. The test then
+            also notices a fix that was never registered or that is registered under another type name.</p>
         <code-block lang="java" src="regions/howto-test-rule-fixer.java"/>
         <p>The method works for fixes with rules and for fixes without. To test the next fix, change only the numbers in
             <code>from</code> and <code>to</code>, and the data. If two fixes share these versions, both run.</p>
@@ -38,23 +43,17 @@
     <chapter title="Test the data that does not fit" id="other-data">
         <p>Real files lack fields. Write one test for that case and expect the old data back, unchanged:</p>
         <code-block lang="java" src="regions/howto-test-rule-fix-missing.java"/>
-        <p>Do the same for a value of another type if your fix reads the value. A rename never looks at it, a conversion
-            from text to a number does. <a href="build-test-data.topic" anchor="many-values">One test can try many
-            values</a>.</p>
+        <p>This test passes without any fix as well, so keep it next to the first one.</p>
+        <p>If your fix converts the value, also test a value it cannot convert, and expect that value back. A rename never
+            looks at the value. <a href="build-test-data.topic" anchor="many-values">One test can try many values</a>.</p>
+        <p>A fix can also report a value it does not understand.
+            <a href="log-a-migration.topic" anchor="check-the-messages">Test that message</a> as well.</p>
     </chapter>
     <chapter title="See the test fail once" id="see-it-fail">
         <p>Change the expected theme to <code>light</code> and run the test. The message shows both sides:</p>
         <code-block lang="plain text" src="samples/howto/test/failure-wrong-theme.txt"/>
         <p>If the test stays green, <code>expectOutput</code> is missing. Without it, <code>verify</code> checks only that
             no exception was thrown.</p>
-    </chapter>
-    <chapter title="Test the messages of a fix" id="test-messages">
-        <p>A fix can report an unexpected value through its context. <code>DataFixTester</code> runs one
-            <code>DataFix</code> object without a fixer and lets you pass a context that records the messages.</p>
-        <code-block lang="java" src="regions/howto-test-warning.java"/>
-        <p>The tester applies the fix whatever versions it names. It fits fixes that implement
-            <code>DataFix&lt;JsonElement&gt;</code> themselves. A <code>SchemaDataFix</code> needs
-            <code>MigrationTester</code>, because its data type is <code>Object</code>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

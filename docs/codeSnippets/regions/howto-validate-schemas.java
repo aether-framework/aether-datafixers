@@ -4,7 +4,6 @@ void schemasAreComplete() {
             new SettingsMigrations())
             .validateStructure()
             .validateConventions()
-            .withConventions(ConventionRules.RELAXED)
             .validate();
 
     assertThat(result.issues()).isEmpty();

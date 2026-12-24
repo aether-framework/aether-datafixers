@@ -6,17 +6,16 @@
     <link-summary id="summary">Build small pieces of old data for a test with the testkit builder or from JSON text, and try many values for one field.</link-summary>
     <web-summary rel="summary"/>
     <p>Write old data as JSON text if you want to see it as it is stored. Use the builder of the testkit if values vary from
-        test to test. Take a saved file if the question is whether real data loads.</p>
+        test to test. Take <a href="test-old-files.topic">a saved file</a> if the question is whether real data loads.</p>
     <chapter title="Write the data as text" id="data-as-text">
-        <p>A text block shows exactly what an old file holds, mistakes included. In the following test, <code>recent</code>
-            should be a list, but the file has a single name. The fix must leave it alone.</p>
+        <p>A text block shows exactly what an old file holds, mistakes included. The fix in this test renames
+            <code>file</code> to <code>path</code> in every entry of the list <code>recent</code>. Here, <code>recent</code> is a
+            single name and no list, so the fix must leave it alone.</p>
         <code-block lang="java" src="regions/howto-test-data-text.java"/>
-        <p>The test calls a helper that runs the <tooltip term="fixer">fixer</tooltip> from the stored version to the current
-            one. <code>fixer</code> is a field of the test class, created with your own bootstrap as in your
-            application.</p>
+        <p><code>assertThat</code> is the one from <code>AetherAssertions</code> in the testkit. The test calls a helper that runs
+            all fixes from the given version to the current one. <code>fixer()</code> is the method from
+            <a href="test-a-single-fix.topic" anchor="use-the-real-registration">the test of a single fix</a>:</p>
         <code-block lang="java" src="regions/howto-test-data-migrate.java"/>
-        <p>The cast is safe here, because the data and all fixes use <code>GsonOps</code>. The result of the fixer then holds
-            Gson data as well.</p>
     </chapter>
     <chapter title="Build the data in Java" id="data-in-java">
         <p><code>TestData.gson()</code> starts a builder for Gson data. Call <code>object()</code> first, then add the
@@ -34,6 +33,8 @@
         <code-block lang="java" src="regions/howto-test-data-values.java"/>
         <p>Pick values that people and old programs write: another case, another word for the same thing, or an empty
             text. Add a number where the fix expects a text.</p>
+        <p>Test the values that the fix is made for as well. Without the following test, a fix that does nothing passes too:</p>
+        <code-block lang="java" src="regions/howto-test-data-known-values.java"/>
     </chapter>
     <chapter title="Use the format of your application" id="other-formats">
         <p>Build the data with the same <tooltip term="ops">ops</tooltip> as your application. A fix made for
@@ -50,17 +51,11 @@
         </table>
         <p>With Jackson and SnakeYAML, <code>14</code> and <code>14L</code> are different values in a comparison, although
             both print as 14. A parsed small number is an <code>int</code>, so build it with <code>put("fontSize", 14)</code>.
-            Gson compares the numbers themselves.</p>
-    </chapter>
-    <chapter title="Know what built data cannot show" id="limits">
-        <p>You build the data from what you believe the old format was. If you are wrong, the fix and its test are wrong in
-            the same way, and the test passes. For that reason, add at least one saved file per version and
-            <a href="test-old-files.topic">test the whole chain with it</a>.</p>
+            XML has no numbers or booleans. Build them as text there: <code>put("fontSize", "14")</code>.</p>
+        <p>Gson compares by value, also across types: <code>14</code> equals <code>14.0</code>. Such a test does not notice that
+            a whole number became a decimal.</p>
     </chapter>
     <seealso>
-        <category ref="tasks">
-            <a href="test-a-single-fix.topic">Test a single fix</a>
-        </category>
         <category ref="reference">
             <a href="testkit-assertions.topic">Testkit assertions</a>
         </category>

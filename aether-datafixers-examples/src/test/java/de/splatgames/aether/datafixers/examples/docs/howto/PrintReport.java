@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.examples.docs.howto;
 
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
+import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
 import de.splatgames.aether.datafixers.api.diagnostic.FixExecution;
 import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
@@ -37,7 +38,8 @@ public final class PrintReport {
     // @start region="howto-report"
     public static void print(AetherDataFixer fixer, TaggedDynamic settings,
                              int storedVersion) {
-        DiagnosticContext context = DiagnosticContext.create();
+        DiagnosticContext context = DiagnosticContext.create(
+                DiagnosticOptions.builder().prettyPrintSnapshots(false).build());
         fixer.update(settings, new DataVersion(storedVersion),
                 fixer.currentVersion(), context);
 

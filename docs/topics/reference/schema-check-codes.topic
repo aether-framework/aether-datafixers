@@ -5,15 +5,15 @@
        id="schema-check-codes" title="Schema check codes and settings">
     <link-summary id="summary">Every issue code of the schema validator with its severity and correction, the ready-made name rules, and all settings.</link-summary>
     <web-summary rel="summary"/>
-    <p>The schema tools report each problem as an issue with a severity, a code, a message, and a location. The codes do not
-        change with the message, so filter by them in a test.</p>
+    <p>The schema tools report each problem as an issue with a severity, a code, a message, and a location. A code stays
+        the same when the text of its message changes, so filter by the code in a test.</p>
     <code-block lang="plain text" src="samples/checks/issues-output.txt"/>
     <chapter title="Issue codes" id="issue-codes">
         <p><code>SchemaValidator</code> creates these issues. A location such as <code>Schema@2/settings</code> names the data
             version and the type.</p>
         <table>
             <tr><td>Code</td><td>Severity</td><td>Meaning</td><td>Correction</td></tr>
-            <tr><td><code>STRUCTURE_EMPTY_SCHEMA</code></td><td>Warning</td><td>The schema has no types.</td>
+            <tr><td><code>STRUCTURE_EMPTY_SCHEMA</code></td><td>Warning</td><td>The schema has no types, own or inherited.</td>
                 <td>Register its types in <code>registerTypes</code>.</td></tr>
             <tr><td><code>STRUCTURE_MISSING_PARENT</code></td><td>Error</td><td>The parent is not registered.</td>
                 <td>Register the parent as well.</td></tr>
@@ -23,15 +23,17 @@
                 <td>Pass the next older schema as the parent.</td></tr>
             <tr><td><code>STRUCTURE_NO_ROOT</code></td><td>Error</td><td>Every schema has a parent.</td>
                 <td>Register the oldest schema with the parent <code>null</code>.</td></tr>
-            <tr><td><code>CONVENTION_TYPE_NAME</code></td><td>By rules</td><td>A type name breaks the rules.</td>
+            <tr><td><code>CONVENTION_TYPE_NAME</code></td><td>Set by your rules</td><td>A type name breaks the rules.</td>
                 <td>Adjust the rule if files with the name exist.</td></tr>
-            <tr><td><code>CONVENTION_FIELD_NAME</code></td><td>By rules</td><td>A declared field name breaks the rules.</td>
+            <tr><td><code>CONVENTION_FIELD_NAME</code></td><td>Set by your rules</td><td>A declared field name breaks the rules.</td>
                 <td>Adjust the rule if files with the name exist.</td></tr>
-            <tr><td><code>CONVENTION_SCHEMA_CLASS</code></td><td>By rules</td><td>The class name of a schema breaks the rules.</td>
+            <tr><td><code>CONVENTION_SCHEMA_CLASS</code></td><td>Set by your rules</td><td>The class name of a schema breaks the rules.</td>
                 <td>Rename the class.</td></tr>
             <tr><td><code>COVERAGE_MISSING_FIX</code></td><td>Warning</td><td>A type changed and has no fix.</td>
                 <td>Write the fix, or ignore the issue for a new type.</td></tr>
         </table>
+        <p>Issues about missing fixes have the step as their location, such as <code>v1 -&gt; v2</code>. Your rules set the
+            severity of a wrong name. The default is a warning.</p>
         <p><code>ValidationResult.isValid()</code> is <code>false</code> only for errors. <code>issues()</code> returns all
             entries, <code>byCode(code)</code> and <code>atLocation(location)</code> filter them.</p>
         <p>One more code, <code>CONVENTION_FIX_CLASS</code>, comes only from
@@ -97,6 +99,7 @@
         </table>
         <p>One fix for the type closes the gap, whichever fields it changes. A type is modified if a declared field is new,
             gone, has another type, or switched between required and optional.</p>
+        <p>Three more reasons exist, and their names start with <code>FIELD_</code>. The analyzer does not report them.</p>
     </chapter>
     <chapter title="Defaults of the comparison" id="comparison">
         <p>Two classes compare schemas. They differ in what they cover without further settings.</p>

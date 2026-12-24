@@ -8,7 +8,8 @@
     <p>Pass a <code>DiagnosticContext</code> to <code>update</code>. Afterwards, its report names every fix that ran and holds
         the data before and after it. The following method prints both.</p>
     <code-block lang="java" src="regions/howto-report.java"/>
-    <p>For settings of version 2 and a fixer at version 4, it prints:</p>
+    <p>The option <code>prettyPrintSnapshots(false)</code> keeps each snapshot in one line. For settings of version 2
+        and a fixer at version 4, the method prints:</p>
     <code-block lang="plain text" src="samples/howto/report-output.txt"/>
     <p>The first fix grouped the window size and turned <code>on</code> into <code>true</code>. The second fix ran too, but
         these settings have no list of files that it could change. Before and after are equal.</p>
@@ -23,23 +24,23 @@
                 match</td></tr>
             <tr><td>A change that a later fix takes back</td><td>The later fix</td></tr>
         </table>
-        <p>A wrong type name is the usual cause of an empty report. With <code>Settings</code> instead of
-            <code>settings</code>, the method prints this line only:</p>
-        <code-block lang="plain text" src="samples/howto/report-wrong-type-output.txt"/>
-        <chapter title="Find a rule that did not match" id="unmatched-rule">
-            <p>A fix with rules hands the data on unchanged if its rule does not match. With <code>Rules.seq</code>, a single
-                part that does not match is enough. The report keeps one entry for the outermost rule of each fix:</p>
-            <code-block lang="java" src="regions/howto-report-unmatched.java"/>
-            <p>For a sequence with a rule for another type, it names the fix:</p>
-            <code-block lang="plain text" src="samples/howto/test/unmatched-output.txt"/>
-            <p>To let the other parts of the sequence work, <a href="combine-rules.topic">combine the rules</a> with
-                <code>Rules.seqAll</code> or <code>Rules.tryOnce</code>. Fixes without rules have no entries here.</p>
-        </chapter>
-        <chapter title="Read the fields that a rule names" id="field-operations">
-            <p><code>allFieldOperations()</code> of a fix lists what its rules are made to do, for example to rename
-                <code>colorScheme</code> to <code>theme</code>. The entry is there even if the data had no such field. To
-                see what changed, compare the data before and after.</p>
-        </chapter>
+        <p><a href="migration-problems-and-fixes.topic" anchor="nothing-changes">Migration problems and fixes</a> goes through the
+            causes one by one.</p>
+    </chapter>
+    <chapter title="Find a rule that did not match" id="unmatched-rule">
+        <p>A fix with rules hands the data on unchanged if its rule does not match. The report counts the rules it ran and the
+            ones that matched, so you can print the fixes where they differ:</p>
+        <code-block lang="java" src="regions/howto-report-unmatched.java"/>
+        <p>The next output comes from a fix that uses <code>Rules.seq</code> with a rename for the settings and a rule for the type
+            <code>profile</code>. The second one does not match settings, so the rename is dropped too:</p>
+        <code-block lang="plain text" src="samples/howto/test/unmatched-output.txt"/>
+        <p>To let the other parts of the sequence work, <a href="combine-rules.topic">combine the rules</a> with
+            <code>Rules.seqAll</code> or <code>Rules.tryOnce</code>. Fixes without rules have no entries here.</p>
+    </chapter>
+    <chapter title="Read the fields that a rule names" id="field-operations">
+        <p><code>allFieldOperations()</code> of a fix lists what its rules are made to do, for example to rename
+            <code>colorScheme</code> to <code>theme</code>. The entry is there even if the data had no such field. To
+            see what changed, compare the data before and after.</p>
     </chapter>
     <chapter title="Find the fix that failed" id="failed-fix">
         <p>If a fix throws an exception, the report is still complete up to that fix. The last entry is the fix that failed. It
@@ -51,8 +52,8 @@
             <a href="test-old-files.topic">the test for the corrected fix</a>.</p>
     </chapter>
     <chapter title="Use the report with care in production" id="production">
-        <p>The snapshots contain the data of the person whose file you migrate. Do not write them to a shared log without
-            thinking about that.</p>
+        <p>The snapshots contain the data of the person whose file you migrate. Do not write them to a log that
+            other people read.</p>
         <p>By default, a snapshot is cut after 10,000 characters. The report still turns the complete data into text twice per
             fix. <code>DiagnosticContext.create(DiagnosticOptions.minimal())</code> keeps only names, versions, times, and
             warnings. With it, <code>beforeSnapshot()</code> is <code>null</code> and no rules are recorded.</p>
@@ -62,7 +63,6 @@
     <seealso>
         <category ref="tasks">
             <a href="log-a-migration.topic">Log a migration</a>
-            <a href="migration-problems-and-fixes.topic">Migration problems and fixes</a>
         </category>
     </seealso>
 </topic>

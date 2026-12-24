@@ -36,8 +36,7 @@ public final class FindMissingFixes {
     public static void print(DataFixerBootstrap migrations) {
         FixCoverage coverage = MigrationAnalyzer.forBootstrap(migrations)
                 .from(1)
-                .to(2)
-                .includeFieldLevel(true)
+                .to(EditorMigrations.CURRENT)
                 .analyzeCoverage();
 
         for (CoverageGap gap : coverage.gaps()) {

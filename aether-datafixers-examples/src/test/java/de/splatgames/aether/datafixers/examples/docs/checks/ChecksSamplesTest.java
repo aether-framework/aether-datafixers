@@ -32,7 +32,12 @@ import de.splatgames.aether.datafixers.api.type.TypeRegistry;
 import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.examples.docs.support.VisibleFields;
+import de.splatgames.aether.datafixers.schematools.validation.ConventionRules;
+import de.splatgames.aether.datafixers.schematools.validation.SchemaValidator;
+import de.splatgames.aether.datafixers.schematools.validation.ValidationResult;
 import org.junit.jupiter.api.Test;
+
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -56,11 +61,23 @@ class ChecksSamplesTest {
     }
 
     @Test
-    void printsTheIssues() throws Exception {
-        DataFixerBootstrap migrations = VisibleFields.of(new UnfinishedMigrations());
+    void printsTheWrongName() throws Exception {
+        assertThat(DocsFiles.output(() -> PrintIssues.print(new UnfinishedMigrations())))
+                .isEqualTo(DocsFiles.text("checks/name-issues-output.txt"));
+    }
+
+    @Test
+    void reportsTheIssuesOfAllChecks() {
+        ConventionRules names = ConventionRules.builder()
+                .typeNamePattern(Pattern.compile("[a-z]+"))
+                .treatViolationsAsErrors(true)
+                .build();
+        ValidationResult result = SchemaValidator
+                .forBootstrap(VisibleFields.of(new UnfinishedMigrations()))
+                .validateAll().withConventions(names).validate();
 
         // The order of the warnings is not defined.
-        assertThat(DocsFiles.output(() -> PrintIssues.print(migrations)).lines())
+        assertThat(result.issues()).extracting(Object::toString)
                 .containsExactlyInAnyOrderElementsOf(
                         DocsFiles.text("checks/issues-output.txt").lines().toList());
     }

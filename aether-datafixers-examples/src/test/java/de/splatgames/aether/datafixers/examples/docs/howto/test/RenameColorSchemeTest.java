@@ -22,18 +22,21 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto.test;
 
+import de.splatgames.aether.datafixers.examples.docs.howto.rename.SettingsMigrations;
+import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+// @start region="howto-test-rule-fix-imports"
 import com.google.gson.JsonElement;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.core.fix.DataFixerBuilder;
 import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
-import de.splatgames.aether.datafixers.examples.docs.howto.rename.SettingsMigrations;
-import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.testkit.TestData;
 import de.splatgames.aether.datafixers.testkit.harness.MigrationTester;
 import org.junit.jupiter.api.Test;
-
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+// @end
 
 class RenameColorSchemeTest {
 

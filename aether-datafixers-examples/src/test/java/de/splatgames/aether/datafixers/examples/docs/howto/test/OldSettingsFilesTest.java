@@ -22,10 +22,12 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto.test;
 
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsFile;
 import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsMigrations;
+
+// @start region="howto-old-files"
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +42,6 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// @start region="howto-old-files"
 class OldSettingsFilesTest {
 
     private static final Path FILES =
@@ -48,24 +49,19 @@ class OldSettingsFilesTest {
 
     @ParameterizedTest
     @MethodSource("savedFiles")
-    void loadsAsExpected(String name) throws IOException {
-        JsonObject loaded = SettingsFile.load(FILES.resolve("saved").resolve(name));
+    void loadsAndSavesAsExpected(String name, @TempDir Path folder)
+            throws IOException {
+        JsonElement expected = json(FILES.resolve("expected").resolve(name));
+        Path file = folder.resolve("settings.json");
+        Files.copy(FILES.resolve("saved").resolve(name), file);
 
-        String expected = Files.readString(
-                FILES.resolve("expected").resolve(name));
-        assertEquals(JsonParser.parseString(expected), loaded);
+        SettingsFile.save(file, SettingsFile.load(file));
+        assertEquals(expected, json(file), "after the first load");
+
+        SettingsFile.save(file, SettingsFile.load(file));
+        assertEquals(expected, json(file), "after the second load");
     }
 
-    static List<String> savedFiles() throws IOException {
-        try (Stream<Path> files = Files.list(FILES.resolve("saved"))) {
-            return files.map(file -> file.getFileName().toString())
-                    .sorted()
-                    .toList();
-        }
-    }
-    // @end
-
-    // @start region="howto-old-files-every-version"
     @Test
     void everyVersionHasASavedFile() throws IOException {
         List<String> names = savedFiles();
@@ -76,18 +72,17 @@ class OldSettingsFilesTest {
                     "No saved file of version " + version);
         }
     }
-    // @end
 
-    // @start region="howto-old-files-twice"
-    @ParameterizedTest
-    @MethodSource("savedFiles")
-    void aSecondLoadChangesNothing(String name, @TempDir Path folder)
-            throws IOException {
-        JsonObject first = SettingsFile.load(FILES.resolve("saved").resolve(name));
-
-        Path file = folder.resolve("settings.json");
-        SettingsFile.save(file, first);
-        assertEquals(first, SettingsFile.load(file));
+    static List<String> savedFiles() throws IOException {
+        try (Stream<Path> files = Files.list(FILES.resolve("saved"))) {
+            return files.map(file -> file.getFileName().toString())
+                    .sorted()
+                    .toList();
+        }
     }
-    // @end
+
+    private static JsonElement json(Path file) throws IOException {
+        return JsonParser.parseString(Files.readString(file));
+    }
 }
+// @end

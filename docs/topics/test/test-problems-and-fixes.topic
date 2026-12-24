@@ -5,8 +5,7 @@
        id="test-problems-and-fixes" title="Test problems and fixes">
     <link-summary id="summary">Messages and surprises in migration tests: green tests with wrong data, unchanged results, equal output that differs, and more.</link-summary>
     <web-summary rel="summary"/>
-    <p>Find the message of the failed test or what you observe. Each entry names the cause, a way to confirm it, and the
-        correction.</p>
+    <p>Find the message of the failed test or what you observe.</p>
     <chapter title="The test passes, but old files still load wrong" id="passes-but-wrong">
         <p>The test compares nothing, or it compares with the wrong idea of the old data. Change one expected value to nonsense
             and run it again.</p>
@@ -27,10 +26,13 @@
     <chapter title="Expected and actual data look the same" id="same-text">
         <p>The numbers have different Java types. The message cannot show it, because both print alike:</p>
         <code-block lang="plain text" src="samples/howto/test/failure-same-text.txt"/>
+        <p>To confirm it, print the class of both values, for example
+            <code>expected.get("fontSize").value().getClass()</code>.</p>
         <p>Jackson and SnakeYAML keep <code>int</code> and <code>long</code> apart. The test built the expected data with
             <code>14L</code>, the parsed file holds an <code>int</code>. Use the type that the parser creates: an
             <code>int</code> for small whole numbers. Data from Gson compares by value and does not have this
             problem.</p>
+        <p>In return, a test with Gson does not notice when <code>14</code> becomes <code>14.0</code>.</p>
     </chapter>
     <chapter title="Expected to have field 'language' but it was not found." id="missing-field">
         <p>The message lists the fields that exist. Look there for the old name, another case, or a parent object:</p>

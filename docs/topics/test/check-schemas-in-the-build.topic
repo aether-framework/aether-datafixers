@@ -12,6 +12,8 @@
     <p>Replace <code>SettingsMigrations</code> with your own bootstrap. The test needs the module <code>%schema-tools%</code> and
         AssertJ. <a href="compare-two-schemas.topic" anchor="add-the-schema-tools">Add the module</a> in the test scope. The test
         runs with all others, on your machine and in the pipeline.</p>
+    <p>The parent of a schema is the schema of the version before it. Types that a schema does not register come
+        <a href="reuse-types-of-the-previous-version.topic">from its parent</a>.</p>
     <chapter title="Compare the issues, not the verdict" id="issues">
         <p>The test expects an empty list of issues. The result also has a method <code>isValid()</code>, and it looks like the
             better question. It is <code>true</code> as long as there is no error, so warnings pass unnoticed. An empty
@@ -33,14 +35,14 @@
             <a href="find-changes-without-a-fix.topic">test the types that matter</a> on their own.</p>
     </chapter>
     <chapter title="Set your own name rules" id="name-rules">
-        <p>The ready-made rules <code>ConventionRules.RELAXED</code> accept letters, digits, and underscores. A type name such as
-            <code>recent-files</code> breaks them. If your names follow another pattern, write it down as regular
+        <p>If you pass no rules, <code>ConventionRules.RELAXED</code> applies. It accepts letters, digits, and underscores. A type
+            name such as <code>recent-files</code> breaks it. If your names follow another pattern, write it down as regular
             expressions:</p>
         <code-block lang="java" src="regions/howto-print-issues.java"/>
         <p>The call to <code>treatViolationsAsErrors</code> turns a wrong name into an error. For a bootstrap with a badly named
-            type and no fixes, the method prints:</p>
-        <code-block lang="plain text" src="samples/checks/issues-output.txt"/>
-        <p>Each line has the severity, a code, the message, and the place. The code stays the same when a message changes, so use
+            type, the method prints:</p>
+        <code-block lang="plain text" src="samples/checks/name-issues-output.txt"/>
+        <p>The line has the severity, a code, the message, and the place. The code stays the same when a message changes, so use
             it to filter: <code>result.byCode("CONVENTION_TYPE_NAME")</code>.</p>
     </chapter>
     <chapter title="Do not rename to please the check" id="stored-names">

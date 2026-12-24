@@ -1,5 +1,5 @@
-static TaggedDynamic migrate(AetherDataFixer fixer, TaggedDynamic settings) {
+static TaggedDynamic migrate(AetherDataFixer fixer, TaggedDynamic settings,
+                             DataVersion stored) {
     DataFixerContext context = new Slf4jDataFixerContext("editor.settings");
-    return fixer.update(
-            settings, new DataVersion(1), new DataVersion(2), context);
+    return fixer.update(settings, stored, fixer.currentVersion(), context);
 }

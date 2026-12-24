@@ -22,12 +22,15 @@
 
 package de.splatgames.aether.datafixers.examples.docs.checks;
 
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 
 // @start region="howto-checked-bootstrap"
 public final class EditorMigrations implements DataFixerBootstrap {
+
+    public static final DataVersion CURRENT = new DataVersion(2);
 
     @Override
     public void registerSchemas(SchemaRegistry schemas) {

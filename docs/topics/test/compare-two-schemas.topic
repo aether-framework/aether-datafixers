@@ -12,7 +12,8 @@
     <p>The sign says what happened to a field: <code>-</code> is gone, <code>+</code> is new, and <code>~</code> has another
         type. A rename always appears as one removed and one new field, because the schemas do not say that they belong
         together.</p>
-    <p>The comparison never looks at data, and it sees only the fields that your schemas declare.</p>
+    <p>The comparison never looks at data. It sees only the fields that your schemas declare. If yours use
+        <code>DSL.remainder()</code>, as in the tutorial, it finds new and removed types and no changed field.</p>
     <chapter title="Add the schema tools" id="add-the-schema-tools">
         <p>The comparison is part of a separate module. For checks in your tests, the test scope is enough.</p>
         <tabs group="build-tool">
@@ -39,10 +40,10 @@
             use this short form for your fixes, <a href="describe-a-type.topic">describe the fields of the type</a> first.</p>
     </chapter>
     <chapter title="Print the differences" id="print-the-differences">
-        <p>Create both schemas and pass them to a method like this one, the old schema first:</p>
+        <p>Put this method into a class of your tests and call it with both schemas, the old one first:
+            <code>print(new EditorSchemaV1(), new EditorSchemaV2())</code>.</p>
         <code-block lang="java" src="regions/howto-compare-schemas.java"/>
-        <p>Do not forget <code>includeFieldLevel(true)</code>. Without it, the comparison covers only the names of the types,
-            and a change inside <code>settings</code> stays invisible.</p>
+        <p>Without <code>includeFieldLevel(true)</code>, the comparison covers only the names of the types, and a change inside <code>settings</code> stays invisible.</p>
         <p>If some types do not matter to you, leave them out with <code>ignoreTypes</code>. To ask only whether anything
             changed, call <code>hasChanges()</code> on the result.</p>
     </chapter>

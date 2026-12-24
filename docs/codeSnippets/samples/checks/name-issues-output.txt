@@ -1,0 +1,1 @@
+[ERROR] CONVENTION_TYPE_NAME: Type name 'Recent_Files' violates naming convention (expected pattern: [a-z]+) at Schema@2/Recent_Files

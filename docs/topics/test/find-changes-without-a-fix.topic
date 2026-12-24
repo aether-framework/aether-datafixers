@@ -6,10 +6,15 @@
     <link-summary id="summary">Compare your schemas with the registered fixes in a test and list every changed type that has no fix for that step.</link-summary>
     <web-summary rel="summary"/>
     <p><code>MigrationAnalyzer</code> compares your <tooltip term="schema">schemas</tooltip> with your registered fixes and lists
-        each changed type without a fix. This JUnit test fails if the <code>settings</code> changed and nobody wrote one.</p>
+        each changed type without a fix. This JUnit test sees only the fields that your schemas declare, not what
+        <code>DSL.remainder()</code> stands for:</p>
     <code-block lang="java" src="regions/howto-test-coverage.java"/>
-    <p>Here, <code>migrations</code> is the <tooltip term="bootstrap">bootstrap</tooltip> of your application, and the numbers
-        are your first and your current data version. The test needs the module <code>%schema-tools%</code> and AssertJ.
+    <p>The test fails if the <code>settings</code> changed and nobody wrote a fix. With <code>DSL.remainder()</code> alone, it
+        stays green whatever changes inside the settings. <a href="describe-a-type.topic">Describe the fields</a> first.</p>
+    <p>Here, <code>migrations</code> is the <tooltip term="bootstrap">bootstrap</tooltip> of your application. The range goes from
+        your first data version to the constant with the current one. With a fixed number, the test would not see the next
+        version.</p>
+    <p>The test needs the module <code>%schema-tools%</code> and AssertJ.
         <a href="compare-two-schemas.topic" anchor="add-the-schema-tools">Add the module</a> in the test scope.</p>
     <chapter title="Print the gaps" id="print-the-gaps">
         <p>For a look at all types at once, print the list. The following bootstrap registers two schemas and has no fix
@@ -23,7 +28,7 @@
             that and reports it. That is why the test asks only for the gaps of the settings.</p>
     </chapter>
     <chapter title="Know what the check cannot see" id="limits">
-        <p>The check compares declarations. It does not run a fix, and no data is involved. Three things follow from
+        <p>The check compares declarations. It does not run a fix, and no data is involved. Four things follow from
             that.</p>
         <deflist type="full">
             <def title="A fix that does half of the work counts" id="half-a-fix">
@@ -31,22 +36,26 @@
                     that only renames the field closes the gap. The analyzer does not check which fields it changes.</p>
             </def>
             <def title="Fields that no schema names stay unchecked" id="undeclared-fields">
-                <p>With <code>DSL.remainder()</code> alone, a schema says that a type exists and not what is in it. The check
-                    can then report a new or removed type, but no changed field.
-                    <a href="describe-a-type.topic">Describe the fields</a> to include them.</p>
+                <p>For a type that is declared with <code>DSL.remainder()</code> alone, the check reports only that the type is new
+                    or gone.</p>
             </def>
             <def title="Only registered schemas count" id="registered-schemas">
                 <p>The analyzer goes from one registered schema to the next. With fewer than two schemas in the range, it has
-                    nothing to compare and reports no gap.</p>
+                    nothing to compare and reports no gap. A data version without a schema is not compared.</p>
+            </def>
+            <def title="A long fix counts for its first step" id="long-fix">
+                <p>A fix from version 1 to 3 counts for the step from 1 to 2 only. If version 2 has a schema and the type changes
+                    again in version 3, the check reports a gap there.</p>
             </def>
         </deflist>
         <p>So the check tells you that a fix is missing, never that a fix is right. A
             <a href="test-old-files.topic">test with old files</a> does that.</p>
     </chapter>
     <chapter title="Find a fix for an unknown type" id="unknown-type">
-        <p>The reverse mistake is a fix registered for a type that exists in no schema, for example because of a typo in the
-            name. It never runs for your data. The same result lists such fixes in <code>orphanFixes()</code>. In a test,
-            expect this list to be empty.</p>
+        <p>The same result also lists the reverse case in <code>orphanFixes()</code>: a fix registered for a type that exists in no
+            schema. In a test, expect this list to be empty.</p>
+        <p>If the name has a typo, the fix never runs for your data. If the name is right, the type is missing in your schemas;
+            register it there.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

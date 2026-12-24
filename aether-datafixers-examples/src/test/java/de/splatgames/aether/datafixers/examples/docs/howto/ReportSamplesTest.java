@@ -61,7 +61,7 @@ class ReportSamplesTest {
         fixer.update(settings, new DataVersion(1), new DataVersion(2), context);
 
         assertThat(context.hasWarn("Unknown theme")).isTrue();
-        assertThat(CheckTheme.migrate(fixer, settings)).isEqualTo(settings);
+        assertThat(CheckTheme.migrate(fixer, settings, new DataVersion(1))).isEqualTo(settings);
     }
 
     @Test

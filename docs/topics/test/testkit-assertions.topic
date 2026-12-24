@@ -6,11 +6,12 @@
     <link-summary id="summary">Every assertion and helper of the testkit in tables: data, results, messages of a fix, schemas, and what each one overlooks.</link-summary>
     <web-summary rel="summary"/>
     <p>Import <code>AetherAssertions.assertThat</code> statically to check migrated data. Checks can be chained, and each failure
-        names the field and the actual value.</p>
+        names the field and the actual value. The samples check these settings:</p>
+    <code-block lang="json" src="samples/checks/settings.json"/>
     <chapter title="Checks on data" id="data">
         <p><code>assertThat</code> takes a <code>Dynamic</code>. The checks go through the fields of one object:</p>
         <code-block lang="java" src="regions/howto-assert-data.java"/>
-        <p>The following table lists all of them. A value of another type fails the check, it is not converted.</p>
+        <p>The following table lists the checks on an object. A value of another type fails the check, it is not converted.</p>
         <table>
             <tr><td>Check</td><td>Passes if</td></tr>
             <tr><td><code>isEqualTo(data)</code></td><td>The complete data is equal, in any order of fields.</td></tr>
@@ -28,11 +29,15 @@
             <tr><td><code>hasBooleanField(key, value)</code></td><td>The field holds this boolean.</td></tr>
             <tr><td><code>satisfies(consumer)</code></td><td>Your own checks on the <code>Dynamic</code> pass.</td></tr>
         </table>
+        <p>The import of <code>AetherAssertions</code> covers data, results, typed values, and rules. For booleans, texts,
+            and lists, import <code>assertThat</code> of AssertJ too. Java picks the right one.</p>
     </chapter>
     <chapter title="Nested data and lists" id="nested">
         <p>Three methods move to a value inside the data. The checks after them apply to that value.</p>
         <code-block lang="java" src="regions/howto-assert-nested.java"/>
-        <p>After such a move, use the checks whose names end in <code>Value</code>, such as <code>hasIntValue</code>.</p>
+        <p>After a move to an object, the checks on data continue. For a single value, use <code>hasStringValue</code>,
+            <code>hasIntValue</code>, <code>hasLongValue</code>, <code>hasBooleanValue</code>, or
+            <code>hasDoubleValue(value, epsilon)</code>.</p>
         <table>
             <tr><td>Method</td><td>Does</td></tr>
             <tr><td><code>field(key)</code></td><td>Moves to a field, and fails if it is missing.</td></tr>
@@ -57,13 +62,15 @@
             <tr><td><code>hasValue(value)</code>, <code>hasValueSatisfying(consumer)</code></td><td>The result is a success
                 with this value.</td></tr>
             <tr><td><code>hasErrorMessage(text)</code></td><td>The message is equal.</td></tr>
-            <tr><td><code>hasErrorMessageContaining</code>, <code>StartingWith</code>, <code>EndingWith</code>,
-                <code>Matching</code></td><td>A part of the message, or a regular expression, matches.</td></tr>
+            <tr><td><code>hasErrorMessageContaining</code>, <code>hasErrorMessageStartingWith</code>,
+                <code>hasErrorMessageEndingWith</code>, <code>hasErrorMessageMatching</code></td>
+                <td>A part of the message, or a regular expression, matches.</td></tr>
             <tr><td><code>hasPartialResult()</code>, <code>hasPartialValue(value)</code>,
-                <code>hasNoPartialResult()</code></td><td>The error has a partial value, this one, or none.</td></tr>
+                <code>hasNoPartialResult()</code></td><td>The error has a partial value, this one, or none</td></tr>
             <tr><td><code>extractingValue()</code>, <code>extractingError()</code>, <code>extractingPartial()</code></td>
                 <td>Continues with an AssertJ assertion on that part.</td></tr>
         </table>
+        <p><code>hasNoPartialResult()</code> also passes for a success.</p>
     </chapter>
     <chapter title="Runners for fixes" id="runners">
         <p>Two classes run fixes and compare the result. Both check the data only if you call
@@ -84,7 +91,8 @@
             <a href="test-a-single-fix.topic" anchor="use-the-real-registration"><code>DataFixerBuilder</code></a>.</p>
     </chapter>
     <chapter title="Contexts that keep messages" id="contexts">
-        <p>Pass one of these contexts to a runner or to <code>update</code> to check what a fix reports.</p>
+        <p>A fix reports messages through its context, the third argument of <code>apply</code>. Pass one of these to a runner
+            or to <code>update</code> to check the messages.</p>
         <table>
             <tr><td>Context</td><td>On a warning</td><td>Afterwards</td></tr>
             <tr><td><code>new RecordingContext()</code></td><td>Stores it, info messages too</td>

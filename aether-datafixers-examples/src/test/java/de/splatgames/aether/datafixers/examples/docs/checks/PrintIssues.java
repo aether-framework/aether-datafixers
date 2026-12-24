@@ -43,7 +43,7 @@ public final class PrintIssues {
                 .build();
 
         ValidationResult result = SchemaValidator.forBootstrap(migrations)
-                .validateAll()
+                .validateConventions()
                 .withConventions(names)
                 .validate();
         result.issues().forEach(System.out::println);

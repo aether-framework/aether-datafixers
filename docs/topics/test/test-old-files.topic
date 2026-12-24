@@ -3,11 +3,11 @@
 <topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
        id="test-old-files" title="Test the whole chain with old files">
-    <link-summary id="summary">Keep saved files of every released version in your tests and load each one through the load method of your application.</link-summary>
+    <link-summary id="summary">Keep saved files of every released version in your tests, and load and save each one with the methods of your application.</link-summary>
     <web-summary rel="summary"/>
-    <p>Keep files that old releases of your application wrote, and load each one in a JUnit test with the load method of
-        your application. The following file comes from version 1 of a text editor. Its version 4 must load it like
-        this:</p>
+    <p>Keep files that old releases of your application wrote. In a JUnit test, load and save each one with the methods of
+        your application, and compare the result. Version 4 of a text editor must turn this version 1 file into the
+        second one:</p>
     <compare type="top-bottom" first-title="Saved by version 1" second-title="Expected in version 4">
         <code-block lang="json" src="samples/howto/old-settings/saved/v1-dark.json"/>
         <code-block lang="json" src="samples/howto/old-settings/expected/v1-dark.json"/>
@@ -23,28 +23,42 @@
     v3-recent-files.json
     v4-recent-files.json
   expected
-    v1-dark.json
-    v1-first-start.json
-    v2-auto-save-by-hand.json
-    v3-recent-files.json
-    v4-recent-files.json</code-block>
-        <p>Start an old release, change some settings, close it, and take the file it wrote. Add files that surprised
-            you: one from a first start, one that somebody edited by hand, one from a bug report. Remove personal data
-            before you commit them.</p>
+    the same five names</code-block>
+        <p>The folder can have any name. The test names it once, in <code>FILES</code>.</p>
+        <p>Start an old release, change some settings, close it, and take the file it wrote. Then add
+            <a href="what-to-test.topic" anchor="which-files">the unusual files</a>, such as one that somebody edited by hand.
+            Remove personal data before you commit them.</p>
     </chapter>
-    <chapter title="Load every file" id="load-every-file">
-        <p>The test runs once per file. <code>SettingsFile.load</code> stands for the method of your application that
-            reads the stored version, runs the <tooltip term="fixer">fixer</tooltip>, and sets the new version.</p>
-        <code-block lang="java" src="regions/howto-old-files.java"/>
+    <chapter title="Load and save every file" id="load-every-file">
+        <p>The first test runs once per file. <a href="settings-example.topic" anchor="settings-file"><code>SettingsFile</code></a>
+            stands for the class of your application that reads the stored version, runs the
+            <tooltip term="fixer">fixer</tooltip>, sets the new version, and saves. <code>SettingsMigrations</code> is your
+            <tooltip term="bootstrap">bootstrap</tooltip>.</p>
+        <code-block lang="java" src="regions/howto-old-files.java" collapsible="true" default-state="expanded"
+                    collapsed-title="OldSettingsFilesTest.java"/>
         <p>Do not rebuild these steps in the test. A wrong default version or a mistyped type name sits in the load method.
             Only a test that calls this method can find it.</p>
+        <p>The test works on a copy, because some load methods write to the file they read.</p>
+    </chapter>
+    <chapter title="Compare the saved file" id="saved-file">
+        <p>The test compares the file that your save method wrote, not the object in memory. So it also finds a field that
+            saving drops, the version included. Without <a href="where-the-version-lives.topic">the version</a>, the next start
+            runs old fixes on new data.</p>
+        <p>Your load method can return a <code>JsonObject</code>, a record, or any other object. The test only hands it to the save
+            method.</p>
+        <p>A field that the object does not know is missing in the saved file. If you can do without it, leave it out
+            of the expected file. Otherwise, the failing test is right.</p>
+    </chapter>
+    <chapter title="Compare numbers as text where it matters" id="numbers">
+        <p>Two changes pass the comparison. Gson treats <code>14</code> and <code>14.0</code> as equal, and it can miss a changed
+            last digit in a whole number of more than 15 digits.</p>
+        <p>If your files hold long ids, or your code needs whole numbers, compare the text of these values too.
+            <code>getAsString()</code> returns it.</p>
     </chapter>
     <chapter title="Write the expected files" id="write-the-expected-files">
         <p>For a new file, run the test, let it fail, and read the actual data in the message. Compare it with the old file
             field by field. Save it as the expected file only after that.</p>
-        <p>Never let the test write the expected files itself. It would accept every mistake as the new truth. An
-            expected file changes when you add a data version. If it changes without one, a fix behaves
-            differently for files that are still old.</p>
+        <p>Never let the test write the expected files itself. It would accept every mistake as the new truth.</p>
         <p>Some results look incomplete and are right. After its first start, version 1 had stored nothing but the size of the
             window:</p>
         <compare type="top-bottom" first-title="Saved by version 1" second-title="Expected in version 4">
@@ -53,20 +67,18 @@
         </compare>
         <p>No fix adds a theme here, so the code that reads the settings must have a default for it. The expected file records
             that decision. Whoever changes a fix later sees it in the failing test.</p>
+        <p>An expected file changes when you add a data version. If it has to change without one, somebody changed a released
+            fix. Correct the fix and not the file.</p>
     </chapter>
     <chapter title="Notice a version without a file" id="every-version">
-        <p>A new data version needs a new file in the folder. One more test in the same class fails if the current version
-            has none:</p>
-        <code-block lang="java" src="regions/howto-old-files-every-version.java"/>
+        <p>A new data version needs a new file in the folder. The test <code>everyVersionHasASavedFile</code> fails if any version
+            up to the current one has none. Start its loop at the oldest version you still support.</p>
         <p>So each release adds the file that the next release has to load.</p>
     </chapter>
     <chapter title="Load the result a second time" id="second-load">
-        <p>A file is opened more than once, and the second load must change nothing. This test saves the loaded settings and
-            loads them again:</p>
-        <code-block lang="java" src="regions/howto-old-files-twice.java"/>
-        <p>It finds a field that your save method drops, and data that changes again although it is already new. If the version
-            is missing in the saved file, read <a href="where-the-version-lives.topic">where the version lives</a>. The
-            expected files contain the version, so the first test notices that too.</p>
+        <p>A file is opened more than once, and the second load must change nothing. That is why the test loads and saves the
+            result again. If only the second comparison fails, a fix ran on data that is already new, or the load method
+            changes current data.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

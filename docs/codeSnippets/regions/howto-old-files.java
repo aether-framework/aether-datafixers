@@ -1,3 +1,19 @@
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 class OldSettingsFilesTest {
 
     private static final Path FILES =
@@ -5,12 +21,28 @@ class OldSettingsFilesTest {
 
     @ParameterizedTest
     @MethodSource("savedFiles")
-    void loadsAsExpected(String name) throws IOException {
-        JsonObject loaded = SettingsFile.load(FILES.resolve("saved").resolve(name));
+    void loadsAndSavesAsExpected(String name, @TempDir Path folder)
+            throws IOException {
+        JsonElement expected = json(FILES.resolve("expected").resolve(name));
+        Path file = folder.resolve("settings.json");
+        Files.copy(FILES.resolve("saved").resolve(name), file);
 
-        String expected = Files.readString(
-                FILES.resolve("expected").resolve(name));
-        assertEquals(JsonParser.parseString(expected), loaded);
+        SettingsFile.save(file, SettingsFile.load(file));
+        assertEquals(expected, json(file), "after the first load");
+
+        SettingsFile.save(file, SettingsFile.load(file));
+        assertEquals(expected, json(file), "after the second load");
+    }
+
+    @Test
+    void everyVersionHasASavedFile() throws IOException {
+        List<String> names = savedFiles();
+        int current = SettingsMigrations.CURRENT.getVersion();
+        for (int version = 1; version <= current; version++) {
+            String prefix = "v" + version + "-";
+            assertTrue(names.stream().anyMatch(name -> name.startsWith(prefix)),
+                    "No saved file of version " + version);
+        }
     }
 
     static List<String> savedFiles() throws IOException {
@@ -20,3 +52,8 @@ class OldSettingsFilesTest {
                     .toList();
         }
     }
+
+    private static JsonElement json(Path file) throws IOException {
+        return JsonParser.parseString(Files.readString(file));
+    }
+}
