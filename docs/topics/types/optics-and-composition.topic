@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="optics-and-composition" title="Optics and how they compose">
+    <link-summary id="summary">The methods of each optic, all pairs that compose with the type of the result, and how to convert the pairs that do not.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Two optics compose if the second one starts where the first one ends, and if their kinds fit together. No
+        migration needs them: they are for Java objects in your own code.</p>
+    <p>The kinds differ in what they read and in what they need for writing.</p>
+    <table>
+        <tr><td>Optic</td>
+            <td>Reads with</td>
+            <td>Writes with</td>
+            <td>Part not there</td></tr>
+        <tr><td><code>Iso</code></td>
+            <td><code>to</code>: one value</td>
+            <td><code>from</code>: the value alone</td>
+            <td>Cannot happen</td></tr>
+        <tr><td><code>Lens</code></td>
+            <td><code>get</code>: one value</td>
+            <td><code>set</code>: old object and value</td>
+            <td>Cannot happen</td></tr>
+        <tr><td><code>Prism</code></td>
+            <td><code>getOption</code>: <code>Optional</code></td>
+            <td><code>reverseGet</code>: the value alone</td>
+            <td><code>modify</code> and <code>set</code> change nothing</td></tr>
+        <tr><td><code>Affine</code></td>
+            <td><code>getOption</code>: <code>Optional</code></td>
+            <td><code>set</code>: old object and value</td>
+            <td><code>modify</code> changes nothing</td></tr>
+        <tr><td><code>Traversal</code></td>
+            <td><code>getAll</code>, <code>toList</code>: all values</td>
+            <td><code>modify</code>: a function for each</td>
+            <td>Nothing changes</td></tr>
+        <tr><td><code>Getter</code></td>
+            <td><code>get</code>: one value</td>
+            <td>Not possible</td>
+            <td>Cannot happen</td></tr>
+    </table>
+    <p>Every optic except <code>Getter</code> also has <code>modify</code> and <code>set</code>. The simple form of each,
+        where a change keeps the Java types, comes from its <code>of</code> method. <a href="optics-in-short.topic">Optics
+        in short</a> explains the kinds with one record.</p>
+    <chapter title="Pairs that compose" id="pairs">
+        <p>Write <code>first.compose(second)</code>. The table is complete for optics that are declared with their own
+            type.</p>
+        <table>
+            <tr><td>First, then second</td>
+                <td>Result</td></tr>
+            <tr><td><code>Iso</code>, <code>Iso</code></td>
+                <td><code>Iso</code></td></tr>
+            <tr><td><code>Iso</code>, <code>Lens</code></td>
+                <td><code>Lens</code></td></tr>
+            <tr><td><code>Iso</code>, <code>Prism</code></td>
+                <td><code>Prism</code></td></tr>
+            <tr><td><code>Lens</code>, <code>Iso</code></td>
+                <td><code>Lens</code></td></tr>
+            <tr><td><code>Lens</code>, <code>Lens</code></td>
+                <td><code>Lens</code></td></tr>
+            <tr><td><code>Prism</code>, <code>Iso</code></td>
+                <td><code>Prism</code></td></tr>
+            <tr><td><code>Prism</code>, <code>Prism</code></td>
+                <td><code>Prism</code></td></tr>
+            <tr><td><code>Affine</code>, <code>Affine</code></td>
+                <td><code>Affine</code></td></tr>
+            <tr><td><code>Traversal</code>, <code>Traversal</code></td>
+                <td><code>Traversal</code></td></tr>
+            <tr><td><code>Getter</code>, <code>Getter</code></td>
+                <td><code>Getter</code></td></tr>
+        </table>
+        <p>An <code>Iso</code> is a <code>Lens</code> and a <code>Prism</code> at the same time. That is why it fits next
+            to both.</p>
+    </chapter>
+    <chapter title="Pairs that fail at run time" id="failing-pairs">
+        <p>Every other pair of <code>Iso</code>, <code>Lens</code>, <code>Prism</code>, <code>Affine</code>, and
+            <code>Traversal</code> compiles, and then <code>compose</code> throws an
+            <code>UnsupportedOperationException</code>. The compiler accepts them because all five share the interface
+            <code>Optic</code>, and one form of <code>compose</code> takes any <code>Optic</code>.</p>
+        <p>Give the result its own type, for example <code>Lens&lt;Settings, Settings, Integer, Integer&gt;</code> instead
+            of <code>var</code> or <code>Optic</code>. Then a pair that cannot work does not compile either. If you keep
+            optics in constants, a wrong pair also fails when the class is loaded, not in the middle of your program.</p>
+        <p>A <code>Getter</code> is not an <code>Optic</code>. The compiler rejects it next to any other kind.</p>
+    </chapter>
+    <chapter title="Conversions for mixed pairs" id="conversions">
+        <p>Convert both sides to the same kind, then compose. An affine is enough as long as there is at most one value, and
+            a traversal covers everything.</p>
+        <table>
+            <tr><td>From, to</td>
+                <td>Write</td></tr>
+            <tr><td><code>Lens</code> or <code>Iso</code>, to <code>Affine</code></td>
+                <td><code>Affine.fromLens(lens)</code></td></tr>
+            <tr><td><code>Lens</code> or <code>Iso</code>, to <code>Traversal</code></td>
+                <td><code>Traversal.fromLens(lens)</code></td></tr>
+            <tr><td><code>Lens</code> or <code>Iso</code>, to <code>Getter</code></td>
+                <td><code>Getter.fromLens(lens)</code></td></tr>
+            <tr><td><code>Prism</code>, to <code>Affine</code></td>
+                <td><code>Affine.of</code> with <code>getOption</code>, <code>set</code></td></tr>
+            <tr><td><code>Prism</code> or <code>Affine</code>, to <code>Traversal</code></td>
+                <td><code>Traversal.of</code> with <code>getOption</code>, <code>modify</code></td></tr>
+        </table>
+        <p>In the settings of a text editor, a theme is a name or a file. The lens <code>THEME</code> reaches the theme, and
+            the prism <code>FILE</code> picks the file. Together they reach the file theme inside the settings:</p>
+        <code-block lang="java" src="regions/optics-mixed.java"/>
+        <p>Settings with a file theme get the new file through <code>THEME_FILE.set</code>. Settings with a named theme
+            come back unchanged.</p>
+        <p>For the last row of the table, the first function of <code>Traversal.of</code> is
+            <code>source -&gt; prism.getOption(source).stream()</code>, and the second one is
+            <code>prism::modify</code>.</p>
+    </chapter>
+    <chapter title="Order and names" id="order-and-names">
+        <p>The optic on the left starts at the outer object. The names join in the same order: a lens <code>window</code>
+            followed by a lens <code>width</code> has the id <code>window.width</code>. The id is a label for your logs
+            and has no effect on the result.</p>
+        <p>A <code>Finder</code> is in the same package, but it is no optic in this sense. It has <code>then</code> instead of
+            <code>compose</code> and <a href="reach-nested-values.topic">walks through stored data</a>.</p>
+    </chapter>
+</topic>

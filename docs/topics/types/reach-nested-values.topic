@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="reach-nested-values" title="Reach nested values with a finder">
+    <link-summary id="summary">Name the way to a nested value once, then read and change the value in a fix or in your own code without checking every level.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <code>Finder</code> is a path into your data that you can keep in a constant. Chain one step per level, then
+        read or change the value at the end. The following settings store the window size inside
+        <code>window</code>, and the fix raises a small width to 800.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/finder-before.json"/>
+        <code-block lang="json" src="samples/howto/finder-after.json"/>
+    </compare>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p><code>field</code> goes into an object, and <code>then</code> adds the next step.
+            <code>Rules.updateAt</code> takes a name for the rule, the format of the data, the finder, and your
+            function.</p>
+        <code-block lang="java" src="regions/howto-finder.java"/>
+        <p>The function receives the value at the end of the path, never the whole settings. It returns a width that is
+            large enough, or no number at all, as it is.</p>
+    </chapter>
+    <chapter title="Decide between a path and a finder" id="path-or-finder">
+        <p>You do not need a finder to change nested data. For a single place,
+            <a href="change-nested-data.topic">a rule with a path</a> such as
+            <code>transformFieldAt(ops, "window.width", ...)</code> does the same and is shorter. A finder pays off in
+            these cases:</p>
+        <list>
+            <li><p>Several rules or methods use the same place, and you want to name it once.</p></li>
+            <li><p>You read or change data in code that is not a rule.</p></li>
+            <li><p>A name on the way contains a dot. <code>Finder.field("editor.tabSize")</code> is one field, while a
+                path reads two.</p></li>
+        </list>
+    </chapter>
+    <chapter title="Reach an entry of a list" id="list-entry">
+        <p><code>Finder.index</code> goes to one entry of a list and counts from 0. The same finder answers whether the
+            value exists and changes it. No fix is involved here, only a <code>Dynamic</code>.</p>
+        <code-block lang="java" src="regions/finder-list-entry.java"/>
+        <p>The method <code>archive</code> returns a new <code>Dynamic</code> in which only the first path differs:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/optics/first-file-before.json"/>
+            <code-block lang="json" src="samples/howto/optics/first-file-after.json"/>
+        </compare>
+        <p>A finder leads to one entry, not to all of them. For the whole list,
+            <a href="change-every-list-entry.topic">change every entry</a> in a method.</p>
+    </chapter>
+    <chapter title="Know what happens when the way is blocked" id="blocked-way">
+        <p>A finder never throws because of the data. If a step does not fit, <code>get</code> returns Java
+            <code>null</code> and <code>getOptional</code> is empty. The two methods that change data behave like this,
+            for the path <code>window</code>, <code>width</code>:</p>
+        <table>
+            <tr><td>Data</td>
+                <td><code>update</code></td>
+                <td><code>set</code></td></tr>
+            <tr><td><code>{"window": {"width": 640}}</code></td>
+                <td>Calls your function</td>
+                <td>Replaces the width</td></tr>
+            <tr><td><code>{"window": {"width": null}}</code></td>
+                <td>Calls your function</td>
+                <td>Replaces the <code>null</code></td></tr>
+            <tr><td><code>{"window": {}}</code></td>
+                <td>No change</td>
+                <td>Adds the width</td></tr>
+            <tr><td><code>{"theme": "dark"}</code></td>
+                <td>No change</td>
+                <td>No change</td></tr>
+        </table>
+        <p>So <code>set</code> can add the last field, but it creates no parents. An index outside the list changes
+            nothing in either method. Prefer <code>update</code>, because it touches only what is there.</p>
+        <p>The type of the value is not checked. If a file has a text as width, your function gets the text.</p>
+    </chapter>
+    <chapter title="Take everything except some fields" id="remainder">
+        <p><code>Finder.remainder("version", "theme")</code> is a finder for an object without the named fields. With
+            <code>get</code>, you receive all the others as one object. With <code>set</code>, you replace all the
+            others at once, and the named ones stay. Fields that your new object does not contain are gone.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>A mistyped name is not an error. The finder then finds nothing, and the data stays as it was. Test the fix with
+            a file in which the value must change, and compare the value itself.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+        </category>
+        <category ref="reference">
+            <a href="dynamic-operations.topic">Dynamic operations</a>
+        </category>
+        <category ref="concepts">
+            <a href="optics-in-short.topic">Optics in short</a>
+        </category>
+    </seealso>
+</topic>
