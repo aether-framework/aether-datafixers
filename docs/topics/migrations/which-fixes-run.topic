@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="which-fixes-run" title="Which fixes run">
+    <link-summary id="summary">How the fixer picks fixes from two versions and a type name, in which order they run, and what happens at gaps.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The <tooltip term="fixer">fixer</tooltip> runs every fix that lies between the version of your data and the
+        target version you ask for, lowest start version first. In the following example, three fixes lead the settings of a
+        text editor from version 1 to version 4.</p>
+    <code-block lang="plantuml"><![CDATA[
+@startuml
+!pragma layout smetana
+left to right direction
+rectangle "1" as v1
+rectangle "2" as v2
+rectangle "3" as v3
+rectangle "4" as v4
+v1 --> v2 : rename-color-scheme
+v2 --> v3 : group-window
+v3 --> v4 : add-language
+@enduml
+]]></code-block>
+    <p>A file enters this line at its own version and leaves it at the version you ask for. It meets only the fixes on
+        the way.</p>
+    <table>
+        <tr><td>From the data to the target</td><td>Fixes that run</td></tr>
+        <tr><td>Version 1 to 4</td><td>All three</td></tr>
+        <tr><td>Version 3 to 4</td><td><code>add-language</code></td></tr>
+        <tr><td>Version 1 to 3</td><td><code>rename-color-scheme</code>, <code>group-window</code></td></tr>
+        <tr><td>Version 4 to 4</td><td>None, the data comes back unchanged</td></tr>
+    </table>
+    <p>Each fix receives what the fix before it returned. That is why <code>group-window</code> can rely on version 2
+        data, whatever version the file had at the start.</p>
+    <chapter title="The version and the type name come from you" id="your-input">
+        <p>The fixer never looks into the data to find out how old it is. If you pass version 3 for a file that is at
+            version 1, the first two fixes are skipped and the old field names stay. So
+            <a href="where-the-version-lives.topic">store the version</a> with the data. For files that never had one,
+            see how to <a href="start-with-existing-data.topic">start with data that has no version</a>.</p>
+        <p>The type name must match exactly. A fix registered for <code>settings</code> does not run for data
+            that you pass as <code>Settings</code>. The data comes back unchanged, without an exception.</p>
+    </chapter>
+    <chapter title="The order of the fixes" id="order">
+        <p>The start version decides the order. The order of registration matters only for fixes that share a start
+            version: the one you registered first runs first.</p>
+        <p>Two fixes from version 1 to version 2 are therefore fine if they touch different fields. If one needs the
+            result of the other, put both changes into one fix. The order is then visible in one place.</p>
+    </chapter>
+    <chapter title="Versions the fixer rejects" id="rejected-versions">
+        <p>Fixes lead forward only. They end at the current version that you gave the fixer when you created it. Two
+            calls end with an <code>IllegalArgumentException</code> before any fix runs.</p>
+        <table>
+            <tr><td>Call</td><td>Typical cause</td></tr>
+            <tr><td>A target lower than the data version</td>
+                <td>An older program opens a newer file.</td></tr>
+            <tr><td>A target higher than the current version</td>
+                <td>The current version was not raised.</td></tr>
+        </table>
+        <p>The first case happens whenever someone goes back to an older release. Compare the versions before you call
+            the fixer, and say in your own error message that the file is too new.</p>
+    </chapter>
+    <chapter title="Versions without a matching fix" id="gaps">
+        <p>The fixer does not require an unbroken chain. It runs the fixes that fit and reports a warning when they do
+            not cover the whole way. Three situations lead there.</p>
+        <chapter title="A missing step" id="missing-step">
+            <p>With fixes for 1 to 2 and for 3 to 4, nothing leads from version 2 to version 3. Both fixes run, and the
+                second one receives data of version 2. That is harmless only if version 3 changed nothing in the
+                stored data. In every other case, a fix is missing.</p>
+        </chapter>
+        <chapter title="Data between two versions" id="data-in-between">
+            <p>Suppose a fix leads from 10 to 20, the next one from 20 to 30, and a test build wrote files with version
+                15. For those files, the first fix does not run, because it starts before 15. The second one does. The
+                window is grouped, but the old color field stays:</p>
+            <compare type="top-bottom" first-title="Before, version 15" second-title="After, version 30">
+                <code-block lang="json" src="samples/howto/select/in-between-before.json"/>
+                <code-block lang="json" src="samples/howto/select/in-between-after.json"/>
+            </compare>
+            <p>Register one more fix from 15 to 20 for these files. It also runs for files that start at 10, right after
+                the first fix. Write it so that it changes nothing when its work is already done.</p>
+        </chapter>
+        <chapter title="A fix across several versions" id="long-fix">
+            <p>A fix from 1 to 3 does not run when you ask for version 2, because it ends too late. It is not a
+                shortcut either. If fixes for 1 to 2 and 2 to 3 exist as well, all three run. Lead from each version to
+                the next one, and both questions disappear.</p>
+        </chapter>
+    </chapter>
+    <chapter title="The fixes that ran for your data" id="see-the-fixes">
+        <p>A <code>DiagnosticContext</code> records what a <tooltip term="migration">migration</tooltip> did. The
+            following method prints the names of the fixes for any pair of versions.</p>
+        <code-block lang="java" src="regions/howto-select-fixes.java"/>
+        <p>For the editor settings and three pairs of versions, it prints the fixes that ran:</p>
+        <code-block lang="plain text" src="samples/howto/select/fixes-output.txt"/>
+        <p>The names come from the fixes themselves. The report also holds the data before and after each fix, see
+            <a href="see-what-a-migration-did.topic">what a migration did</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="how-a-migration-runs.topic">How a migration runs</a>
+            <a href="version-numbers.topic">How to number data versions</a>
+        </category>
+        <category ref="tasks">
+            <a href="migration-problems-and-fixes.topic">Migration problems and fixes</a>
+        </category>
+    </seealso>
+</topic>
