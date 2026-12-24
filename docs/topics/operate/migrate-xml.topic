@@ -12,8 +12,12 @@
         <code-block lang="xml" src="samples/howto/formats/xml-layout-before.xml"/>
         <code-block lang="xml" src="samples/howto/formats/xml-layout-after.xml"/>
     </compare>
-    <warning><p>A program that expects <code>version</code> or <code>width</code> as an attribute cannot read the saved file.
-        Migrate only XML files whose readers accept elements.</p></warning>
+    <p>A program that expects <code>language</code> or <code>width</code> as an attribute cannot read the saved file.
+        Migrate only XML files whose readers accept elements.</p>
+    <warning><p>Search your files first for elements with an attribute and text, such as
+        <code>&lt;zoom unit="percent"&gt;125&lt;/zoom&gt;</code>. The adapter does not support them, so do not migrate such
+        files with it.</p></warning>
+    <p>The same holds for text beside child elements, as in <code>&lt;p&gt;one &lt;b&gt;two&lt;/b&gt;&lt;/p&gt;</code>.</p>
     <chapter title="Add the XML module of Jackson" id="add-the-module">
         <p>The module brings <code>jackson-databind</code> and an XML parser with it.</p>
         <tabs group="build-tool">
@@ -35,13 +39,19 @@
         <p>The tree does not contain the name of the root element. Pass it to <code>withRootName</code>. Without it, the
             file starts with <code>&lt;ObjectNode&gt;</code>.</p>
         <code-block lang="java" src="regions/howto-format-xml.java"/>
-        <p>If the file stores its version, that number is text too. Read it with
-            <code>Integer.parseInt</code>.</p>
+        <p>The fixer holds your <a href="register-schemas-and-fixes.topic">registered fixes</a>. Create their rules with
+            the adapter for XML, for example
+            <code>Rules.renameField(JacksonXmlOps.INSTANCE, "colorScheme", "theme")</code>. A rule made with
+            <code>GsonOps</code> returns Gson data, and the mapper fails when it writes that.</p>
+        <p>Change the type name to the one of your registration, otherwise the data comes back unchanged. The versions 1
+            and 2 stand for the version of the file and the current one. If the file stores its version, read it with
+            <code>Integer.parseInt(old.path("version").asText())</code>, because the number is text too. Then <a
+            href="where-the-version-lives.topic">write the new number</a> before you save.</p>
     </chapter>
     <chapter title="Turn text into a number" id="numbers">
         <p><code>asInt</code> and <code>asBoolean</code> return an error for data that was read from XML. Read the value
-            with <code>asString</code> and parse it. This part of a fix changes a zoom of 125 percent into the
-            factor 1.25:</p>
+            with <code>asString</code> and parse it. These methods of a class that implements <code>DataFix&lt;T&gt;</code>
+            change a zoom of 125 percent into the factor 1.25:</p>
         <code-block lang="java" src="regions/howto-formats-xml-number.java"/>
         <p>The new number is written like any other text:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -54,19 +64,23 @@
     <chapter title="Handle a list with one entry" id="lists">
         <p>Repeated elements with the same name arrive as a list. If the file contains the element only once, it arrives as
             a single value. Real files have both, so a fix must handle both.</p>
-        <p>The following methods rename <code>path</code> in every <code>file</code> element:</p>
+        <p>The following methods rename <code>path</code> in every <code>file</code> element. They belong to the fix class
+            <code>XmlRenameFilePath</code>, whose <code>apply</code> method returns
+            <code>renamePaths(settings)</code>:</p>
         <code-block lang="java" src="regions/howto-formats-xml-list.java"/>
-        <p>With two <code>file</code> elements, both change:</p>
+        <p>With one <code>file</code> element, the same code changes the single value:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="xml" src="samples/howto/formats/xml-files-before.xml"/>
         <code-block lang="xml" src="samples/howto/formats/xml-files-after.xml"/>
     </compare>
-        <p>An empty list cannot be written at all: the element is missing from the file.</p>
+        <p>Repeated elements are saved next to each other. If another element stood between them, that order is lost.
+            An empty list cannot be written at all: the element is missing from the file.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Test each fix with a file that has no entry, one entry, and two entries. Then read the new file with the program
-            that uses it. Look at former attributes and namespace prefixes, because Jackson drops the prefixes. An
-            empty file ends with an exception while reading.</p>
+            that uses it. An empty file ends with an exception while reading.</p>
+        <p>Look at former attributes and namespaces: Jackson drops prefixes, <code>xmlns</code>, and the
+            <code>&lt;?xml?&gt;</code> line. Write the file as UTF-8, because the new text names no encoding.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

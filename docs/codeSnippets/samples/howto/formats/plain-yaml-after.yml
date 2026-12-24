@@ -1,5 +1,4 @@
-fontSize: 14
+zoom: 1.10
 release: "1.10"
-recent:
-- notes.md
-theme: dark
+commit: "12e4567"
+theme: "dark"

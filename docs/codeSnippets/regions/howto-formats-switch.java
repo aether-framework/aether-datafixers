@@ -1,11 +1,15 @@
-public static JsonElement load(AetherDataFixer fixer, Path folder)
+public static JsonObject load(AetherDataFixer fixer, Path folder)
         throws IOException {
-    TaggedDynamic old = new TaggedDynamic(
-            new TypeReference("settings"), read(folder));
+    Dynamic<JsonElement> settings = read(folder);
+    DataVersion stored = new DataVersion(settings.value()
+            .getAsJsonObject().get("version").getAsInt());
+    DataVersion current = fixer.currentVersion();
 
-    TaggedDynamic current = fixer.update(
-            old, new DataVersion(1), new DataVersion(2));
-    return (JsonElement) current.value().value();
+    TaggedDynamic updated = fixer.update(new TaggedDynamic(
+            new TypeReference("settings"), settings), stored, current);
+    JsonObject migrated = (JsonObject) updated.value().value();
+    migrated.addProperty("version", current.getVersion());
+    return migrated;
 }
 
 private static Dynamic<JsonElement> read(Path folder) throws IOException {

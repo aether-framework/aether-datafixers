@@ -23,10 +23,14 @@
 package de.splatgames.aether.datafixers.examples.docs.howto.formats;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonSyntaxException;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -46,15 +50,21 @@ import de.splatgames.aether.datafixers.examples.docs.howto.MigrateToml;
 import de.splatgames.aether.datafixers.examples.docs.howto.MigrateXml;
 import de.splatgames.aether.datafixers.examples.docs.howto.RenameTheme;
 import de.splatgames.aether.datafixers.examples.docs.howto.RenameThemeRule;
+import de.splatgames.aether.datafixers.examples.docs.howto.ZoomToFactor;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -72,6 +82,8 @@ class FormatDetailsTest {
         assertThat(new Gson().toJson(data)).isEqualTo("{\"title\":\"Tom\\u0027s notes\"}");
         assertThat(JsonParser.parseString("// note\n{a: 1}").toString()).isEqualTo("{\"a\":1}");
         assertThat(JsonParser.parseString("").isJsonNull()).isTrue();
+        assertThatThrownBy(() -> JsonParser.parseString("{\"a\":1"))
+                .isInstanceOf(JsonSyntaxException.class);
         assertThat(JsonParser.parseString("{\"n\":1.10,\"id\":9007199254740993}").toString())
                 .isEqualTo("{\"n\":1.10,\"id\":9007199254740993}");
     }
@@ -86,6 +98,8 @@ class FormatDetailsTest {
                 .contains("\"zoom\" : 1.10").contains("0.12345678901234567890");
         assertThat(JacksonSettings.load(fixer, "{\"colorScheme\":\"dark\",\"fontSize\":14}"))
                 .isEqualTo(new JacksonSettings.EditorSettings("dark", 14));
+        assertThatThrownBy(() -> JacksonSettings.load(fixer, "{\"fontSize\":14,\"lastFile\":\"a.md\"}"))
+                .isInstanceOf(UnrecognizedPropertyException.class);
         assertThatThrownBy(() -> JacksonSettings.load(fixer, "{\"fontSize\":14} {}"))
                 .isInstanceOf(IOException.class);
         assertThat(JacksonJsonOps.INSTANCE.mapper().readTree("{\"a\":1} {}")).hasToString("{\"a\":1}");
@@ -103,6 +117,20 @@ class FormatDetailsTest {
         assertThatThrownBy(() -> MigrateSnakeYaml.migrate(fixer, "a: 1\n---\nb: 2"))
                 .hasMessageContaining("expected a single document");
         assertThat((Object) new Yaml().load("")).isNull();
+        assertThat(MigrateSnakeYaml.migrate(fixer, "a: 01234\nb: \"01234\"\nc: 0.12345678901234567890"))
+                .isEqualTo("a: 668\nb: '01234'\nc: 0.12345678901234568\n");
+        assertThat((Object) new Yaml(new SafeConstructor(new LoaderOptions())).load("2024-01-02"))
+                .isInstanceOf(Date.class);
+    }
+
+    @Test
+    void snakeYamlNullNeedsWrapForFixesWithoutRules() {
+        Dynamic<Object> plain = new Dynamic<>(SnakeYamlOps.INSTANCE, new Yaml().load("colorScheme: null"));
+        TaggedDynamic settings = new TaggedDynamic(DocsMigrations.SETTINGS, plain);
+
+        assertThat(fixer.update(settings, new DataVersion(1), new DataVersion(2)).value().value())
+                .hasToString("{colorScheme=null}");
+        assertThat(MigrateSnakeYaml.migrate(fixer, "colorScheme: null")).isEqualTo("theme: null\n");
     }
 
     @Test
@@ -115,12 +143,23 @@ class FormatDetailsTest {
                 .hasToString("{\"a\":1}");
         assertThat(JacksonYamlOps.INSTANCE.mapper().readTree("at: 12:30\nday: 2024-01-02"))
                 .hasToString("{\"at\":\"12:30\",\"day\":\"2024-01-02\"}");
+        assertThat(MigrateJacksonYaml.migrate(fixer,
+                "a: yes\nb: 1.10\nc: 01234\nd: 0.12345678901234567890"))
+                .isEqualTo("---\na: true\nb: 1.1\nc: 668\nd: 0.12345678901234568\n");
     }
 
     @Test
-    void jacksonYamlWritesFewQuotes() throws Exception {
-        assertThat(PlainYaml.migrate(fixer, DocsFiles.text("howto/formats/plain-yaml-before.yml")))
-                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/plain-yaml-after.yml"));
+    void ownYamlMapperKeepsTextAndDecimals() throws Exception {
+        String before = DocsFiles.text("howto/formats/plain-yaml-before.yml");
+        String after = DocsFiles.text("howto/formats/plain-yaml-after.yml");
+        assertThat(PlainYaml.migrate(fixer, before)).isEqualToIgnoringNewLines(after);
+
+        String text = "a: \"0x1F\"\nb: \"1e3\"\nc: \"1_000\"\nd: \"12:30\"\n"
+                + "e: \"2024-01-02\"\nf: \"yes\"\ng: \"01234\"\n";
+        assertThat(PlainYaml.migrate(fixer, text)).isEqualTo(text);
+        assertThat(MigrateJacksonYaml.migrate(fixer, text)).isEqualTo("---\n" + text);
+        Map<String, Object> values = new Yaml().load(PlainYaml.migrate(fixer, text));
+        assertThat(values.values()).allMatch(String.class::isInstance);
     }
 
     @Test
@@ -132,6 +171,9 @@ class FormatDetailsTest {
         assertThatThrownBy(() -> JacksonTomlOps.INSTANCE.mapper().readTree("a = 1\na = 2"))
                 .isInstanceOf(IOException.class);
         assertThat(JacksonTomlOps.INSTANCE.mapper().readTree("")).hasToString("{}");
+        assertThat(JacksonTomlOps.INSTANCE.mapper().readTree("# theme = 'dark'")).hasToString("{}");
+        assertThat(MigrateToml.migrate(fixer, "a = 0.12345678901234567891"))
+                .contains("0.12345678901234567891");
     }
 
     @Test
@@ -145,6 +187,28 @@ class FormatDetailsTest {
                 .isEqualTo("<settings><b/></settings>");
         assertThatThrownBy(() -> JacksonXmlOps.INSTANCE.mapper().readTree(""))
                 .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void xmlTextBesideAnAttributeHasNoName() throws Exception {
+        assertThat(new XmlMapper().readTree("<settings><zoom unit=\"percent\">125</zoom></settings>"))
+                .hasToString("{\"zoom\":{\"unit\":\"percent\",\"\":\"125\"}}");
+    }
+
+    @Test
+    void xmlLosesOrderAndNamespaces() throws Exception {
+        assertThat(MigrateXml.migrate(fixer, "<?xml version=\"1.0\"?><settings xmlns=\"urn:x\" "
+                + "xmlns:e=\"urn:e\"><e:a>1</e:a><b>2</b><e:a>3</e:a></settings>"))
+                .isEqualToIgnoringNewLines("<settings>\n  <a>1</a>\n  <a>3</a>\n  <b>2</b>\n</settings>");
+    }
+
+    @Test
+    void xmlCannotKeepEveryJsonValue() throws Exception {
+        String xml = JacksonXmlOps.INSTANCE.mapper().writer().withRootName("settings")
+                .writeValueAsString(JacksonJsonOps.INSTANCE.mapper()
+                        .readTree("{\"n\":14,\"one\":[\"a\"],\"none\":[],\"empty\":null}"));
+        assertThat(JacksonXmlOps.INSTANCE.mapper().readTree(xml))
+                .hasToString("{\"n\":\"14\",\"one\":\"a\",\"empty\":\"\"}");
     }
 
     @Test
@@ -170,8 +234,8 @@ class FormatDetailsTest {
         assertThat(MigrateXml.migrate(rename, DocsFiles.text("howto/formats/xml-files-before.xml")))
                 .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/xml-files-after.xml"));
         assertThat(MigrateXml.migrate(rename,
-                "<settings><file><path>notes.md</path></file></settings>"))
-                .contains("<location>notes.md</location>");
+                "<settings><file><path>notes.md</path></file><file><path>todo.md</path></file></settings>"))
+                .contains("<location>notes.md</location>").contains("<location>todo.md</location>");
         assertThat(MigrateXml.migrate(rename, "<settings><zoom>1</zoom></settings>"))
                 .contains("<zoom>1</zoom>");
     }
@@ -200,8 +264,21 @@ class FormatDetailsTest {
         assertThat(plain.value().value()).isInstanceOf(JsonNode.class);
         assertThatThrownBy(() -> JacksonYamlOps.INSTANCE.mapper()
                 .writeValueAsString(mixed.value().value())).isInstanceOf(IOException.class);
+        for (ObjectMapper mapper : List.of(JacksonJsonOps.INSTANCE.mapper(),
+                JacksonTomlOps.INSTANCE.mapper(), JacksonXmlOps.INSTANCE.mapper())) {
+            assertThatThrownBy(() -> mapper.writeValueAsString(mixed.value().value()))
+                    .isInstanceOf(IOException.class);
+        }
         assertThat(new Yaml().dump(mixed.value().value()))
                 .contains("com.google.gson.JsonObject").doesNotContain("dark");
+    }
+
+    @Test
+    void aJacksonRuleDoesNotWorkWithGson() {
+        String saved = GsonSettings.migrate(ruleFor(JacksonJsonOps.INSTANCE), "{\"colorScheme\":\"dark\"}");
+
+        assertThat(JsonParser.parseString(saved).getAsJsonObject().has("theme")).isFalse();
+        assertThat(saved).contains("_children");
     }
 
     @Test
@@ -214,8 +291,20 @@ class FormatDetailsTest {
         assertThat(SettingsLoader.load(gson, folder)).isEqualTo(expected);
         assertThat(SettingsLoader.load(gson, folder).toString()).contains("\"fontSize\":14,");
 
-        Files.writeString(folder.resolve("settings.json"), "{\"colorScheme\":\"light\"}");
-        assertThat(SettingsLoader.load(gson, folder)).hasToString("{\"theme\":\"light\"}");
+        Files.writeString(folder.resolve("settings.json"), "{\"version\":1,\"colorScheme\":\"light\"}");
+        assertThat(SettingsLoader.load(gson, folder)).hasToString("{\"version\":2,\"theme\":\"light\"}");
+    }
+
+    @Test
+    void convertedDataIsNotMigratedAgain(@TempDir Path folder) throws Exception {
+        AetherDataFixer zoom = DocsMigrations.fixer(ZoomToFactor::new);
+        Files.writeString(folder.resolve("settings.yml"), "version: 1\nzoom: 125\n");
+
+        JsonObject first = SettingsLoader.load(zoom, folder);
+        assertThat(first).isEqualTo(JsonParser.parseString("{\"version\":2,\"zoom\":1.25}"));
+
+        Files.writeString(folder.resolve("settings.json"), first.toString());
+        assertThat(SettingsLoader.load(zoom, folder)).isEqualTo(first);
     }
 
     @Test
@@ -236,6 +325,8 @@ class FormatDetailsTest {
         assertThat(JacksonJsonOps.INSTANCE.createInt(5)).isNotEqualTo(JacksonJsonOps.INSTANCE.createLong(5));
         assertThat(SnakeYamlOps.INSTANCE.createInt(5)).isNotEqualTo(SnakeYamlOps.INSTANCE.createLong(5));
         assertThat(JsonParser.parseString("1")).isEqualTo(JsonParser.parseString("1.0"));
+        assertThat(JsonParser.parseString("9007199254740993"))
+                .isEqualTo(JsonParser.parseString("9007199254740992"));
     }
 
     @Test

@@ -10,14 +10,15 @@
         format of its ops, whatever came in.</p>
     <table>
         <tr><td>Your files</td><td>Your library</td><td>Ops for the fixes</td></tr>
-        <tr><td>JSON</td><td>Gson</td><td><code>GsonOps</code></td></tr>
-        <tr><td>JSON, read with Jackson</td><td>Jackson</td><td><code>JacksonJsonOps</code></td></tr>
-        <tr><td>YAML</td><td>SnakeYAML</td><td><code>SnakeYamlOps</code></td></tr>
-        <tr><td>YAML, read with Jackson</td><td>Jackson</td><td><code>JacksonYamlOps</code></td></tr>
-        <tr><td>TOML</td><td>Jackson</td><td><code>JacksonTomlOps</code></td></tr>
-        <tr><td>XML</td><td>Jackson</td><td><code>JacksonXmlOps</code></td></tr>
+        <tr><td><a href="migrate-json-with-gson.topic">JSON, read with Gson</a></td><td>Gson</td><td><code>GsonOps</code></td></tr>
+        <tr><td><a href="migrate-json-with-jackson.topic">JSON, read with Jackson</a></td><td>Jackson</td><td><code>JacksonJsonOps</code></td></tr>
+        <tr><td><a href="migrate-yaml-with-snakeyaml.topic">YAML, read with SnakeYAML</a></td><td>SnakeYAML</td><td><code>SnakeYamlOps</code></td></tr>
+        <tr><td><a href="migrate-yaml-with-jackson.topic">YAML, read with Jackson</a></td><td>Jackson</td><td><code>JacksonYamlOps</code></td></tr>
+        <tr><td><a href="migrate-toml.topic">TOML</a></td><td>Jackson</td><td><code>JacksonTomlOps</code></td></tr>
+        <tr><td><a href="migrate-xml.topic">XML</a></td><td>Jackson</td><td><code>JacksonXmlOps</code></td></tr>
     </table>
-    <p>All six come with <code>%codec%</code>. The format library itself does not: your build has to name it.</p>
+    <p>All six come with <code>%codec%</code>. The format library itself does not: <a
+        href="install.topic" anchor="format-library">add the library for your format</a> to your build.</p>
     <chapter title="Why a fix is tied to one format" id="one-format">
         <p>Datafixers does not read or write text. Your library parses the file into its own tree, for example a
             <code>JsonElement</code>. The ops tell a rule how to look into that tree and how to build new parts of it.</p>
@@ -33,8 +34,8 @@
             <tr><td>a rule with <code>GsonOps</code></td><td><code>JsonObject</code></td><td>no</td></tr>
             <tr><td>only methods of <code>Dynamic</code></td><td><code>JsonNode</code></td><td>yes</td></tr>
         </table>
-        <warning><p>With SnakeYAML, the second case ends without an error: the saved file contains the name of a Gson class
-            and none of the settings.</p></warning>
+        <warning><p>If you use SnakeYAML, a rule with <code>GsonOps</code> ends without an error. The saved file contains the
+            name of a Gson class and none of the settings.</p></warning>
         <p>The compiler does not warn about it either. Use the same ops in the fixes and in the code that reads
             the file, and test with a file on disk.</p>
     </chapter>
@@ -52,18 +53,22 @@
             new format.</p>
     </chapter>
     <chapter title="Two YAML libraries" id="yaml">
-        <p>Both YAML adapters read ordinary settings files. They differ on files that people write by hand.</p>
         <p>Use SnakeYAML if a file might contain anchors and aliases, the <code>&amp;font</code> and <code>*font</code> of
             YAML. SnakeYAML replaces an alias by the value it stands for. Jackson does not do that in a tree: the
             alias arrives as the text <code>font</code>, and the value is lost when you save.</p>
+        <p>The two also disagree about values without quotes. Jackson keeps <code>12:30</code> and
+            <code>2024-01-02</code> as text. SnakeYAML turns the first into the number 750 and the second into a date.
+            Both read <code>yes</code> as <code>true</code> and <code>01234</code> as 668.</p>
         <p>Use Jackson if your application reads the same files into Java classes with it, and the files contain no
             aliases. Then one mapper serves both.</p>
     </chapter>
     <chapter title="A format for a new file" id="new-file">
-        <p>A format decides which values a fix can tell apart. This matters only if you are still free to choose.</p>
-        <p>JSON has the fewest surprises: numbers, booleans, text, and <code>null</code> each arrive as what they are.
-            TOML has no <code>null</code>, and dates come back as text. In XML every value is text, so a
-            fix has to turn <code>"14"</code> into a number itself.</p>
+        <p>If you are still free to choose, JSON has the fewest surprises: numbers, booleans, text, and
+            <code>null</code> each keep their kind. Only long decimals need a setting if you use Jackson. TOML has no
+            <code>null</code>, and dates come back as text. In XML every value is text, so a fix has to turn <code>"14"</code> into a number itself.</p>
+        <p>XML has two more surprises. A list with one entry arrives as a single value, and saving turns attributes into
+            elements. Saving TOML writes tables such as <code>[window]</code> as single lines. Another program that
+            reads the file has to accept that.</p>
         <p>No adapter keeps comments, blank lines, or quoting. If people edit the file and expect their comments to
             survive an update, no choice in the table helps. <a href="format-adapters-compared.topic">Format
             adapters compared</a> lists what each format keeps.</p>
