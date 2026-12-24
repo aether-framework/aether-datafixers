@@ -589,6 +589,8 @@ def load_generator_module(path: Path, name: str) -> object:
     specification = importlib.util.spec_from_file_location(name, path)
     if specification is None or specification.loader is None:
         raise ImportError(f"cannot load {path}")
+    # Writers run this in parallel in their working tree; no compiled copy of a script may stay behind there.
+    sys.dont_write_bytecode = True
     module = importlib.util.module_from_spec(specification)
     sys.modules[name] = module
     specification.loader.exec_module(module)
@@ -1525,8 +1527,13 @@ def validate_code(document: Document, root: Path) -> list[Finding]:
             block.attrs.get("collapsible") != "true" or not block.attrs.get("collapsed-title", "").strip()
         ):
             found.append(finding(document, block, "code-lines", f"code has {len(lines)} lines; limit is {limit}", False))
-        if any(len(line) > 100 for line in lines):
-            found.append(finding(document, block, "code-width", "code contains a line over 100 characters", False))
+        # Printed output cannot be wrapped; everything else can.
+        widest = max((len(line) for line in lines), default=0)
+        if widest > 80:
+            found.append(finding(
+                document, block, "code-width", f"code has a line of {widest} characters; 80 fit the column, 100 is the limit",
+                widest <= 100 or language == "plain text",
+            ))
         code_like_source = source is None or PurePosixPath(source).parts[0] == "regions"
         if any(
             re.match(r"^(?:\$ |> |C:\\>)", line)

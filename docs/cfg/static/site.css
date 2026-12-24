@@ -17,3 +17,8 @@
 
 /* The same date is also printed under the page title. */
 .sub-title--related-h1 .sub-title__edit-info { display: none; }
+
+/* Lines of up to 80 characters fit the text column without a scroll bar at this size. */
+.code-block pre,
+.code-comparer code,
+.code-block code { font-size: 13.4px; }

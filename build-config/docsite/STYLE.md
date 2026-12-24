@@ -308,7 +308,7 @@ or `Version 1` and `Version 2`.
   unknown to the builder) `[gate]`.
 - At most 30 lines on how-to, concept, and reference pages, 60 on the others; longer blocks are `collapsible="true"` with
   a `collapsed-title` `[gate]`.
-- Lines up to 75 characters fit the column; 100 is the limit `[gate]`.
+- Lines up to 80 characters fit the column `[warn]`; 100 is the limit, except for printed output `[gate]`.
 - No `...`, no line numbers, no `$ ` typed into the code (use `prompt="$"`) `[gate]`. No foo, bar, MyClass `[gate]`.
 - Versions and coordinates are variables: `%version%`, `%group%:%core%` `[gate]`. Inside a code block they work only with
   `ignore-vars="false"`.
