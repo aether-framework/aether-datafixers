@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto.trouble;
 
+// @start region="trouble-explain-imports"
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
@@ -29,6 +30,7 @@ import de.splatgames.aether.datafixers.api.diagnostic.FixExecution;
 import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
+// @end
 
 public final class ExplainMigration {
 

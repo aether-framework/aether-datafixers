@@ -10,10 +10,14 @@
     <chapter title="The migration runs and nothing changes" id="nothing-changes">
         <p>First look at the object that <code>update</code> returns. It is a new one. The data you passed in stays as it
             was, and so does the file, until you save the result.</p>
-        <p>If the returned data is old too, let a <code>DiagnosticContext</code> record the run. The following method
-            prints which fixes ran and whether the data was different afterwards.</p>
+        <p>If the returned data is old too, let a <code>DiagnosticContext</code> record the run. The method <code>explain</code>
+            prints which fixes ran and whether the data was different afterwards. It needs these imports:</p>
+        <code-block lang="java" src="regions/trouble-explain-imports.java" collapsible="true"
+                    collapsed-title="Imports for explain"/>
+        <p>Put the two methods into any class of your project. For the other samples,
+            <a href="packages-for-imports.topic">look up the packages</a>.</p>
         <code-block lang="java" src="regions/trouble-explain.java"/>
-        <p>Call it with your fixer, the old data, and the two versions, for example
+        <p>Call <code>explain</code> with your fixer, the old data, and the two versions, for example
             <code>explain(fixer, data, 1, 2)</code>. Here is the output of four runs. The first one works. The others have
             a type name with a capital letter, a field with another spelling, and a rule for another type:</p>
         <code-block lang="plain text" src="samples/howto/trouble/explain-output.txt"/>
@@ -142,12 +146,12 @@
     <chapter title="Missing type for reference: TypeReference{id='settings'}" id="missing-type">
         <p>A fix with rules needs a schema that knows the type name. Look at the schema of the version from which the fix
             starts. Its <code>registerTypes</code> does not register <code>settings</code>, or spells it differently.</p>
-        <p>One line there is enough: <code>registerType(SETTINGS, DSL.remainder())</code>. The complete class is in
-            <a href="when-you-need-a-schema.topic">When you need a schema</a>.</p>
+        <p>One line there is enough: <code>registerType(SETTINGS, DSL.remainder())</code>.</p>
     </chapter>
     <chapter title="No schema found for version: DataVersion{version=1}" id="missing-schema">
-        <p>A fix with rules starts or ends at a version for which <code>registerSchemas</code> has no schema. Register
-            one for every data version. One class can serve several of them if you pass the version to its
+        <p>A fix with rules asked for the schema of this version, and <code>registerSchemas</code> has none for it. Register
+            one for every data version, not only for the one in the message: a missing schema does not always lead to this
+            error. One class can serve several of them if you pass the version to its
             constructor.</p>
         <p>The fixer looks for schemas only when a fix runs. The program therefore starts, and the message appears with the
             first old file. Migrate one old file of every version in a test to find it earlier.</p>
