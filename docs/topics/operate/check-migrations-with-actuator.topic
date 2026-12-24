@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="check-migrations-with-actuator" title="Check migrations with Actuator">
+    <link-summary id="summary">See in a running Spring Boot application which data version it migrates to and what the last recorded migration changed.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Add Spring Boot Actuator and expose the endpoint <code>datafixers</code>. It shows the current data version of the
+        running application, for example to confirm that a new release is active.</p>
+    <code-block lang="json" src="samples/spring/endpoint.json"/>
+    <p>This is the answer of <code>GET /actuator/datafixers</code> for an application with one bootstrap. The name
+        <code>default</code> is the domain that the starter gives it.</p>
+    <chapter title="Expose the endpoint" id="expose-the-endpoint">
+        <p>Add <code>spring-boot-starter-actuator</code> from the group <code>org.springframework.boot</code> to your
+            build. Spring Boot exposes only <code>health</code> over HTTP by default, so list the endpoints you want:</p>
+        <code-block lang="yaml">management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,datafixers</code-block>
+        <p>Until then, the address answers with status 404. The endpoint shows type and field names of your data. Protect
+            it like the other endpoints of your application.</p>
+    </chapter>
+    <chapter title="See what the last migration changed" id="last-migration">
+        <p>The endpoint can show the field changes of the last migration, but only if that migration recorded them. Add
+            <code>withDiagnostics()</code> to the call:</p>
+        <code-block lang="java" src="regions/spring-diagnostics.java"/>
+        <p>Afterwards, <code>GET /actuator/datafixers/default</code> contains the recorded operations:</p>
+        <code-block lang="json" src="samples/spring/endpoint-diagnostics.json"/>
+        <p>The field names appear here, the stored values do not. The application keeps one report per domain in
+            memory. The next recorded migration replaces it, and a restart deletes it. A failed migration leaves no
+            report.</p>
+        <p>Recording costs time on every call. Use it for a sample of the documents or while you look for a problem.</p>
+    </chapter>
+    <chapter title="Know what the health check says" id="health">
+        <p>The starter adds the component <code>dataFixer</code> to the health endpoint.
+            <code>GET /actuator/health/dataFixer</code> returns:</p>
+        <code-block lang="json" src="samples/spring/health.json"/>
+        <p>You see the details only if <code>management.endpoint.health.show-details</code> allows it.
+            <code>UP</code> means that the fixer exists. The component stays <code>UP</code> when migrations fail, so do not use it as an
+            alarm for broken documents. <a href="measure-migrations.topic">Count the failures</a> instead.</p>
+    </chapter>
+    <chapter title="Check a running release" id="check-a-running-release">
+        <p>Ask the application for its version after a deployment:</p>
+        <code-block lang="shell">curl localhost:8080/actuator/datafixers</code-block>
+        <p><code>currentVersion</code> must be the version of your newest fix. If it is lower,
+            <code>CURRENT_VERSION</code> was not raised, or a property overrides it. The number says nothing about your
+            stored documents. To see their versions, query the column in which you store them.</p>
+    </chapter>
+    <seealso>
+        <category ref="reference">
+            <a href="actuator-and-metrics-output.topic"/>
+            <a href="spring-boot-properties.topic"/>
+        </category>
+    </seealso>
+</topic>

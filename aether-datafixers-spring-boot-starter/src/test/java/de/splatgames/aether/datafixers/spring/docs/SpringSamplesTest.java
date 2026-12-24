@@ -27,7 +27,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
@@ -36,6 +35,7 @@ import de.splatgames.aether.datafixers.spring.actuator.DataFixerEndpoint;
 import de.splatgames.aether.datafixers.spring.docs.domains.ProfileMigrator;
 import de.splatgames.aether.datafixers.spring.docs.domains.UserDataConfiguration;
 import de.splatgames.aether.datafixers.spring.docs.settings.MigrationConfiguration;
+import de.splatgames.aether.datafixers.spring.docs.settings.RecordedMigration;
 import de.splatgames.aether.datafixers.spring.docs.settings.SettingsMigrations;
 import de.splatgames.aether.datafixers.spring.docs.settings.SettingsRepository;
 import de.splatgames.aether.datafixers.spring.docs.settings.SettingsService;
@@ -156,8 +156,7 @@ class SpringSamplesTest {
             assertThat(json(endpoint.summary())).isEqualTo(json("endpoint.json"));
             assertThat(json(endpoint.domainDetails("default"))).isEqualTo(json("endpoint-domain.json"));
 
-            context.getBean(MigrationService.class).migrate(settings())
-                    .from(1).toLatest().withDiagnostics(DiagnosticOptions.defaults()).execute();
+            RecordedMigration.migrate(context.getBean(MigrationService.class), settings(), 1);
             final ObjectNode details = (ObjectNode) json(endpoint.domainDetails("default"));
             final ObjectNode expected = (ObjectNode) json("endpoint-diagnostics.json");
             ((ObjectNode) details.get("lastDiagnostics"))

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="actuator-and-metrics-output" title="Actuator and metrics output">
+    <link-summary id="summary">JSON of the datafixers endpoint, the health and info entries, and the names, types, and tags of all migration meters.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The starter adds one endpoint, one health component, one info entry, and four meters to Spring Boot Actuator.</p>
+    <table>
+        <tr><td>Request</td><td>Answer</td></tr>
+        <tr><td><code>GET /actuator/datafixers</code></td><td>All domains with their current version</td></tr>
+        <tr><td><code>GET /actuator/datafixers/NAME</code></td><td>One domain and its last recorded migration</td></tr>
+        <tr><td><code>GET /actuator/health/dataFixer</code></td><td>The health component</td></tr>
+        <tr><td><code>GET /actuator/info</code></td><td>The entry <code>aether-datafixers</code> among others</td></tr>
+        <tr><td><code>GET /actuator/metrics/METER</code></td><td>One meter</td></tr>
+    </table>
+    <p>Each of them must be <a href="check-migrations-with-actuator.topic">exposed in the configuration</a>. The examples
+        come from an application with one bootstrap, whose domain is called <code>default</code>.</p>
+    <chapter title="All domains" id="all-domains">
+        <p><code>GET /actuator/datafixers</code> has one entry per domain. The order of the domains is not fixed.</p>
+        <code-block lang="json" src="samples/spring/endpoint.json"/>
+    </chapter>
+    <chapter title="One domain" id="one-domain">
+        <p><code>GET /actuator/datafixers/default</code> answers with status 404 if the domain does not exist. Before the first
+            recorded migration, <code>lastDiagnostics</code> is <code>null</code>.</p>
+        <code-block lang="json" src="samples/spring/endpoint-domain.json"/>
+        <p>After a successful migration with <code>withDiagnostics()</code>, it holds the report of that migration:</p>
+        <code-block lang="json" src="samples/spring/endpoint-diagnostics.json"/>
+        <p>The fields that need an explanation are these:</p>
+        <table>
+            <tr><td>Field</td><td>Meaning</td></tr>
+            <tr><td><code>currentVersion</code></td><td>Version to which <code>toLatest()</code> migrates</td></tr>
+            <tr><td><code>status</code></td><td><code>UP</code> if the fixer exists, also after failed migrations</td></tr>
+            <tr><td><code>lastDiagnostics.durationMs</code></td><td>Whole milliseconds, so a fast migration shows 0</td></tr>
+            <tr><td><code>lastDiagnostics.fixCount</code></td><td>Number of fixes that ran</td></tr>
+            <tr><td><code>fieldOperations.type</code></td><td>Kind of change, such as <code>RENAME</code></td></tr>
+            <tr><td><code>fieldOperations.target</code></td><td>New name or place, <code>null</code> if the operation has
+                none</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Health and info" id="health-and-info">
+        <p><code>GET /actuator/health/dataFixer</code> lists each domain with two flat keys. In
+            <code>GET /actuator/health</code>, the same object stands under <code>components.dataFixer</code>.</p>
+        <code-block lang="json" src="samples/spring/health.json"/>
+        <p><code>GET /actuator/info</code> contains the same versions in another shape:</p>
+        <code-block lang="json" src="samples/spring/info.json"/>
+    </chapter>
+    <chapter title="Meters" id="meters">
+        <p>All names start with <code>aether.datafixers.migrations</code>. A meter exists after the first migration that it
+            counts.</p>
+        <table>
+            <tr><td>Name after the prefix</td><td>Type</td><td>Tags</td><td>Counts</td></tr>
+            <tr><td><code>.success</code></td><td>Counter</td><td><code>domain</code></td><td>Successful migrations</td></tr>
+            <tr><td><code>.failure</code></td><td>Counter</td><td><code>domain</code>, <code>error_type</code></td><td>Failed migrations</td></tr>
+            <tr><td><code>.duration</code></td><td>Timer</td><td><code>domain</code></td><td>Both, with their time</td></tr>
+            <tr><td><code>.version.span</code></td><td>Distribution summary</td><td><code>domain</code></td><td>Both, with the distance between the two versions</td></tr>
+        </table>
+        <p>The distance is the difference of the numbers. From version 100 to 300 it is 200, whatever number of fixes ran.
+            Calls that throw because of a missing version or an unknown domain are not counted.</p>
+    </chapter>
+    <chapter title="Error types" id="error-types">
+        <p>The tag <code>error_type</code> has one of six values, chosen by the exception that ended the migration.</p>
+        <table>
+            <tr><td>Value</td><td>Exception</td></tr>
+            <tr><td><code>fix_error</code></td><td><code>FixException</code></td></tr>
+            <tr><td><code>decode_error</code></td><td><code>DecodeException</code></td></tr>
+            <tr><td><code>encode_error</code></td><td><code>EncodeException</code></td></tr>
+            <tr><td><code>registry_error</code></td><td><code>RegistryException</code></td></tr>
+            <tr><td><code>datafixer_error</code></td><td>Any other <code>DataFixerException</code></td></tr>
+            <tr><td><code>unknown_error</code></td><td>Everything else, such as the <code>IllegalArgumentException</code> for a
+                wrong version range</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Prometheus names" id="prometheus-names">
+        <p>The Prometheus registry of Micrometer changes the names. The common prefix is
+            <code>aether_datafixers_migrations</code>.</p>
+        <table>
+            <tr><td>Meter</td><td>Series after the prefix</td></tr>
+            <tr><td><code>.success</code></td><td><code>_success_total</code></td></tr>
+            <tr><td><code>.failure</code></td><td><code>_failure_total</code></td></tr>
+            <tr><td><code>.duration</code></td><td><code>_duration_seconds_count</code>, <code>_sum</code>, <code>_max</code></td></tr>
+            <tr><td><code>.version.span</code></td><td><code>_version_span_count</code>, <code>_sum</code>, <code>_max</code></td></tr>
+        </table>
+        <p>Series that end in <code>_bucket</code> exist only with
+            <a href="measure-migrations.topic" anchor="measure-the-duration">a histogram for the duration</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="reference">
+            <a href="spring-boot-properties.topic"/>
+        </category>
+    </seealso>
+</topic>

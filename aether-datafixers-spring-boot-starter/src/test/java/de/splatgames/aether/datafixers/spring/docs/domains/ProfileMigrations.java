@@ -31,7 +31,9 @@ import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 public final class ProfileMigrations implements DataFixerBootstrap {
 
     public static final TypeReference PROFILE = new TypeReference("profile");
+    // @start region="spring-current-version"
     public static final DataVersion CURRENT_VERSION = new DataVersion(5);
+    // @end
 
     private SchemaRegistry schemas;
 

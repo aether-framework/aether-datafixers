@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="set-up-spring-boot" title="Set up Datafixers in Spring Boot">
+    <link-summary id="summary">Add the starter, declare your migrations as a bean, and test in a Spring Boot test that an old document is migrated.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Add the starter and declare your <tooltip term="bootstrap">bootstrap</tooltip> as a bean. You then inject a
+        <code>MigrationService</code>. The example is a service that stores settings as JSON documents, and
+        <code>colorScheme</code> became <code>theme</code>:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/spring/settings-before.json"/>
+        <code-block lang="json" src="samples/spring/settings-after.json"/>
+    </compare>
+    <chapter title="Add the starter" id="add-the-starter">
+        <p>The starter supports Spring Boot 3.x. It brings the core and the format adapters with it, but no format library. Add the one that your
+            fixes are written for, here Gson. Spring Boot manages its version.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>%group%</groupId>
+    <artifactId>%spring-starter%</artifactId>
+    <version>%version%</version>
+</dependency>
+<dependency>
+    <groupId>com.google.code.gson</groupId>
+    <artifactId>gson</artifactId>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
+    implementation("%group%:%spring-starter%:%version%")
+    implementation("com.google.code.gson:gson")
+}]]></code-block>
+            </tab>
+        </tabs>
+        <p>A web application usually has Jackson already. You can write the fixes for Jackson instead and leave Gson out,
+            see <a href="migrate-json-with-jackson.topic">how to migrate JSON with Jackson</a>.</p>
+    </chapter>
+    <chapter title="Give the bootstrap a current version" id="current-version">
+        <p>The starter reads the current version of your data from a constant in the bootstrap. It must be
+            <code>public static</code>, be called <code>CURRENT_VERSION</code>, and have the type
+            <code>DataVersion</code>.</p>
+        <code-block lang="java" src="regions/spring-bootstrap.java"/>
+        <p>The class uses one schema class for both versions and one fix. They contain nothing that is specific to
+            Spring:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p>The fix renames the field:</p>
+        <code-block lang="java" src="regions/howto-rename-field.java"/>
+        <p>When you add a fix to version 3, raise the constant to 3. Otherwise the new fix does not run.</p>
+    </chapter>
+    <chapter title="Declare the bootstrap as a bean" id="declare-the-bean">
+        <p>One bean is enough. The starter finds it by its type.</p>
+        <code-block lang="java" src="regions/spring-configuration.java"/>
+        <p>At startup, the log shows the version that the starter found:</p>
+        <code-block lang="plain text">AetherDataFixer created with current version: 2</code-block>
+    </chapter>
+    <chapter title="Check that an old document is migrated" id="check">
+        <p>This test starts the application, injects the service, and migrates one version 1 document. It compares the
+            data, because a wrong type name or version does not cause an exception.</p>
+        <code-block lang="java" src="regions/spring-context-test.java"/>
+        <p>If the document comes back with <code>colorScheme</code>, look at the type name and at the version in
+            <code>from</code>. The other startup and runtime errors are in
+            <a href="spring-boot-problems-and-fixes.topic">Spring Boot problems and fixes</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-documents-in-a-service.topic"/>
+            <a href="use-several-domains.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="spring-boot-properties.topic"/>
+        </category>
+    </seealso>
+</topic>

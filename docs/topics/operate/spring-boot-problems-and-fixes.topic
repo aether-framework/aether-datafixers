@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="spring-boot-problems-and-fixes" title="Spring Boot problems and fixes">
+    <link-summary id="summary">Find the cause of startup errors, unknown domains, missing endpoints, and unchanged documents in a Spring Boot application.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Find the message or the behavior you see. The first four entries stop the application at startup, the others
+        appear while it runs.</p>
+    <chapter title="required a bean of type 'MigrationService' that could not be found" id="no-migration-service">
+        <p>The starter creates the service only if a fixer exists, and a fixer only if it can choose a bootstrap. Start the
+            application with <code>--debug</code>: the report in the log names the condition that failed for
+            <code>DataFixerAutoConfiguration</code>. These are the causes, the most likely first:</p>
+        <list>
+            <li><p>No bean of type <code>DataFixerBootstrap</code> exists. Declare one, and check that its configuration class
+                is in a package that Spring scans.</p></li>
+            <li><p>Several bootstrap beans exist, but no fixer bean. <a href="use-several-domains.topic">Declare one fixer
+                per domain</a>.</p></li>
+            <li><p><code>aether.datafixers.enabled</code> is <code>false</code> in the active profile.</p></li>
+        </list>
+    </chapter>
+    <chapter title="Cannot determine current version for domain 'default'" id="no-current-version">
+        <p>The bootstrap has no usable constant, and no property replaces it. The constant must be exactly this, in a
+            public class:</p>
+        <code-block lang="java" src="regions/spring-current-version.java"/>
+        <p>An <code>int</code>, a private field, or another name such as <code>CURRENT</code> does not count. If you cannot
+            change the class, set <code>aether.datafixers.domains.default.current-version</code>.</p>
+    </chapter>
+    <chapter title="required a single bean, but 6 were found" id="several-ops">
+        <p>Your code injects <code>DynamicOps&lt;?&gt;</code>. The starter creates one bean for each format library on the class
+            path, so Spring cannot choose. Inject the class you need, such as <code>GsonOps</code> or
+            <code>JacksonJsonOps</code>. The number in the message depends on your libraries.</p>
+    </chapter>
+    <chapter title="DataFixer already registered for domain: settings" id="domain-exists">
+        <p>Two fixer beans use the same domain name. Search for calls of <code>createQualifiedFixer</code> and give each
+            one its own name. In a test, a configuration that is loaded twice under different bean names has the same
+            effect.</p>
+    </chapter>
+    <chapter title="java.lang.NoClassDefFoundError: com/google/gson/JsonElement" id="no-gson">
+        <p>Your fixes use <code>GsonOps</code>, but Gson is not on the class path. The starter does not bring a format library,
+            and a Spring Boot web application brings Jackson. Add
+            <a href="set-up-spring-boot.topic" anchor="add-the-starter">the library next to the starter</a>.</p>
+    </chapter>
+    <chapter title="Unknown domain: 'default'. Available domains: [settings, profile]" id="unknown-domain">
+        <p>The application has named domains, and the call does not name one. Add <code>usingDomain("settings")</code> to the
+            migration, or pass the name to <code>getCurrentVersion</code>. The message lists the names that exist.</p>
+        <p>If the domain you expect is missing in the list, its fixer was created with
+            <code>new DataFixerRuntimeFactory()</code> and never registered. Create it with
+            <code>createQualifiedFixer</code>.</p>
+    </chapter>
+    <chapter title="The migration succeeds, but the document is still old" id="document-unchanged">
+        <p>The result says <code>isSuccess()</code>, because no fix failed. Record the migration to see how many fixes ran:
+            add <code>withDiagnostics()</code> and print <code>fixCount()</code> of the report.</p>
+        <list>
+            <li><p>With 0 fixes, compare the type name in <code>TaggedDynamic</code> with the one you registered, and the
+                version in <code>from</code> with the stored one.</p></li>
+            <li><p>Also with 0 fixes, check whether <code>CURRENT_VERSION</code> was raised. The log shows the version at
+                startup.</p></li>
+            <li><p>With 1 or more fixes, the fix ran but did not find its field. <a href="migration-problems-and-fixes.topic">Migration
+                problems and fixes</a> continues there.</p></li>
+        </list>
+        <p>If the result is right and the stored document is old, the code does not save it. The service never writes to
+            your database.</p>
+    </chapter>
+    <chapter title="toVersion must be &lt;= currentVersion" id="target-too-high">
+        <p>The error is in the result, not thrown. You asked for a version that the fixer does not have. Use
+            <code>toLatest()</code> instead of a fixed number, or raise <code>CURRENT_VERSION</code>.</p>
+        <p>The similar message with <code>fromVersion</code> and <code>toVersion</code> means that the document is newer than
+            the application. Do not lower the stored number. Read the document with the release that wrote it or
+            a later one.</p>
+    </chapter>
+    <chapter title="/actuator/datafixers answers with 404" id="endpoint-404">
+        <p>Open <code>/actuator</code>. It lists the exposed endpoints. If <code>datafixers</code> is missing there,
+            <a href="check-migrations-with-actuator.topic">add it to the exposed endpoints</a>. If the list is right and only
+            <code>/actuator/datafixers/NAME</code> gives 404, no domain has that name.</p>
+        <p>A meter under <code>/actuator/metrics</code> answers with 404 until the first migration is counted.</p>
+    </chapter>
+</topic>

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-documents-in-a-service" title="Migrate stored documents in a service">
+    <link-summary id="summary">Migrate a JSON document when a Spring service reads it, save it with its new data version, and keep the old one on failure.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Store the <tooltip term="data version">data version</tooltip> next to each document. When you read an old one,
+        migrate it with <code>MigrationService</code> and save the result together with the new version:</p>
+    <compare type="top-bottom" first-title="Row with version 1" second-title="Row with version 2">
+        <code-block lang="json" src="samples/spring/settings-before.json"/>
+        <code-block lang="json" src="samples/spring/settings-after.json"/>
+    </compare>
+    <chapter title="Store the version in its own column" id="version-column">
+        <p>The library does not store the version, so the table needs a column for it. This statement marks all
+            existing rows as version 1:</p>
+        <code-block lang="plain text">alter table user_settings
+    add column data_version integer not null default 1;</code-block>
+        <p>Then remove the default. Otherwise a later insert that forgets the version stores new data as version 1. If
+            your rows have different ages, <a href="start-with-existing-data.topic">find out their versions</a> first.</p>
+        <p>The code sees one row as a record:</p>
+        <code-block lang="java" src="regions/spring-document.java"/>
+        <p>The repository stands for your own storage, such as a class with <code>JdbcClient</code>. <code>save</code> must write the document and
+            the version in one statement or transaction.</p>
+        <code-block lang="java" src="regions/spring-repository.java"/>
+    </chapter>
+    <chapter title="Migrate when you read" id="migrate-when-you-read">
+        <p>The service compares the stored version with the current one. A current document is returned as it is and is not
+            written again.</p>
+        <code-block lang="java" src="regions/spring-service.java"/>
+        <p>The rest of the class calls the migration. It uses the bootstrap from
+            <a href="set-up-spring-boot.topic">the Spring Boot setup</a>.</p>
+        <code-block lang="java" src="regions/spring-service-migrate.java"/>
+        <p>The first <code>value()</code> after <code>getData()</code> returns the data with its format adapter, the second
+            one the Gson object. The cast is safe as long as your fixes use <code>GsonOps</code>.</p>
+        <p>Two requests can migrate the same row at the same time. Both compute the same document, but the later
+            <code>save</code> can overwrite a change that was made in between. If your table has a column for
+            optimistic locking, use it here too.</p>
+    </chapter>
+    <chapter title="Handle a failed migration" id="handle-a-failure">
+        <p>If a fix throws an exception, <code>execute()</code> does not pass it on. It logs the exception and returns a
+            result with <code>isFailure()</code>. Always check it: <code>getData()</code> throws an
+            <code>IllegalStateException</code> on a failed result.</p>
+        <p>The service throws before it reaches <code>save</code>, so the row keeps the old document and the old version.
+            After you correct the fix, the next read migrates it. Do not replace the document with default settings, because
+            the next save would delete the stored ones.</p>
+        <p>A document with a version higher than the current one fails too. That happens when an older release reads rows
+            that a newer one wrote. <a href="roll-out-a-new-version.topic">Roll out a new data version</a> shows
+            how to avoid it.</p>
+    </chapter>
+    <chapter title="Migrate the rows nobody reads" id="remaining-rows">
+        <p>Rows that nobody reads stay at their old version, which is fine as long as you keep the fixes. To bring them up
+            to date, call <code>load</code> for every id in a scheduled job. Catch the exception per document, count it,
+            and go on.</p>
+    </chapter>
+    <chapter title="Check the stored rows" id="check-the-rows">
+        <p>Read one old document through the service, then look at the row. The document has <code>theme</code>, and
+            <code>data_version</code> is 2. A second read does not write anything. This query shows how many documents
+            are left at each version:</p>
+        <code-block lang="plain text">select data_version, count(*)
+from user_settings
+group by data_version;</code-block>
+        <p>A row at version 2 that still has <code>colorScheme</code> was saved without its fix. Look for a wrong type name
+            in <a href="migration-problems-and-fixes.topic">migration problems and fixes</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="measure-migrations.topic"/>
+            <a href="retire-old-versions.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="spring-boot-properties.topic"/>
+        </category>
+    </seealso>
+</topic>
