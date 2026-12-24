@@ -7,7 +7,8 @@ The documentation is a Writerside module in `docs/`. Its pages are XML topics in
 
 1. Find the page in `PAGES.tsv`: `id`, `file`, `kind`, `title`. Create `docs/topics/FILE` from the template in STYLE.md 11.1.
 2. Take code and data from `aether-datafixers-examples/src/test`. To add a sample, write the class, its data files, and a test
-   that asserts the result, all below `examples/docs` and `resources/docs`. Mark the part to show:
+   that asserts the result, all below `examples/docs` and `resources/docs`. Samples that need Spring Boot or the command-line
+   tool stand the same way in the test sources of these modules. Mark the part to show:
 
    ```java
    // @start region="howto-rename-field"

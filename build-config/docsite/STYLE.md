@@ -267,7 +267,8 @@ tell what the page answers. Troubleshooting headings are literal: up to 110 char
 
 ### 9.1 Where it comes from
 
-Java and JSON are never typed into a page `[gate]`. They come from `aether-datafixers-examples/src/test`:
+Java and JSON are never typed into a page `[gate]`. They come from `aether-datafixers-examples/src/test`,
+and for Spring Boot and the command line from `src/test` of these modules:
 
 | Source | In the page |
 | --- | --- |

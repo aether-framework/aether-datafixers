@@ -8,9 +8,10 @@ Usage:
   extract-snippets.py --check
   extract-snippets.py --self-test
 
-Sources, below aether-datafixers-examples/src/test:
-  java/de/splatgames/aether/datafixers/examples/docs/**   regions between // @start region="id" and // @end
-  resources/docs/**                                       every file, copied with its path
+Sources are the test sources of the examples, the Spring Boot starter, and the command-line tool, below MODULE/src/test:
+  java/de/splatgames/aether/datafixers/NAME/docs/**   regions between // @start region="id" and // @end
+  resources/docs/**                                   every file, copied with its path
+NAME is examples, spring, or cli. Region ids and data file paths are unique over all three modules.
 
 Regions go to docs/codeSnippets/regions/ID.EXT, data files to docs/codeSnippets/samples/PATH. A data file may hold
 regions as well, with '# @start region="id"' or '<!-- @start region="id" -->'; the marker lines are left out of the copy.
@@ -33,8 +34,11 @@ import re
 import sys
 import tempfile
 
-JAVA_SOURCES = "aether-datafixers-examples/src/test/java/de/splatgames/aether/datafixers/examples/docs"
-DATA_SOURCES = "aether-datafixers-examples/src/test/resources/docs"
+PACKAGES = {
+    "aether-datafixers-examples": "examples", "aether-datafixers-spring-boot-starter": "spring", "aether-datafixers-cli": "cli",
+}
+JAVA_SOURCES = [f"{module}/src/test/java/de/splatgames/aether/datafixers/{name}/docs" for module, name in PACKAGES.items()]
+DATA_SOURCES = [f"{module}/src/test/resources/docs" for module in PACKAGES]
 TARGET = "docs/codeSnippets"
 START_RE = re.compile(r'^\s*(?://|#|<!--)\s*@start region="?([A-Za-z0-9-]+)"?\s*(?:-->)?\s*$')
 END_RE = re.compile(r'^\s*(?://|#|<!--)\s*@end(?:\s+region="?([A-Za-z0-9-]+)"?)?\s*(?:-->)?\s*$')
@@ -110,7 +114,8 @@ def regions_of(path: Path) -> list[Snippet]:
 
 def snippets_of(root: Path, path: Path) -> list[Snippet]:
     """Return everything one source file contributes."""
-    if path.is_relative_to(root / JAVA_SOURCES):
+    data = next((root / folder for folder in DATA_SOURCES if path.is_relative_to(root / folder)), None)
+    if data is None:
         return regions_of(path)
     marked = path.suffix in MARKED_DATA
     found = regions_of(path) if marked else []
@@ -118,16 +123,18 @@ def snippets_of(root: Path, path: Path) -> list[Snippet]:
     content = "\n".join(line for line in lines if not (marked and MARKER_RE.match(line))).rstrip("\n") + "\n"
     if not content.strip():
         raise ValueError(f"{path}: data file is empty")
-    relative = path.relative_to(root / DATA_SOURCES).as_posix()
+    relative = path.relative_to(data).as_posix()
     return [*found, Snippet(f"samples/{relative}", path, content)]
 
 
 def source_files(root: Path) -> list[Path]:
     """Return every source file in a stable order."""
-    data = root / DATA_SOURCES
     return [
-        *sorted((root / JAVA_SOURCES).rglob("*.java")),
-        *sorted(path for path in data.rglob("*") if path.is_file() and not path.name.startswith(".")),
+        *(path for folder in JAVA_SOURCES for path in sorted((root / folder).rglob("*.java"))),
+        *(
+            path for folder in DATA_SOURCES for path in sorted((root / folder).rglob("*"))
+            if path.is_file() and not path.name.startswith(".")
+        ),
     ]
 
 
@@ -199,7 +206,7 @@ def run(root: Path, sources: list[Path]) -> int:
             wanted = {path.resolve() for path in sources}
             known = set(source_files(root))
             faults = [fault for fault in faults if any(fault.startswith(str(path)) for path in wanted)]
-            faults += [f"{path}: is not below {JAVA_SOURCES} or {DATA_SOURCES}" for path in sorted(wanted - known)]
+            faults += [f"{path}: is no .java file or data file below a docs folder of the test sources" for path in sorted(wanted - known)]
             snippets = {name: snippet for name, snippet in snippets.items() if snippet.source in wanted}
         changed = sum(write(root / TARGET / name, snippet.content) for name, snippet in snippets.items())
         removed = 0
@@ -218,7 +225,7 @@ def self_test() -> int:
     """Exercise markers, normalization, data files, faults, partial runs, deletion, and drift."""
     with tempfile.TemporaryDirectory(prefix="docsite-snippets-selftest-") as temporary:
         root = Path(temporary).resolve()
-        java, data, target = root / JAVA_SOURCES, root / DATA_SOURCES, root / TARGET
+        java, data, target = root / JAVA_SOURCES[0], root / DATA_SOURCES[0], root / TARGET
         java.mkdir(parents=True)
         (data / "a").mkdir(parents=True)
         first = java / "First.java"
@@ -240,6 +247,11 @@ def self_test() -> int:
                 raise AssertionError(f"{name}: unexpected content")
         if drift(root, extract(root)[0]):
             raise AssertionError("fresh snippets were reported as drift")
+        spring = root / DATA_SOURCES[1] / "spring/application.yaml"
+        spring.parent.mkdir(parents=True)
+        spring.write_text("a: 1\n", encoding="utf-8")
+        if run(root, [spring]) != 0 or not (target / "samples/spring/application.yaml").is_file():
+            raise AssertionError("a data file of another module was not copied")
         second = java / "Second.java"
         for text, message in (
             ('// @start region="FIRST-A"\nx\n// @end\n', "already defined"), ('// @start region="q"\nx\n', "no @end"),
