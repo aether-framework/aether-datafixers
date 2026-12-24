@@ -10,12 +10,11 @@
     <procedure title="Upgrade a project" id="upgrade-a-project">
         <step><p>With 0.5, migrate one old file of every data version and save the results.</p></step>
         <step><p>In the tables of silent changes, mark the rows that concern you.</p></step>
-        <step><p>Change the imports of the moved classes. The new names work in 0.5 too.</p></step>
+        <step><p>Change the imports of the moved classes. They work in 0.5 too.</p></step>
         <step><p>Set all Datafixers modules to version %version%, and compile.</p></step>
-        <step><p>Correct the remaining errors. They come from <code>fixTypeEverywhere</code> or from your own
-            extensions.</p></step>
-        <step><p>With Spring Boot, delete the properties that are gone.</p></step>
-        <step><p>If scripts call the command-line tool, adapt them.</p></step>
+        <step><p>Correct the remaining errors, in calls of <code>fixTypeEverywhere</code> or in your own extensions.</p></step>
+        <step><p>With Spring Boot, delete the removed properties.</p></step>
+        <step><p>Adapt scripts that call the command-line tool.</p></step>
         <step><p>Migrate the same old files again and compare. A difference is a mistake if it is in no table and
             does not come from <code>fixTypeEverywhere</code>.</p></step>
     </procedure>
