@@ -11,7 +11,7 @@
     display: none;
 }
 
-/* The logo is a wordmark wider than it is high; it keeps its aspect ratio instead of the builder's square box. */
+/* The logo keeps its aspect ratio instead of being forced into the square box of the builder. */
 .wh-header__product-logo--custom {
     width: auto;
 }

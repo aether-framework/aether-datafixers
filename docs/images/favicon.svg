@@ -1,4 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Aether Datafixers">
-  <!-- A plain placeholder until the project has a logo. -->
-  <rect x="4" y="4" width="24" height="24" rx="5" fill="#8a8a8a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 296" role="img" aria-label="Aether Datafixers">
+  <defs>
+    <linearGradient id="dbD" x1="0.2" y1="0.2" x2="0.8" y2="0.8"><stop offset="0" stop-color="#af7b1f"/><stop offset="1" stop-color="#9e6a00"/></linearGradient>
+    <linearGradient id="dbL" x1="0.2" y1="0.2" x2="0.8" y2="0.8"><stop offset="0" stop-color="#f9cc2f"/><stop offset="1" stop-color="#e7ba00"/></linearGradient>
+    <linearGradient id="dbF" x1="0.2" y1="0.2" x2="0.8" y2="0.8"><stop offset="0" stop-color="#ffed8b"/><stop offset="1" stop-color="#eddb79"/></linearGradient>
+    <linearGradient id="dbK" x1="0.2" y1="0.2" x2="0.8" y2="0.8"><stop offset="0" stop-color="#704913"/><stop offset="1" stop-color="#603a00"/></linearGradient>
+    <clipPath id="dbc1"><path d="M20 78A22 22 0 0 1 42 56L114 56A18 18 0 0 1 132 74L132 160A4 4 0 0 0 136 164L222 164A18 18 0 0 1 240 182L240 254A22 22 0 0 1 218 276L42 276A22 22 0 0 1 20 254Z"/></clipPath>
+  </defs>
+  <!-- Old data with a gap. -->
+  <path d="M20 78A22 22 0 0 1 42 56L114 56A18 18 0 0 1 132 74L132 160A4 4 0 0 0 136 164L222 164A18 18 0 0 1 240 182L240 254A22 22 0 0 1 218 276L42 276A22 22 0 0 1 20 254Z" fill="url(#dbD)"/>
+  <!-- The patch. -->
+  <path d="M104 42A22 22 0 0 1 126 20L254 20A22 22 0 0 1 276 42L276 170A22 22 0 0 1 254 192L126 192A22 22 0 0 1 104 170Z" fill="url(#dbL)"/>
+  <path d="M104 42A22 22 0 0 1 126 20L190 20L190 106L104 106Z" fill="url(#dbF)"/>
+  <!-- The seam. -->
+  <path d="M104 42A22 22 0 0 1 126 20L254 20A22 22 0 0 1 276 42L276 170A22 22 0 0 1 254 192L126 192A22 22 0 0 1 104 170Z" fill="url(#dbK)" clip-path="url(#dbc1)"/>
 </svg>
