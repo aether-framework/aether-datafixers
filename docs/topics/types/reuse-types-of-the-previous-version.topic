@@ -5,19 +5,24 @@
        id="reuse-types-of-the-previous-version" title="Reuse types of the previous version">
     <link-summary id="summary">Pass the previous schema as the parent so that a new version registers only the types that are new or changed.</link-summary>
     <web-summary rel="summary"/>
-    <p>Give each schema the one before it as parent, and register only the types that are new or changed. In the following
-        example, version 2 adds a session and takes over the settings and the key map:</p>
+    <p>Give each schema the one before it as parent, and register only the types that are new or changed. In the
+        following
+        example, version 2 adds a session and takes over the settings and the shortcuts, called <code>keymap</code>:</p>
     <code-block lang="plain text" src="samples/howto/typed/types-output.txt"/>
-    <p>If every version registers the same types with <code>DSL.remainder()</code>, you do not need this. One schema class
-        for all versions is shorter, as in <a href="register-schemas-and-fixes.topic">Register schemas and fixes</a>.</p>
+    <p>If every version registers the same types with <code>DSL.remainder()</code>, you do not need this. One schema
+        class
+        for all versions is shorter, as in <a href="register-schemas-and-fixes.topic">Register schemas and
+        fixes</a>.</p>
     <chapter title="Write the schemas" id="write-the-schemas">
-        <p>Every schema needs a <code>TypeRegistry</code>, the place where it keeps its types. Create it once in a base class:</p>
+        <p>Every schema needs a <code>TypeRegistry</code>, the place where it keeps its types. Create it once in a base
+            class:</p>
         <code-block lang="java" src="regions/howto-inherit-base.java"/>
         <p>Version 1 has no parent and names both of its types. Version 2 names only the new one.</p>
         <code-block lang="java" src="regions/howto-inherit-versions.java"/>
     </chapter>
     <chapter title="Pass the parent when you register" id="register">
-        <p>The parent is the object of the previous schema, not its version number. In <code>registerSchemas</code> of your
+        <p>The parent is the object of the previous schema, not its version number. In <code>registerSchemas</code> of
+            your
             bootstrap, create the schemas in order and register each of them:</p>
         <code-block lang="java" src="regions/howto-inherit-register.java"/>
         <p>Passing a schema as parent does not register it. Without the first <code>register</code> call, fixes that
@@ -33,13 +38,17 @@
         <code-block lang="plain text" src="samples/howto/typed/missing-type-output.txt"/>
     </chapter>
     <chapter title="Replace or drop a type" id="replace-or-drop">
-        <p>To describe a type differently, register its name again. Here, version 3 lists the fields of the settings, which
+        <p>To describe a type differently, register its name again. Here, version 3 lists the fields of the settings,
+            which
             were open before:</p>
         <code-block lang="java" src="regions/howto-inherit-replace.java"/>
-        <p>The new description applies from version 3 on. Older schemas keep theirs, and the key map and the session are
+        <p>The new description applies from version 3 on. Older schemas keep theirs, and the shortcuts and the session
+            are
             taken over as before.</p>
-        <p>A type cannot be taken out of a child. If version 3 no longer has key maps, the name stays in the schema and does
-            no harm: a type without data is never used. For a list without the old name, start again with a schema that has
+        <p>A type cannot be taken out of a child. If version 3 no longer has shortcuts, the name stays in the schema and
+            does
+            no harm: a type without data is never used. For a list without the old name, start again with a schema that
+            has
             no parent and register every type that is left.</p>
         <p>The parent only passes on descriptions of types. It has no influence on
             <a href="which-fixes-run.topic">which fixes run</a>.</p>

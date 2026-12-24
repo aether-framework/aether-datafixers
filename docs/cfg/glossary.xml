@@ -13,5 +13,5 @@
     <term name="optic">A value that describes how to reach and replace a part of a larger value.</term>
     <term name="rule">A ready-made step inside a fix, for example one that renames a field.</term>
     <term name="schema">The list of the data types that exist at one data version.</term>
-    <term name="type reference">The name of a kind of data, such as settings. It decides which fixes run.</term>
+    <term name="type reference">The name of a kind of data, such as settings. It decides which fixes run. Also called the type name.</term>
 </terms>

@@ -14,14 +14,14 @@
     <chapter title="Write the fix" id="write-the-fix">
         <p>The outer part <a href="change-every-list-entry.topic">changes every entry of a list</a>. The method
             <code>updatePanel</code> decides for one panel. This is the body of the class
-            <code>ChangePanelsByKind</code>, which extends <code>SchemaDataFix</code>. <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+            <code>ChangePanelsByKind</code>, which extends <code>SchemaDataFix</code>. The panels are JSON read with
+            Gson, so the ops are <code>GsonOps</code>.</p>
         <code-block lang="java" src="regions/howto-structure-by-kind.java"/>
         <p>Each branch returns the panel that goes into the new list. If a branch needs more than one line, call a
             method of its own.</p>
         <p><code>set</code> overwrites: a preview with <code>"live": false</code> becomes <code>true</code>. If old
             files can have the field, check <code>panel.has("live")</code> first.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+        <p>To run it, <a href="register-schemas-and-fixes.topic">register it with schemas for versions 1 and 2</a>.</p>
     </chapter>
     <chapter title="Keep kinds you do not know" id="unknown-kinds">
         <p>The <code>default</code> branch returns the entry unchanged. Keep it that way: plugins, test
@@ -63,7 +63,8 @@
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Put one entry of every kind into the test file, and one of a kind that does not exist.
-            <a href="rename-a-field.topic" anchor="check-the-result">Run the fixer</a> on it and print the result. The list must have the same length, and the invented entry must equal its old form.</p>
+            <a href="rename-a-field.topic" anchor="check-the-result">Run the fixer</a> on it and print the result. The
+            list must have the same length, and the invented entry must equal its old form.</p>
         <p>See how to <a href="test-a-single-fix.topic">test a single fix</a>.</p>
     </chapter>
     <seealso>

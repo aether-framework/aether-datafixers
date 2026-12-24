@@ -17,21 +17,40 @@
         <primary>
             <title>What changed in your data?</title>
             <a href="add-a-field.topic" summary="Old files lack a field that new code needs."/>
+            <a href="remove-a-field.topic" summary="Old files hold a field that nobody needs anymore."/>
+            <a href="rename-many-fields.topic" summary="Several names changed, or two names are swapped."/>
             <a href="change-the-type-of-a-value.topic" summary="Text became a number, or on and off became a boolean."/>
+            <a href="move-a-field.topic" summary="A field sits at another place."/>
             <a href="group-and-flatten-fields.topic" summary="Loose fields moved into an object, or out of it."/>
-            <a href="move-a-field.topic" summary="A field now sits at another place."/>
-            <a href="split-and-merge-fields.topic" summary="One field became two, or two became one."/>
             <a href="change-nested-data.topic" summary="The field sits inside another object."/>
             <a href="change-every-list-entry.topic" summary="Every entry of a list needs the same change."/>
-            <a href="combine-rules.topic" summary="One version brings several changes."/>
         </primary>
         <secondary>
-            <title>What every fix needs</title>
-            <a href="missing-and-unexpected-values.topic"
-               summary="Real files hold values you did not expect. Keep them."/>
-            <a href="version-numbers.topic" summary="When to raise the number, and when not."/>
-            <a href="which-fixes-run.topic" summary="Order, gaps, and data between two versions."/>
+            <title>For every fix</title>
             <a href="register-schemas-and-fixes.topic" summary="One class for all versions, with a check."/>
-            </secondary>
+            <a href="missing-and-unexpected-values.topic" summary="Real files hold values you did not expect. Keep them."/>
+            <a href="version-numbers.topic" summary="When to raise the number, and when not."/>
+            <a href="migration-problems-and-fixes.topic" summary="Nothing changed, or an exception."/>
+        </secondary>
+        <misc>
+            <links narrow="true">
+                <group>
+                    <title>More changes</title>
+                    <a href="transform-a-value.topic" summary="Percent became a factor."/>
+                    <a href="split-and-merge-fields.topic" summary="One field became two, or two became one."/>
+                    <a href="compute-a-field-from-others.topic" summary="A new value follows from old ones."/>
+                    <a href="migrate-entries-by-kind.topic" summary="Each kind of entry needs its own change."/>
+                    <a href="write-a-fix-without-rules.topic" summary="No rule fits the change."/>
+                </group>
+                <group>
+                    <title>How it behaves</title>
+                    <a href="combine-rules.topic" summary="Several changes in one version."/>
+                    <a href="how-rules-work.topic" summary="Why a sequence drops all changes."/>
+                    <a href="which-fixes-run.topic" summary="Order, gaps, and versions in between."/>
+                    <a href="when-a-fix-fails.topic" summary="What your loading code must not save."/>
+                    <a href="when-you-need-a-schema.topic" summary="With rules yes, without rules no."/>
+                </group>
+            </links>
+        </misc>
     </section-starting-page>
 </topic>

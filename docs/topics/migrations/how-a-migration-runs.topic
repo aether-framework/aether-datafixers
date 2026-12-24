@@ -20,7 +20,8 @@
     <chapter title="What the library does and what you do" id="who-does-what">
         <p>The library works on data in memory. Your loading code reads the file, finds the stored version, and refuses
             files that are too new. After the migration, it writes the new version into the result and saves it.
-            <a href="what-datafixers-does.topic" anchor="your-application">The loading code of the editor</a> does all of
+            <a href="what-datafixers-does.topic" anchor="your-application">The loading code of the editor</a> does all
+            of
             this in one method.</p>
         <warning><p>Set the new version in the result before you save it. Otherwise the next start runs the same fixes
             again, on data that already has the new shape.</p></warning>
@@ -41,14 +42,15 @@
             run</a> has the exact rules for the selection.</p>
     </chapter>
     <chapter title="What happens inside a fix" id="inside-a-fix">
-        <p>Inside a fix, the data is a <tooltip term="dynamic">Dynamic</tooltip>. Its methods read a field, or return a
+        <p>Inside a fix, the data is a <tooltip term="dynamic">dynamic</tooltip>. Its methods read a field, or return a
             copy in which a field is changed or removed. There are two ways to write a fix, and one chain can mix
             them.</p>
         <table>
             <tr><td>The fix</td><td>What runs</td><td>What it needs</td></tr>
             <tr><td>Implements <code>DataFix</code></td><td>Your method, with the data as its argument</td>
                 <td>Nothing else</td></tr>
-            <tr><td>Extends <code>SchemaDataFix</code></td><td>The rules that you return from <code>makeRule</code></td><td>A schema for its versions</td></tr>
+            <tr><td>Extends <code>SchemaDataFix</code></td><td>The rules that you return from
+            <code>makeRule</code></td><td>A schema for its versions</td></tr>
         </table>
         <p>A <tooltip term="rule">rule</tooltip> is a ready-made step, such as renaming a field. Rules save you
             the checks for missing fields. A method of your own is the better choice if the change needs

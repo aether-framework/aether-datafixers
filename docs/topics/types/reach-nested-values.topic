@@ -19,7 +19,8 @@
         <code-block lang="java" src="regions/howto-finder.java"/>
         <p>The function receives the value at the end of the path, never the whole settings. A width that is large
             enough stays as it is, and so does a value that is no number.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> like any other fix with rules, together with a
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> like any other fix with rules, together with
+            a
             schema for both versions.</p>
     </chapter>
     <chapter title="Decide between a path and a finder" id="path-or-finder">
@@ -38,7 +39,7 @@
     <chapter title="Reach an entry of a list" id="list-entry">
         <p><code>Finder.index</code> goes to one entry of a list and counts from 0. The same finder answers whether the
             value exists and changes it. No fix is involved here, only a
-            <tooltip term="dynamic">Dynamic</tooltip>, a piece of the data with methods to read and change it.</p>
+            <tooltip term="dynamic">dynamic</tooltip>, a piece of the data with methods to read and change it.</p>
         <code-block lang="java" src="regions/finder-list-entry.java"/>
         <p>The method <code>archive</code> returns a new <code>Dynamic</code> in which only the first path differs:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -71,9 +72,11 @@
         </table>
         <p>So <code>set</code> can add the last field, but it creates no parents. An index outside the list changes
             nothing in either method. Prefer <code>update</code>, because it touches only what is there.</p>
-        <p>Before you call <code>set</code>, check that the parent is an object. An old file might store the window as the
+        <p>Before you call <code>set</code>, check that the parent is an object. An old file might store the window as
+            the
             text <code>640x480</code>, which has no place for a width. Read the parent with
-            <code>Finder.field("window").get(data)</code>, and go on only if the result is not Java <code>null</code> and
+            <code>Finder.field("window").get(data)</code>, and go on only if the result is not Java <code>null</code>
+            and
             its <code>isMap()</code> is true. Otherwise, turn the old value into an object first.</p>
         <p>The type of the value is not checked. If a file has a text as width, your function gets the text.</p>
     </chapter>
@@ -85,7 +88,8 @@
             gone. The named fields stay, unless your new object contains them too: then its values win.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>A mistyped name is not an error. The finder then finds nothing, and the data stays as it was. Test the fix with
+        <p>A mistyped name is not an error. The finder then finds nothing, and the data stays as it was. Test the fix
+            with
             a file in which the value must change, and compare the value itself.
             <a href="rename-a-field.topic" anchor="check-the-result">Print the migrated data</a> to see it.</p>
     </chapter>

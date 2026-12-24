@@ -17,10 +17,10 @@
         <p>Both paths start at the top of the data. The last part of the second path is the new name of the field, so
             one rule can move and rename.</p>
         <code-block lang="java" src="regions/howto-move-field.java"/>
-        <p><code>GsonOps</code> stands for JSON that was read with Gson.
-            <a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions. To see the moved value, <a href="rename-a-field.topic"
-            anchor="check-the-result">run the fixer and print the result</a>.</p>
+        <p><code>GsonOps</code> is the adapter for JSON read with Gson.
+            <a href="register-schemas-and-fixes.topic">Register the fix</a> with one schema for each version. To see the
+            moved value,
+            <a href="rename-a-field.topic" anchor="check-the-result">run the fixer and print the result</a>.</p>
     </chapter>
     <chapter title="Move a value up" id="move-up">
         <p>The rule works in both directions. A second path without a dot puts the value at the top level.</p>
@@ -47,8 +47,9 @@
             single rule instead.</p>
     </chapter>
     <chapter title="Copy instead of move" id="copy">
-        <p><code>Rules.copyField</code> takes the same paths and leaves the old field in place. It helps when older
-            programs still read the old field for a while.</p>
+        <p><code>Rules.copyField</code> takes the same paths and leaves the old field in place. It helps when another
+            program still reads the old
+            field for a while.</p>
         <code-block lang="java" src="regions/howto-copy-field.java"/>
         <p>Afterwards the theme is stored twice:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">

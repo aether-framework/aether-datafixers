@@ -13,14 +13,17 @@
     <p>The core and the adapters bring the API module with them. To test your build, run the class from "Load your first
         old settings file". It needs exactly these three dependencies.</p>
     <chapter title="Choose the library for your format" id="format-library">
-        <p>The library reads your data through an adapter. The <code>%codec%</code> module has one for each of the following
-            libraries, but does not pull any of them in. Keep the one that your application already uses, and replace the Gson dependency with it.</p>
+        <p>The library reads your data through an adapter. The <code>%codec%</code> module has one for each of the
+            following
+            libraries, but does not pull any of them in. Keep the one that your application already uses, and replace
+            the Gson dependency with it.</p>
         <table>
             <tr><td>Your data</td><td>Dependency</td><td>Adapter</td></tr>
             <tr><td>JSON, Gson</td><td><code>gson</code></td><td><code>GsonOps</code></td></tr>
             <tr><td>JSON, Jackson</td><td><code>jackson-databind</code></td><td><code>JacksonJsonOps</code></td></tr>
             <tr><td>YAML, SnakeYAML</td><td><code>snakeyaml</code></td><td><code>SnakeYamlOps</code></td></tr>
-            <tr><td>YAML, Jackson</td><td><code>jackson-dataformat-yaml</code></td><td><code>JacksonYamlOps</code></td></tr>
+            <tr><td>YAML,
+            Jackson</td><td><code>jackson-dataformat-yaml</code></td><td><code>JacksonYamlOps</code></td></tr>
             <tr><td>TOML</td><td><code>jackson-dataformat-toml</code></td><td><code>JacksonTomlOps</code></td></tr>
             <tr><td>XML</td><td><code>jackson-dataformat-xml</code></td><td><code>JacksonXmlOps</code></td></tr>
         </table>
@@ -28,7 +31,8 @@
             <code>jackson-dataformat</code> libraries belong to <code>com.fasterxml.jackson.dataformat</code>, and
             <code>snakeyaml</code> to <code>org.yaml</code>. The adapters are built with Jackson %jackson% and SnakeYAML
             %snakeyaml%.</p>
-        <p>If the library is missing at run time, the program stops at the first use of the adapter. The message names a class of that library, for Gson for example:</p>
+        <p>If the library is missing at run time, the program stops at the first use of the adapter. The message names a
+            class of that library, for Gson for example:</p>
         <code-block lang="plain text">java.lang.NoClassDefFoundError: com/google/gson/JsonElement</code-block>
         <p>If you are free to choose a format, <a href="choose-a-data-format.topic">compare what each one keeps</a>
             first.</p>
@@ -47,7 +51,9 @@
             </tab>
             <tab title="Gradle" group-key="gradle">
                 <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
-    testImplementation("%group%:%testkit%:%version%")
+    testImplementation(
+        "%group%:%testkit%:%version%"
+    )
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -56,10 +62,12 @@ tasks.test {
 }]]></code-block>
             </tab>
         </tabs>
-        <p>Checks that compare your schemas and fixes are in <code>%schema-tools%</code>, which you add the same way.</p>
+        <p>Checks that compare your schemas and fixes are in <code>%schema-tools%</code>, which you add the same
+            way.</p>
     </chapter>
     <chapter title="Set the version once" id="set-the-version-once">
-        <p>With more than one or two modules, import <code>%bom%</code>. It sets the version of all Datafixers modules, and
+        <p>With more than one or two modules, import <code>%bom%</code>. It sets the version of all Datafixers modules,
+            and
             you leave the version out of each of them. Keep the version of Gson, Jackson, or SnakeYAML in your own
             build.</p>
         <tabs group="build-tool">
@@ -78,7 +86,9 @@ tasks.test {
             </tab>
             <tab title="Gradle" group-key="gradle">
                 <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
-    implementation(platform("%group%:%bom%:%version%"))
+    implementation(
+        platform("%group%:%bom%:%version%")
+    )
     implementation("%group%:%core%")
     implementation("%group%:%codec%")
     implementation("com.google.code.gson:gson:%gson%")
@@ -87,7 +97,8 @@ tasks.test {
         </tabs>
     </chapter>
     <chapter title="Know the messages at startup" id="logging">
-        <p>The library logs through SLF4J, whose API comes with the core. An application without a logging backend prints
+        <p>The library logs through SLF4J, whose API comes with the core. An application without a logging backend
+            prints
             three lines on the error output when it creates the fixer. The first one is:</p>
         <code-block lang="plain text">SLF4J(W): No SLF4J providers were found.</code-block>
         <p>The migration works without a backend. The lines disappear when the application has one, such as Logback. A

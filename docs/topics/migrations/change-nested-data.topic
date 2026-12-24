@@ -5,8 +5,10 @@
        id="change-nested-data" title="Change nested data">
     <link-summary id="summary">Rename, transform, remove, and add fields deep inside stored data with paths such as window.size.w, and know their limits.</link-summary>
     <web-summary rel="summary"/>
-    <p>Use the rules whose name ends in <code>At</code>, such as <code>Rules.renameFieldAt</code>. They take a path
-        like <code>window.size.w</code> instead of a field name. Four of them turn this window into its new form.</p>
+    <p>To change a field inside another object, take a rule whose name ends in <code>At</code>, such as
+        <code>Rules.renameFieldAt</code>. It takes a path like <code>window.size.w</code> instead of a field name. Four
+        such
+        rules turn this window into its new form.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/nested-fields-before.json"/>
         <code-block lang="json" src="samples/howto/nested-fields-after.json"/>
@@ -14,12 +16,12 @@
     <chapter title="Write the fix" id="write-the-fix">
         <p>The window handle was only valid while the old program ran, and the new version shows titles in capitals.
             Each rule changes one place. <code>Rules.seq</code> runs them in the order you write them, and
-            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+            <code>GsonOps</code> says that Gson reads the settings.</p>
         <code-block lang="java" src="regions/howto-nested-fields.java"/>
         <p><code>renameFieldAt</code> takes the full path of the old field but only the new name, because the field
             stays in its object. To take it somewhere else, <a href="move-a-field.topic">move the field</a>.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+        <p>The fix needs <a href="register-schemas-and-fixes.topic">a registration and a schema for each version</a>,
+            like every fix with rules.</p>
     </chapter>
     <chapter title="Know what a missing part means" id="missing-parts">
         <p>Three of the rules act only on a field that exists. The fourth creates what is missing. This window has

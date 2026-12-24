@@ -5,8 +5,10 @@
        id="change-the-type-of-a-value" title="Change the type of a value">
     <link-summary id="summary">Turn text into a number or a boolean in stored data, and keep every value that does not fit instead of guessing.</link-summary>
     <web-summary rel="summary"/>
-    <p>Old settings store the font size as the text <code>"14"</code>, new ones as the number <code>14</code>. Convert it
-        with <code>Rules.transformField</code>, and return every value unchanged that does not look like a number.</p>
+    <p>To turn a string into a number, use <code>Rules.transformField</code>, and return every value unchanged that does
+        not
+        look like a number. Here, the font size was the text <code>"14"</code> and becomes the number
+        <code>14</code>.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/change-type-before.json"/>
         <code-block lang="json" src="samples/howto/change-type-after.json"/>
@@ -16,10 +18,12 @@
     <code-block lang="java" src="regions/howto-change-type.java"/>
     <p>The check with <code>matches</code> comes before <code>parseInt</code>. Without it, a file that holds
         <code>large</code> would stop the migration with an exception.</p>
-    <p>To use the fix, <a href="register-schemas-and-fixes.topic">add it to your bootstrap</a>, together with a schema for
+    <p>To use the fix, <a href="register-schemas-and-fixes.topic">add it to your bootstrap</a>, together with a schema
+        for
         versions 1 and 2, and make 2 the current version.</p>
     <chapter title="Read one type, create the other" id="read-and-create">
-        <p>Each direction needs a method that reads and a method that creates. The reading method returns the value or an
+        <p>Each direction needs a method that reads and a method that creates. The reading method returns the value or
+            an
             error. <code>result()</code> turns that into an <code>Optional</code>, which is empty for an error.</p>
         <table>
             <tr><td>Change</td><td>Read with</td><td>Create with</td></tr>
@@ -42,7 +46,8 @@
             <code-block lang="json" src="samples/howto/fields/boolean-before.json"/>
             <code-block lang="json" src="samples/howto/fields/boolean-after.json"/>
         </compare>
-        <p>Avoid <code>equals("on")</code> as the whole conversion. It turns <code>yes</code> and every typing error into
+        <p>Avoid <code>equals("on")</code> as the whole conversion. It turns <code>yes</code> and every typing error
+            into
             <code>false</code>, and the original text is lost.</p>
     </chapter>
     <chapter title="Know what happens to other values" id="other-values">
@@ -52,13 +57,16 @@
             <tr><td>No <code>fontSize</code></td><td>Nothing changes, the function is not called.</td></tr>
             <tr><td><code>14</code>, already a number</td><td>Stays <code>14</code>.</td></tr>
             <tr><td><code>"large"</code></td><td>Stays <code>"large"</code>.</td></tr>
-            <tr><td><code>"14.5"</code>, <code>"14 "</code>, or <code>"1000"</code></td><td>Stays text, the pattern allows one
+            <tr><td><code>"14.5"</code>, <code>"14 "</code>, or <code>"1000"</code></td><td>Stays text, the pattern
+            allows one
                 to three digits.</td></tr>
             <tr><td><code>null</code></td><td>Stays <code>null</code>.</td></tr>
         </table>
-        <p>A value that stays as text reaches your program under the new version. The program must accept it or replace it
+        <p>A value that stays as text reaches your program under the new version. The program must accept it or replace
+            it
             when it reads the settings. If you prefer to notice such files during the migration,
-            <a href="log-a-migration.topic">log a warning</a> from a separate fix that implements <code>DataFix</code>.</p>
+            <a href="log-a-migration.topic">log a warning</a> from a separate fix that implements
+            <code>DataFix</code>.</p>
         </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Run the fix on <code>"14"</code> and on <code>"large"</code>, and
@@ -67,7 +75,7 @@
     </chapter>
     <seealso>
         <category ref="tasks">
-            <a href="transform-a-value.topic">Transform a value</a>
+            <a href="transform-a-value.topic">Transform a value with your own function</a>
             <a href="test-a-single-fix.topic">Test a single fix</a>
         </category>
         <category ref="concepts">

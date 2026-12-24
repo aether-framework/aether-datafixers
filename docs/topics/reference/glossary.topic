@@ -45,7 +45,7 @@
             <p>The list of the data types that exist at one data version.</p>
         </def>
         <def title="Type reference" id="term-type-reference">
-            <p>The name of a kind of data, such as settings. It decides which fixes run.</p>
+            <p>The name of a kind of data, such as settings. It decides which fixes run. Also called the type name.</p>
         </def>
     </deflist>
     <seealso>

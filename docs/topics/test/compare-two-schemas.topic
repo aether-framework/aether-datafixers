@@ -5,11 +5,13 @@
        id="compare-two-schemas" title="Compare two schemas">
     <link-summary id="summary">List the new, removed, and changed types and fields between two data versions, so that no change goes without a fix.</link-summary>
     <web-summary rel="summary"/>
-    <p><code>SchemaDiffer</code> compares two <tooltip term="schema">schemas</tooltip> and lists what changed. Use it before you
-        write the fixes for a new data version. For a text editor, it finds a renamed field, a changed type, and new key
-        bindings:</p>
+    <p><code>SchemaDiffer</code> compares two <tooltip term="schema">schemas</tooltip> and lists what changed. Use it
+        before you
+        write the fixes for a new data version. For a text editor, it finds a renamed field, a changed type, and a new
+        type for shortcuts:</p>
     <code-block lang="plain text" src="samples/checks/compare-output.txt"/>
-    <p>The sign says what happened to a field: <code>-</code> is gone, <code>+</code> is new, and <code>~</code> has another
+    <p>The sign says what happened to a field: <code>-</code> is gone, <code>+</code> is new, and <code>~</code> has
+        another
         type. A rename always appears as one removed and one new field, because the schemas do not say that they belong
         together.</p>
     <p>The comparison never looks at data. It sees only the fields that your schemas declare. If yours use
@@ -26,7 +28,11 @@
 </dependency>]]></code-block>
             </tab>
             <tab title="Gradle" group-key="gradle">
-                <code-block lang="kotlin" ignore-vars="false"><![CDATA[testImplementation("%group%:%schema-tools%:%version%")]]></code-block>
+                <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
+    testImplementation(
+        "%group%:%schema-tools%:%version%"
+    )
+}]]></code-block>
             </tab>
         </tabs>
     </chapter>
@@ -35,16 +41,20 @@
         <code-block lang="java" src="regions/howto-declared-schema-old.java"/>
         <p>The new one has the renamed field, the number, and the additional type:</p>
         <code-block lang="java" src="regions/howto-declared-schema-new.java"/>
-        <p>A type declared with <code>DSL.remainder()</code> alone, such as <code>keymap</code>, has no named fields. The
+        <p>A type declared with <code>DSL.remainder()</code> alone, such as <code>keymap</code>, has no named fields.
+            The
             comparison can tell that the type exists and nothing more. If you
-            use this short form for your fixes, <a href="describe-a-type.topic">describe the fields of the type</a> first.</p>
+            use this short form for your fixes, <a href="describe-a-type.topic">describe the fields of the type</a>
+            first.</p>
     </chapter>
     <chapter title="Print the differences" id="print-the-differences">
         <p>Put this method into a class of your tests and call it with both schemas, the old one first:
             <code>print(new EditorSchemaV1(), new EditorSchemaV2())</code>.</p>
         <code-block lang="java" src="regions/howto-compare-schemas.java"/>
-        <p>Without <code>includeFieldLevel(true)</code>, the comparison covers only the names of the types, and a change inside <code>settings</code> stays invisible.</p>
-        <p>If some types do not matter to you, leave them out with <code>ignoreTypes</code>. To ask only whether anything
+        <p>Without <code>includeFieldLevel(true)</code>, the comparison covers only the names of the types, and a change
+            inside <code>settings</code> stays invisible.</p>
+        <p>If some types do not matter to you, leave them out with <code>ignoreTypes</code>. To ask only whether
+            anything
             changed, call <code>hasChanges()</code> on the result.</p>
     </chapter>
     <chapter title="Turn the list into fixes" id="turn-the-list-into-fixes">
@@ -53,7 +63,8 @@
             <tr><td>Line</td><td>What old data needs</td></tr>
             <tr><td><code>-colorScheme</code> and <code>+theme</code></td>
                 <td><a href="rename-a-field.topic">A rename</a>, if both mean the same</td></tr>
-            <tr><td><code>+</code> alone</td><td><a href="add-a-field.topic">A default value</a>, unless your code accepts the
+            <tr><td><code>+</code> alone</td><td><a href="add-a-field.topic">A default value</a>, unless your code
+            accepts the
                 missing field</td></tr>
             <tr><td><code>-</code> alone</td><td><a href="remove-a-field.topic">Nothing, or a removal</a></td></tr>
             <tr><td><code>~fontSize: string -> int</code></td>

@@ -13,12 +13,12 @@
     </compare>
     <chapter title="Write the fix" id="write-the-fix">
         <p>The method <code>makeRule</code> returns one rule, and <code>seq</code> makes one out of four.
-            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+            If another library than Gson reads your files, replace <code>GsonOps</code>.</p>
         <code-block lang="java" src="regions/howto-structure-combine.java"/>
         <p>Fields that are missing in an old file do not disturb the sequence. A file with only <code>w</code> ends
             with a <code>window</code> that has only a <code>width</code>.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+        <p>To the fixer, the four rules are one fix: <a href="register-schemas-and-fixes.topic">register it once</a>,
+            with a schema for each version.</p>
     </chapter>
     <chapter title="Get the order right" id="order">
         <p>Suppose the fix groups <code>width</code> and <code>height</code> first and renames afterwards. The group

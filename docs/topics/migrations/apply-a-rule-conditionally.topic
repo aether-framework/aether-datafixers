@@ -13,12 +13,13 @@
         <code-block lang="json" src="samples/howto/if-field-equals-after.json"/>
     </compare>
     <chapter title="Write the fix" id="write-the-fix">
-        <p>The condition names the field and the value it must have. <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <p>The condition names the field and the value it must have. <code>GsonOps</code> belongs to JSON read with
+            Gson.</p>
         <code-block lang="java" src="regions/howto-if-field-equals.java"/>
         <p>Settings with the theme <code>dark</code>, with another type of value, or without a theme do not change.
             Case matters, so <code>Classic</code> stays too.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions. A few lines are enough to
+        <p>First, <a href="register-schemas-and-fixes.topic">register the fix and its two schemas</a>. A few lines are
+            enough to
             <a href="rename-a-field.topic" anchor="check-the-result">print what it returns</a>.</p>
     </chapter>
     <chapter title="Choose a condition" id="choose-a-condition">
@@ -81,7 +82,7 @@
     <seealso>
         <category ref="tasks">
             <a href="migrate-entries-by-kind.topic">Migrate entries by kind</a>
-            <a href="transform-a-value.topic">Transform a value</a>
+            <a href="transform-a-value.topic">Transform a value with your own function</a>
         </category>
         <category ref="reference">
             <a href="rules-at-a-glance.topic">Rules at a glance</a>

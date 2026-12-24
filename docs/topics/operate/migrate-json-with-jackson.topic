@@ -74,7 +74,8 @@
     <chapter title="Check the result" id="check-the-result">
         <p>Migrate an old file and compare it with the original: only the fields named by a fix should differ. Try an
             empty file as well. Jackson throws no exception and returns a node for which <code>isMissingNode()</code> is
-            <code>true</code>. Check that before you migrate, and start with default settings then.</p>
+            <code>true</code>. Check that before you migrate, and
+            <a href="migrate-on-load.topic" anchor="when-loading-fails">leave such a file as it is</a>.</p>
         <p>A file with comments ends with a <code>JsonParseException</code>, unless you
             allow them in the mapper.</p>
     </chapter>

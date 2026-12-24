@@ -6,7 +6,8 @@
     <link-summary id="summary">Load YAML with SnakeYAML, wrap and unwrap null values around the migration, and see which values change on saving.</link-summary>
     <web-summary rel="summary"/>
     <p>Call <code>SnakeYamlOps.wrap</code> after loading and <code>SnakeYamlOps.unwrap</code> before writing. SnakeYAML
-        returns ordinary Java maps and lists, and a plain Java <code>null</code> inside them can look like a missing field
+        returns ordinary Java maps and lists, and a plain Java <code>null</code> inside them can look like a missing
+        field
         to a fix.</p>
     <p>The empty <code>lastFile</code> survives the migration, and <code>colorScheme</code> becomes
         <code>theme</code>:</p>
@@ -15,7 +16,8 @@
         <code-block lang="yaml" src="samples/formats/snakeyaml-after.yml"/>
     </compare>
     <p>Some values change on saving although no fix names them, for example a time without quotes. <a
-        href="migrate-yaml-with-snakeyaml.topic" anchor="what-changes">Look at these values</a> before you save the first
+        href="migrate-yaml-with-snakeyaml.topic" anchor="what-changes">Look at these values</a> before you save the
+        first
         file.</p>
     <chapter title="Add SnakeYAML" id="add-snakeyaml">
         <p>Skip this if your project already uses SnakeYAML 2, for example through another framework.</p>
@@ -37,9 +39,11 @@
     <chapter title="Load, migrate, and dump" id="load-migrate-dump">
         <p>Create your rules with the adapter of SnakeYAML, for example
             <code>Rules.renameField(SnakeYamlOps.INSTANCE, "colorScheme", "theme")</code>.</p>
-        <warning><p>A rule made with <code>GsonOps</code> destroys the file without an error. The saved file contains the
+        <warning><p>A rule made with <code>GsonOps</code> destroys the file without an error. The saved file contains
+        the
             name of a Gson class and none of the settings.</p></warning>
-        <p>The fixer is the one with your <a href="register-schemas-and-fixes.topic">registered fixes</a>. The method <code>yaml</code> sets the block
+        <p>The fixer is the one with your <a href="register-schemas-and-fixes.topic">registered fixes</a>. The method
+            <code>yaml</code> sets the block
             style, one field per line. Without it, SnakeYAML writes lists and small objects on one line.</p>
         <code-block lang="java" src="regions/howto-format-snakeyaml.java"/>
         <p><code>SafeConstructor</code> creates only maps, lists, and simple values, never a class named in the file.
@@ -47,12 +51,14 @@
         <p>Three values belong to the example. Use the type name from your registration, or the data comes back
             unchanged. Pass the version of the file instead of 1 and the current one instead of 2. Then <a
             href="where-the-version-lives.topic">store the new version with the data</a>; no fixer does that.</p>
-        <p>If you forget <code>wrap</code>, a fix without rules skips fields whose value is <code>null</code>. If you forget
+        <p>If you forget <code>wrap</code>, a fix without rules skips fields whose value is <code>null</code>. If you
+            forget
             <code>unwrap</code>, the file contains a <code>!!</code> tag with a class name instead of
             <code>null</code>.</p>
     </chapter>
     <chapter title="Know what changes on saving" id="what-changes">
-        <p>SnakeYAML gives the fix the meaning of a value, not its spelling. Saving writes a new spelling, also for fields
+        <p>SnakeYAML gives the fix the meaning of a value, not its spelling. Saving writes a new spelling, also for
+            fields
             that no fix touched:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-before.yml"/>
@@ -76,8 +82,9 @@
     <chapter title="Check the result" id="check-the-result">
         <p>Dump the migrated data and load it again with the code of your application. Compare the values, not the text,
             because quotes and comments differ in any case.</p>
-        <p>Test two special files. An empty file makes <code>load</code> return <code>null</code>: start with default
-            settings then. A file with several documents, separated by <code>---</code>, ends with an exception.</p>
+        <p>Test two special files. An empty file makes <code>load</code> return <code>null</code>. Check that before you
+            migrate, and <a href="migrate-on-load.topic" anchor="when-loading-fails">leave such a file as it is</a>. A
+            file with several documents, separated by <code>---</code>, ends with an exception.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

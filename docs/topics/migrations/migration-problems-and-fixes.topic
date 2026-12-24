@@ -8,13 +8,15 @@
     <p>If nothing changed, start with the first entry. If you have an exception, look for its text in the headings. The
         last chapter lists the mistakes that give no exception.</p>
     <chapter title="The migration runs and nothing changes" id="nothing-changes">
-        <p>First look at the object that <code>update</code> returns. It is a new one. The data you passed in stays as it
+        <p>First look at the object that <code>update</code> returns. It is a new one. The data you passed in stays as
+            it
             was, and so does the file, until you save the result.</p>
         <p>If the returned data is old too, let a <code>DiagnosticContext</code> record the run. The following method
             prints which fixes ran and whether the data was different afterwards.</p>
         <code-block lang="java" src="regions/trouble-explain.java"/>
         <p>Call it with your fixer, the old data, and the two versions, for example
-            <code>explain(fixer, data, 1, 2)</code>. Here is the output of four runs. The first one works. The others have
+            <code>explain(fixer, data, 1, 2)</code>. Here is the output of four runs. The first one works. The others
+            have
             a type name with a capital letter, a field with another spelling, and a rule for another type:</p>
         <code-block lang="plain text" src="samples/howto/trouble/explain-output.txt"/>
         <p>The next three entries follow these lines.</p>
@@ -26,7 +28,8 @@
                 <code>Settings</code> is not <code>settings</code>.</p></li>
             <li><p>The version you pass is higher than the version the fix starts from. The data is older than its
                 version number says, or it was saved with a number in between.</p></li>
-            <li><p>The target is lower than the version the fix leads to, or equal to the version of the data. If the fix is
+            <li><p>The target is lower than the version the fix leads to, or equal to the version of the data. If the
+                fix is
                 new, the next entry has the usual cause.</p></li>
             <li><p>The fix is missing in <code>registerFixes</code>.</p></li>
         </list>
@@ -34,11 +37,13 @@
     </chapter>
     <chapter title="A new fix never runs" id="new-fix">
         <p>The current version is still the old one. It is the number you pass to <code>create</code>, and registering a
-            fix does not change it. If you migrate to <code>fixer.currentVersion()</code>, the fixer stops before the new
+            fix does not change it. If you migrate to <code>fixer.currentVersion()</code>, the fixer stops before the
+            new
             fix, without an exception.</p>
         <p>To check this, print <code>fixer.currentVersion()</code>. It must equal the version to which your last fix
             leads. Raise the number, and register a schema for the new version if the fix uses rules.</p>
-        <p>The fix then also runs for files that were saved in the meantime under the old number. Some of them can already
+        <p>The fix then also runs for files that were saved in the meantime under the old number. Some of them can
+            already
             have the new format, so make sure that the fix leaves such files alone.</p>
     </chapter>
     <chapter title="The check prints: found nothing to change" id="found-nothing">
@@ -60,13 +65,16 @@
         <p>The rule is made for another type than the data. Look at the type you pass to <code>Rules.ifType</code> or to
             a method of <code>Fixes</code>, and compare it with the type name of the data. <code>Rules.one</code>
             never matches in a fix, because the data in a fix has no nested types.</p>
-        <p>In <code>Rules.seq</code>, one such rule is enough: the data stays as it was, and the changes of the other rules
-            are gone too. Wrap that rule in <code>Rules.tryOnce</code>, or use <code>Rules.seqAll</code>. Both are shown in
+        <p>In <code>Rules.seq</code>, one such rule is enough: the data stays as it was, and the changes of the other
+            rules
+            are gone too. Wrap that rule in <code>Rules.tryOnce</code>, or use <code>Rules.seqAll</code>. Both are shown
+            in
             <a href="combine-rules.topic">Combine several rules</a>.</p>
     </chapter>
     <chapter title="Some fields are new, others are still old" id="half-migrated">
         <p>A later fix ran and an earlier one did not. The fixer uses every fix that fits and does not insist on an
-            unbroken chain. If the fixes do not cover the whole way, it reports a warning. Run the check for unchanged data
+            unbroken chain. If the fixes do not cover the whole way, it reports a warning. Run the check for unchanged
+            data
             and compare the names it prints with the fixes you expect.</p>
         <p>If the first fixes are missing, the version you passed is probably too high for this data. If one is
             missing in the middle, ask whether that version changed the data. If it did, the fix is missing or not
@@ -86,13 +94,15 @@
     </chapter>
     <chapter title="A value was replaced by the value of another field" id="value-replaced">
         <p>The file already had a value under the name to which the fix writes. The value that arrives takes its place,
-            and the old one is lost. This can happen with a rename, with <code>Rules.moveField</code>,
-            <code>copyField</code>, <code>groupFields</code>, and <code>flattenField</code>. <code>set</code> on a
-            <code>Dynamic</code> overwrites a value too.</p>
-        <p>To check this, look for both names in the old file. If they are there, this is the cause. Restore the value from
+            and the old one is lost. This happens with <code>Rules.moveField</code>, <code>copyField</code>, and
+            <code>flattenField</code>, and with <code>set</code> on a <code>Dynamic</code>. A rename and
+            <code>groupFields</code> cannot keep both values either.</p>
+        <p>To check this, look for both names in the old file. If they are there, this is the cause. Restore the value
+            from
             a backup, because the new file does not have it anymore.</p>
         <p>The safe choice is a new name that no old file uses. If it is too late for that, decide in the fix
-            <a href="rename-a-field.topic" anchor="both-names">which value wins</a>. For a path into an object, see how to
+            <a href="rename-a-field.topic" anchor="both-names">which value wins</a>. For a path into an object, see how
+            to
             <a href="move-a-field.topic" anchor="keep-existing">keep the value at the new path</a>.</p>
     </chapter>
     <chapter title="The second start changes the data again" id="second-run">
@@ -114,7 +124,8 @@
     <chapter title="FixException: Fix 'font-size' failed: Not a number: &quot;14px&quot;" id="fix-exception">
         <p>A fix threw an exception, and the fixer added the name of the fix, its versions, and the type name:</p>
         <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: "14px" [context: fix=font-size, version=1->2, type=settings]</code-block>
-        <p>The first stack trace points into the library. The line in your code is under <code>Caused by</code>. Your old
+        <p>The first stack trace points into the library. The line in your code is under <code>Caused by</code>. Your
+            old
             data is unchanged, so you can keep it and <a href="when-a-fix-fails.topic">handle the failure</a>.</p>
         <p>The text after <code>failed:</code> is the reason. This one comes from <code>getOrThrow</code> on a value of
             another type. Decide whether such a value stops the migration or stays as it is.</p>
@@ -134,14 +145,18 @@
             function of a rule. Check the value first, and leave the data unchanged if there is nothing to copy.</p>
     </chapter>
     <chapter title="schemas must not be null" id="schemas-null">
-        <p>A fix with rules got no schema registry. The message comes as a <code>NullPointerException</code> when you create
+        <p>A fix with rules got no schema registry. The message comes as a <code>NullPointerException</code> when you
+            create
             the fixer. In <code>registerSchemas</code>, keep the registry in a field, and pass that field to the fix in
-            <code>registerFixes</code>. <a href="register-schemas-and-fixes.topic">Register schemas and fixes</a> has the
+            <code>registerFixes</code>. <a href="register-schemas-and-fixes.topic">Register schemas and fixes</a> has
+            the
             complete class.</p>
     </chapter>
     <chapter title="Missing type for reference: TypeReference{id='settings'}" id="missing-type">
-        <p>A fix with rules needs a schema that knows the type name. Look at the schema of the version from which the fix
-            starts. Its <code>registerTypes</code> does not register <code>settings</code>, or spells it differently.</p>
+        <p>A fix with rules needs a schema that knows the type name. Look at the schema of the version from which the
+            fix
+            starts. Its <code>registerTypes</code> does not register <code>settings</code>, or spells it
+            differently.</p>
         <p>One line there is enough: <code>registerType(SETTINGS, DSL.remainder())</code>. The complete class is in
             <a href="when-you-need-a-schema.topic">When you need a schema</a>.</p>
     </chapter>
@@ -149,7 +164,8 @@
         <p>A fix with rules starts or ends at a version for which <code>registerSchemas</code> has no schema. Register
             one for every data version. One class can serve several of them if you pass the version to its
             constructor.</p>
-        <p>The fixer looks for schemas only when a fix runs. The program therefore starts, and the message appears with the
+        <p>The fixer looks for schemas only when a fix runs. The program therefore starts, and the message appears with
+            the
             first old file. Migrate one old file of every version in a test to find it earlier.</p>
     </chapter>
     <chapter title="toVersion must be &lt;= currentVersion" id="target-too-high">
@@ -165,8 +181,10 @@
     <chapter title="JsonObject cannot be cast to class JsonNode" id="wrong-format">
         <p>The message starts with the full names:</p>
         <code-block lang="plain text">class com.google.gson.JsonObject cannot be cast to class com.fasterxml.jackson.databind.JsonNode</code-block>
-        <p>The rules are made for another format than the data, for example with <code>GsonOps</code> for a Jackson tree.
-            These <tooltip term="ops">ops</tooltip> decide the format of the result, so the fix returns a Gson object.</p>
+        <p>The rules are made for another format than the data, for example with <code>GsonOps</code> for a Jackson
+            tree.
+            These <tooltip term="ops">ops</tooltip> decide the format of the result, so the fix returns a Gson
+            object.</p>
         <p>To check it, print <code>result.value().value().getClass()</code>. Use the ops of your data in every rule,
             or pass them to the fix as shown in <a href="choose-a-data-format.topic">Choose a data format</a>.</p>
     </chapter>
@@ -176,12 +194,15 @@
     </chapter>
     <chapter title="SLF4J(W): No SLF4J providers were found." id="slf4j">
         <p>This is no error, and your migration is not affected. The library reports problems of the setup through the
-            SLF4J logging interface, and your project has no logger behind it. Add the one your application uses, such as
+            SLF4J logging interface, and your project has no logger behind it. Add the one your application uses, such
+            as
             Logback, to see these messages.</p>
     </chapter>
     <chapter title="Bootstrap registered no schemas" id="no-schemas">
-        <p>This warning appears in the log when the fixer is created. It is harmless as long as all your fixes work without
-            rules and you do not call <code>decode</code> or <code>encode</code>. A fix with rules fails without a schema,
+        <p>This warning appears in the log when the fixer is created. It is harmless as long as all your fixes work
+            without
+            rules and you do not call <code>decode</code> or <code>encode</code>. A fix with rules fails without a
+            schema,
             so register one for every data version.</p>
     </chapter>
     <chapter title="Mistakes that give no exception" id="silent-mistakes">

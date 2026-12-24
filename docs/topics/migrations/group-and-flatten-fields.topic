@@ -5,9 +5,8 @@
        id="group-and-flatten-fields" title="Group and flatten fields">
     <link-summary id="summary">Collect loose fields in a new object, or lift the fields of an object to the top level, and know what happens to partial data.</link-summary>
     <web-summary rel="summary"/>
-    <p>Use <code>Rules.groupFields</code> to collect fields in a new object, and <code>Rules.flattenField</code> to
-        take such an object apart. The following settings store the window size loosely in version 1 and in a
-        <code>window</code> object in version 2.</p>
+    <p><code>Rules.groupFields</code> collects fields in a new object, and <code>Rules.flattenField</code> takes such an
+        object apart. Here, version 1 stores the window size loosely and version 2 in a <code>window</code> object.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/group-fields-before.json"/>
         <code-block lang="json" src="samples/howto/group-fields-after.json"/>
@@ -16,9 +15,9 @@
         <p>Name the new object first, then the fields that go into it. They keep their names and values and appear in
             the order you list them.</p>
         <code-block lang="java" src="regions/howto-group-fields.java"/>
-        <p><code>GsonOps</code> stands for JSON that was read with Gson.
-            <a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+        <p>The first argument names the format, here JSON read with Gson. Like every fix with rules, this one runs once
+            it
+            is <a href="register-schemas-and-fixes.topic">registered with a schema for both versions</a>.</p>
         <p>If the fields also need new names, rename them first. <a href="combine-rules.topic">Combine several
             rules</a> shows such a fix.</p>
     </chapter>

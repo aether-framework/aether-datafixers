@@ -24,7 +24,7 @@ MG-rename	migrations	Change fields	100	migrations/rename-a-field.topic	howto	Ren
 MG-rename-many	migrations	Change fields	110	migrations/rename-many-fields.topic	howto	Change many fields in one fix	A03	todo	-	200	900	-	-	MG-rename
 MG-remove	migrations	Change fields	120	migrations/remove-a-field.topic	howto	Remove a field	A03	todo	-	200	900	-	-	-
 MG-type	migrations	Change fields	130	migrations/change-the-type-of-a-value.topic	howto	Change the type of a value	A03	todo	-	200	900	-	-	-
-MG-transform	migrations	Change fields	140	migrations/transform-a-value.topic	howto	Transform a value	A03	todo	-	200	900	-	-	-
+MG-transform	migrations	Change fields	140	migrations/transform-a-value.topic	howto	Transform a value with your own function	A03	todo	-	200	900	-	-	-
 MG-compute	migrations	Change fields	150	migrations/compute-a-field-from-others.topic	howto	Compute a field from other fields	A03	todo	-	200	900	-	-	-
 MG-plain	migrations	Change fields	160	migrations/write-a-fix-without-rules.topic	howto	Write a fix without rules	A03	todo	-	200	900	-	-	-
 MG-rules	migrations	Change the structure	170	migrations/how-rules-work.topic	concept	How rules work	A04	todo	-	400	1400	-	-	MG-run

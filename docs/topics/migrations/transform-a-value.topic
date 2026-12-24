@@ -2,11 +2,11 @@
 <!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
 <topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
-       id="transform-a-value" title="Transform a value">
+       id="transform-a-value" title="Transform a value with your own function">
     <link-summary id="summary">Convert a stored value with your own Java function, keep values the function cannot handle, and turn one value into two fields.</link-summary>
     <web-summary rel="summary"/>
-    <p>Old settings store the zoom in percent, new ones as a factor: 125 becomes 1.25. <code>Rules.transformField</code>
-        calls your Java function with the old value and stores what it returns.</p>
+    <p><code>Rules.transformField</code> calls your Java function with the old value and stores what it returns. In the
+        following settings, the zoom changes from percent to a factor: 125 becomes 1.25.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/transform-value-before.json"/>
         <code-block lang="json" src="samples/howto/transform-value-after.json"/>
@@ -24,7 +24,8 @@
             <code-block lang="json" src="samples/howto/transform-value-unexpected-before.json"/>
             <code-block lang="json" src="samples/howto/transform-value-unexpected-after.json"/>
         </compare>
-        <p>It is tempting to write <code>zoom.asDouble().result().orElse(100.0)</code> instead. The code gets shorter, but
+        <p>It is tempting to write <code>zoom.asDouble().result().orElse(100.0)</code> instead. The code gets shorter,
+            but
             <code>"fit"</code> then becomes 1.0. The migration reports no problem, and the original value is gone.</p>
         <p>Use a default only if it is right for every value that is not a number.</p>
     </chapter>
@@ -42,17 +43,21 @@
             function returns the settings unchanged. A theme that is a number ends the same way. A
             <code>highContrast</code> that a file already has is overwritten.</p>
         <p>The function has a type parameter <code>T</code>, because <code>set</code> needs both sides in the same
-            format. With <code>Dynamic&lt;?&gt;</code>, the compiler cannot tell that, and the call does not compile.</p>
+            format. With <code>Dynamic&lt;?&gt;</code>, the compiler cannot tell that, and the call does not
+            compile.</p>
         <p>If the function has to loop over several lists or report a problem,
             <a href="write-a-fix-without-rules.topic">write a fix without rules</a>.</p>
     </chapter>
     <chapter title="Run the function once" id="run-once">
         <p>If the fix runs twice, 125 becomes 0.0125. The function cannot see whether 1.25 is a factor or a small
-            percentage. The version protects you: a file at version 2 does not go through this fix again. That works only
+            percentage. The version protects you: a file at version 2 does not go through this fix again. That works
+            only
             if your program <a href="where-the-version-lives.topic">stores the version</a> together with the changed
             data.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> with 2 as the current version, and migrate a file
-            with a zoom of 125. Then <a href="rename-a-field.topic" anchor="check-the-result">print the result</a>, which
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> with 2 as the current version, and migrate a
+            file
+            with a zoom of 125. Then <a href="rename-a-field.topic" anchor="check-the-result">print the result</a>,
+            which
             must have 1.25. Store the file, load it again, and the zoom must still be 1.25.</p>
     </chapter>
     <seealso>

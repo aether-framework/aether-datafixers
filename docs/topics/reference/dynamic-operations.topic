@@ -44,21 +44,26 @@
                 <td>Replaced in place</td>
                 <td>New object, value lost</td></tr>
         </table>
-        <p>With SnakeYAML, call <a href="migrate-yaml-with-snakeyaml.topic"><code>wrap</code></a> on the tree first. Otherwise,
+        <p>With SnakeYAML, call <a href="migrate-yaml-with-snakeyaml.topic"><code>wrap</code></a> on the tree first.
+            Otherwise,
             a field with <code>null</code> looks missing to <code>get</code>.</p>
         <warning>
             <p><code>set</code> on a text, a number, or a list returns an object with only the new field. Ask
                 <code>isMap()</code> first if the data can have another shape.</p>
         </warning>
-        <p>A chain such as <code>get("theme").asString()</code> ends with a <code>NullPointerException</code> if the field is
-            missing. <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a> shows safe
+        <p>A chain such as <code>get("theme").asString()</code> ends with a <code>NullPointerException</code> if the
+            field is
+            missing. <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a> shows
+            safe
             ways to read.</p>
         <p>The value you pass to <code>set</code> must have the same ops as the data. Otherwise, the call throws an
             <code>IllegalArgumentException</code> with the message <code>DynamicOps mismatch</code>.</p>
     </chapter>
     <chapter title="Methods that read a value" id="reading-methods">
-        <p>These methods return a <a href="results-and-errors.topic"><code>DataResult</code></a>. For <code>null</code> and for
-            a value of another type, it is an error with a message, never an exception. A stream in a result can be used once
+        <p>These methods return a <a href="results-and-errors.topic"><code>DataResult</code></a>. For <code>null</code>
+            and for
+            a value of another type, it is an error with a message, never an exception. A stream in a result can be used
+            once
             only, like every Java stream.</p>
         <table>
             <tr><td>Method</td>
@@ -86,7 +91,8 @@
                 <td>Object, as pairs of name and value</td>
                 <td>List</td></tr>
         </table>
-        <p>A number that does not fit is no error. <code>asInt</code> turns 3.7 into 3 and 3000000000 into -1294967296, and
+        <p>A number that does not fit is no error. <code>asInt</code> turns 3.7 into 3 and 3000000000 into -1294967296,
+            and
             <code>asDouble</code> turns <code>1e400</code> into infinity. If such values can occur, check the range on
             <code>asDouble</code> before you call <code>asInt</code>.</p>
         <p>The message contains the value it rejects, and its wording depends on the format. Do not compare messages in
@@ -103,7 +109,8 @@
                 <td>Result</td></tr>
             <tr><td><code>createString</code>, <code>createBoolean</code></td>
                 <td>A text, a boolean</td></tr>
-            <tr><td><code>createInt</code>, <code>createLong</code>, <code>createShort</code>, <code>createByte</code></td>
+            <tr><td><code>createInt</code>, <code>createLong</code>, <code>createShort</code>,
+            <code>createByte</code></td>
                 <td>A whole number</td></tr>
             <tr><td><code>createDouble</code>, <code>createFloat</code></td>
                 <td>A decimal number</td></tr>
@@ -137,7 +144,8 @@
             <code>value()</code> return the two parts, and the data is a <code>Dynamic</code> again.</p>
     </chapter>
     <chapter title="Methods of the ops" id="ops-methods">
-        <p>Most methods have a counterpart in <code>DynamicOps</code> that takes the tree as its first argument. These have
+        <p>Most methods have a counterpart in <code>DynamicOps</code> that takes the tree as its first argument. These
+            have
             another name there:</p>
         <table>
             <tr><td><code>Dynamic</code></td>
@@ -155,7 +163,8 @@
             <tr><td><code>convert</code></td>
                 <td><code>convertTo</code></td></tr>
         </table>
-        <p>The following methods exist only in <code>DynamicOps</code>. You need them for your own codec or adapter, not in a
+        <p>The following methods exist only in <code>DynamicOps</code>. You need them for your own codec or adapter, not
+            in a
             fix.</p>
         <table>
             <tr><td>Method</td>
@@ -184,7 +193,7 @@
     </chapter>
     <seealso>
         <category ref="tasks">
-            <a href="transform-a-value.topic">Transform a value</a>
+            <a href="transform-a-value.topic">Transform a value with your own function</a>
         </category>
         <category ref="reference">
             <a href="rules-at-a-glance.topic">Rules at a glance</a>

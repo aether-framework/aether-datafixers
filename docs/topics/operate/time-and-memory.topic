@@ -30,7 +30,7 @@
             around it. One renamed field in a small file does not matter. A loop that sets a thousand
             fields one by one copies the growing object a thousand times.</p>
         <p>For such data, collect the entries first and create the object or list in one call, as in
-            <a href="change-every-list-entry.topic">Change every list entry</a>. <code>Rules.batch</code> saves the
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>. <code>Rules.batch</code> saves the
             work around each rule, but not the copy for each change.</p>
     </chapter>
     <chapter title="Migrated once or on every load" id="once-or-every-load">
@@ -64,7 +64,8 @@
         <p>Numbers from other data say little about yours. The report of a migration holds the time of each fix.
             This method prints it, without the snapshots that would falsify the result:</p>
         <code-block lang="java" src="regions/operate-fix-durations.java"/>
-        <p>Use a document of realistic size, preferably your largest one. Repeat the call many times in the same program and
+        <p>Use a document of realistic size, preferably your largest one. Repeat the call many times in the same program
+            and
             ignore the first rounds, because Java first has to load and compile the classes.</p>
         <p>Then multiply by the number of documents, and add the time to read and write them. In many cases, the disk or
             the database takes longer than the fixes. A trial run on a copy of the real data shows it.</p>

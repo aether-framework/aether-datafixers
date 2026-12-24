@@ -26,8 +26,12 @@
             </tab>
             <tab title="Gradle" group-key="gradle">
                 <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
-    implementation("%group%:%core%:%version%")
-    implementation("%group%:%codec%:%version%")
+    implementation(
+        "%group%:%core%:%version%"
+    )
+    implementation(
+        "%group%:%codec%:%version%"
+    )
     implementation("com.google.code.gson:gson:%gson%")
 }]]></code-block>
             </tab>

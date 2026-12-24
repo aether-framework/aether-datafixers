@@ -10,15 +10,18 @@
         <code>Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme")</code>.</p>
     <chapter title="Top-level fields" id="top-level-fields">
         <p>These methods of
-            <a href="%api%/de/splatgames/aether/datafixers/api/rewrite/Rules.html"><code>Rules</code></a> take field names.
+            <a href="%api%/de/splatgames/aether/datafixers/api/rewrite/Rules.html"><code>Rules</code></a> take field
+            names.
             They look only at the top level of the data.</p>
         <table>
             <tr><td>Rule</td><td>Result</td>
                 <td>Field is missing</td><td>Target exists</td></tr>
-            <tr><td><a href="rename-a-field.topic"><code>renameField</code></a></td><td>The value moves to the new name</td>
-                <td>No change</td><td>Overwritten</td></tr>
-            <tr><td><a href="rename-many-fields.topic"><code>renameFields</code></a></td><td>Several renames, in the order of the map</td>
-                <td>That rename is skipped</td><td>Overwritten</td></tr>
+            <tr><td><a href="rename-a-field.topic"><code>renameField</code></a></td><td>The value moves to the new
+            name</td>
+                <td>No change</td><td>One value is lost</td></tr>
+            <tr><td><a href="rename-many-fields.topic"><code>renameFields</code></a></td><td>Several renames, in the
+            order of the map</td>
+                <td>That rename is skipped</td><td>One value is lost</td></tr>
             <tr><td><a href="remove-a-field.topic"><code>removeField</code></a></td><td>The field is gone</td>
                 <td>No change</td><td>-</td></tr>
             <tr><td><code>removeFields</code></td><td>All named fields are gone</td>
@@ -27,27 +30,33 @@
                 <td>Added</td><td>Existing value stays, <code>null</code> too</td></tr>
             <tr><td><code>setField</code></td><td>The field with your value</td>
                 <td>Added</td><td>Overwritten</td></tr>
-            <tr><td><a href="transform-a-value.topic"><code>transformField</code></a></td><td>What your function returns</td>
+            <tr><td><a href="transform-a-value.topic"><code>transformField</code></a></td><td>What your function
+            returns</td>
                 <td>No change, function not called</td><td>-</td></tr>
-            <tr><td><a href="group-and-flatten-fields.topic"><code>groupFields</code></a></td><td>The fields sit in a new object</td>
-                <td>That field is left out</td><td>Overwritten</td></tr>
+            <tr><td><a href="group-and-flatten-fields.topic"><code>groupFields</code></a></td><td>The fields sit in a
+            new object</td>
+                <td>That field is left out</td><td>One value is lost</td></tr>
             <tr><td><code>flattenField</code></td><td>The fields of the object move to the top level</td>
                 <td>No change</td><td>Overwritten by the nested value</td></tr>
         </table>
-        <p>The type of the value does not matter. <code>transformField</code> hands your function whatever it finds, also a
-            text where you expect a number. Only <code>flattenField</code> looks at the type: it changes nothing if the value
+        <p>The type of the value does not matter. <code>transformField</code> hands your function whatever it finds,
+            also a
+            text where you expect a number. Only <code>flattenField</code> looks at the type: it changes nothing if the
+            value
             is no object.</p>
         <p>A field with the value <code>null</code> counts as present in every rule. If none of the fields for
             <code>groupFields</code> exists, nothing changes.</p>
-        <p>A renamed, moved, or grouped field stands at the end of its object, unless it replaces a field. In <code>renameFields</code>, a later
+        <p>A renamed, moved, or grouped field stands at the end of its object, unless it replaces a field. In
+            <code>renameFields</code>, a later
             rename sees the result of an earlier one, so pass a <code>LinkedHashMap</code> if the order matters.</p>
     </chapter>
     <chapter title="Fields inside objects" id="nested-fields">
         <p>These rules take a path with dots, such as <code>window.width</code>.</p>
         <table>
             <tr><td>Rule</td><td>Result</td><td>Field or parent is missing</td><td>Target exists</td></tr>
-            <tr><td><a href="change-nested-data.topic"><code>renameFieldAt</code></a></td><td>New name inside the same object</td><td>No change</td>
-                <td>Overwritten</td></tr>
+            <tr><td><a href="change-nested-data.topic"><code>renameFieldAt</code></a></td><td>New name inside the same
+            object</td><td>No change</td>
+                <td>One value is lost</td></tr>
             <tr><td><code>removeFieldAt</code></td><td>The field is gone, its object stays</td><td>No change</td>
                 <td>-</td></tr>
             <tr><td><code>addFieldAt</code></td><td>The field with your value</td>
@@ -58,40 +67,47 @@
                 <td>No change; missing parents of the target are created</td><td>Overwritten</td></tr>
             <tr><td><code>copyField</code></td><td>The value at both paths</td>
                 <td>No change; missing parents of the target are created</td><td>Overwritten</td></tr>
-            <tr><td><code>updateAt</code></td><td>What your function returns, at a <tooltip term="finder">finder</tooltip></td>
+            <tr><td><code>updateAt</code></td><td>What your function returns, at a
+            <tooltip term="finder">finder</tooltip></td>
                 <td>No change, function not called</td><td>-</td></tr>
         </table>
         <p>The last name in <code>renameFieldAt</code> is a name, not a path. <code>moveField</code> and
             <code>copyField</code> take a path at both ends.</p>
         <p>A number in a path is an index if the data has a list there, and a field name if it has an object.
-            <code>recent.0.file</code> means the first entry. No path reaches all entries of a list. For that, see how to
+            <code>recent.0.file</code> means the first entry. No path reaches all entries of a list. For that, see how
+            to
             <a href="change-every-list-entry.topic">change every entry of a list</a>.</p>
         <p>If a parent is a text, a number, or a list, it is never replaced by an object. A field name with a dot in it
             cannot be reached by a path.</p>
     </chapter>
     <chapter title="When the target exists" id="target-exists">
-        <p>In these tables, "overwritten" means that the value that arrives takes the place, and the value stored there is
-            lost. A name that no old file uses is always safe.</p>
+        <p>In these tables, "overwritten" means that the value that arrives takes the place, and the value stored there
+            is lost. With "one value is lost", you cannot count on either of the two. A name that no old file uses is
+            always safe.</p>
         <p>If old files can have both names, decide in the fix
-            <a href="rename-a-field.topic" anchor="both-names">which of the two values wins</a>. For a path into an object,
+            <a href="rename-a-field.topic" anchor="both-names">which of the two values wins</a>. For a path into an
+            object,
             see how to <a href="move-a-field.topic" anchor="keep-existing">keep the value at the new path</a>.</p>
     </chapter>
     <chapter title="Whole data and several changes" id="whole-data">
         <p><code>dynamicTransform</code> hands the whole data to your function and takes what it returns.
-            <code>batch</code> collects several small changes in one rule. They run in the order in which you write them, and
+            <code>batch</code> collects several small changes in one rule. They run in the order in which you write
+            them, and
             a later one sees the result of an earlier one.</p>
         <table>
             <tr><td>Change in <code>batch</code></td><td>Field is missing</td><td>Field or target exists</td></tr>
-            <tr><td><code>rename</code></td><td>No change</td><td>Overwritten</td></tr>
+            <tr><td><code>rename</code></td><td>No change</td><td>One value is lost</td></tr>
             <tr><td><code>remove</code></td><td>No change</td><td>Removed</td></tr>
             <tr><td><code>transform</code></td><td>No change</td><td>What your function returns</td></tr>
             <tr><td><code>set</code>, <code>setStatic</code></td><td>Added</td><td>Overwritten</td></tr>
             <tr><td><code>addIfMissing</code>, <code>addIfMissingStatic</code></td><td>Added</td>
                 <td>Existing value stays</td></tr>
         </table>
-        <p>The functions of <code>set</code> and <code>addIfMissing</code> receive the whole object. The two methods with
+        <p>The functions of <code>set</code> and <code>addIfMissing</code> receive the whole object. The two methods
+            with
             <code>Static</code> in the name take a fixed value.</p>
-        <p>No function that you pass to a rule can return <code>null</code>: the fix then fails. <code>get</code> returns
+        <p>No function that you pass to a rule can return <code>null</code>: the fix then fails. <code>get</code>
+            returns
             <code>null</code> for a missing field, so check its result before you return it.</p>
     </chapter>
     <chapter title="Conditions" id="conditions">
@@ -150,14 +166,16 @@
         </table>
         <p>If the tag field is missing or has a value you did not name, <code>fixChoice</code> and
             <code>renameChoice</code> change nothing and still match. If the tag is no text, they do not match.</p>
-        <p>Two more methods of <code>Fixes</code> work for every type. <code>composite</code> is <code>seqAll</code> with a
+        <p>Two more methods of <code>Fixes</code> work for every type. <code>composite</code> is <code>seqAll</code>
+            with a
             name. <code>conditional</code> does not match if its condition is false, unlike the conditions in
             <code>Rules</code>. <code>fixTypeEverywhereTyped</code> and <code>walkRecursive</code> work on typed Java
             values and are left out here.</p>
     </chapter>
     <chapter title="Rules that sound as if they visit everything" id="traversals">
         <p><code>all</code>, <code>one</code>, <code>everywhere</code>, <code>topDown</code>, and <code>bottomUp</code>
-            follow types, not the objects in the data. A fix hands its rule the whole data as one value, whatever the schema
+            follow types, not the objects in the data. A fix hands its rule the whole data as one value, whatever the
+            schema
             declares. So none of them reaches a nested field:</p>
         <table>
             <tr><td>Rule</td><td>Effect in a fix</td></tr>
@@ -168,12 +186,14 @@
         </table>
         <p>To reach a nested field, name its path with <code>renameFieldAt</code> or another rule that ends in
             <code>At</code>. For all entries of a list or all values of an object, give <code>transformField</code> a
-            function that visits them. <a href="how-rules-work.topic" anchor="depth">A rule looks at one level</a> shows an
+            function that visits them. <a href="how-rules-work.topic" anchor="depth">A rule looks at one level</a> shows
+            an
             example.</p>
         <p>These rules also take the ops as the first argument. The forms without it are deprecated.</p>
     </chapter>
     <chapter title="The ops decide the format of the result" id="format">
-        <p>With <code>GsonOps.INSTANCE</code>, a rule returns Gson data, whatever it receives. Use the ops of the data you
+        <p>With <code>GsonOps.INSTANCE</code>, a rule returns Gson data, whatever it receives. Use the ops of the data
+            you
             load, as explained in <a href="choose-a-data-format.topic">Choose a data format</a>.</p>
     </chapter>
     <seealso>

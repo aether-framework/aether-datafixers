@@ -5,7 +5,9 @@
        id="change-every-list-entry" title="Change every entry of a list">
     <link-summary id="summary">Apply the same change to each entry of a stored list, skip entries that do not fit, and turn plain texts into objects.</link-summary>
     <web-summary rel="summary"/>
-    <p>Use <code>Rules.transformField</code> on the list and build a new list from the changed entries. The following
+    <p>A rule passes a list on as one value. So give <code>Rules.transformField</code> a method that changes every entry
+        and
+        returns a new list. The following
         fix renames <code>mail</code> to <code>email</code> in every account.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/list-entries-before.json"/>
@@ -14,14 +16,13 @@
     <p>The guest has no address. This entry stays as it is and keeps its place.</p>
     <chapter title="Write the fix" id="write-the-fix">
         <p>One method handles the list, another one a single entry. Both receive a
-            <tooltip term="dynamic">Dynamic</tooltip>, a piece of the data with methods to read and change it.
+            <tooltip term="dynamic">dynamic</tooltip>, a piece of the data with methods to read and change it.
             <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-list-entries.java"/>
         <p><code>asListStream</code> returns the entries only if the value is a list. <code>createList</code> builds
             the new list in the order of the stream. To change something else, replace only the method for the single
             entry.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions. Then
+        <p>To use it, <a href="register-schemas-and-fixes.topic">register the fix and its two schemas</a>. Then
             <a href="rename-a-field.topic" anchor="check-the-result">run it on an old file</a>.</p>
     </chapter>
     <chapter title="Turn plain values into objects" id="texts-to-objects">
@@ -88,7 +89,7 @@
     <seealso>
         <category ref="tasks">
             <a href="migrate-entries-by-kind.topic">Migrate entries by kind</a>
-            <a href="transform-a-value.topic">Transform a value</a>
+            <a href="transform-a-value.topic">Transform a value with your own function</a>
         </category>
         <category ref="reference">
             <a href="dynamic-operations.topic">Dynamic operations</a>

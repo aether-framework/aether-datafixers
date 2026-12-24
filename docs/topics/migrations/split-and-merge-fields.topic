@@ -13,7 +13,7 @@
         <code-block lang="json" src="samples/howto/split-field-after.json"/>
     </compare>
     <chapter title="Split a field" id="split">
-        <p>The data arrives as a <tooltip term="dynamic">Dynamic</tooltip>. Its methods read a field, remove it, or
+        <p>The data arrives as a <tooltip term="dynamic">dynamic</tooltip>. Its methods read a field, remove it, or
             return a copy with a new one. The method checks the form of the old text and only then changes the data.
             <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-split-field.java"/>
@@ -21,8 +21,8 @@
             becomes a number, because <code>createInt</code> creates one.</p>
         <p><code>set</code> overwrites a <code>fontFamily</code> or <code>fontSize</code> that the file already
             has.</p>
-        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+        <p>Then <a href="register-schemas-and-fixes.topic">add the fix to your bootstrap</a>, with schemas for versions
+            1 and 2.</p>
     </chapter>
     <chapter title="Keep text that does not fit" id="unexpected-text">
         <p>Old files also hold what people typed by hand and what older programs wrote. This fix returns the data
@@ -83,7 +83,7 @@
     <seealso>
         <category ref="tasks">
             <a href="compute-a-field-from-others.topic">Compute a field from other fields</a>
-            <a href="transform-a-value.topic">Transform a value</a>
+            <a href="transform-a-value.topic">Transform a value with your own function</a>
         </category>
         <category ref="reference">
             <a href="dynamic-operations.topic">Dynamic operations</a>
