@@ -40,7 +40,9 @@
     </chapter>
     <chapter title="Let the older release refuse newer files" id="refuse-newer-files">
         <p>An older release that opens a newer file does not find its fields. It starts with defaults, saves them, and
-            the settings are lost. So compare the versions when you load, and stop if the file is newer.</p>
+            the settings are lost. If it keeps fields that it does not know, it can save its old names beside version 2. No
+            fix ever runs on that file again.</p>
+        <p>So compare the versions when you load, and stop if the file is newer.</p>
         <p>Add this check to the first release that stores a version. A release that is already out cannot learn
             it later. The load method linked in the first chapter contains it.</p>
     </chapter>

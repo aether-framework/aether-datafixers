@@ -43,6 +43,7 @@ import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
 import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsSchema;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.error.YAMLException;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -316,14 +317,16 @@ class OperateSamplesTest {
         assertThatThrownBy(() -> ImportSettings.jackson().readTree(large))
                 .isInstanceOf(IOException.class);
 
-        Object version = ImportSettings.snakeYaml().load("version: 1");
+        Object version = ImportSettings.readYaml("version: 1");
         assertThat(version).hasToString("{version=1}");
         for (String bad : List.of("a: &a [1]\nb: *a", "a: 1\na: 2",
                 "a: !!java.net.URL [\"http://localhost\"]", "a: " + "x".repeat(100_001),
                 "a: " + "[".repeat(21) + "]".repeat(21))) {
-            assertThatThrownBy(() -> ImportSettings.snakeYaml().load(bad))
-                    .isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> ImportSettings.readYaml(bad))
+                    .isInstanceOf(YAMLException.class);
         }
+        assertThatThrownBy(() -> ImportSettings.readYaml("a: &a dark\nb: *a"))
+                .isInstanceOf(IOException.class);
     }
 
     private static String nested(int levels) {

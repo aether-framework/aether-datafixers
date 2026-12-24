@@ -54,7 +54,8 @@
                 them.</p></li>
         </list>
         <p>Let only one program at a time load and save the file. Two loads at once lose neither the old file nor its
-            copy, but if both programs save changes, the last one wins.</p>
+            copy. But a load that migrates also saves, so it can overwrite a change that the other program has
+            stored in between.</p>
     </chapter>
     <chapter title="What happens when loading fails" id="when-loading-fails">
         <p>In each of these cases, the method ends with an exception and the file stays as it was. Catch

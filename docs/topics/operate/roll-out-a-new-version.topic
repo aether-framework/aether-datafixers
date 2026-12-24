@@ -16,7 +16,8 @@
     <p>During an update, old and new instances share one database. If the only new release stored version 2 right away,
         the old instances would meet documents that they cannot read. Two neighboring rows of the table always understand
         each other, also when you go back by one release.</p>
-    <p>If you can stop all instances, one release is enough. Stop them, back up the documents, and install the release.
+    <p>If you can stop all instances, one release is enough. Stop them, back up the table, add the two columns from the next
+        chapter, and start the new release.
         The old release cannot read what the new one has stored, so only the backup leads back.</p>
     <chapter title="Prepare the table" id="prepare-the-table">
         <p>Each row needs its <tooltip term="data version">data version</tooltip> in a column of its own, and a
@@ -99,6 +100,6 @@ select data_version, count(*) from user_settings group by data_version
         </category>
         <category ref="tasks">
             <a href="back-up-and-go-back.topic">Back up data and go back</a>
-            </category>
+        </category>
     </seealso>
 </topic>

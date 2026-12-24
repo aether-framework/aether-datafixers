@@ -33,6 +33,8 @@ import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.events.AliasEvent;
+import org.yaml.snakeyaml.events.Event;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -87,15 +89,22 @@ public final class ImportSettings {
         return mapper;
     }
 
-    static Yaml snakeYaml() {
-        // @start region="operate-snakeyaml-limits"
+    // @start region="operate-snakeyaml-limits"
+    static Object readYaml(String text) throws IOException {
         LoaderOptions limits = new LoaderOptions();
         limits.setCodePointLimit(100_000);
         limits.setNestingDepthLimit(20);
         limits.setMaxAliasesForCollections(0);
         limits.setAllowDuplicateKeys(false);
-        Yaml yaml = new Yaml(new SafeConstructor(limits));
-        // @end
-        return yaml;
+        Object settings = new Yaml(new SafeConstructor(limits)).load(text);
+
+        // The option above does not count aliases for single values.
+        for (Event event : new Yaml(limits).parse(new StringReader(text))) {
+            if (event instanceof AliasEvent) {
+                throw new IOException("YAML aliases are not accepted.");
+            }
+        }
+        return settings;
     }
+    // @end
 }

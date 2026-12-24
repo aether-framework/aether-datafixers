@@ -6,8 +6,8 @@
     <link-summary id="summary">Migrate every settings file of a folder, continue after a broken file, list the failures, and count the versions before and after.</link-summary>
     <web-summary rel="summary"/>
     <p>Stop the programs that use the files, back up the folder, and then migrate one file after the other. Collect the
-        failures instead of stopping. Files
-        that are already current are left alone, so you can repeat the run as often as you like.</p>
+        failures instead of stopping. Files that are already current are left alone, so you can repeat the run as often as
+        you like.</p>
     <chapter title="Go through the folder" id="go-through-the-folder">
         <p>The method takes every file of the folder that ends in <path>.json</path>, but not the files in subfolders:</p>
         <code-block lang="java" src="regions/howto-migrate-folder.java"/>
@@ -16,7 +16,7 @@
             fails stays as it was.</p>
         <p>Only one file at a time is in memory. Its copy ends in <path>.v1</path> or a similar name, not in
             <path>.json</path>, so the next run does not mistake it for a settings file.</p>
-        </chapter>
+    </chapter>
     <chapter title="Leave other JSON files alone" id="foreign-files">
         <p>A foreign file without a version, such as the configuration of a plugin, would pass for version 1 and be
             rewritten. So the method first looks for a name that only your settings use:</p>

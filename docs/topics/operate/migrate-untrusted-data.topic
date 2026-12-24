@@ -30,8 +30,7 @@
             text. A length that the sender declares proves nothing.</p>
         <p>In TOML, Jackson does not count names with dots as levels, so its limit does not hold there. Do not accept TOML
             from strangers.</p>
-        <p>Limit also how many uploads you migrate at the same time, because each one needs its own memory. The next two
-            chapters show the same limits for other parsers. Read the upload with the object that has the limits, then
+        <p>The next two chapters show the same limits for other parsers. Read the upload with the object that has the limits, then
             pass the result to the fixer. The default mapper does not know your limits.</p>
         <chapter title="Stricter limits for Jackson" id="jackson-limits">
             <p>Create a mapper of its own for uploads:</p>
@@ -40,18 +39,23 @@
                 <code>IOException</code>. Jackson counts the length in blocks, so check the size of the upload as well.</p>
         </chapter>
         <chapter title="Stricter limits for SnakeYAML" id="snakeyaml-limits">
-            <p>In YAML, an alias repeats a list or object from another place in the file. Uploaded settings do not need
-                that, so refuse it like everything else that you do not use:</p>
+            <p>In YAML, an alias repeats a value from another place in the file. Uploaded settings do not need that, so
+                this method refuses it like everything else that you do not use:</p>
             <code-block lang="java" src="regions/operate-snakeyaml-limits.java"/>
             <p><code>SafeConstructor</code> creates only plain values such as text, numbers, lists, and maps, never your
-                classes. Violations end in a <code>YAMLException</code>, which is a <code>RuntimeException</code>. Create a
-                new <code>Yaml</code> for each upload, because threads cannot share one.</p>
+                classes. A broken limit ends in a <code>YAMLException</code>, which is a <code>RuntimeException</code>. The
+                method creates new <code>Yaml</code> objects for each upload, because threads cannot share one.</p>
         </chapter>
         <chapter title="External content in XML" id="xml">
             <p>An XML file can ask the parser to load other files. The default <code>XmlMapper</code> never loads
                 them. A reference to an external entity ends in an exception. If you give the mapper
                 a factory of your own, keep external entities switched off.</p>
         </chapter>
+    </chapter>
+    <chapter title="Limit how many imports run at once" id="imports-at-once">
+        <p>Let only a few imports run at the same time, for example with a small thread pool or a <code>Semaphore</code>.
+            Each one needs memory and computing time, and strangers decide how many arrive. If too many wait, refuse
+            new ones.</p>
     </chapter>
     <chapter title="Check the version" id="check-the-version">
         <p>The version decides which fixes run, and in an upload the stranger chooses it. Accept only numbers between the
