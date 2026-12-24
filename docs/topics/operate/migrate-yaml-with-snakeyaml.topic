@@ -45,11 +45,18 @@
         <p><code>SafeConstructor</code> creates only maps, lists, and simple values, never a class named in the file.
             The sample creates a new <code>Yaml</code> for each call, because threads must not share one.</p>
         <p>Three values belong to the example. Use the type name from your registration, or the data comes back
-            unchanged. Pass the version of the file instead of 1 and the current one instead of 2. Then <a
-            href="where-the-version-lives.topic">store the new version with the data</a>; no fixer does that.</p>
+            unchanged. The versions 1 and 2 stand for the version of the file and the current one.</p>
         <p>If you forget <code>wrap</code>, a fix without rules skips fields whose value is <code>null</code>. If you forget
             <code>unwrap</code>, the file contains a <code>!!</code> tag with a class name instead of
             <code>null</code>.</p>
+    </chapter>
+    <chapter title="Read and store the version" id="version">
+        <p>No fixer writes the new version into the file. Do it in the same method, so that
+            <a href="where-the-version-lives.topic">the number and the data belong together</a>:</p>
+        <code-block lang="java" src="regions/howto-formats-snakeyaml-version.java"/>
+        <p><code>get</code> and <code>set</code> of the adapter work on the loaded data without a cast. Write the number
+            in the file without quotes. If it is missing,
+            <a href="start-with-existing-data.topic">find out the version of the file</a> before you migrate.</p>
     </chapter>
     <chapter title="Know what changes on saving" id="what-changes">
         <p>SnakeYAML gives the fix the meaning of a value, not its spelling. Saving writes a new spelling, also for fields
@@ -69,9 +76,17 @@
         <warning><p>A time such as <code>12:30</code> is saved as <code>750</code>, and the ID <code>01234</code> as
             <code>668</code>. If your application read them as text so far, put them in quotes before the first
             migration.</p></warning>
-        <p>A date without quotes becomes a date value, so <code>2024-01-02</code> can come back with a time, as
-            <code>2024-01-02T00:00:00Z</code>. Long decimals lose digits. Quote dates, times, IDs, and
-            version numbers that your application treats as text.</p>
+        <p>Long decimals lose digits. Quote times, IDs, and version numbers that your application treats as text.</p>
+    </chapter>
+    <chapter title="Keep dates as they are written" id="dates">
+        <p>SnakeYAML turns a date without quotes into a Java <code>Date</code>, so <code>2024-01-02</code> can come back in
+            another form. Put such a date into a test file and compare it after the migration.</p>
+        <p>To keep the spelling of every date, load dates as text. Replace the method <code>yaml</code> by this one:</p>
+        <code-block lang="java" src="regions/howto-formats-snakeyaml-dates.java"/>
+        <p>The resolver decides which type a value without quotes has, and this one skips dates. Your fixes then see
+            the text <code>2024-01-02</code>.</p>
+        <p>Load the file with the same method everywhere. Dates that had quotes are saved without them, and another
+            <code>Yaml</code> object reads those as a <code>Date</code>.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Dump the migrated data and load it again with the code of your application. Compare the values, not the text,
