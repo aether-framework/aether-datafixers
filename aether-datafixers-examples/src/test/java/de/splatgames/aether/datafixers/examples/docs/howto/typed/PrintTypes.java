@@ -38,7 +38,8 @@ public final class PrintTypes {
                 .map(TypeReference::getId)
                 .sorted()
                 .collect(Collectors.joining(", "));
-        System.out.println("Version " + schema.version().getVersion() + ": " + names);
+        int version = schema.version().getVersion();
+        System.out.println("Version " + version + ": " + names);
     }
     // @end
 }

@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="write-a-codec" title="Write a codec for your own type">
+    <link-summary id="summary">Store an enum, a duration, or a checked number with a codec that names the wrong value when the data does not fit.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Take the codec of the stored value and add two conversions, one for each direction. The following record reads a
+        text as an enum and a number of seconds as a <code>Duration</code>.</p>
+    <compare type="top-bottom" first-title="Data" second-title="Record">
+        <code-block lang="json" src="samples/howto/typed/themed.json"/>
+        <code-block lang="plain text" src="samples/howto/typed/themed-output.txt"/>
+    </compare>
+    <chapter title="Convert a value that can be wrong" id="value-can-be-wrong">
+        <p>Not every text is a theme. <code>comapFlatMap</code> takes a conversion that returns a <code>DataResult</code>,
+            so an unknown name becomes an error with your message.</p>
+        <code-block lang="java" src="regions/howto-enum-codec.java"/>
+        <p>The names in the data are written out in the <code>switch</code>. Do not call <code>valueOf</code> there: it
+            throws an exception instead of returning an error.</p>
+    </chapter>
+    <chapter title="Convert a value that always fits" id="value-always-fits">
+        <p>Every number of seconds is a valid duration, so <code>xmap</code> with two plain functions is enough. The record
+            uses both codecs like the built-in ones:</p>
+        <code-block lang="java" src="regions/howto-typed-use-codec.java"/>
+        <p>The conversion back must not lose anything you need. This one drops fractions of a second. A duration of
+            1.5 seconds is stored as <code>1</code>.</p>
+    </chapter>
+    <chapter title="Check both directions" id="check-both-directions">
+        <p>Read a stored value, write it again, and compare. The test also protects the stored names when somebody renames
+            the enum constant.</p>
+        <code-block lang="java" src="regions/howto-typed-round-trip.java"/>
+    </chapter>
+    <chapter title="Know what happens to an unknown value" id="unknown-value">
+        <p>With <code>"theme": "blue"</code>, the whole record is not read. The result holds the message of the codec:</p>
+        <code-block lang="plain text" src="samples/howto/typed/themed-unknown-output.txt"/>
+        <p>If you return a default instead of the error, the program goes on, and the next save replaces
+            <code>blue</code> with the default. Do that only if the old value is worthless.</p>
+        <p>If you remove a theme from the enum, files still contain its name. Map it to another theme in
+            <a href="transform-a-value.topic">a fix</a>, not in the codec.</p>
+    </chapter>
+    <chapter title="Limit a number" id="limit-a-number">
+        <p>For a range, a ready-made codec exists. It checks the value when it reads and when it writes.</p>
+        <code-block lang="java" src="regions/howto-codec-range.java"/>
+        <p>For a font size of 400, the message names the value and the limits:</p>
+        <code-block lang="plain text" src="samples/types/codec-range-error.txt"/>
+    </chapter>
+    <chapter title="Accept two shapes of a value" id="two-shapes">
+        <p>In a file that is edited by hand, one font is often a text and several are a list. <code>either</code> tries the
+            first codec, then the second.</p>
+        <code-block lang="java" src="regions/howto-codec-two-shapes.java"/>
+        <p>A single font comes back as a list after saving. If neither shape fits, the error contains both reasons. Use
+            this only for shapes that are both valid at the current data version. An outdated shape belongs in
+            <a href="change-the-type-of-a-value.topic">a fix that changes the type</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="read-data-into-a-record.topic">Read migrated data into a record</a>
+        </category>
+        <category ref="reference">
+            <a href="built-in-codecs.topic">Built-in codecs</a>
+        </category>
+    </seealso>
+</topic>

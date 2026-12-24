@@ -36,7 +36,8 @@ public final class RecentFiles {
     // @start region="howto-typed-partial"
     static DataResult<List<String>> recentFiles(Dynamic<?> recent) {
         return Codecs.STRING.listOf().parse(recent)
-                .promotePartial(message -> System.out.println("Skipped: " + message));
+                .promotePartial(message ->
+                        System.out.println("Skipped: " + message));
     }
     // @end
 }

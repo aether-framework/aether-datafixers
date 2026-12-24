@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="results-and-errors" title="Results and errors with DataResult">
+    <link-summary id="summary">What a DataResult holds, how to take the value out, and where a default or a partial result silently loses data.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <code>DataResult</code> holds a value or an error message. Codecs and reading methods such as
+        <code>asInt()</code> return it instead of throwing, because old files often hold wrong data.</p>
+    <p>The following method reads settings into a record and handles both cases:</p>
+    <code-block lang="java" src="regions/howto-result.java"/>
+    <p>For settings without a theme, it prints the reason:</p>
+    <code-block lang="plain text" src="samples/howto/result-output.txt"/>
+    <chapter title="Take the value out" id="take-the-value-out">
+        <p>The way you take the value out decides whether anybody hears of the error.</p>
+        <table>
+            <tr><td>Call</td><td>On an error</td></tr>
+            <tr><td><code>getOrThrow(function)</code></td><td>Throws the exception your function makes.</td></tr>
+            <tr><td><code>orElse(value)</code></td><td>Returns the default, without a trace.</td></tr>
+            <tr><td><code>ifError(action)</code></td><td>Passes the message to your action.</td></tr>
+            <tr><td><code>result()</code></td><td>Returns an empty <code>Optional</code>.</td></tr>
+        </table>
+        <p>Use <code>getOrThrow</code> where the program cannot go on without the value, such as for a whole settings file.
+            Use <code>orElse</code> where a default is right for every possible error, and report the message first. The API
+            documentation of <a href="%api%/de/splatgames/aether/datafixers/api/result/DataResult.html"><code>DataResult</code></a> lists all methods.</p>
+    </chapter>
+    <chapter title="A default hides the difference" id="defaults">
+        <p>A missing font size and a font size of 400 are two problems. The following method keeps them apart until the
+            last step. Each step runs only if the one before it had a value.</p>
+        <code-block lang="java" src="regions/howto-result-chain.java"/>
+        <p><code>flatMap</code> adds a check that can fail. <code>mapError</code> changes only the message. The caller then
+            reports the error and picks the default:</p>
+        <code-block lang="java" src="regions/howto-result-use.java"/>
+        <p>Settings without a font size and settings with a font size of 400 both lead to 12, but the output tells them
+            apart:</p>
+        <code-block lang="plain text" src="samples/types/result-chain-output.txt"/>
+        <warning><p>If you write the default back, the unexpected value is lost. In a fix, keep the old value unless you
+            know that it is worthless.</p></warning>
+        <p>How fixes should treat such values is the topic of
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>.</p>
+    </chapter>
+    <chapter title="An error can carry a partial result" id="partial-results">
+        <p>One bad entry makes a list unreadable, but the other entries are fine. The codec of a list therefore returns an
+            error that still holds the entries it could read. Take this list of recent files:</p>
+        <code-block lang="json" src="samples/howto/typed/recent.json"/>
+        <p><code>result()</code> is empty for it, and <code>orElse</code> returns your default. Both ignore the partial
+            result. To accept it, call <code>promotePartial</code>, which hands you the message and turns the error into a
+            success.</p>
+        <code-block lang="java" src="regions/howto-typed-partial.java"/>
+        <p>The output shows the message and the two entries that are left:</p>
+        <code-block lang="plain text" src="samples/howto/typed/recent-output.txt"/>
+        <p>The skipped entry disappears from the file when you save the list. If the data is no list at all, there is no
+            partial result, and the error stays an error.</p>
+    </chapter>
+    <chapter title="What still throws" id="what-still-throws">
+        <p>A <code>DataResult</code> covers errors in the data. An exception from your own function in <code>map</code>,
+            <code>flatMap</code>, or <code>xmap</code> passes through <code>parse</code> as it is. Return
+            <code>DataResult.error</code> from such a function instead of throwing.</p>
+        <p>The constructor of a record is different. If it rejects a value with an exception, the record codec turns the
+            exception into an error with the same message.</p>
+        <p><code>AetherDataFixer.decode</code> does not return a <code>DataResult</code>. It throws a
+            <code>DecodeException</code> that contains the message and the type name.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="when-a-fix-fails.topic">What happens when a fix fails</a>
+        </category>
+        <category ref="tasks">
+            <a href="testkit-assertions.topic">Testkit assertions</a>
+        </category>
+    </seealso>
+</topic>

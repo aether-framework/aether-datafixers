@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="schemas-and-types" title="Schemas and types">
+    <link-summary id="summary">What a schema says about your data, what it does not check, and which schema a fix, a decode, or an encode uses.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <tooltip term="schema">schema</tooltip> lists the kinds of data that exist at one data version. For each name, such
+        as <code>settings</code>, it holds a type that says how the data can be read. Neither guards your data during a
+        migration.</p>
+    <chapter title="Three ways to describe a type" id="three-ways">
+        <p>The same settings can be described in three ways. With each of them, the fixes run.</p>
+        <table>
+            <tr><td>Type</td><td>Use it to</td></tr>
+            <tr><td><code>DSL.remainder()</code></td><td>Run fixes on the data as it is.</td></tr>
+            <tr><td>Fields with <code>DSL.field</code></td><td>Compare versions and find missing fixes.</td></tr>
+            <tr><td>A codec of a record</td><td>Get a Java object from the fixer.</td></tr>
+        </table>
+        <p>Start with the first one. Move to another only when you want what it offers, and only for the types that need
+            it.</p>
+    </chapter>
+    <chapter title="What a type does not check" id="no-check">
+        <p>A fix with rules looks up its type name in the schema. If the name is there, the data goes to the rules as it
+            is. Suppose the schema of version 1 declares a text <code>colorScheme</code> and a number
+            <code>fontSize</code>, and the fix renames <code>colorScheme</code> to <code>theme</code>:</p>
+        <table>
+            <tr><td>In the data</td><td>After the fix</td></tr>
+            <tr><td><code>"colorScheme": 3</code></td><td><code>"theme": 3</code></td></tr>
+            <tr><td><code>"fontSize": "14"</code></td><td>Unchanged, still a text</td></tr>
+            <tr><td>A field that is not declared</td><td>Unchanged</td></tr>
+        </table>
+        <p>The result of a fix is not compared with the next schema either. To find a wrong value, read the data with
+            <a href="how-codecs-work.topic">a codec</a> after the migration or compare it in a test.</p>
+        <p>What a schema does check is the name. If the type name of the data is not in the schema, a fix with rules ends
+            with a <code>FixException</code>.</p>
+    </chapter>
+    <chapter title="Which schema is used" id="which-schema">
+        <p>Each operation takes the schema of the version it works with:</p>
+        <table>
+            <tr><td>Operation</td><td>Type comes from</td></tr>
+            <tr><td>Fix with rules from 1 to 2</td><td>Schema 1</td></tr>
+            <tr><td><code>decode(version, data)</code></td><td>Schema of that version</td></tr>
+            <tr><td><code>encode(version, ...)</code></td><td>Schema of that version</td></tr>
+            <tr><td><code>DataFix</code> without rules</td><td>No schema</td></tr>
+        </table>
+        <p>A version without its own schema uses the nearest lower one. With schemas for 1 and 5, a fix from 3 to 4 uses
+            schema 1. You therefore need a new schema only where the list of types or their description changes.</p>
+        <p>There is nothing to fall back to before the first schema. With schemas from version 2 on, a fix with rules that
+            starts at version 1 ends with a <code>FixException</code>. Its cause has this message:</p>
+        <code-block lang="plain text">No schema found for version: DataVersion{version=1}</code-block>
+    </chapter>
+    <chapter title="A record in the schema" id="record-in-the-schema">
+        <p>If the schema holds the codec of a record, the fixer can return the record itself. <code>SimpleType</code>
+            connects the name with the codec:</p>
+        <code-block lang="java" src="regions/howto-schema-with-record.java"/>
+        <p>The following method takes settings of version 1. <code>CURRENT</code> is version 2, and
+            <code>decode</code> finds the codec through the name in the data.</p>
+        <code-block lang="java" src="regions/howto-decode.java"/>
+        <p>If the data does not fit the record, <code>decode</code> throws a <code>DecodeException</code> that names the
+            type. For a single type,
+            <a href="read-data-into-a-record.topic">calling the codec yourself</a> is shorter. The schema pays off when
+            the same code loads several types.</p>
+        <p>Put the record only into the schema of the current version. The class changes with your program, so it cannot
+            describe old data for long. When version 3 arrives, move the record there and describe version 2 with
+            <code>DSL.remainder()</code>.</p>
+    </chapter>
+    <chapter title="When a mistake shows" id="when-a-mistake-shows">
+        <p>A subclass of <a href="%api%/de/splatgames/aether/datafixers/api/schema/Schema.html"><code>Schema</code></a> builds its types on first use, not when it is registered. A mistake in
+            <code>registerTypes</code> or a forgotten type therefore appears with the first old file, which can be long after
+            the start. Let a test look at every schema, as in
+            <a href="check-schemas-in-the-build.topic">Check schemas in the build</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="when-you-need-a-schema.topic">When you need a schema</a>
+        </category>
+        <category ref="tasks">
+            <a href="describe-a-type.topic">Describe a type with the DSL</a>
+            <a href="reuse-types-of-the-previous-version.topic">Reuse types of the previous version</a>
+        </category>
+    </seealso>
+</topic>
