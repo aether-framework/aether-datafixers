@@ -34,7 +34,8 @@ public final class ReadSettings {
 
     // @start region="howto-record-read"
     public static Settings read(Dynamic<?> current) {
-        return Settings.CODEC.parse(current).getOrThrow(IllegalArgumentException::new);
+        return Settings.CODEC.parse(current)
+                .getOrThrow(IllegalArgumentException::new);
     }
     // @end
 
@@ -48,7 +49,8 @@ public final class ReadSettings {
     // @start region="howto-result"
     public static void print(Dynamic<?> current) {
         DataResult<Settings> result = Settings.CODEC.parse(current);
-        result.ifSuccess(settings -> System.out.println("Theme: " + settings.theme()));
+        result.ifSuccess(settings ->
+                System.out.println("Theme: " + settings.theme()));
         result.ifError(message -> System.out.println("Not readable: " + message));
     }
     // @end

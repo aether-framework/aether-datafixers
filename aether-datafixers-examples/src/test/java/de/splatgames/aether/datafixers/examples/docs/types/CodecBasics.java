@@ -40,7 +40,8 @@ public final class CodecBasics {
     public static void main(String[] args) {
         Codec<List<String>> recent = Codecs.STRING.listOf();
 
-        JsonElement json = recent.encodeStart(GsonOps.INSTANCE, List.of("notes.md", "todo.md"))
+        JsonElement json = recent.encodeStart(GsonOps.INSTANCE,
+                List.of("notes.md", "todo.md"))
                 .getOrThrow(IllegalStateException::new);
         System.out.println("Written: " + json);
 
@@ -48,7 +49,8 @@ public final class CodecBasics {
                 .getOrThrow(IllegalArgumentException::new);
         System.out.println("Read: " + files);
 
-        DataResult<Integer> wrong = Codecs.INT.parse(GsonOps.INSTANCE, new JsonPrimitive("large"));
+        DataResult<Integer> wrong = Codecs.INT.parse(GsonOps.INSTANCE,
+                new JsonPrimitive("large"));
         System.out.println("Error: " + wrong.error().orElseThrow());
     }
     // @end

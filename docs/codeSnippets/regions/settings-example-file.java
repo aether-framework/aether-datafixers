@@ -15,7 +15,8 @@ import java.nio.file.Path;
 
 public final class SettingsFile {
 
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder()
+            .serializeNulls().setPrettyPrinting().create();
     private static final AetherDataFixer FIXER = new DataFixerRuntimeFactory()
             .create(SettingsMigrations.CURRENT, new SettingsMigrations());
 
@@ -23,16 +24,20 @@ public final class SettingsFile {
     }
 
     public static JsonObject load(Path file) throws IOException {
-        JsonObject settings = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        JsonObject settings = JsonParser.parseString(Files.readString(file))
+                .getAsJsonObject();
         DataVersion stored = storedVersion(settings);
         if (stored.compareTo(FIXER.currentVersion()) > 0) {
-            throw new IOException("The settings were saved by a newer version of the editor: "
+            throw new IOException(
+                    "The settings were saved by a newer version of the editor: "
                     + stored.getVersion());
         }
 
         TaggedDynamic old = new TaggedDynamic(
-                SettingsMigrations.SETTINGS, new Dynamic<>(GsonOps.INSTANCE, settings));
-        TaggedDynamic current = FIXER.update(old, stored, FIXER.currentVersion());
+                SettingsMigrations.SETTINGS,
+                new Dynamic<>(GsonOps.INSTANCE, settings));
+        TaggedDynamic current = FIXER.update(old, stored,
+                FIXER.currentVersion());
 
         JsonObject migrated = (JsonObject) current.value().value();
         migrated.addProperty("version", FIXER.currentVersion().getVersion());

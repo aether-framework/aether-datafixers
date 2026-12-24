@@ -8,7 +8,8 @@ private static Yaml yaml() {
 public static String migrate(AetherDataFixer fixer, String text) {
     Object old = SnakeYamlOps.wrap(yaml().load(text));
     TaggedDynamic settings = new TaggedDynamic(
-            new TypeReference("settings"), new Dynamic<>(SnakeYamlOps.INSTANCE, old));
+            new TypeReference("settings"),
+            new Dynamic<>(SnakeYamlOps.INSTANCE, old));
 
     TaggedDynamic current = fixer.update(
             settings, new DataVersion(1), new DataVersion(2));

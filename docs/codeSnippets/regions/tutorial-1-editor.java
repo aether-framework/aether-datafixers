@@ -7,7 +7,8 @@ public final class Editor {
         AetherDataFixer fixer = new DataFixerRuntimeFactory()
                 .create(SettingsMigrations.CURRENT, new SettingsMigrations());
         TaggedDynamic settings = new TaggedDynamic(
-                SettingsMigrations.SETTINGS, new Dynamic<>(GsonOps.INSTANCE, old));
+                SettingsMigrations.SETTINGS,
+                new Dynamic<>(GsonOps.INSTANCE, old));
         TaggedDynamic current = fixer.update(
                 settings, new DataVersion(1), SettingsMigrations.CURRENT);
 

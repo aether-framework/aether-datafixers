@@ -66,7 +66,9 @@ public final class SettingsOptics {
     }
 
     static final Prism<Entry, Entry, FileEntry, FileEntry> FILE = Prism.of("file",
-            entry -> entry instanceof FileEntry file ? Optional.of(file) : Optional.empty(),
+            entry -> entry instanceof FileEntry file
+                    ? Optional.of(file)
+                    : Optional.empty(),
             file -> file);
 
     static Entry archive(Entry entry) {
@@ -75,9 +77,9 @@ public final class SettingsOptics {
     // @end
 
     // @start region="howto-optics-traversal"
-    static final Traversal<List<Entry>, List<Entry>, Entry, Entry> EACH = Traversal.of("each",
-            List::stream,
-            (entries, change) -> entries.stream().map(change).toList());
+    static final Traversal<List<Entry>, List<Entry>, Entry, Entry> EACH =
+            Traversal.of("each", List::stream,
+                    (entries, change) -> entries.stream().map(change).toList());
 
     static List<Entry> archiveAll(List<Entry> entries) {
         return EACH.modify(entries, SettingsOptics::archive);

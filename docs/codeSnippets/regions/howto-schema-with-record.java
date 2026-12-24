@@ -11,6 +11,7 @@ public final class SettingsSchemaV2 extends Schema {
 
     @Override
     protected void registerTypes() {
-        registerType(new SimpleType<>(new TypeReference("settings"), Settings.CODEC));
+        registerType(new SimpleType<>(
+                new TypeReference("settings"), Settings.CODEC));
     }
 }

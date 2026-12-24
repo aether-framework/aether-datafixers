@@ -22,10 +22,11 @@
 
 package de.splatgames.aether.datafixers.examples.docs.tutorial.part5;
 
+import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsFile;
+
 // @start region="tutorial-5-test-imports"
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -43,9 +44,11 @@ class OldSettingsTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 3, 4})
     void everyOldFileLoads(int version) throws Exception {
-        JsonObject loaded = SettingsFile.load(resource("settings-v" + version + ".json"));
+        JsonObject loaded = SettingsFile.load(
+                resource("settings-v" + version + ".json"));
 
-        String expected = Files.readString(resource("settings-v" + version + "-loaded.json"));
+        String expected = Files.readString(
+                resource("settings-v" + version + "-loaded.json"));
         assertEquals(JsonParser.parseString(expected), loaded);
     }
     // @end
@@ -61,7 +64,8 @@ class OldSettingsTest {
 
     // @start region="tutorial-5-resource"
     private static Path resource(String name) throws URISyntaxException {
-        return Path.of(OldSettingsTest.class.getResource("/docs/tutorial/part5/" + name).toURI());
+        String path = "/old-settings/" + name;
+        return Path.of(OldSettingsTest.class.getResource(path).toURI());
     }
     // @end
 }

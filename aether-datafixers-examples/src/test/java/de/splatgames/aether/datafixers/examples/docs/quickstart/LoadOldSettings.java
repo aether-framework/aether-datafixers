@@ -44,14 +44,23 @@ public final class LoadOldSettings {
 
     static final class RenameThemeField implements DataFix<JsonElement> {
         @Override public String name() { return "rename-theme-field"; }
-        @Override public DataVersion fromVersion() { return new DataVersion(1); }
-        @Override public DataVersion toVersion() { return new DataVersion(2); }
 
         @Override
-        public Dynamic<JsonElement> apply(TypeReference type, Dynamic<JsonElement> settings,
-                                          DataFixerContext context) {
+        public DataVersion fromVersion() {
+            return new DataVersion(1);
+        }
+
+        @Override
+        public DataVersion toVersion() {
+            return new DataVersion(2);
+        }
+
+        @Override
+        public Dynamic<JsonElement> apply(TypeReference type,
+                Dynamic<JsonElement> settings, DataFixerContext context) {
             Dynamic<JsonElement> theme = settings.get("colorScheme");
-            return theme == null ? settings : settings.remove("colorScheme").set("theme", theme);
+            return theme == null ? settings
+                    : settings.remove("colorScheme").set("theme", theme);
         }
     }
 
@@ -63,12 +72,15 @@ public final class LoadOldSettings {
     }
 
     public static void main(String[] args) {
-        JsonElement old = JsonParser.parseString("{\"colorScheme\":\"dark\",\"fontSize\":14}");
-        TaggedDynamic settings = new TaggedDynamic(SETTINGS, new Dynamic<>(GsonOps.INSTANCE, old));
+        JsonElement old = JsonParser.parseString(
+                "{\"colorScheme\":\"dark\",\"fontSize\":14}");
+        TaggedDynamic settings = new TaggedDynamic(
+                SETTINGS, new Dynamic<>(GsonOps.INSTANCE, old));
 
         AetherDataFixer fixer = new DataFixerRuntimeFactory()
                 .create(new DataVersion(2), new SettingsMigrations());
-        TaggedDynamic current = fixer.update(settings, new DataVersion(1), new DataVersion(2));
+        TaggedDynamic current = fixer.update(
+                settings, new DataVersion(1), new DataVersion(2));
 
         System.out.println(current.value().value());
     }

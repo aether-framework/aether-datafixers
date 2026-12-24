@@ -1,6 +1,7 @@
 @Override
-public Dynamic<JsonElement> apply(TypeReference type, Dynamic<JsonElement> settings,
-                                  DataFixerContext context) {
+public Dynamic<JsonElement> apply(
+        TypeReference type, Dynamic<JsonElement> settings,
+        DataFixerContext context) {
     Optional<String> theme = settings.getOptional("theme")
             .flatMap(value -> value.asString().result());
     if (theme.isPresent() && !List.of("dark", "light").contains(theme.get())) {

@@ -1,17 +1,20 @@
 public final class SettingsV3ToV4 extends SchemaDataFix {
 
     public SettingsV3ToV4(SchemaRegistry schemas) {
-        super("settings-v3-to-v4", new DataVersion(3), new DataVersion(4), schemas);
+        super("settings-v3-to-v4",
+                new DataVersion(3), new DataVersion(4), schemas);
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        return Rules.transformField(GsonOps.INSTANCE, "recent", recent -> migrateAll(recent));
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
+        return Rules.transformField(GsonOps.INSTANCE, "recent",
+                recent -> migrateAll(recent));
     }
 
     private static <T> Dynamic<T> migrateAll(Dynamic<T> recent) {
         return recent.asListStream()
-                .map(entries -> recent.createList(entries.map(SettingsV3ToV4::migrateEntry)))
+                .map(entries -> recent.createList(
+                        entries.map(SettingsV3ToV4::migrateEntry)))
                 .result()
                 .orElse(recent); // not a list: leave it alone
     }
@@ -27,7 +30,8 @@ public final class SettingsV3ToV4 extends SchemaDataFix {
         };
     }
 
-    private static <T> Dynamic<T> rename(Dynamic<T> entry, String from, String to) {
+    private static <T> Dynamic<T> rename(Dynamic<T> entry, String from,
+            String to) {
         Dynamic<T> value = entry.get(from);
         return value == null ? entry : entry.remove(from).set(to, value);
     }

@@ -5,14 +5,15 @@ public final class UpdateWindow extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.seq(
                 Rules.renameFieldAt(GsonOps.INSTANCE, "window.size.w", "width"),
                 Rules.transformFieldAt(GsonOps.INSTANCE, "window.title",
                         UpdateWindow::toUpperCase),
                 Rules.removeFieldAt(GsonOps.INSTANCE, "window.handle"),
                 Rules.addFieldAt(GsonOps.INSTANCE, "window.maximized",
-                        new Dynamic<>(GsonOps.INSTANCE, new JsonPrimitive(false))));
+                        new Dynamic<>(GsonOps.INSTANCE,
+                                new JsonPrimitive(false))));
     }
 
     private static Dynamic<?> toUpperCase(Dynamic<?> title) {

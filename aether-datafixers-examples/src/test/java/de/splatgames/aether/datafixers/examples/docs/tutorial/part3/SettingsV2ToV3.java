@@ -37,14 +37,17 @@ import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 public final class SettingsV2ToV3 extends SchemaDataFix {
 
     public SettingsV2ToV3(SchemaRegistry schemas) {
-        super("settings-v2-to-v3", new DataVersion(2), new DataVersion(3), schemas);
+        super("settings-v2-to-v3",
+                new DataVersion(2), new DataVersion(3), schemas);
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.seq(
-                Rules.groupFields(GsonOps.INSTANCE, "window", "width", "height"),
-                Rules.transformField(GsonOps.INSTANCE, "autoSave", SettingsV2ToV3::toBoolean));
+                Rules.groupFields(
+                        GsonOps.INSTANCE, "window", "width", "height"),
+                Rules.transformField(GsonOps.INSTANCE, "autoSave",
+                        SettingsV2ToV3::toBoolean));
     }
 
     private static Dynamic<?> toBoolean(Dynamic<?> autoSave) {

@@ -35,11 +35,12 @@ import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 public final class FontSizeToNumber extends SchemaDataFix {
 
     public FontSizeToNumber(SchemaRegistry schemas) {
-        super("font-size-to-number", new DataVersion(1), new DataVersion(2), schemas);
+        super("font-size-to-number",
+                new DataVersion(1), new DataVersion(2), schemas);
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.transformField(GsonOps.INSTANCE, "fontSize",
                 FontSizeToNumber::toNumber);
     }

@@ -50,10 +50,12 @@ public final class NormalizeTheme implements DataFix<JsonElement> {
 
     // @start region="howto-strict-value"
     @Override
-    public Dynamic<JsonElement> apply(TypeReference type, Dynamic<JsonElement> settings,
-                                      DataFixerContext context) {
+    public Dynamic<JsonElement> apply(
+            TypeReference type, Dynamic<JsonElement> settings,
+            DataFixerContext context) {
         return settings.update("theme", theme -> {
-            String name = theme.asString().getOrThrow(IllegalArgumentException::new);
+            String name = theme.asString()
+                    .getOrThrow(IllegalArgumentException::new);
             return theme.createString(name.toLowerCase(Locale.ROOT));
         });
     }

@@ -54,8 +54,9 @@ public final class CheckTheme implements DataFix<JsonElement> {
 
     // @start region="howto-log-warning"
     @Override
-    public Dynamic<JsonElement> apply(TypeReference type, Dynamic<JsonElement> settings,
-                                      DataFixerContext context) {
+    public Dynamic<JsonElement> apply(
+            TypeReference type, Dynamic<JsonElement> settings,
+            DataFixerContext context) {
         Optional<String> theme = settings.getOptional("theme")
                 .flatMap(value -> value.asString().result());
         if (theme.isPresent() && !List.of("dark", "light").contains(theme.get())) {
@@ -68,7 +69,8 @@ public final class CheckTheme implements DataFix<JsonElement> {
     // @start region="howto-log-context"
     static TaggedDynamic migrate(AetherDataFixer fixer, TaggedDynamic settings) {
         DataFixerContext context = new Slf4jDataFixerContext("editor.settings");
-        return fixer.update(settings, new DataVersion(1), new DataVersion(2), context);
+        return fixer.update(
+                settings, new DataVersion(1), new DataVersion(2), context);
     }
     // @end
 }

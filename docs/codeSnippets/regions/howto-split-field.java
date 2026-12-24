@@ -7,7 +7,7 @@ public final class SplitFont extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.dynamicTransform("split font", GsonOps.INSTANCE,
                 settings -> splitFont(settings));
     }
@@ -22,6 +22,7 @@ public final class SplitFont extends SchemaDataFix {
         }
         return settings.remove("font")
                 .set("fontFamily", settings.createString(parts.group(1)))
-                .set("fontSize", settings.createInt(Integer.parseInt(parts.group(2))));
+                .set("fontSize",
+                        settings.createInt(Integer.parseInt(parts.group(2))));
     }
 }

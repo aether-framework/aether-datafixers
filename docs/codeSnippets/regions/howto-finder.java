@@ -8,8 +8,9 @@ public final class WidenWindow extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        return Rules.updateAt("widen window", GsonOps.INSTANCE, WIDTH, WidenWindow::widen);
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
+        return Rules.updateAt("widen window", GsonOps.INSTANCE, WIDTH,
+                WidenWindow::widen);
     }
 
     private static Dynamic<?> widen(Dynamic<?> width) {

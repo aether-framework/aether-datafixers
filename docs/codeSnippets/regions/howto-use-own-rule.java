@@ -5,7 +5,8 @@ public final class UseOwnRule extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        return ListRules.renameInEntries(GsonOps.INSTANCE, "accounts", "mail", "email");
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
+        return ListRules.renameInEntries(GsonOps.INSTANCE, "accounts", "mail",
+                "email");
     }
 }

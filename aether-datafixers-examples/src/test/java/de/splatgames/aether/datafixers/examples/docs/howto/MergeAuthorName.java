@@ -37,11 +37,12 @@ import java.util.Optional;
 public final class MergeAuthorName extends SchemaDataFix {
 
     public MergeAuthorName(SchemaRegistry schemas) {
-        super("merge-author-name", new DataVersion(1), new DataVersion(2), schemas);
+        super("merge-author-name",
+                new DataVersion(1), new DataVersion(2), schemas);
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.dynamicTransform("merge author name", GsonOps.INSTANCE,
                 settings -> mergeName(settings));
     }
@@ -53,11 +54,14 @@ public final class MergeAuthorName extends SchemaDataFix {
             return settings; // a part is missing: keep what is there
         }
         return settings.remove("firstName").remove("lastName")
-                .set("author", settings.createString(first.get() + " " + last.get()));
+                .set("author",
+                        settings.createString(first.get() + " " + last.get()));
     }
 
-    private static <T> Optional<String> text(Dynamic<T> settings, String field) {
-        return settings.getOptional(field).flatMap(value -> value.asString().result());
+    private static <T> Optional<String> text(Dynamic<T> settings,
+            String field) {
+        return settings.getOptional(field)
+                .flatMap(value -> value.asString().result());
     }
 }
 // @end

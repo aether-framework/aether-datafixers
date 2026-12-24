@@ -5,7 +5,7 @@ public final class TrimAuthor extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.dynamicTransform("trim author", GsonOps.INSTANCE,
                 settings -> trimAuthor(settings));
     }

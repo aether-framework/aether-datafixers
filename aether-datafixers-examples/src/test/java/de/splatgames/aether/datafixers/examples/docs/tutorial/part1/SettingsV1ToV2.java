@@ -50,10 +50,13 @@ public final class SettingsV1ToV2 implements DataFix<JsonElement> {
     }
 
     @Override
-    public Dynamic<JsonElement> apply(TypeReference type, Dynamic<JsonElement> settings,
-                                      DataFixerContext context) {
+    public Dynamic<JsonElement> apply(
+            TypeReference type, Dynamic<JsonElement> settings,
+            DataFixerContext context) {
         Dynamic<JsonElement> theme = settings.get("colorScheme");
-        return theme == null ? settings : settings.remove("colorScheme").set("theme", theme);
+        return theme == null
+                ? settings
+                : settings.remove("colorScheme").set("theme", theme);
     }
 }
 // @end

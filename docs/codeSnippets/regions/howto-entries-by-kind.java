@@ -5,14 +5,15 @@ public final class UpdatePanels extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.transformField(GsonOps.INSTANCE, "panels",
                 panels -> updateAll(panels));
     }
 
     private static <T> Dynamic<T> updateAll(Dynamic<T> panels) {
         return panels.asListStream()
-                .map(entries -> panels.createList(entries.map(UpdatePanels::updatePanel)))
+                .map(entries -> panels.createList(
+                        entries.map(UpdatePanels::updatePanel)))
                 .result()
                 .orElse(panels); // not a list: leave it alone
     }

@@ -8,7 +8,7 @@ public final class RenameThemeRule extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.renameField(this.ops, "colorScheme", "theme");
     }
 }

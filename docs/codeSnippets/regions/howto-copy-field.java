@@ -5,7 +5,7 @@ public final class CopyTheme extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.copyField(GsonOps.INSTANCE, "theme", "preview.theme");
     }
 }

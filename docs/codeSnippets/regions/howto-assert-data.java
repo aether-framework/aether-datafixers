@@ -1,6 +1,7 @@
 assertThat(settings)
         .isMap()
-        .hasOnlyFields("theme", "fontSize", "zoom", "autoSave", "window", "recent")
+        .hasOnlyFields("theme", "fontSize", "zoom", "autoSave", "window",
+                "recent")
         .doesNotHaveField("colorScheme")
         .hasStringField("theme", "dark")
         .hasIntField("fontSize", 14)

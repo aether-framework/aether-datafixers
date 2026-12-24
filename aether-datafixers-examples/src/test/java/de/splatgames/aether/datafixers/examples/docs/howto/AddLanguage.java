@@ -40,7 +40,7 @@ public final class AddLanguage extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.addField(GsonOps.INSTANCE, "language",
                 new Dynamic<>(GsonOps.INSTANCE, new JsonPrimitive("en")));
     }

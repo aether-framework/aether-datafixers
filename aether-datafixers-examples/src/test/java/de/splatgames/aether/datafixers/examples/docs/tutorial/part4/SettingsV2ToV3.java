@@ -38,7 +38,7 @@ public final class SettingsV2ToV3 extends SchemaDataFix {
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.seq(
                 Rules.groupFields(GsonOps.INSTANCE, "window", "width", "height"),
                 Rules.transformField(GsonOps.INSTANCE, "autoSave", SettingsV2ToV3::toBoolean));

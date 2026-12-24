@@ -35,11 +35,12 @@ import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 public final class RenameAccountMail extends SchemaDataFix {
 
     public RenameAccountMail(SchemaRegistry schemas) {
-        super("rename-account-mail", new DataVersion(1), new DataVersion(2), schemas);
+        super("rename-account-mail",
+                new DataVersion(1), new DataVersion(2), schemas);
     }
 
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.transformField(GsonOps.INSTANCE, "accounts",
                 accounts -> renameMail(accounts));
     }
@@ -54,7 +55,9 @@ public final class RenameAccountMail extends SchemaDataFix {
 
     private static <T> Dynamic<T> rename(Dynamic<T> account) {
         Dynamic<T> mail = account.get("mail");
-        return mail == null ? account : account.remove("mail").set("email", mail);
+        return mail == null
+                ? account
+                : account.remove("mail").set("email", mail);
     }
 }
 // @end

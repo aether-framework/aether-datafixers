@@ -38,10 +38,12 @@ public final class MigrateXml {
     }
 
     // @start region="howto-format-xml"
-    public static String migrate(AetherDataFixer fixer, String text) throws IOException {
+    public static String migrate(AetherDataFixer fixer, String text)
+            throws IOException {
         JsonNode old = JacksonXmlOps.INSTANCE.mapper().readTree(text);
         TaggedDynamic settings = new TaggedDynamic(
-                new TypeReference("settings"), new Dynamic<>(JacksonXmlOps.INSTANCE, old));
+                new TypeReference("settings"),
+                new Dynamic<>(JacksonXmlOps.INSTANCE, old));
 
         TaggedDynamic current = fixer.update(
                 settings, new DataVersion(1), new DataVersion(2));

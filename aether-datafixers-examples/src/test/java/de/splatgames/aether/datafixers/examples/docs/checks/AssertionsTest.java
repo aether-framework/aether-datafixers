@@ -49,7 +49,8 @@ class AssertionsTest {
         // @start region="howto-assert-data"
         assertThat(settings)
                 .isMap()
-                .hasOnlyFields("theme", "fontSize", "zoom", "autoSave", "window", "recent")
+                .hasOnlyFields("theme", "fontSize", "zoom", "autoSave", "window",
+                        "recent")
                 .doesNotHaveField("colorScheme")
                 .hasStringField("theme", "dark")
                 .hasIntField("fontSize", 14)
@@ -75,7 +76,8 @@ class AssertionsTest {
     @Test
     void results() {
         // @start region="howto-assert-result"
-        DataResult<Integer> size = Codecs.INT.parse(GsonOps.INSTANCE, new JsonPrimitive(14));
+        DataResult<Integer> size = Codecs.INT.parse(GsonOps.INSTANCE,
+                new JsonPrimitive(14));
         assertThat(size).isSuccess().hasValue(14);
 
         DataResult<Integer> text = Codecs.INT.parse(

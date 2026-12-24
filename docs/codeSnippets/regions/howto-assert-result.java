@@ -1,4 +1,5 @@
-DataResult<Integer> size = Codecs.INT.parse(GsonOps.INSTANCE, new JsonPrimitive(14));
+DataResult<Integer> size = Codecs.INT.parse(GsonOps.INSTANCE,
+        new JsonPrimitive(14));
 assertThat(size).isSuccess().hasValue(14);
 
 DataResult<Integer> text = Codecs.INT.parse(

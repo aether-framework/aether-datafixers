@@ -1,6 +1,7 @@
 @Test
 void schemasAreComplete() {
-    ValidationResult result = SchemaValidator.forBootstrap(new SettingsMigrations())
+    ValidationResult result = SchemaValidator.forBootstrap(
+            new SettingsMigrations())
             .validateStructure()
             .validateConventions()
             .withConventions(ConventionRules.RELAXED)

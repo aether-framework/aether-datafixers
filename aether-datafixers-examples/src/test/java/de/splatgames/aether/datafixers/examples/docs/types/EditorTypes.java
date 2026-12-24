@@ -64,7 +64,8 @@ public final class EditorTypes {
     // @start region="howto-dsl-check"
     static void check(TypeTemplate template, Dynamic<?> data) {
         Type<?> type = template.apply(TypeFamily.empty());
-        type.read(data).ifError(message -> System.out.println("Does not match: " + message));
+        type.read(data).ifError(message ->
+                System.out.println("Does not match: " + message));
     }
     // @end
 }
