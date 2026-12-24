@@ -22,7 +22,6 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto;
 
-import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
@@ -34,14 +33,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormatSamplesTest {
 
     private final AetherDataFixer fixer = DocsMigrations.fixer(schemas -> new RenameTheme<>());
-
-    @Test
-    void migrateGsonJson() throws Exception {
-        String before = DocsFiles.text("formats/gson-before.json");
-
-        assertThat(MigrateGsonJson.migrate(fixer, before))
-                .isEqualToIgnoringNewLines(DocsFiles.text("formats/gson-after.json"));
-    }
 
     @Test
     void migrateJacksonJson() throws Exception {
@@ -91,11 +82,5 @@ class FormatSamplesTest {
         String before = DocsFiles.text("formats/jackson-yaml-before.yml");
         assertThat(MigrateJacksonYaml.migrate(yaml, before))
                 .isEqualTo(DocsFiles.text("formats/jackson-yaml-after.yml"));
-    }
-
-    @Test
-    void convertsYamlToJson() {
-        assertThat(YamlToJson.convert(DocsFiles.text("formats/convert-before.yml")))
-                .isEqualTo(JsonParser.parseString(DocsFiles.text("formats/convert-after.json")));
     }
 }

@@ -40,7 +40,6 @@ public final class AutoSaveToBoolean extends SchemaDataFix {
         super("auto-save-to-boolean", new DataVersion(1), new DataVersion(2), schemas);
     }
 
-    // @start region="operate-released-fix"
     @Override
     protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
         Dynamic<JsonElement> on = new Dynamic<>(
@@ -48,5 +47,4 @@ public final class AutoSaveToBoolean extends SchemaDataFix {
         return Rules.ifFieldEquals(GsonOps.INSTANCE, "autoSave", "on",
                 Rules.setField(GsonOps.INSTANCE, "autoSave", on));
     }
-    // @end
 }

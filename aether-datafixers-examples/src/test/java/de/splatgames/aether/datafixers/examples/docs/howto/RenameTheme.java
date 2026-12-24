@@ -28,7 +28,6 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
 
-// @start region="howto-fix-without-rules"
 public final class RenameTheme<T> implements DataFix<T> {
 
     @Override
@@ -56,4 +55,3 @@ public final class RenameTheme<T> implements DataFix<T> {
         return settings.remove("colorScheme").set("theme", theme);
     }
 }
-// @end

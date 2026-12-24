@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
@@ -37,6 +38,7 @@ import de.splatgames.aether.datafixers.testkit.context.RecordingContext;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ReportSamplesTest {
 
@@ -65,12 +67,14 @@ class ReportSamplesTest {
     }
 
     @Test
-    void aFailureNamesTheFixAndKeepsTheData() throws Exception {
+    void aStrictFixStopsAtAnUnexpectedValue() {
         TaggedDynamic settings = json("settings", "{\"theme\":7}");
+        AetherDataFixer fixer = DocsMigrations.fixer(schemas -> new NormalizeTheme());
 
-        assertThat(DocsFiles.output(() -> assertThat(HandleFailure.migrateOrReport(
-                DocsMigrations.fixer(schemas -> new NormalizeTheme()), settings)).isSameAs(settings)))
-                .isEqualTo(DocsFiles.text("howto/failure-output.txt"));
+        assertThatThrownBy(() -> fixer.update(settings, new DataVersion(1), new DataVersion(2)))
+                .isInstanceOfSatisfying(FixException.class,
+                        e -> assertThat(e.getFixName()).isEqualTo("normalize-theme"))
+                .hasRootCauseMessage("Not a string: 7");
     }
 
     private static AetherDataFixer fixer() {

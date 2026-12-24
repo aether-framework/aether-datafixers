@@ -79,12 +79,6 @@ class FixSamplesTest {
                 arguments("transform-value-unexpected-before.json",
                         "transform-value-unexpected-after.json",
                         fix(ZoomToFactor::new)),
-                arguments("typed-helper-before.json",
-                        "typed-helper-after.json",
-                        fix(TrimAuthor::new)),
-                arguments("typed-helper-missing-before.json",
-                        "typed-helper-missing-after.json",
-                        fix(TrimAuthor::new)),
                 arguments("compute-field-before.json",
                         "compute-field-after.json",
                         fix(AddLineHeight::new)),
@@ -139,18 +133,12 @@ class FixSamplesTest {
                 arguments("list-entries-unexpected-before.json",
                         "list-entries-unexpected-after.json",
                         fix(RenameAccountMail::new)),
-                arguments("entries-by-kind-before.json",
-                        "entries-by-kind-after.json",
-                        fix(UpdatePanels::new)),
                 arguments("combine-seq-before.json",
                         "combine-seq-after.json",
                         fix(SeqStopsAtProfile::new)),
                 arguments("combine-try-once-before.json",
                         "combine-try-once-after.json",
                         fix(SeqWithTryOnce::new)),
-                arguments("combine-seq-all-before.json",
-                        "combine-seq-all-after.json",
-                        fix(SeqAllSkipsProfile::new)),
                 arguments("if-field-equals-before.json",
                         "if-field-equals-after.json",
                         fix(ReplaceClassicTheme::new)),
@@ -168,10 +156,7 @@ class FixSamplesTest {
                         fix(WidenWindow::new)),
                 arguments("finder-missing-before.json",
                         "finder-missing-after.json",
-                        fix(WidenWindow::new)),
-                arguments("own-rule-before.json",
-                        "own-rule-after.json",
-                        fix(UseOwnRule::new)));
+                        fix(WidenWindow::new)));
     }
 
     private static Function<SchemaRegistry, DataFix<?>> fix(

@@ -1,2 +1,0 @@
-Fix: normalize-theme
-Cause: Not a string: 7

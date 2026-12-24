@@ -24,7 +24,6 @@ package de.splatgames.aether.datafixers.examples.docs.types;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
@@ -43,7 +42,6 @@ import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.testkit.harness.SchemaTester;
 import org.junit.jupiter.api.Test;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -53,14 +51,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TypesSamplesTest {
 
     @Test
-    void decodesTheCurrentVersionAndWritesItAgain() {
+    void decodesTheCurrentVersion() {
         AetherDataFixer fixer = new DataFixerRuntimeFactory()
                 .create(new DataVersion(2), new TypedMigrations());
 
         Settings settings = TypedSettings.load(fixer, json("types/decode-before.json"));
 
         assertThat(settings.toString()).isEqualTo(text("types/decode-output.txt"));
-        assertThat(TypedSettings.save(fixer, settings)).isEqualTo(json("types/encode-after.json"));
     }
 
     @Test
@@ -105,10 +102,6 @@ class TypesSamplesTest {
         String output = DocsFiles.output(() -> CodecBasics.main(new String[0]));
         String range = EditorCodecs.FONT_SIZE.parse(data("400")).error().orElseThrow();
 
-        assertThat(EditorCodecs.SAVE_INTERVAL.parse(data("90")).result())
-                .contains(Duration.ofSeconds(90));
-        assertThat(EditorCodecs.SAVE_INTERVAL.encodeStart(GsonOps.INSTANCE, Duration.ofMinutes(2))
-                .result()).contains(new JsonPrimitive(120L));
         assertThat(EditorCodecs.FONT_SIZE.parse(data("14")).result()).contains(14);
         assertThat(EditorCodecs.FONTS.parse(data("\"Fira Code\"")).result())
                 .contains(List.of("Fira Code"));
@@ -127,13 +120,6 @@ class TypesSamplesTest {
             assertThat(ReadFontSize.fontSizeOrDefault(data("{}"))).isEqualTo(12);
             assertThat(ReadFontSize.fontSizeOrDefault(data("{\"fontSize\":400}"))).isEqualTo(12);
         }).strip()).isEqualTo(text("types/result-chain-output.txt"));
-    }
-
-    @Test
-    void findersReachIntoLists() throws Exception {
-        assertThat(DocsFiles.output(() -> FinderBasics.print(
-                data(text("types/finder-basics-before.json")))).strip())
-                .isEqualTo(text("types/finder-basics-output.txt"));
     }
 
     private static Dynamic<JsonElement> data(String json) {

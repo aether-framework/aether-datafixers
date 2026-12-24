@@ -32,19 +32,10 @@ public final class ReadSettings {
     private ReadSettings() {
     }
 
-    // @start region="howto-record-read"
-    public static Settings read(Dynamic<?> current) {
-        return Settings.CODEC.parse(current)
-                .getOrThrow(IllegalArgumentException::new);
-    }
-    // @end
-
-    // @start region="howto-record-write"
     public static JsonElement write(Settings settings) {
         return Settings.CODEC.encodeStart(GsonOps.INSTANCE, settings)
                 .getOrThrow(IllegalStateException::new);
     }
-    // @end
 
     // @start region="howto-result"
     public static void print(Dynamic<?> current) {

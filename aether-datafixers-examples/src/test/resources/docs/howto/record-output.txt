@@ -1,1 +1,0 @@
-Settings[theme=dark, fontSize=14, window=Window[width=1280, height=800], language=en]

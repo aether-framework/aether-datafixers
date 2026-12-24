@@ -36,9 +36,11 @@ class CodecSamplesTest {
 
     @Test
     void readsAndWritesTheRecord() {
-        Settings settings = ReadSettings.read(data("howto/record.json"));
+        Settings settings = Settings.CODEC.parse(data("howto/record.json"))
+                .getOrThrow(IllegalArgumentException::new);
 
-        assertThat(settings.toString()).isEqualTo(DocsFiles.text("howto/record-output.txt").trim());
+        assertThat(settings)
+                .isEqualTo(new Settings("dark", 14, new Settings.Window(1280, 800), "en"));
         assertThat(ReadSettings.write(settings))
                 .isEqualTo(JsonParser.parseString(DocsFiles.text("howto/record-written.json")));
     }

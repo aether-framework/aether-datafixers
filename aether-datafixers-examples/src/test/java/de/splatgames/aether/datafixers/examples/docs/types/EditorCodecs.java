@@ -26,18 +26,12 @@ import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.util.Either;
 
-import java.time.Duration;
 import java.util.List;
 
 public final class EditorCodecs {
 
     private EditorCodecs() {
     }
-
-    // @start region="howto-codec-xmap"
-    public static final Codec<Duration> SAVE_INTERVAL =
-            Codecs.LONG.xmap(Duration::ofSeconds, Duration::toSeconds);
-    // @end
 
     // @start region="howto-codec-range"
     public static final Codec<Integer> FONT_SIZE = Codecs.intRange(6, 72);
