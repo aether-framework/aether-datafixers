@@ -13,6 +13,10 @@
     var SNIPPET_WORDS = 25;
     var STOP_WORDS = {a: 1, an: 1, the: 1, to: 1, of: 1, in: 1, on: 1, for: 1, and: 1, or: 1, with: 1, is: 1,
         by: 1, as: 1, at: 1, from: 1, into: 1, how: 1, do: 1, i: 1};
+    // Words that readers type, and the words the pages use for the same thing.
+    var SYNONYMS = {backup: ['back up'], rollback: ['go back'], downgrade: ['go back'], undo: ['go back'],
+        string: ['text'], array: ['list'], key: ['field'], property: ['field'], delete: ['remove'], without: ['no'],
+        convert: ['change'], upgrade: ['migrate'], config: ['settings']};
 
     function escapeHtml(text) {
         return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -71,6 +75,13 @@
         return Math.max(1, count);
     }
 
+    function termScore(record, term) {
+        return Math.max(
+            fieldScore(record.t, term, 40, 100),
+            fieldScore(record.m, term, 10, 20),
+            fieldScore(record.c, term, 1, 3) * Math.min(5, occurrences(record.c, term)));
+    }
+
     function score(record, queryTerms) {
         // A record must contain at least half of the query terms; each matched term counts before any field weight,
         // so a page that has more of the words always ranks first.
@@ -78,10 +89,13 @@
         var matched = 0;
         for (var i = 0; i < queryTerms.length; i++) {
             var term = queryTerms[i];
-            var best = Math.max(
-                fieldScore(record.t, term, 40, 100),
-                fieldScore(record.m, term, 10, 20),
-                fieldScore(record.c, term, 1, 3) * Math.min(5, occurrences(record.c, term)));
+            var best = termScore(record, term);
+            if (Object.prototype.hasOwnProperty.call(SYNONYMS, term)) {
+                // The typed word itself wins over an equally good synonym.
+                SYNONYMS[term].forEach(function (other) {
+                    best = Math.max(best, termScore(record, other) * 0.9);
+                });
+            }
             if (best > 0) {
                 matched++;
                 total += best;

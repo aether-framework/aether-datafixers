@@ -326,8 +326,8 @@ fragments without `[warn]`. Numbers only for a sequence. Term and description pa
 
 **Tables.** For things with two or more attributes. A header row; a unique first column; no empty, merged, or multi-paragraph
 cell; at most 5 columns `[gate]`. No paragraph repeats the table.
-*Width:* columns do not wrap well. If two columns together hold more than about 75 characters in one row, the table gets a
-scroll bar and hides the rest. Keep cells to a few words and inline code under 30 characters; aim for two or three columns.
+*Width:* cells wrap at spaces, inline code only at hyphens. Keep cells to a few words and inline code under 30 characters;
+aim for two or three columns. With five or more, or with long code in several columns, the table scrolls.
 Longer explanations belong in a `<deflist>`.
 
 **Boxes.** `<warning>` for data loss, irreversible actions, and security. `<note>` for a condition that some readers need.

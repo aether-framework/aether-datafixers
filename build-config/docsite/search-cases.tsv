@@ -1,6 +1,6 @@
 query	expected first url
 glossary	glossary.html
-data version	glossary.html#term-data-version
+data version	data-types-and-versions.html
 nothing changed no error	migration-problems-and-fixes.html
 undo a migration	back-up-and-go-back.html
 roll back to an older version	back-up-and-go-back.html

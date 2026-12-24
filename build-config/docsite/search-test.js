@@ -132,8 +132,14 @@ function testExactMode(index) {
     if (search(index, phrase, true, 75).hits.length === 0) {
         fail('exact phrase returned no hit');
     }
-    if (search(index, 'version data', true, 75).hits.length !== 0) {
-        fail('reversed exact phrase returned a hit');
+    // The words in another order are no match. Prose may hold them by chance, so every hit must show the phrase itself.
+    const reversed = 'version data';
+    const byId = new Map(index.map(record => [record.id, record]));
+    for (const hit of search(index, reversed, true, 75).hits) {
+        const record = byId.get(hit.objectID);
+        if (![record.title, record.page, record.text].some(value => value.toLowerCase().includes(reversed))) {
+            fail(`exact search returned ${hit.url} without the phrase`);
+        }
     }
 }
 

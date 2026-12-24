@@ -22,4 +22,23 @@
 /* Lines of up to 80 characters fit the text column without a scroll bar at this size. */
 .code-block pre,
 .code-comparer code,
-.code-block code { font-size: 13.4px; }
+.code-block code { font-size: 13.2px; }
+
+/* The builder makes every table as wide as its longest line, which hides columns behind a scroll arrow. Cells wrap instead;
+   a table still scrolls when its columns do not fit at the least width. */
+.table__wrapper .table__content--wide { width: 100%; }
+.table__wrapper .table__content--wide .table__th,
+.table__wrapper .table__content--wide .table__td { min-width: 96px; }
+
+@media (max-width: 600px) {
+    .table__wrapper .table__content--wide .table__th,
+    .table__wrapper .table__content--wide .table__td { padding: 10px; }
+}
+
+/* Code inside a numbered step has a narrower column. This size keeps lines of 78 characters, the longest import, whole. */
+.procedure-steps .code-block pre,
+.procedure-steps .code-block code { font-size: 12.4px; }
+
+/* The builder uses the dark gold of the light theme for these two on a dark background, where it is hard to see. */
+.theme-dark .starting-page-card__icon svg { fill: #FFB52A; color: #FFB52A; }
+.theme-dark .tabs { --rs-color-primary-dark-theme: #FFB52A; --rs-color-primary-light-theme: #FFB52A; }
