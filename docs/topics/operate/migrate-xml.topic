@@ -13,7 +13,8 @@
         <code-block lang="xml" src="samples/howto/formats/xml-layout-after.xml"/>
     </compare>
     <p>A program that expects <code>language</code> or <code>width</code> as an attribute cannot read the saved file.
-        Migrate only XML files whose readers accept elements.</p>
+        Namespaces are lost too, and repeated elements move together. Migrate only XML files whose readers accept
+        that.</p>
     <warning><p>Search your files first for elements with an attribute and text, such as
         <code>&lt;zoom unit="percent"&gt;125&lt;/zoom&gt;</code>. The adapter does not support them, so do not migrate such
         files with it.</p></warning>

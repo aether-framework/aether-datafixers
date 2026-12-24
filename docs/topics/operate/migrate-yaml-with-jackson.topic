@@ -6,8 +6,8 @@
     <link-summary id="summary">Migrate YAML files with the Jackson YAML mapper, keep decimals exact, and find files that Jackson cannot keep.</link-summary>
     <web-summary rel="summary"/>
     <p>Read the file with a <code>YAMLMapper</code>, wrap the node with <code>JacksonYamlOps</code>, and write it with the
-        same mapper. Do not use it for files with aliases: Jackson loses their values.</p>
-    <p>The default mapper writes a <code>---</code> line and puts text in quotes:</p>
+        same mapper. Do not use it for files with aliases or several documents: Jackson loses that content.</p>
+    <p>The default mapper writes a <code>---</code> line, puts text in quotes, and drops comments:</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="yaml" src="samples/formats/jackson-yaml-before.yml"/>
         <code-block lang="yaml" src="samples/formats/jackson-yaml-after.yml"/>
@@ -82,8 +82,7 @@
             others are missing after saving.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>Read the new text with your application and compare it with the old data. Comments and blank lines are gone in
-            any case.</p>
+        <p>Read the new text with your application and compare it with the old data.</p>
         <p>For an empty file, Jackson returns a node for which <code>isMissingNode()</code> is <code>true</code>. Check
             that before you migrate, and start with default settings then.</p>
     </chapter>

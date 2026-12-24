@@ -39,10 +39,11 @@
             <tr><td>To XML</td><td>After saving and reading, every value is text, empty lists are missing, and a single entry is no list.</td></tr>
             <tr><td>From SnakeYAML</td><td>Dates and binary values become text, and sets become lists.</td></tr>
         </table>
-        <warning><p>SnakeYAML reads <code>12:30</code> without quotes as the number 750, and <code>1.10</code> as 1.1. Put
-            such text in quotes before you convert.</p></warning>
+        <warning><p>SnakeYAML reads <code>12:30</code> without quotes as the number 750, <code>01234</code> as
+            668, and <code>1.10</code> as 1.1. Put such text in quotes before you convert.</p></warning>
         <p>A <code>null</code> inside a list is an error when you convert to TOML. Dates start with year, month, and
-            day, such as <code>2024-01-02</code>, and a time can follow. Binary values are Base64 text.</p>
+            day, such as <code>2024-01-02</code>, and a time can follow. Binary values are Base64 text. In
+            XML, lists inside a list come back as one list.</p>
         <p>For data from XML, add a fix that turns the text into numbers and booleans, and single entries into lists.
             Otherwise your application reads <code>"14"</code> where it expects <code>14</code>. Before you convert to
             XML, rename fields whose names have a space or start with a digit. XML does not allow such names.</p>
