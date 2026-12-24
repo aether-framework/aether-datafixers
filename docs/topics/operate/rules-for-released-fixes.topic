@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="rules-for-released-fixes" title="Rules for released fixes">
+    <link-summary id="summary">Why a fix stays as it is once it has shipped, how to correct a mistake with another fix, and which edits are still harmless.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Do not change what a <tooltip term="fix">fix</tooltip> does after a release. Correct a mistake with another fix
+        and a new version. Here, a released fix turns <code>"on"</code> into <code>true</code>, but overlooks that old
+        files can also say <code>"off"</code>:</p>
+    <compare type="top-bottom" first-title="Version 1" second-title="Version 2, as released">
+        <code-block lang="json" src="samples/howto/operate/released-version-1.json"/>
+        <code-block lang="json" src="samples/howto/operate/released-version-2.json"/>
+    </compare>
+    <p>The application expects a boolean in version 2, so the file has the right number and still the wrong value.</p>
+    <chapter title="An edited fix splits your data in two" id="edited-fix">
+        <p>It is tempting to add the missing case to the released fix. That helps only the files that nobody has opened
+            since. All others say version 2, and the fix from 1 to 2 does not run for them.</p>
+        <table>
+            <tr><td>File</td><td>Released fix edited</td><td>Fix from 2 to 3 added</td></tr>
+            <tr><td>Still at version 1</td><td><code>false</code></td><td><code>false</code></td></tr>
+            <tr><td>Already at version 2</td><td><code>"off"</code></td><td><code>false</code></td></tr>
+        </table>
+        <p>After the edit, version 2 means two different things, and nothing in the file says which one. Every
+            later fix has to deal with both.</p>
+    </chapter>
+    <chapter title="Correct a mistake with the next fix" id="correct-a-mistake">
+        <p>The correcting fix starts at the version that holds the wrong data:</p>
+        <code-block lang="java" src="regions/operate-correcting-fix.java"/>
+        <p>Register it behind the old one and raise the current version to 3. A file at version 1 passes through both
+            fixes, a file at version 2 only through the new one.</p>
+        <code-block lang="java" src="regions/operate-register-correction.java"/>
+        <p>Both files end with the same settings:</p>
+        <code-block lang="json" src="samples/howto/operate/released-version-3.json"/>
+        <p>Write the correction for every kind of version 2 file. Some came through the old fix, others were saved by
+            the new release and hold a correct <code>true</code> or <code>false</code>. This fix leaves those
+            alone, because it looks for the exact text.</p>
+        <warning><p>A correction can only use what is still in the data. If the released fix deleted or overwrote a
+            value, only a backup brings it back.</p></warning>
+    </chapter>
+    <chapter title="Which edits are harmless" id="harmless-edits">
+        <p>Compare a file that went through the released fix with the same file after the edited one. If any file could
+            differ, the edit is not allowed.</p>
+        <table>
+            <tr><td>Edit</td><td>Allowed</td><td>Reason</td></tr>
+            <tr><td>Same result, clearer or faster code</td><td>Yes</td>
+                <td>No file can tell the difference.</td></tr>
+            <tr><td>Handle data that made the fix throw</td><td>Yes</td>
+                <td>Such data never got the new version.</td></tr>
+            <tr><td>Change a default or a target name</td><td>No</td>
+                <td>Migrated files keep the old one.</td></tr>
+            <tr><td>Change the versions of the fix</td><td>No</td>
+                <td>Stored numbers no longer match.</td></tr>
+            <tr><td>Rename the type reference</td><td>No</td>
+                <td>Fixes run only for the exact name.</td></tr>
+        </table>
+        <p>The second row holds only if your application saves nothing after a failure. If it saved the old data
+            with the new number, those files exist, and a new fix has to take care of them.</p>
+        <p>Before the release, everything is still open. Edit the fix, and throw away the files that your own test
+            builds wrote.</p>
+    </chapter>
+    <chapter title="Why a fix does not use your classes" id="no-application-code">
+        <p>A fix describes a moment in the past, and your classes describe today. Whoever changes a constant next year
+            does not think of a fix from this year. So write names and values into the fix:</p>
+        <code-block lang="java" src="regions/operate-literal-values.java"/>
+        <p>With the constant, a later change from 14 to 16 would also change this fix. Files that are migrated
+            after that change would get another size than files migrated before, under the same version number.</p>
+        <p>The same goes for enums, records with their codecs, and helper methods that the application uses. A helper
+            that only fixes use is fine, as long as you treat it like a released fix.</p>
+    </chapter>
+    <chapter title="A test that notices the change" id="test-notices">
+        <p>Nothing in the library stops you from editing an old fix. Keep one real file for each released version,
+            together with the result you expect, and compare them in every build.
+            <a href="test-old-files.topic">Test old files</a> shows how. If such a test fails after an edit, change the
+            fix back and not the expected file.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="version-numbers.topic">How to number data versions</a>
+        </category>
+        <category ref="tasks">
+            <a href="retire-old-versions.topic">Retire old data versions</a>
+        </category>
+    </seealso>
+</topic>

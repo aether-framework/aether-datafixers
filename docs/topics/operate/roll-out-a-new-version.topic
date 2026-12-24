@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="roll-out-a-new-version" title="Roll out a new data version of a service">
+    <link-summary id="summary">Change the stored format while old and new instances of a service run side by side, in two releases and without lost documents.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Ship the change in two releases. The first one can read the new format but still stores the old one. The second
+        one migrates and stores the new format:</p>
+    <table>
+        <tr><td>Release</td><td>Reads versions</td><td>Stores version</td></tr>
+        <tr><td>Before the change</td><td>1</td><td>1</td></tr>
+        <tr><td>First release</td><td>1 and 2</td><td>1</td></tr>
+        <tr><td>Second release</td><td>1 and 2</td><td>2</td></tr>
+    </table>
+    <p>During an update, old and new instances share one database. If the only new release stored version 2 right away,
+        the old instances would meet documents that they cannot read. Two neighboring rows of the table always understand
+        each other, also when you go back by one release.</p>
+    <p>If you can stop all instances for a moment, you need only one release. Stop them, install it, and start
+        again.</p>
+    <chapter title="First release: accept the next version" id="first-release">
+        <p>The first release does not contain the new <tooltip term="fix">fix</tooltip>. Its code still works with version
+            1, so it needs a few lines that turn a version 2 document back:</p>
+        <code-block lang="java" src="regions/operate-accept-next-version.java"/>
+        <p>The library has no fixes that lead backward. This method belongs to your application and exists only for the
+            time of the rollout. For the renamed field, it does the following:</p>
+        <compare type="top-bottom" first-title="Stored by the second release" second-title="Seen by the first release">
+            <code-block lang="json" src="samples/howto/operate/rollout-new.json"/>
+            <code-block lang="json" src="samples/howto/operate/rollout-old.json"/>
+        </compare>
+        <p>If the first release saves this document, it becomes a version 1 document again. That is correct, because
+            content and number match. The second release migrates it again later.</p>
+        <warning><p>Information that version 1 has no place for is lost when the first release saves. Keep unknown fields
+            in the document, or do not offer the new feature until the rollout is complete.</p></warning>
+    </chapter>
+    <chapter title="Second release: migrate and store" id="second-release">
+        <p>Wait until every instance runs the first release. Then ship the fix with the new current version, and
+            <a href="migrate-on-load.topic">migrate when a document is loaded</a>.</p>
+        <p>Two instances can load the same old document at the same moment. Both get the same result from the fixes, but
+            one of them might also store a change that a person made. Let the update succeed only if nobody else saved the
+            row in between:</p>
+        <code-block lang="plain text">
+UPDATE documents
+SET body = ?, data_version = 2, revision = revision + 1
+WHERE id = ? AND revision = ?
+</code-block>
+        <p>If the statement changes no row, load the document again and repeat the operation. The
+            <code>revision</code> counts every save. It is not the <tooltip term="data version">data version</tooltip>, which
+            stays the same when a person edits the document.</p>
+    </chapter>
+    <chapter title="Finish the rollout" id="finish">
+        <p>When only the second release is running, old documents can still lie in the database. Count them:</p>
+        <code-block lang="plain text">
+SELECT data_version, COUNT(*) FROM documents GROUP BY data_version
+</code-block>
+        <p>Then <a href="migrate-many-files.topic">migrate the rest in one run</a>. It can go on beside the running
+            service if it uses the same guarded update.</p>
+        <p>The backward method has no purpose anymore after that, so remove it. Leave the fix in place as long as version
+            1 can still appear, for example in a restored backup.</p>
+    </chapter>
+    <chapter title="Changes that need only one release" id="one-release">
+        <p>An optional field is harmless if the old release ignores fields that it does not know and keeps them when it
+            saves. The stored format needs no new version, and one release is enough. A Java record drops unknown fields
+            on saving, so check this before you rely on it.</p>
+    </chapter>
+    <chapter title="Rehearse it" id="rehearse">
+        <p>Start one instance of each neighboring pair against the same test database. Save a document with the newer
+            one, open and save it with the older one, and open it again with the newer one. The content must be the same
+            at the end, and the stored version must match its shape at every step.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="where-the-version-lives.topic">Where the version lives</a>
+        </category>
+        <category ref="tasks">
+            <a href="back-up-and-go-back.topic">Back up data and go back</a>
+            <a href="migrate-documents-in-a-service.topic">Migrate documents in a Spring service</a>
+        </category>
+    </seealso>
+</topic>

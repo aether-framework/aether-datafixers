@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="back-up-and-go-back" title="Back up data and go back">
+    <link-summary id="summary">Keep a copy of the old file, restore it when people return to an older release, or undo a format change with another fix.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Keep a copy of the old data before you store the migrated version. A <tooltip term="fix">fix</tooltip> only leads
+        forward, so the copy is the way back to an older release.</p>
+    <p>After a <tooltip term="migration">migration</tooltip>, the folder of the editor holds two files:</p>
+    <compare type="top-bottom" first-title="settings.json.v1" second-title="settings.json">
+        <code-block lang="json" src="samples/howto/load-before.json"/>
+        <code-block lang="json" src="samples/howto/load-after.json"/>
+    </compare>
+    <chapter title="Keep the copy" id="keep-the-copy">
+        <p>Write the copy after the migration has succeeded and before you replace the file. The method in
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a> does this in the right order. Copy the
+            file as it is on the disk. Data that you parse and write again can lose comments and layout.</p>
+        <p>Put the old version into the name. An older release then knows which copy it can read, and a second format
+            change does not overwrite the first copy.</p>
+        <p>For documents in a database, copy the rows and their version into a second table. A regular backup also does,
+            if you have tried to restore it.</p>
+    </chapter>
+    <chapter title="Restore the old version" id="restore">
+        <p>The following method puts a copy back and keeps the newer file beside it:</p>
+        <code-block lang="java" src="regions/operate-restore.java"/>
+        <p>Stop the application first, call the method with <code>1</code>, and start the older release.</p>
+        <warning><p>Everything that people changed after the migration is only in the newer file. Tell them before you
+            restore.</p></warning>
+        <p>When they install the newer release again, it finds a version 1 file and migrates it like the first time.
+            The changes in <path>settings.json.newer</path> do not come back on their own.</p>
+    </chapter>
+    <chapter title="Let the older release refuse newer files" id="refuse-newer-files">
+        <p>An older release that opens a newer file does not find its fields. It starts with defaults, saves them, and
+            the settings are lost. So compare the versions when you load, and stop if the file is newer.</p>
+        <p>Add this check to the first release that stores a version. A release that is already out cannot learn
+            it later. The load method linked in the first chapter contains it.</p>
+    </chapter>
+    <chapter title="Undo a format change for everyone" id="undo-for-everyone">
+        <p>Perhaps the format itself was a mistake and you want the old one back. Do not remove the fix, because migrated
+            files exist. Go forward to the old shape instead, with one more
+            fix:</p>
+        <code-block lang="java" src="regions/operate-undo-fix.java"/>
+        <p>Version 3 looks like version 1, and every file gets there, whether it was migrated or not. This is a file that
+            was at version 2:</p>
+        <code-block lang="json" src="samples/howto/operate/undo-after.json"/>
+        <p>It works as long as the first change kept all information. What a fix removed or merged is only in the
+            copy.</p>
+    </chapter>
+    <chapter title="Test the way back" id="test-the-way-back">
+        <p>Migrate a file, restore it, and compare it with the original byte by byte. Then open it with the older
+            release. Do this before the new release is out, not when the first person needs it.</p>
+        <p>Delete old copies only when nobody uses the older release anymore. They contain the same private data as the
+            settings, so they fall under the same deletion rules.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="rules-for-released-fixes.topic">Rules for released fixes</a>
+        </category>
+        <category ref="tasks">
+            <a href="roll-out-a-new-version.topic">Roll out a new data version of a service</a>
+        </category>
+    </seealso>
+</topic>
