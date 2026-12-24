@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="modules-and-versions" title="Modules and supported versions">
+    <link-summary id="summary">The modules of the library, what each one brings along, and the Java, Spring Boot, and format library versions it works with.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Most applications need two modules, <code>%core%</code> and <code>%codec%</code>, and the library of their data
+        format. All modules have the group <code>%group%</code> and the version %version%.</p>
+    <chapter title="Modules" id="modules">
+        <p>Add a module when you do what the second column says.</p>
+        <table>
+            <tr><td>Module</td><td>For</td></tr>
+            <tr><td><code>%core%</code></td><td>Writing and running fixes</td></tr>
+            <tr><td><code>%codec%</code></td><td>The adapters for JSON, YAML, TOML, and XML</td></tr>
+            <tr><td><code>%testkit%</code></td><td>Tests of your fixes</td></tr>
+            <tr><td><code>%schema-tools%</code></td><td>Checks for schemas without a fix</td></tr>
+            <tr><td><code>%cli%</code></td><td>Migrating files from the command line</td></tr>
+            <tr><td><code>%spring-starter%</code></td><td>Spring Boot applications</td></tr>
+            <tr><td><code>%bom%</code></td><td>One version for all modules</td></tr>
+        </table>
+        <p>A seventh module, <code>aether-datafixers-api</code>, comes with each of them. It holds the types you program
+            against. Add it alone for a library that contains fixes but does not run them.
+            <a href="install.topic">Add Datafixers to a project</a> has the blocks for Maven and Gradle.</p>
+        <p>The modules have the same version number and are released together. Do not mix versions.</p>
+    </chapter>
+    <chapter title="What a module brings along" id="dependencies">
+        <p>The format libraries are optional in <code>%codec%</code>, so your build must name the one you use. The
+            testkit and the command-line tool bring all of them.</p>
+        <table>
+            <tr><td>Module</td><td>Other libraries it brings</td></tr>
+            <tr><td><code>%core%</code></td><td>Guava, SLF4J API</td></tr>
+            <tr><td><code>%codec%</code></td><td>Guava</td></tr>
+            <tr><td><code>%testkit%</code></td><td>JUnit 5, AssertJ, all format libraries</td></tr>
+            <tr><td><code>%schema-tools%</code></td><td>Guava, SLF4J API</td></tr>
+            <tr><td><code>%cli%</code></td><td>picocli, all format libraries</td></tr>
+            <tr><td><code>%spring-starter%</code></td><td>Spring Boot autoconfiguration, <code>%codec%</code></td></tr>
+        </table>
+        <p>Because the testkit brings JUnit, keep it in the test scope.</p>
+    </chapter>
+    <chapter title="Supported versions" id="versions">
+        <p>The modules are compiled for Java %java%, and their tests run with the format libraries in this table.</p>
+        <table>
+            <tr><td>Software</td><td>Version</td></tr>
+            <tr><td>Java</td><td>%java% or later</td></tr>
+            <tr><td>Spring Boot, for the starter</td><td>3.x</td></tr>
+            <tr><td>Gson</td><td>%gson%</td></tr>
+            <tr><td>Jackson</td><td>%jackson%</td></tr>
+            <tr><td>SnakeYAML</td><td>%snakeyaml%</td></tr>
+        </table>
+        <p>The Jackson adapters use the packages <code>com.fasterxml.jackson</code>. Jackson 3 has other packages, so its
+            trees do not fit. To build the library itself, you also need Maven %maven% or later.</p>
+    </chapter>
+    <chapter title="API documentation" id="api-documentation">
+        <p>Signatures and exact contracts are in the API documentation. A good entry point is <a href="%api%/de/splatgames/aether/datafixers/core/AetherDataFixer.html"><code>AetherDataFixer</code></a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="reference">
+            <a href="upgrade-from-0-5.topic"/>
+            <a href="format-adapters-compared.topic"/>
+        </category>
+    </seealso>
+</topic>

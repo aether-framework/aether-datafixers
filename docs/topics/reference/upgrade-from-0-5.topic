@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="upgrade-from-0-5" title="Upgrade from 0.5 to 1.0">
+    <link-summary id="summary">Change imports, a few method calls, and settings to move an application from Aether Datafixers 0.5 to version 1.0.</link-summary>
+    <web-summary rel="summary"/>
+    <p>You must act if your code imports <code>GsonOps</code> or <code>JacksonOps</code> from their old packages, as most
+        projects do. The compiler finds these places. Your data files and data versions stay as they are.</p>
+    <procedure title="Upgrade a project" id="upgrade-a-project">
+        <step><p>Before the upgrade, migrate one old file of every data version and keep the results.</p></step>
+        <step><p>Set the version of all Datafixers modules to %version%.</p></step>
+        <step><p>Compile. Correct each error with the tables here.</p></step>
+        <step><p>Migrate the same files again and compare. A difference is expected only where a behavior listed here
+            changed.</p></step>
+    </procedure>
+    <chapter title="Moved and renamed classes" id="moved-classes">
+        <p>The compiler reports <code>package de.splatgames.aether.datafixers.codec.gson does not exist</code> or
+            <code>cannot find symbol</code>. The new names already work in 0.5, so you can change them before the
+            upgrade.</p>
+        <table>
+            <tr><td>0.5</td><td>1.0</td></tr>
+            <tr><td><code>codec.gson.GsonOps</code></td><td><code>codec.json.gson.GsonOps</code></td></tr>
+            <tr><td><code>codec.jackson.JacksonOps</code></td>
+                <td><code>codec.json.jackson.JacksonJsonOps</code></td></tr>
+            <tr><td><code>TestData.jackson()</code></td><td><code>TestData.jacksonJson()</code></td></tr>
+        </table>
+        <p>All packages start with <code>de.splatgames.aether.datafixers</code>. <code>JacksonOps</code> has a new class
+            name as well, so replacing the import is not enough. For Gson, the import is the only change:</p>
+        <compare type="top-bottom" first-title="0.5" second-title="1.0">
+            <code-block lang="plain text">import de.splatgames.aether.datafixers.codec.gson.GsonOps;</code-block>
+            <code-block lang="plain text">import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;</code-block>
+        </compare>
+    </chapter>
+    <chapter title="Fixes.fixTypeEverywhere now changes data" id="fix-type-everywhere">
+        <p>The method takes the ops of your format as its second argument:
+            <code>fixTypeEverywhere(name, GsonOps.INSTANCE, type, function)</code>.</p>
+        <warning><p>In 0.5, this method never called your function, and the data passed unchanged. In 1.0 the function runs,
+            so test every fix that uses it with real old files.</p></warning>
+        <p>Files that such a fix already passed keep their old shape under the new version number. If they need the
+            change, add <a href="rules-for-released-fixes.topic">a new fix with a new version</a>.</p>
+    </chapter>
+    <chapter title="Changes for your own extensions" id="extensions">
+        <p>These changes concern you only if you create the objects or implement the interfaces yourself.</p>
+        <deflist type="full">
+            <def id="diagnostic-options">
+                <title><code>DiagnosticOptions</code></title>
+                <p>The constructor has a fifth parameter, <code>captureFieldDetails</code>. Use
+                    <code>DiagnosticOptions.builder()</code>, which works in both versions.</p>
+            </def>
+            <def id="rule-application">
+                <title><code>RuleApplication</code></title>
+                <p>The constructor takes the list of field operations as well. <code>RuleApplication.of</code> is
+                    unchanged.</p>
+            </def>
+            <def id="report-formatter">
+                <title><code>ReportFormatter</code></title>
+                <p>Your own report format for the command-line tool must implement <code>formatDiagnostic</code>.</p>
+            </def>
+            <def id="request-builder">
+                <title><code>MigrationRequestBuilder</code></title>
+                <p>Your own implementation for Spring, for example in a test, must implement
+                    <code>withDiagnostics(DiagnosticOptions)</code>.</p>
+            </def>
+            <def id="endpoint-records">
+                <title><code>DomainSummary</code> and <code>DomainDetails</code></title>
+                <p>The constructors of these records of the actuator endpoint have more parameters. The JSON has the new
+                    fields <code>error</code> and, for a single domain, <code>lastDiagnostics</code>.</p>
+            </def>
+        </deflist>
+    </chapter>
+    <chapter title="Spring Boot properties" id="spring-properties">
+        <p>Three properties remain: <code>aether.datafixers.enabled</code>, <code>default-current-version</code>, and
+            <code>domains.NAME.current-version</code>. The groups <code>actuator</code> and <code>metrics</code>,
+            <code>default-format</code>, and the entries <code>primary</code> and <code>description</code> of a domain
+            are gone. They had no effect in 0.5. Spring Boot ignores them if they are still set.</p>
+        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code> and the
+            beans of the type <code>DynamicOps</code> without a concrete class no longer exist.</p>
+    </chapter>
+    <chapter title="Changes the compiler does not find" id="behavior">
+        <p>Your code still compiles, but the result can differ. Check your scripts and tests for these places.</p>
+        <table>
+            <tr><td>Where</td><td>In 1.0</td></tr>
+            <tr><td><code>INT</code>, <code>LONG</code>, <code>SHORT</code>, <code>BYTE</code> codecs</td>
+                <td>A number out of range or with a fraction is an error</td></tr>
+            <tr><td>Record that rejects its values</td><td><code>decode</code> throws <code>DecodeException</code></td></tr>
+            <tr><td>Rules that write a field</td><td>Never replace a list or a text by an object</td></tr>
+            <tr><td><code>groupFields</code> without any field</td><td>Adds no empty object</td></tr>
+            <tr><td>Schema checks</td><td>Find changed fields in declared schemas</td></tr>
+            <tr><td>Command <code>migrate</code></td><td>Writes the new version into the file</td></tr>
+            <tr><td>Command <code>validate</code></td><td>Exit code 2 only for files to migrate</td></tr>
+            <tr><td>Options <code>--backup</code>, <code>--pretty</code></td>
+                <td>On by default, off with <code>--no-backup</code>, <code>--no-pretty</code></td></tr>
+            <tr><td>Printed exceptions</td><td>Start with <code>FixException</code>, without the package</td></tr>
+        </table>
+        <p>If a script adds the version to the file after <code>migrate</code>, remove that step.
+            <a href="exit-codes-and-output.topic">Exit codes and output</a> has the complete list for scripts.</p>
+    </chapter>
+    <chapter title="Deprecated methods" id="deprecated">
+        <p><code>Rules.all</code>, <code>one</code>, <code>everywhere</code>, <code>topDown</code>, and
+            <code>bottomUp</code> without an ops argument still compile with a warning. They do not visit nested values.
+            Pass the ops first, and read <a href="rules-at-a-glance.topic" anchor="traversals">what these rules reach</a>
+            before you rely on them.</p>
+    </chapter>
+</topic>

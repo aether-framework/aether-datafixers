@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="limits-and-defaults" title="Limits and defaults">
+    <link-summary id="summary">What the library does not do, the numbers it is bound to, and how it behaves when you do not set anything.</link-summary>
+    <web-summary rel="summary"/>
+    <p>These limits hold for every format. The defaults are for the library itself. The command-line tool and the
+        Spring Boot starter have their own.</p>
+    <chapter title="What the library leaves to you" id="design-limits">
+        <p>These limits are by design. The last column says what to do instead.</p>
+        <table>
+            <tr><td>Topic</td><td>Limit</td><td>Instead</td></tr>
+            <tr><td>Direction</td><td>From older to newer data only</td><td>Keep a backup</td></tr>
+            <tr><td>Data version</td><td>Never read from the data, never written</td><td>Store it yourself</td></tr>
+            <tr><td>Failed fix</td><td>No partial result</td><td>Keep the old data</td></tr>
+            <tr><td>Scope of a fix</td><td>One piece of data at a time</td><td>Join the data before</td></tr>
+            <tr><td>Format of a rule</td><td>The one of its ops</td><td>Pass the ops to the fix</td></tr>
+            <tr><td>Schema</td><td>Does not check the data</td><td>Test the result</td></tr>
+            <tr><td>Paths in rules</td><td>One list entry, never all</td><td>Use a function</td></tr>
+        </table>
+        <p>The version is the limit that surprises most people.
+            <a href="where-the-version-lives.topic">Where the version lives</a> shows how an application stores it.
+            To undo a migration, see how to <a href="back-up-and-go-back.topic">back up data and go back</a>.</p>
+    </chapter>
+    <chapter title="Numbers" id="numbers">
+        <p>The library sets few limits of its own. Limits for reading a file belong to the parser of your format.</p>
+        <table>
+            <tr><td>What</td><td>Value</td></tr>
+            <tr><td>Data version</td><td>0 to 2,147,483,647</td></tr>
+            <tr><td>Fields in one record codec</td><td>8 for each <code>group</code></td></tr>
+            <tr><td>Data before and after a fix in a report</td><td>10,000 characters each</td></tr>
+            <tr><td>Depth of a value set into SnakeYAML data</td><td>512 levels</td></tr>
+            <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
+            <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>
+        </table>
+        <p>Larger records <a href="read-data-into-a-record.topic" anchor="more-than-eight-fields">are split into
+            groups</a>. For files from strangers, <a href="migrate-untrusted-data.topic">limit size and depth in the
+            parser</a>, because deep data can exhaust the stack.</p>
+        <p>The library remembers every path that a rule was created with, until the program ends. Write paths as
+            constants, and do not build them from names in the data.</p>
+    </chapter>
+    <chapter title="Defaults of a migration" id="migration-defaults">
+        <p>This is what happens if you call <code>update</code> with the data and two versions and set nothing else.</p>
+        <table>
+            <tr><td>Topic</td><td>Default</td></tr>
+            <tr><td>Same version twice</td><td>The data comes back as it is</td></tr>
+            <tr><td>Unknown type name</td><td>The data comes back as it is</td></tr>
+            <tr><td>Version without its own schema</td><td>The schema of the next lower version counts</td></tr>
+            <tr><td>Two schemas for one version</td><td>The later one replaces the earlier</td></tr>
+            <tr><td><code>context.info</code> in a fix</td><td>Standard output, with <code>[INFO]</code></td></tr>
+            <tr><td><code>context.warn</code> in a fix</td><td>Standard error output, with <code>[WARN]</code></td></tr>
+            <tr><td>Report</td><td>None</td></tr>
+        </table>
+        <p>To send the messages to your logger, <a href="log-a-migration.topic">pass a context</a> as the last argument.</p>
+    </chapter>
+    <chapter title="Defaults of a report" id="report-defaults">
+        <p><code>DiagnosticContext.create()</code> records everything. Turn parts off with
+            <a href="%api%/de/splatgames/aether/datafixers/api/diagnostic/DiagnosticOptions.html"><code>DiagnosticOptions.builder()</code></a>,
+            or use <code>DiagnosticOptions.minimal()</code> if you need only the names of the fixes and their time.</p>
+        <table>
+            <tr><td>Option</td><td><code>create()</code></td><td><code>minimal()</code></td></tr>
+            <tr><td><code>captureSnapshots</code></td><td>On</td><td>Off</td></tr>
+            <tr><td><code>maxSnapshotLength</code></td><td>10,000</td><td>Not used</td></tr>
+            <tr><td><code>captureRuleDetails</code></td><td>On</td><td>Off</td></tr>
+            <tr><td><code>captureFieldDetails</code></td><td>On</td><td>Off</td></tr>
+        </table>
+        <p>A longer snapshot ends with <code>... (truncated)</code>. A length of 0 turns the limit off. Snapshots contain
+            the data itself, so treat them like the file.</p>
+    </chapter>
+    <chapter title="Defaults of the tools" id="tool-defaults">
+        <p>Each tool lists its defaults together with its options.</p>
+        <table>
+            <tr><td>Tool</td><td>Defaults</td></tr>
+            <tr><td>Command line</td><td><a href="command-line-options.topic">Command-line options</a></td></tr>
+            <tr><td>Spring Boot</td><td><a href="spring-boot-properties.topic">Properties and beans</a></td></tr>
+            <tr><td>Schema checks</td><td><a href="schema-check-codes.topic">Codes and settings</a></td></tr>
+        </table>
+    </chapter>
+</topic>
