@@ -36,7 +36,7 @@
         <p><code>load</code> compares the versions, runs the fixer, and puts the new number into the result.</p>
         <code-block lang="java" src="regions/tutorial-2-load.java"/>
         <p>Set the version after the update, not before. If a fix throws an exception, the method ends there, and no
-            settings with a wrong number exist.</p>
+            settings with a wrong number exist. The file itself stays as it was until the caller saves the result.</p>
         <p>The comparison at the start is for people who go back to an older release. Fixes only lead forward, so an old
             program cannot read a newer file. Without the comparison, <code>update</code> would throw an
             <code>IllegalArgumentException</code> about versions, which helps nobody who wants to open the editor.</p>

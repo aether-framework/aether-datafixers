@@ -17,8 +17,8 @@
             apply to one kind of data only. Before a fix runs its rules, it therefore looks up which kind of data it
             has.</p>
         <p>It looks that up in a <tooltip term="schema">schema</tooltip>, the list of the kinds of data that exist at one
-            version. The fix from part 1 has no rules, so it needed no schema. Create <path>SettingsSchema.java</path>,
-            imports first:</p>
+            version. Without any schema, the fix stops with an exception. The fix from part 1 has no rules, so it needed
+            none. Create <path>SettingsSchema.java</path>, imports first:</p>
         <code-block lang="java" src="regions/tutorial-3-schema-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsSchema.java"/>
         <p>The class names one kind of data, the settings:</p>
@@ -42,9 +42,10 @@
             field with that name.
             <code>transformField</code> hands the value of <code>autoSave</code> to your method and stores what the method
             returns. <code>Rules.seq</code> runs both, one after the other.</p>
-        <p>The first argument of both rules is the adapter from part 1. In <code>toBoolean</code>, <code>asString</code> does not throw an exception if the value is no text. Its
-            <code>result()</code> is a Java <code>Optional</code>, which is empty in that case. <code>orElse</code> then
-            supplies an empty text.</p>
+        <p>The first argument of both rules is the adapter from part 1. In <code>toBoolean</code>, <code>asString</code>
+            returns the text or, if the value is no text, an error. It throws no exception. <code>result()</code> turns this
+            into a Java <code>Optional</code>, which is empty after an error, and <code>orElse</code> then supplies an empty
+            text.</p>
         <p>Look at the last line of the <code>switch</code>. A user might have written <code>"sometimes"</code> into the
             file by hand. The method keeps such a value, because a default such as <code>false</code> would delete it
             without telling anyone.</p>
@@ -54,7 +55,8 @@
             content of the file, imports first:</p>
         <code-block lang="java" src="regions/tutorial-3-migrations-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsMigrations.java"/>
-        <p>In the class, every version gets a schema, and each schema knows the one before it:</p>
+        <p>In the class, every version gets a schema, and each schema knows the one before it. Version 1 has none before
+            it, so its parent is <code>null</code>:</p>
         <code-block lang="java" src="regions/tutorial-3-migrations.java"/>
         <p>The fix looks up the schemas of version 2 and version 3 when it runs. That is why the class keeps the registry
             and hands it to the constructor. The library always calls <code>registerSchemas</code> first.</p>
@@ -76,8 +78,9 @@
         <p>Copy the version 2 settings into the file again, but leave out <code>width</code> and <code>autoSave</code>. Run
             <code>Editor</code>. Neither gap is an error.</p>
         <p><code>groupFields</code> moves the fields that are there, so <code>window</code> contains only
-            <code>height</code>. <code>transformField</code> finds no <code>autoSave</code> and adds none. The editor needs its
-            own defaults for such files, like <code>light</code> for the theme. If a field must exist after
+            <code>height</code>. If both were missing, it would be an empty object. <code>transformField</code> finds no
+            <code>autoSave</code> and adds none.</p>
+        <p>The editor needs its own defaults for such files, like <code>light</code> for the theme. If a field must exist after
             the migration, <a href="add-a-field.topic">add it in the fix</a>.</p>
     </chapter>
     <seealso>
