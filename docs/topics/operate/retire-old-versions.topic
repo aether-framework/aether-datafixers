@@ -5,8 +5,8 @@
        id="retire-old-versions" title="Retire old data versions">
     <link-summary id="summary">Delete fixes for data versions that nobody stores anymore, and refuse older data with a message instead of keeping its old fields.</link-summary>
     <web-summary rel="summary"/>
-    <p>Delete a <tooltip term="fix">fix</tooltip> when no stored data starts at its version anymore, and refuse older data
-        from then on. Otherwise a forgotten version 1 file ends up like this:</p>
+    <p>Delete a <tooltip term="fix">fix</tooltip> only when no stored data, backup, or import can still have its start
+        version or a lower one. Refuse older data from then on. Otherwise a forgotten version 1 file ends up like this:</p>
     <compare type="top-bottom" first-title="Before" second-title="After, with the fix from 1 to 2 deleted">
         <code-block lang="json" src="samples/howto/operate/retired-before.json"/>
         <code-block lang="json" src="samples/howto/operate/retired-after.json"/>
@@ -16,9 +16,10 @@
     <chapter title="Find the oldest version in use" id="find-the-oldest">
         <p>Where you can reach the data, count it. For files,
             <a href="migrate-many-files.topic" anchor="check-the-result">count the versions of a folder</a>. For a
-            database, group the rows by their version. Think of backups and archives too, because people restore
-            them.</p>
-        <p>If old data is left, migrate it with the release that still has all fixes. Delete the fixes in a later release,
+            database, group the rows by their version. Look at backups, archives, and
+            imports too: a copy such as <path>settings.json.v1</path> can come back years later.</p>
+        <p>A lower version counts as well: data at version 1 also needs the fix from 2 to 3. If
+            old data is left, migrate it with the release that still has all fixes. Delete the fixes in a later release,
             never in the same one.</p>
         <p>You cannot count files on the computers of other people. Decide instead from which release an update is still
             possible, and announce it. Old fixes do not slow down current data, so there is no hurry.</p>

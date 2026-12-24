@@ -33,20 +33,19 @@ public final class FirstRelease {
     }
 
     // @start region="operate-accept-next-version"
-    static JsonObject toVersion1(JsonObject document) throws IOException {
-        int version = document.get("version").getAsInt();
-        if (version == 1) {
+    static JsonObject toVersion1(JsonObject document, int dataVersion)
+            throws IOException {
+        if (dataVersion == 1) {
             return document;
         }
-        if (version != 2) {
-            throw new IOException("Unknown document version " + version);
+        if (dataVersion != 2) {
+            throw new IOException("Unknown data version " + dataVersion);
         }
 
         JsonObject older = document.deepCopy();
         if (older.has("theme")) {
             older.add("colorScheme", older.remove("theme"));
         }
-        older.addProperty("version", 1);
         return older;
     }
     // @end

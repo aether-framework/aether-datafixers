@@ -23,7 +23,7 @@
             <title>Your environment</title>
             <a href="choose-a-data-format.topic" summary="JSON, YAML, TOML, or XML, and what each one loses."/>
             <a href="set-up-spring-boot.topic" summary="Get a fixer as a bean and migrate in a service."/>
-            <a href="set-up-the-command-line-tool.topic" summary="Migrate and check files without writing a program."/>
+            <a href="set-up-the-command-line-tool.topic" summary="Migrate and check files with your fixes, from a shell or a pipeline."/>
         </secondary>
         <misc>
             <links narrow="true">

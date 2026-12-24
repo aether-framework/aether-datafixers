@@ -15,13 +15,15 @@
     <chapter title="Count the formats that are out there" id="count-the-formats">
         <p>List the releases that wrote files, and give each different format a number. The oldest one is 1. Releases that
             stored the same format share a number.</p>
-        <p>If only one format exists so far, the rest is short. A missing version means 1, and the next release
-            starts to store the number. Do that before the format changes for the first time, because every later release
-            can then trust the field.</p>
+        <p>If only one format exists so far, the rest is short. A missing version means 1. That stays true even if the
+            next release changes the format, as long as the same release starts to store the number. In the method that
+            follows, the last line is then <code>return new DataVersion(1);</code>.</p>
     </chapter>
     <chapter title="Tell several formats apart" id="tell-formats-apart">
         <p>Sometimes the format already changed without a version. Then look for a trace that only the newer format
-            leaves. Here, only version 2 has the name <code>theme</code>:</p>
+            leaves. A guess is safe only if a wrong answer changes nothing, so
+            <a href="start-with-existing-data.topic" anchor="is-the-guess-safe">check that</a> before you use it. Here,
+            only version 2 has the name <code>theme</code>:</p>
         <code-block lang="java" src="regions/howto-detect-version.java"/>
         <p>A stored number always wins over the guess. A version 2 file without a number keeps its content and only gets
             the number:</p>
@@ -33,19 +35,27 @@
             the guess never needs another case.</p>
     </chapter>
     <chapter title="Check whether the guess is safe" id="is-the-guess-safe">
-        <p>Some files have no trace at all, for example those of people who never chose a theme. Both answers are
-            possible for them, so look at what the first <tooltip term="fix">fix</tooltip> does to each.</p>
+        <p>Some files have no trace at all, for example those of people who never chose a theme. Several answers are
+            possible for them.</p>
+        <p>A file that you mark too low passes through every later
+            <tooltip term="fix">fix</tooltip>. So look at all fixes between the lowest and the highest version that it
+            could have. The strictest row of the table decides:</p>
         <table>
-            <tr><td>The fix</td><td>File without a trace</td></tr>
-            <tr><td>Renames, removes, or moves a field</td>
-                <td>Take the lower version, because the fix finds nothing to change.</td></tr>
-            <tr><td>Converts a value, such as 125 to 1.25</td>
-                <td>Look at the value itself, not at other fields.</td></tr>
+            <tr><td>The fixes in between</td><td>File without a trace</td></tr>
+            <tr><td>All rename or move a field to a new name that is free</td>
+                <td>The lowest version, because they find nothing to change</td></tr>
+            <tr><td>One adds a field with a default</td>
+                <td>The lowest version, because an existing field stays</td></tr>
+            <tr><td>One removes a field</td>
+                <td>The lowest version, if no later format uses the name again</td></tr>
+            <tr><td>One converts a value, such as 125 to 1.25</td>
+                <td>Look at the value itself, not at other fields</td></tr>
         </table>
-        <warning><p>A wrong guess can change values without an error. If a file already stores the zoom as 1.25, a fix
-            that divides by 100 turns it into 0.0125.</p></warning>
+        <warning><p>A wrong guess can change values without an error. A fix that divides the zoom by 100 turns
+            1.25 into 0.0125.</p></warning>
         <p>For a converted value, use a limit that both formats respect. Suppose the editor allowed 25 to 400 percent.
-            Then every zoom of 25 or more is a percentage, and every zoom up to 4 is a factor.</p>
+            Then every zoom of 25 or more is a percentage, and every zoom up to 4 is a factor. Reject everything in
+            between.</p>
         <p>If the ranges overlap, the
             data alone cannot answer the question. Use the date of the file or the release that wrote it, or ask the
             person who owns it.</p>
@@ -56,6 +66,8 @@
         <p>The list ends with the last release that had no data version. An unknown release is an error, not version 1,
             because a wrong answer costs data. Store the data version in a field of its own. If the name
             <code>version</code> is taken, use <code>dataVersion</code>.</p>
+        <p>Then look for <code>dataVersion</code> first, and translate the release only if it is missing. Never read the
+            release as a data version: a release called <code>2</code> would pass for data version 2.</p>
     </chapter>
     <chapter title="Check it with real files" id="check-with-real-files">
         <p>Collect at least one file from every release, and one that a person barely changed. Load each of them and

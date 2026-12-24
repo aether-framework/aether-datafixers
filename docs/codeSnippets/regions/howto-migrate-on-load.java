@@ -1,7 +1,7 @@
 public static JsonObject load(AetherDataFixer fixer, Path file)
         throws IOException {
-    JsonObject settings = JsonParser.parseString(Files.readString(file))
-            .getAsJsonObject();
+    String text = Files.readString(file);
+    JsonObject settings = JsonParser.parseString(text).getAsJsonObject();
     DataVersion stored = storedVersion(settings);
     DataVersion current = fixer.currentVersion();
     if (stored.compareTo(current) > 0) {
@@ -18,9 +18,8 @@ public static JsonObject load(AetherDataFixer fixer, Path file)
     JsonObject migrated = (JsonObject) updated.value().value();
     migrated.addProperty("version", current.getVersion());
 
-    String copy = file.getFileName() + ".v" + stored.getVersion();
-    Files.copy(file, file.resolveSibling(copy),
-            StandardCopyOption.REPLACE_EXISTING);
+    keep(file, text.getBytes(StandardCharsets.UTF_8),
+            ".v" + stored.getVersion());
     save(file, migrated);
     return migrated;
 }

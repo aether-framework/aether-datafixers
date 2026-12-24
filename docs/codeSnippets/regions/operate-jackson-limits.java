@@ -1,6 +1,6 @@
 StreamReadConstraints limits = StreamReadConstraints.builder()
-        .maxDocumentLength(1_000_000)
-        .maxNestingDepth(50)
+        .maxDocumentLength(100_000)
+        .maxNestingDepth(20)
         .build();
 ObjectMapper mapper = new ObjectMapper(
         JsonFactory.builder().streamReadConstraints(limits).build());

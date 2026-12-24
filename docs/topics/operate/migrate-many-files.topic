@@ -5,16 +5,25 @@
        id="migrate-many-files" title="Migrate many files in one run">
     <link-summary id="summary">Migrate every settings file of a folder, continue after a broken file, list the failures, and count the versions before and after.</link-summary>
     <web-summary rel="summary"/>
-    <p>Call the method that loads and saves one file for every file, and collect the failures instead of stopping. Files
+    <p>Stop the programs that use the files, back up the folder, and then migrate one file after the other. Collect the
+        failures instead of stopping. Files
         that are already current are left alone, so you can repeat the run as often as you like.</p>
     <chapter title="Go through the folder" id="go-through-the-folder">
-        <p>The method lists the files first and then works through them one by one:</p>
+        <p>The method takes every file of the folder that ends in <path>.json</path>, but not the files in subfolders:</p>
         <code-block lang="java" src="regions/howto-migrate-folder.java"/>
         <p><code>SettingsStore.load</code> comes from <a href="migrate-on-load.topic">Migrate data when it is
             loaded</a>. It migrates one file, keeps a copy of the old one, and stores the new version. A file that
             fails stays as it was.</p>
-        <p>Only one file at a time is in memory. Its copy ends in <path>.v1</path>, not in <path>.json</path>, so the
-            next run does not mistake it for a settings file.</p>
+        <p>Only one file at a time is in memory. Its copy ends in <path>.v1</path> or a similar name, not in
+            <path>.json</path>, so the next run does not mistake it for a settings file.</p>
+        </chapter>
+    <chapter title="Leave other JSON files alone" id="foreign-files">
+        <p>A foreign file without a version, such as the configuration of a plugin, would pass for version 1 and be
+            rewritten. So the method first looks for a name that only your settings use:</p>
+        <code-block lang="java" src="regions/operate-require-settings.java"/>
+        <p>A file without such a name stays as it is and appears in the list of failures. List names from every data
+            version. If a foreign file can have one of them, filter by file name or keep the settings in a folder of
+            their own.</p>
     </chapter>
     <chapter title="Prepare the run" id="prepare-the-run">
         <p>A run changes many files, so try it on a copy of the folder first.</p>
@@ -23,7 +32,8 @@
                 migrated file.</p></step>
             <step><p>Back up the whole folder. The copies beside the files help with a single file, not with a wrong
                 fix for all of them.</p></step>
-            <step><p>Count the stored versions with the method from the last check.</p></step>
+            <step><p>Count the stored versions with the method from
+                <a href="migrate-many-files.topic" anchor="check-the-result">the last chapter about files</a>.</p></step>
             <step><p>Run the migration and keep the list of failures.</p></step>
             <step><p>Count again, then start the programs in their new release.</p></step>
         </procedure>
@@ -37,8 +47,7 @@
             again. It touches only what is still old.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>No failure does not prove that every file was found. Count the versions that are stored in the
-            folder:</p>
+        <p>Count the versions that are stored in the folder, before and after the run:</p>
         <code-block lang="java" src="regions/operate-count-versions.java"/>
         <p>For a folder with an old, a broken, and a current file, the first line shows the state before the run. The
             second one shows it afterwards:</p>
@@ -46,14 +55,21 @@
             <code-block lang="plain text" src="samples/howto/operate/count-before.txt"/>
             <code-block lang="plain text" src="samples/howto/operate/count-after.txt"/>
         </compare>
-        <p>The total must be the same, and only the current version and the unreadable files can remain. The count
-            says nothing about the content, so open a few migrated files as well.</p>
+        <p>The total must be the same. Every file that is not at the current version must be in your list of
+            failures. The count says nothing about the content, so open a few migrated files as well.</p>
+        <p>Compare the total with the number of files you expect. Both methods look only into this folder, so neither of
+            them reports a file in a subfolder.</p>
     </chapter>
     <chapter title="Rows in a database" id="database-rows">
-        <p>The same loop works for documents in a table. Select a few hundred rows with an older
-            version, migrate them, and commit. Write the document and its version in the same statement. A run that stops halfway then continues where it was.</p>
+        <p>The same loop works for documents in a table. Order the rows by id, select a few
+            hundred with an older version, migrate them, and commit. Write the document and its version in the same
+            statement.</p>
+        <p>Start each selection after the last id of the one before, whether its rows succeeded or not. Otherwise the
+            failed rows come back in every selection, and the run never ends. Note the ids that failed. After an
+            interruption, start at the first id again: migrated rows are no longer selected.</p>
         <p>If the application keeps running during that time,
-            <a href="roll-out-a-new-version.topic">roll out the new version of a service</a> in two steps.</p>
+            <a href="roll-out-a-new-version.topic">roll out the new version of a service</a> in two
+            releases. Use its guarded update for this run too.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

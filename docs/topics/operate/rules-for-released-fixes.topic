@@ -5,9 +5,9 @@
        id="rules-for-released-fixes" title="Rules for released fixes">
     <link-summary id="summary">Why a fix stays as it is once it has shipped, how to correct a mistake with another fix, and which edits are still harmless.</link-summary>
     <web-summary rel="summary"/>
-    <p>Do not change what a <tooltip term="fix">fix</tooltip> does after a release. Correct a mistake with another fix
-        and a new version. Here, a released fix turns <code>"on"</code> into <code>true</code>, but overlooks that old
-        files can also say <code>"off"</code>:</p>
+    <p>Do not change what a <tooltip term="fix">fix</tooltip> does after a release, unless it destroys values. Correct
+        every other mistake with another fix and a new version. Here, a released fix turns <code>"on"</code> into
+        <code>true</code>, but overlooks that old files can also say <code>"off"</code>:</p>
     <compare type="top-bottom" first-title="Version 1" second-title="Version 2, as released">
         <code-block lang="json" src="samples/howto/operate/released-version-1.json"/>
         <code-block lang="json" src="samples/howto/operate/released-version-2.json"/>
@@ -27,8 +27,9 @@
     <chapter title="Correct a mistake with the next fix" id="correct-a-mistake">
         <p>The correcting fix starts at the version that holds the wrong data:</p>
         <code-block lang="java" src="regions/operate-correcting-fix.java"/>
-        <p>Register it behind the old one, add a schema for version 3, and raise the current version to 3. A file at version 1 passes through both
-            fixes, a file at version 2 only through the new one.</p>
+        <p>Register it behind the old one,
+            <a href="register-schemas-and-fixes.topic">add a schema for version 3</a>, and raise the current version to 3. A file
+            at version 1 passes through both fixes, a file at version 2 only through the new one.</p>
         <code-block lang="java" src="regions/operate-register-correction.java"/>
         <p>Both files end with the same settings:</p>
         <code-block lang="json" src="samples/howto/operate/released-version-3.json"/>
@@ -38,9 +39,21 @@
         <warning><p>A correction can only use what is still in the data. If the released fix deleted or overwrote a
             value, only a backup brings it back.</p></warning>
     </chapter>
+    <chapter title="The exception: a fix that destroys values" id="fix-destroys-values">
+        <p>Files that are still at version 1 have the value, and the released fix would destroy it in them too. This is the
+            one case in which you change a released fix:</p>
+        <list type="decimal">
+            <li><p>Stop the delivery of the release, so that no further files are migrated.</p></li>
+            <li><p>Change the fix so that it keeps the value, and leave its versions as they are.</p></li>
+            <li><p>Add a fix from 2 to 3 that accepts version 2 files with and without the value.</p></li>
+            <li><p>Ship both together. Restore the lost values from backups or from the copies that were made before the
+                migration.</p></li>
+        </list>
+        <p>From then on, version 2 has two shapes. Keep a test file for each of them.</p>
+    </chapter>
     <chapter title="Which edits are harmless" id="harmless-edits">
-        <p>Compare a file that went through the released fix with the same file after the edited one. If any file could
-            differ, the edit is not allowed.</p>
+        <p>Compare a file that went through the released fix with the same file after the edited one. If any file
+            could differ, the edit is not allowed, except to save values.</p>
         <table>
             <tr><td>Edit</td><td>Allowed</td><td>Reason</td></tr>
             <tr><td>Same result, clearer or faster code</td><td>Yes</td>
@@ -51,7 +64,9 @@
                 <td>Migrated files keep the old one.</td></tr>
             <tr><td>Change the versions of the fix</td><td>No</td>
                 <td>Stored numbers no longer match.</td></tr>
-            <tr><td>Rename the type reference</td><td>No</td>
+            <tr><td>Stop a fix from destroying a value</td><td>Yes, with a new fix</td>
+                <td>Files at the old version still have it.</td></tr>
+            <tr><td>Rename the type reference</td><td>Only everywhere at once</td>
                 <td>Fixes run only for the exact name.</td></tr>
         </table>
         <p>The second row holds only if your application saves nothing after a failure. If it saved the old data

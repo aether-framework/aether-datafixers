@@ -12,6 +12,8 @@
     <p>The result has the order of the input, whichever thread finishes first.
         <a href="where-the-version-lives.topic" anchor="read-and-write">The method that migrates one document</a> creates
         all its objects anew on each call, so no two threads meet.</p>
+    <p>If one document fails, the call ends with its exception and returns no list. For data that can be broken, catch the
+        exception for each document, as in <a href="migrate-many-files.topic">Migrate many files in one run</a>.</p>
     <chapter title="What you can share" id="what-to-share">
         <p>The objects around a migration fall into three groups:</p>
         <table>
@@ -22,6 +24,10 @@
             <tr><td><code>DiagnosticContext</code></td><td>No, one per call</td><td>It collects the report of one
                 migration.</td></tr>
             <tr><td><code>DataFixerBuilder</code></td><td>No</td><td>It is only for the creation.</td></tr>
+            <tr><td><code>Yaml</code> of SnakeYAML</td><td>No, one per call</td><td>It keeps state while it reads, and
+                documents can get mixed.</td></tr>
+            <tr><td><code>ObjectMapper</code> of Jackson</td><td>Yes, once it is configured</td><td>Do not change its
+                settings afterwards.</td></tr>
             <tr><td>The document</td><td>No, one thread at a time</td><td>The trees of the format libraries can
                 change.</td></tr>
         </table>
@@ -44,10 +50,12 @@
     </chapter>
     <chapter title="Two threads and one file" id="same-file">
         <p>A shared fixer does not protect the place where the data is stored. If two threads load the same old file,
-            both migrate it and both save. The one that saves last wins, together with any change it made in between.</p>
-        <p>For files, let one thread own each file, or lock around load and save. In a database, use an update that checks
+            both migrate it and both save. The one that saves last wins, and a change that was saved in between is lost.</p>
+        <p>For files, let one thread own each file, or lock around load and save. A lock in Java does not reach a second
+            program. Two running programs need a lock on a file, or only one of them saves.</p>
+        <p>In a database, use an update that checks
             whether somebody else saved first, see
-            <a href="roll-out-a-new-version.topic" anchor="second-release">the guarded update</a>.</p>
+            <a href="roll-out-a-new-version.topic" anchor="guarded-update">the guarded update</a>.</p>
     </chapter>
     <chapter title="When several threads pay off" id="when-it-pays-off">
         <p>Several threads help with many documents. A single migration runs its fixes one after the other, because each
@@ -58,7 +66,6 @@
     </chapter>
     <seealso>
         <category ref="tasks">
-            <a href="migrate-many-files.topic">Migrate many files in one run</a>
             <a href="see-what-a-migration-did.topic">See what a migration did</a>
         </category>
     </seealso>

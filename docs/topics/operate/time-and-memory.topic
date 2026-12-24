@@ -13,18 +13,20 @@
             following places.</p>
         <table>
             <tr><td>Work</td><td>How often</td><td>How to lower it</td></tr>
-            <tr><td>Read and write the text</td><td>Once per document</td>
-                <td>Save the result, so that it happens only once.</td></tr>
-            <tr><td>Set or remove a field</td><td>A copy of the object for each change</td>
+            <tr><td>Read the text</td><td>On every load</td>
+                <td>Load a document only when you need it.</td></tr>
+            <tr><td>Run the fixes and write the text</td><td>Once per document, if you save it</td>
+                <td>Save the result.</td></tr>
+            <tr><td>Set or remove a field</td><td>One copy of the object for each change</td>
                 <td>Change few fields, or build the object once.</td></tr>
             <tr><td>Run a rule</td><td>Once per rule and document</td>
                 <td>Combine field changes with <code>Rules.batch</code>.</td></tr>
-            <tr><td>Record diagnostics</td><td>Text of the document before and after each fix</td>
-                <td>Switch the snapshots off.</td></tr>
+            <tr><td>Record diagnostics, if you ask for it</td><td>Twice for each fix</td>
+                <td>Use <code>DiagnosticOptions.minimal()</code>.</td></tr>
             <tr><td>Create the fixer</td><td>Once per application</td>
                 <td>Keep it in a constant or a bean.</td></tr>
         </table>
-        <p>The second row explains most surprises. Data is not changed in place, so a changed field needs a new object
+        <p>Changing fields explains most surprises. Data is not changed in place, so a changed field needs a new object
             around it. One renamed field in a small file does not matter. A loop that sets a thousand
             fields one by one copies the growing object a thousand times.</p>
         <p>For such data, collect the entries first and create the object or list in one call, as in
@@ -42,8 +44,8 @@
     </chapter>
     <chapter title="What a document needs in memory" id="memory">
         <p>The whole document is in memory as a tree of objects, which usually takes more space than its text. While a
-            fix changes it, the old and the new state exist side by side. The library has no way to migrate a document
-            in pieces.</p>
+            fix changes it, the original and several copies exist at the same time. The library has no way
+            to migrate a document in pieces.</p>
         <p>What helps depends on the shape of your data:</p>
         <table>
             <tr><td>Data</td><td>What to do</td></tr>
@@ -51,9 +53,10 @@
             <tr><td>A large file of independent records</td>
                 <td>Read it record by record and migrate each one alone.</td></tr>
             <tr><td>One large connected document</td>
-                <td>Give the program enough memory for tree and copy.</td></tr>
+                <td>Allow for several times the size of the tree.</td></tr>
         </table>
-        <p>For the second row, register the fixes for the type of the record, not for the file. Text formats
+        <p>Try the last case with your largest document before you decide on the memory of the program.</p>
+        <p>For independent records, register the fixes for the type of the record, not for the file. Text formats
             with one record per line make this simple to read.</p>
         <p>With several threads, the memory for one document is needed once per thread.</p>
     </chapter>

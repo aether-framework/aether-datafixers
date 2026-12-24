@@ -34,9 +34,13 @@ import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 /** Loads and saves the settings of the editor and migrates them on the way. */
 public final class SettingsStore {
@@ -49,8 +53,8 @@ public final class SettingsStore {
     // @start region="howto-migrate-on-load"
     public static JsonObject load(AetherDataFixer fixer, Path file)
             throws IOException {
-        JsonObject settings = JsonParser.parseString(Files.readString(file))
-                .getAsJsonObject();
+        String text = Files.readString(file);
+        JsonObject settings = JsonParser.parseString(text).getAsJsonObject();
         DataVersion stored = storedVersion(settings);
         DataVersion current = fixer.currentVersion();
         if (stored.compareTo(current) > 0) {
@@ -67,11 +71,31 @@ public final class SettingsStore {
         JsonObject migrated = (JsonObject) updated.value().value();
         migrated.addProperty("version", current.getVersion());
 
-        String copy = file.getFileName() + ".v" + stored.getVersion();
-        Files.copy(file, file.resolveSibling(copy),
-                StandardCopyOption.REPLACE_EXISTING);
+        keep(file, text.getBytes(StandardCharsets.UTF_8),
+                ".v" + stored.getVersion());
         save(file, migrated);
         return migrated;
+    }
+    // @end
+
+    // @start region="howto-keep-copy"
+    public static void keep(Path file, byte[] content, String suffix)
+            throws IOException {
+        Path temporary = writeTemporary(file, content);
+        String name = file.getFileName() + suffix;
+        for (int number = 1; ; number++) {
+            Path copy = file.resolveSibling(
+                    number == 1 ? name : name + "." + number);
+            try {
+                Files.move(temporary, copy); // fails if the name is taken
+                return;
+            } catch (FileAlreadyExistsException e) {
+                if (Files.mismatch(temporary, copy) == -1) {
+                    Files.delete(temporary);
+                    return; // an earlier start kept the same content
+                }
+            }
+        }
     }
     // @end
 
@@ -91,10 +115,27 @@ public final class SettingsStore {
             .serializeNulls() // otherwise Gson leaves out fields that are null
             .create();
 
-    static void save(Path file, JsonObject settings) throws IOException {
-        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
-        Files.writeString(temporary, GSON.toJson(settings));
+    public static void save(Path file, JsonObject settings)
+            throws IOException {
+        replace(file, GSON.toJson(settings).getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static void replace(Path file, byte[] content) throws IOException {
+        Path temporary = writeTemporary(file, content);
         Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static Path writeTemporary(Path file, byte[] content)
+            throws IOException {
+        Path temporary = Files.createTempFile(
+                file.toAbsolutePath().getParent(),
+                file.getFileName().toString(), ".tmp");
+        Files.write(temporary, content);
+        try (FileChannel channel = FileChannel.open(
+                temporary, StandardOpenOption.WRITE)) {
+            channel.force(true); // wait until the disk has the bytes
+        }
+        return temporary;
     }
     // @end
 }

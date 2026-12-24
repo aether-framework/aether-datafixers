@@ -22,6 +22,8 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 
 import java.io.IOException;
@@ -29,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 
@@ -50,12 +53,26 @@ public final class MigrateFolder {
         Map<Path, Exception> failures = new TreeMap<>();
         for (Path file : files) {
             try {
+                requireSettings(file);
                 SettingsStore.load(fixer, file);
             } catch (IOException | RuntimeException e) {
                 failures.put(file, e); // go on with the other files
             }
         }
         return failures;
+    }
+    // @end
+
+    // @start region="operate-require-settings"
+    private static final Set<String> NAMES =
+            Set.of("colorScheme", "theme", "fontSize");
+
+    private static void requireSettings(Path file) throws IOException {
+        JsonObject content = JsonParser.parseString(Files.readString(file))
+                .getAsJsonObject();
+        if (NAMES.stream().noneMatch(content::has)) {
+            throw new IOException("No known setting, the file is not changed.");
+        }
     }
     // @end
 }

@@ -7,18 +7,19 @@ static Map<String, Integer> countVersions(Path folder) throws IOException {
 
     Map<String, Integer> count = new TreeMap<>();
     for (Path file : files) {
-        count.merge(versionOf(Files.readString(file)), 1, Integer::sum);
+        count.merge(versionOf(file), 1, Integer::sum);
     }
     return count;
 }
 
-private static String versionOf(String json) {
+private static String versionOf(Path file) {
     try {
-        JsonObject settings = JsonParser.parseString(json).getAsJsonObject();
+        JsonObject settings = JsonParser.parseString(
+                Files.readString(file)).getAsJsonObject();
         return settings.has("version")
                 ? "version " + settings.get("version").getAsInt()
                 : "no version";
-    } catch (RuntimeException e) {
+    } catch (IOException | RuntimeException e) {
         return "unreadable";
     }
 }

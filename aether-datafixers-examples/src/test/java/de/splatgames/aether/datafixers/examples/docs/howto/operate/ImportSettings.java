@@ -27,6 +27,8 @@ import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.stream.JsonReader;
+import com.google.gson.stream.JsonToken;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -34,6 +36,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 
 /** Accepts settings that a stranger uploaded. */
@@ -43,7 +46,8 @@ public final class ImportSettings {
     }
 
     // @start region="operate-import"
-    private static final int MAX_BYTES = 1_000_000;
+    private static final int MAX_BYTES = 100_000;
+    private static final int MAX_DEPTH = 20;
 
     static JsonObject read(AetherDataFixer fixer, InputStream upload)
             throws IOException {
@@ -54,7 +58,12 @@ public final class ImportSettings {
 
         try {
             String json = new String(bytes, StandardCharsets.UTF_8);
-            JsonObject settings = JsonParser.parseString(json).getAsJsonObject();
+            JsonReader reader = new JsonReader(new StringReader(json));
+            reader.setNestingLimit(MAX_DEPTH);
+            JsonObject settings = JsonParser.parseReader(reader).getAsJsonObject();
+            if (reader.peek() != JsonToken.END_DOCUMENT) {
+                throw new IOException("There is text after the settings.");
+            }
             int version = settings.get("version").getAsInt();
             if (version < 1 || version > fixer.currentVersion().getVersion()) {
                 throw new IOException("Unknown settings version " + version);
@@ -69,8 +78,8 @@ public final class ImportSettings {
     static ObjectMapper jackson() {
         // @start region="operate-jackson-limits"
         StreamReadConstraints limits = StreamReadConstraints.builder()
-                .maxDocumentLength(1_000_000)
-                .maxNestingDepth(50)
+                .maxDocumentLength(100_000)
+                .maxNestingDepth(20)
                 .build();
         ObjectMapper mapper = new ObjectMapper(
                 JsonFactory.builder().streamReadConstraints(limits).build());
@@ -81,7 +90,8 @@ public final class ImportSettings {
     static Yaml snakeYaml() {
         // @start region="operate-snakeyaml-limits"
         LoaderOptions limits = new LoaderOptions();
-        limits.setCodePointLimit(1_000_000);
+        limits.setCodePointLimit(100_000);
+        limits.setNestingDepthLimit(20);
         limits.setMaxAliasesForCollections(0);
         limits.setAllowDuplicateKeys(false);
         Yaml yaml = new Yaml(new SafeConstructor(limits));

@@ -33,7 +33,7 @@
     </chapter>
     <chapter title="Read before, write after" id="read-and-write">
         <p>One method does all of it: read the number, run the fixer, set the number to
-            the version you asked for.</p>
+            the version you asked for. In the examples, it belongs to a class called <code>StoredVersion</code>.</p>
         <code-block lang="java" src="regions/operate-store-version.java"/>
         <p>The method expects that the field exists and that the file is not newer than the program.
             <a href="migrate-on-load.topic">Migrate data when it is loaded</a> has the version with both checks.</p>
@@ -44,8 +44,8 @@
             <li><p>New data gets the current version when you first save it. Otherwise it looks like data from before
                 you had versions.</p></li>
             <li><p>Data and number are saved in one step. If they live in two places, use one transaction.</p></li>
-            <li><p>Data that passes through a Java record keeps only the fields of that record. Give the record a version
-                field, or set the number again before you save.</p></li>
+            <li><p>Data that passes through a Java record keeps only the fields of that record. Set the current
+                version again before you save.</p></li>
         </list>
     </chapter>
     <chapter title="Places for the number" id="places">

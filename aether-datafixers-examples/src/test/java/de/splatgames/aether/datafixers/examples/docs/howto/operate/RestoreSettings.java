@@ -22,10 +22,11 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto.operate;
 
+import de.splatgames.aether.datafixers.examples.docs.howto.SettingsStore;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
 /** Puts the copy of an older version back in place. */
 public final class RestoreSettings {
@@ -34,14 +35,12 @@ public final class RestoreSettings {
     }
 
     // @start region="operate-restore"
-    static void restore(Path file, int version) throws IOException {
-        Path copy = file.resolveSibling(file.getFileName() + ".v" + version);
-        Path newer = file.resolveSibling(file.getFileName() + ".newer");
-        if (Files.notExists(copy)) {
-            throw new IOException("There is no copy of version " + version);
+    static void restore(Path file, Path copy) throws IOException {
+        byte[] old = Files.readAllBytes(copy);
+        if (Files.exists(file) && Files.mismatch(file, copy) != -1) {
+            SettingsStore.keep(file, Files.readAllBytes(file), ".newer");
         }
-        Files.copy(file, newer, StandardCopyOption.REPLACE_EXISTING);
-        Files.copy(copy, file, StandardCopyOption.REPLACE_EXISTING);
+        SettingsStore.replace(file, old);
     }
     // @end
 }

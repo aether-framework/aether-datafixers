@@ -161,11 +161,65 @@ class OperateSamplesTest {
         SettingsStore.load(rename, file);
         String after = Files.readString(file);
 
-        RestoreSettings.restore(file, 1);
+        Path copy = directory.resolve("settings.json.v1");
+        RestoreSettings.restore(file, copy);
+
+        assertThat(Files.readString(file)).isEqualTo(before);
+        assertThat(Files.readString(copy)).isEqualTo(before);
+        assertThat(directory.resolve("settings.json.newer")).hasContent(after);
+        assertThatThrownBy(() -> RestoreSettings.restore(
+                file, directory.resolve("settings.json.v5"))).isInstanceOf(IOException.class);
+        assertThat(Files.readString(file)).isEqualTo(before);
+    }
+
+    @Test
+    void aSecondRestoreLosesNothing() throws Exception {
+        Path file = DocsFiles.copy("howto/load-before.json", directory);
+        String before = Files.readString(file);
+        SettingsStore.load(rename, file);
+        String after = Files.readString(file);
+        Path copy = directory.resolve("settings.json.v1");
+
+        RestoreSettings.restore(file, copy);
+        RestoreSettings.restore(file, copy);
 
         assertThat(Files.readString(file)).isEqualTo(before);
         assertThat(directory.resolve("settings.json.newer")).hasContent(after);
-        assertThatThrownBy(() -> RestoreSettings.restore(file, 5)).isInstanceOf(IOException.class);
+        assertThat(directory.resolve("settings.json.newer.2")).doesNotExist();
+
+        String changed = "{\"colorScheme\":\"blue\"}"; // work in the older release
+        Files.writeString(file, changed);
+        RestoreSettings.restore(file, copy);
+        assertThat(Files.readString(file)).isEqualTo(before);
+        assertThat(directory.resolve("settings.json.newer")).hasContent(after);
+        assertThat(directory.resolve("settings.json.newer.2")).hasContent(changed);
+    }
+
+    @Test
+    void aStoppedRestoreCanRunAgain() throws Exception {
+        Path file = DocsFiles.copy("howto/load-before.json", directory);
+        String before = Files.readString(file);
+        SettingsStore.load(rename, file);
+        Path newer = directory.resolve("settings.json.newer");
+        Files.copy(file, newer); // stopped after the newer file was kept
+        Path copy = directory.resolve("settings.json.v1");
+
+        RestoreSettings.restore(file, copy);
+
+        assertThat(Files.readString(file)).isEqualTo(before);
+        assertThat(directory.resolve("settings.json.newer.2")).doesNotExist();
+
+        Files.delete(file);
+        RestoreSettings.restore(file, copy);
+        assertThat(Files.readString(file)).isEqualTo(before);
+    }
+
+    @Test
+    void theCountIncludesAFileInAnotherEncoding() throws Exception {
+        Files.write(directory.resolve("ada.json"),
+                "{\"theme\":\"gr\u00fcn\"}".getBytes(StandardCharsets.ISO_8859_1));
+
+        assertThat(FolderCheck.countVersions(directory)).containsOnlyKeys("unreadable");
     }
 
     @Test
@@ -179,13 +233,14 @@ class OperateSamplesTest {
 
     @Test
     void theFirstReleaseReadsBothVersions() throws Exception {
-        JsonObject older = FirstRelease.toVersion1(json("rollout-new.json"));
+        JsonObject older = FirstRelease.toVersion1(json("rollout-new.json"), 2);
 
-        assertThat(older).isEqualTo(json("rollout-old.json"));
-        assertThat(FirstRelease.toVersion1(older)).isEqualTo(older);
-        assertThat(StoredVersion.migrate(rename, older)).isEqualTo(json("rollout-new.json"));
-        assertThatThrownBy(() -> FirstRelease.toVersion1(
-                JsonParser.parseString("{\"version\":3}").getAsJsonObject()))
+        assertThat(text(older)).isEqualTo(file("rollout-old.json"));
+        assertThat(FirstRelease.toVersion1(older, 1)).isEqualTo(older);
+        TaggedDynamic again = rename.update(new TaggedDynamic(SETTINGS,
+                new Dynamic<>(GsonOps.INSTANCE, older)), new DataVersion(1), new DataVersion(2));
+        assertThat(again.value().value()).isEqualTo(json("rollout-new.json"));
+        assertThatThrownBy(() -> FirstRelease.toVersion1(json("rollout-new.json"), 3))
                 .isInstanceOf(IOException.class);
     }
 
@@ -240,28 +295,39 @@ class OperateSamplesTest {
                 .isEqualTo("dark");
         for (String bad : List.of("", "[]", "{}", "{\"version\":", "{\"version\":-1}",
                 "{\"version\":3}", "{\"version\":\"new\"}", "{\"version\":null}",
-                "{\"version\":3000000000}", "[".repeat(100_000), " ".repeat(1_000_001))) {
+                "{\"version\":3000000000}", "[".repeat(100_000),
+                "{\"version\":1} {}", " ".repeat(100_001), nested(21))) {
             assertThatThrownBy(() -> imported(bad)).isInstanceOf(IOException.class);
         }
+    }
+
+    @Test
+    void anImportWithinTheLimitsIsMigrated() throws Exception {
+        assertThat(imported(nested(20)).get("version").getAsInt()).isEqualTo(2);
     }
 
     @Test
     void theParserLimitsApply() throws Exception {
         assertThat(ImportSettings.jackson().readTree("{\"version\":1}").get("version").asInt())
                 .isEqualTo(1);
-        assertThatThrownBy(() -> ImportSettings.jackson().readTree("[".repeat(51) + "]".repeat(51)))
+        assertThatThrownBy(() -> ImportSettings.jackson().readTree("[".repeat(21) + "]".repeat(21)))
                 .isInstanceOf(IOException.class);
-        String large = "[" + "1,".repeat(600_000) + "1]";
+        byte[] large = ("[" + "1,".repeat(60_000) + "1]").getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> ImportSettings.jackson().readTree(large))
                 .isInstanceOf(IOException.class);
 
         Object version = ImportSettings.snakeYaml().load("version: 1");
         assertThat(version).hasToString("{version=1}");
         for (String bad : List.of("a: &a [1]\nb: *a", "a: 1\na: 2",
-                "a: !!java.net.URL [\"http://localhost\"]", "a: " + "x".repeat(1_000_001))) {
+                "a: !!java.net.URL [\"http://localhost\"]", "a: " + "x".repeat(100_001),
+                "a: " + "[".repeat(21) + "]".repeat(21))) {
             assertThatThrownBy(() -> ImportSettings.snakeYaml().load(bad))
                     .isInstanceOf(RuntimeException.class);
         }
+    }
+
+    private static String nested(int levels) {
+        return "{\"version\":1,\"a\":" + "[".repeat(levels - 1) + "]".repeat(levels - 1) + "}";
     }
 
     private JsonObject imported(String upload) throws IOException {
