@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="share-a-fixer-between-threads" title="Share a fixer between threads">
+    <link-summary id="summary">Create one fixer and use it from every thread, and learn which other objects can be shared and what your own fixes must avoid.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Create one <tooltip term="fixer">fixer</tooltip> at the start and use it from every thread. Two things remain your
+        part: each <tooltip term="fix">fix</tooltip> keeps no state, and each document belongs to one thread. This method
+        migrates many documents at once:</p>
+    <code-block lang="java" src="regions/operate-parallel.java"/>
+    <p>The result has the order of the input, whichever thread finishes first.
+        <a href="where-the-version-lives.topic" anchor="read-and-write">The method that migrates one document</a> creates
+        all its objects anew on each call, so no two threads meet.</p>
+    <chapter title="What you can share" id="what-to-share">
+        <p>The objects around a migration fall into three groups:</p>
+        <table>
+            <tr><td>Object</td><td>Share it?</td><td>Reason</td></tr>
+            <tr><td><code>AetherDataFixer</code></td><td>Yes</td><td>Its fixes and schemas are fixed at creation.</td></tr>
+            <tr><td>Fixes and rules</td><td>Yes, if they keep no state</td><td>All threads use the same instances.</td></tr>
+            <tr><td><code>DataVersion</code>, <code>TypeReference</code></td><td>Yes</td><td>They never change.</td></tr>
+            <tr><td><code>DiagnosticContext</code></td><td>No, one per call</td><td>It collects the report of one
+                migration.</td></tr>
+            <tr><td><code>DataFixerBuilder</code></td><td>No</td><td>It is only for the creation.</td></tr>
+            <tr><td>The document</td><td>No, one thread at a time</td><td>The trees of the format libraries can
+                change.</td></tr>
+        </table>
+        <p>The last row is the one that people miss. A <code>Dynamic</code> cannot be changed, but the Gson or Jackson object
+            inside it can. If another thread edits the settings while a fix reads them, the result is a mixture or an
+            exception.</p>
+        <p>A <code>DataFixerContext</code> of your own that all calls use must accept messages from several threads.
+            Writing to a logger does.</p>
+    </chapter>
+    <chapter title="Fixes without memory" id="fixes-without-memory">
+        <p>The bootstrap creates each fix once. Every migration on every thread then calls
+            this one instance. A field that <code>apply</code> or a rule function writes is therefore shared by all
+            documents.</p>
+        <p>Suppose a fix numbers the entries of a list and keeps the counter in a field. With one thread, the second
+            document already starts at the wrong number. With two threads, both count at the same time, and the
+            numbers in each document have gaps. A test with a single document notices neither.</p>
+        <p>Keep such values in local variables of the method. Fields are fine for what never changes, such as the versions,
+            the schema registry, or a compiled pattern. Be careful with a <code>SimpleDateFormat</code>: it
+            looks constant, but it changes while it works. Use <code>DateTimeFormatter</code> instead.</p>
+    </chapter>
+    <chapter title="Two threads and one file" id="same-file">
+        <p>A shared fixer does not protect the place where the data is stored. If two threads load the same old file,
+            both migrate it and both save. The one that saves last wins, together with any change it made in between.</p>
+        <p>For files, let one thread own each file, or lock around load and save. In a database, use an update that checks
+            whether somebody else saved first, see
+            <a href="roll-out-a-new-version.topic" anchor="second-release">the guarded update</a>.</p>
+    </chapter>
+    <chapter title="When several threads pay off" id="when-it-pays-off">
+        <p>Several threads help with many documents. A single migration runs its fixes one after the other, because each
+            one needs the result of the one before.</p>
+        <p>Every thread holds its own document in memory. If reading and writing take most of the time, more threads
+            only wait for the disk. <a href="time-and-memory.topic" anchor="measure">Measure your own fixes</a>
+            before you add them.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-many-files.topic">Migrate many files in one run</a>
+            <a href="see-what-a-migration-did.topic">See what a migration did</a>
+        </category>
+    </seealso>
+</topic>
