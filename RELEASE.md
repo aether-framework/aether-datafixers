@@ -173,9 +173,9 @@ Code style is now enforced in CI via the Aether Style Guard. The opt-in `stylegu
 
 ### 📖 Migration Guide & Runbook
 
-- **v0.5.x → 1.0.0 Migration Guide** — step-by-step migration patterns, breaking changes, and troubleshooting ([`docs/migration/`](docs/migration/v0.5-to-v1.0.md))
-- **Operational Runbook** — production debugging, error scenarios, monitoring, and recovery procedures ([`docs/operations/`](docs/operations/index.md))
-- **Troubleshooting Guide** — common errors and debugging tips ([`docs/troubleshooting/`](docs/troubleshooting/index.md))
+- **v0.5.x → 1.0.0 Migration Guide** — step-by-step migration patterns, breaking changes, and troubleshooting ([`docs/migration/`](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md))
+- **Operational Runbook** — production debugging, error scenarios, monitoring, and recovery procedures ([`docs/operations/`](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/operations/index.md))
+- **Troubleshooting Guide** — common errors and debugging tips ([`docs/troubleshooting/`](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/troubleshooting/index.md))
 
 ### 🤝 DCO & Contributor Recognition
 
@@ -194,7 +194,7 @@ The deprecated wrappers announced in v0.5.0 have been **removed** in 1.0.0:
 | `de.splatgames.aether.datafixers.codec.jackson.JacksonOps`        | `codec.json.jackson.JacksonJsonOps` (JSON) or the format-specific classes (`JacksonYamlOps`, `JacksonTomlOps`, `JacksonXmlOps`) |
 | `TestData.jackson()`                                              | `TestData.jacksonJson()`                                                                                             |
 
-See [docs/migration/v0.5-to-v1.0.md](docs/migration/v0.5-to-v1.0.md) for the full migration guide.
+See [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md) for the full migration guide.
 
 ---
 
@@ -259,7 +259,7 @@ Only the three deprecated wrappers from 0.5.0 are removed (see table above). All
 3. Re-run `mvn verify` against your project; the compiler will catch every removed reference
 4. Optional: opt into field-level diagnostics by inspecting `FixExecution#fieldOperations` on `MigrationReport`
 
-Detailed walkthrough in [docs/migration/v0.5-to-v1.0.md](docs/migration/v0.5-to-v1.0.md).
+Detailed walkthrough in [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md).
 
 ---
 

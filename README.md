@@ -1,561 +1,199 @@
-<div align="center">
+# Aether Datafixers
 
-<h1>Aether Datafixers</h1>
+[![Maven Central](https://img.shields.io/maven-central/v/de.splatgames.aether.datafixers/aether-datafixers-core)](https://central.sonatype.com/artifact/de.splatgames.aether.datafixers/aether-datafixers-core)
+[![CI](https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml/badge.svg)](https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml)
+[![Java 17+](https://img.shields.io/badge/Java-17%2B-orange)](https://openjdk.org/projects/jdk/17/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<p><strong>A lightweight, format-agnostic data migration framework for the JVM.</strong></p>
+Aether Datafixers is a Java library that brings data written by an older release of your application into the current
+format. You write one small fix for each change of the format. The library runs the fixes that a file still needs.
 
-<p>
-  <a href="https://central.sonatype.com/artifact/de.splatgames.aether.datafixers/aether-datafixers"><img src="https://img.shields.io/maven-central/v/de.splatgames.aether.datafixers/aether-datafixers" alt="Maven Central"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://openjdk.org/projects/jdk/17/"><img src="https://img.shields.io/badge/Java-17%2B-orange" alt="Java 17+"></a>
-  <a href="https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml"><img src="https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml/badge.svg" alt="CI"></a>
-  <img src="https://sonarqube.splatgames.de/api/project_badges/measure?project=aether-framework_aether-datafixers_b5e07f1f-da6c-4600-8649-09a35a5d42d5&metric=alert_status&token=sqb_c8b086b266abfba4ae3dbf364edc22af3d650bea" alt="Code Quality">
-  <img src="https://img.shields.io/badge/coverage-75%25%2B-brightgreen" alt="Coverage">
-</p>
+An old release of a text editor saved these settings:
 
-</div>
+```json
+{"colorScheme":"dark","fontSize":14}
+```
 
-## Overview
+The current release calls the field `theme`. One fix renames it, keeps its value, and leaves the rest as it was:
 
-Aether Datafixers is a data migration framework that enables **forward patching** of serialized data through versioned schema definitions and composable fixers. It is inspired by Minecraft's [DataFixer Upper (DFU)](docs/appendix/comparison-with-dfu.md) but designed from the ground up for **simplicity**, **clarity**, and **ease of use**.
+```json
+{"fontSize":14,"theme":"dark"}
+```
 
-The framework is **format-agnostic** - it works with JSON, YAML, TOML, XML, or any custom serialization format through the `Dynamic<T>` and `DynamicOps<T>` abstraction layer. All core types are **immutable and thread-safe**, making Aether Datafixers suitable for concurrent, high-throughput environments. The modular architecture lets you pick exactly what you need: just the core, or add the CLI, Spring Boot integration, testkit, schema analysis tools, and more.
+The data can be JSON, YAML, TOML, or XML, in a file or in a database column. The library changes data in memory. Your
+application reads the data, knows its version, and saves the result.
+[When to use Datafixers](https://docs.splatgames.de/user/aether/datafixers/when-to-use-datafixers.html) names the limits
+and the cases where something simpler is enough.
 
-## 📋 Table of Contents
+## Install
 
-- [Quick Start](#-quick-start)
-- [Installation](#-installation)
-- [Key Concepts](#-key-concepts)
-- [Modules](#-modules)
-- [Data Flow](#-data-flow)
-- [Code Examples](#-code-examples)
-- [Spring Boot Integration](#-spring-boot-integration)
-- [CLI Tool](#-cli-tool)
-- [Testing with Testkit](#-testing-with-testkit)
-- [Schema Tools](#-schema-tools)
-- [Optics](#-optics)
-- [Documentation](#-documentation)
-- [Building from Source](#-building-from-source)
-- [Contributing](#-contributing)
-- [Security](#-security)
-- [License](#-license)
-
-## 🚀 Quick Start
-
-### 1. Add the dependency
+You need Java 17 or later. For JSON with Gson, add three dependencies:
 
 ```xml
-<dependency>
-    <groupId>de.splatgames.aether.datafixers</groupId>
-    <artifactId>aether-datafixers-core</artifactId>
-    <version>1.0.0-rc.1</version>
-</dependency>
-```
-
-<details>
-<summary>Gradle (Groovy / Kotlin)</summary>
-
-```groovy
-// Groovy
-implementation 'de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1'
-```
-
-```kotlin
-// Kotlin
-implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1")
-```
-
-</details>
-
-### 2. Define a Bootstrap
-
-Register your schemas and fixes in a `DataFixerBootstrap`:
-
-```java
-public class GameDataBootstrap implements DataFixerBootstrap {
-
-    public static final DataVersion CURRENT_VERSION = new DataVersion(200);
-
-    private SchemaRegistry schemas;
-
-    @Override
-    public void registerSchemas(SchemaRegistry schemas) {
-        this.schemas = schemas;
-        schemas.register(new Schema100());
-        schemas.register(new Schema110());
-        schemas.register(new Schema200());
-    }
-
-    @Override
-    public void registerFixes(FixRegistrar fixes) {
-        fixes.register(TypeReferences.PLAYER, new PlayerV1ToV2Fix(schemas));
-        fixes.register(TypeReferences.PLAYER, new PlayerV2ToV3Fix(schemas));
-    }
-}
-```
-
-### 3. Create the DataFixer
-
-```java
-AetherDataFixer fixer = new DataFixerRuntimeFactory()
-    .create(GameDataBootstrap.CURRENT_VERSION, new GameDataBootstrap());
-```
-
-### 4. Apply Migrations
-
-```java
-// Wrap input data in a TaggedDynamic
-Dynamic<JsonElement> input = new Dynamic<>(GsonOps.INSTANCE, oldJsonData);
-TaggedDynamic tagged = new TaggedDynamic(TypeReferences.PLAYER, input);
-
-// Migrate from version 100 to the current version
-TaggedDynamic result = fixer.update(tagged, new DataVersion(100), fixer.currentVersion());
-
-// Extract the migrated data
-Dynamic<?> migrated = result.value();
-```
-
-> For a complete walkthrough, see the [Getting Started Guide](docs/getting-started/quick-start.md).
-
-## 📦 Installation
-
-**Maven**
-
-```xml
-<dependency>
-    <groupId>de.splatgames.aether.datafixers</groupId>
-    <artifactId>aether-datafixers-core</artifactId>
-    <version>1.0.0-rc.1</version>
-</dependency>
-```
-
-<details>
-<summary>Gradle (Groovy / Kotlin)</summary>
-
-```groovy
-// Groovy
-implementation 'de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1'
-```
-
-```kotlin
-// Kotlin
-implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1")
-```
-
-</details>
-
-### Using the BOM
-
-The Bill of Materials ensures consistent versions across all Aether Datafixers modules.
-
-**Maven**
-
-```xml
-<dependencyManagement>
-    <dependencies>
-        <dependency>
-            <groupId>de.splatgames.aether.datafixers</groupId>
-            <artifactId>aether-datafixers-bom</artifactId>
-            <version>1.0.0-rc.1</version>
-            <type>pom</type>
-            <scope>import</scope>
-        </dependency>
-    </dependencies>
-</dependencyManagement>
-
 <dependencies>
-    <!-- No version needed -->
     <dependency>
         <groupId>de.splatgames.aether.datafixers</groupId>
         <artifactId>aether-datafixers-core</artifactId>
+        <version>1.0.0-rc.1</version>
     </dependency>
     <dependency>
         <groupId>de.splatgames.aether.datafixers</groupId>
         <artifactId>aether-datafixers-codec</artifactId>
+        <version>1.0.0-rc.1</version>
+    </dependency>
+    <dependency>
+        <groupId>com.google.code.gson</groupId>
+        <artifactId>gson</artifactId>
+        <version>2.13.2</version>
     </dependency>
 </dependencies>
 ```
 
-<details>
-<summary>Gradle (Groovy / Kotlin)</summary>
-
-```groovy
-// Groovy
-dependencies {
-    implementation platform('de.splatgames.aether.datafixers:aether-datafixers-bom:1.0.0-rc.1')
-    implementation 'de.splatgames.aether.datafixers:aether-datafixers-core'
-    implementation 'de.splatgames.aether.datafixers:aether-datafixers-codec'
-}
-```
+With Gradle:
 
 ```kotlin
-// Kotlin
 dependencies {
-    implementation(platform("de.splatgames.aether.datafixers:aether-datafixers-bom:1.0.0-rc.1"))
-    implementation("de.splatgames.aether.datafixers:aether-datafixers-core")
-    implementation("de.splatgames.aether.datafixers:aether-datafixers-codec")
+    implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1")
+    implementation("de.splatgames.aether.datafixers:aether-datafixers-codec:1.0.0-rc.1")
+    implementation("com.google.code.gson:gson:2.13.2")
 }
 ```
 
-</details>
+For another format, replace Gson with
+[the library that reads your files](https://docs.splatgames.de/user/aether/datafixers/install.html#format-library).
 
-## 🔑 Key Concepts
+## Migrate a first record
 
-| Concept             | Description                                                                           |
-|---------------------|---------------------------------------------------------------------------------------|
-| **DataVersion**     | Integer-based version identifier for schema snapshots                                 |
-| **TypeReference**   | String-based key for routing data to the correct fixes (e.g., `"player"`, `"entity"`) |
-| **Schema**          | Associates a `DataVersion` with a `TypeRegistry` defining the types at that version   |
-| **DataFix**         | A transformation that migrates data from one version to another                       |
-| **Dynamic\<T\>**    | Format-agnostic data wrapper - manipulate data without knowing the underlying format  |
-| **DynamicOps\<T\>** | Operations interface for a specific format (Gson, Jackson, SnakeYAML, etc.)           |
-| **Codec**           | Bidirectional transformation between typed Java objects and `Dynamic` representations |
-| **TypeRewriteRule** | Composable rule defining how data is rewritten during a fix                           |
-
-> For a complete concept reference, see [Concepts](docs/concepts/index.md) and the [Glossary](docs/appendix/glossary.md).
-
-## 📦 Modules
-
-| Module                                                                             | Description                                                                                             |
-|------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| [**aether-datafixers-api**](aether-datafixers-api)                                 | Core interfaces and API contracts                                                                       |
-| [**aether-datafixers-core**](aether-datafixers-core)                               | Default implementations of the API interfaces                                                           |
-| [**aether-datafixers-codec**](aether-datafixers-codec)                             | Multi-format DynamicOps - JSON (Gson, Jackson), YAML (SnakeYAML, Jackson), TOML, XML                    |
-| [**aether-datafixers-testkit**](aether-datafixers-testkit)                         | Fluent test builders, AssertJ assertions, DataFix test harnesses - [docs](docs/testkit/index.md)        |
-| [**aether-datafixers-cli**](aether-datafixers-cli)                                 | Command-line migration and validation tool - [docs](docs/cli/index.md)                                  |
-| [**aether-datafixers-schema-tools**](aether-datafixers-schema-tools)               | Schema diffing, validation, migration analysis - [docs](docs/schema-tools/index.md)                     |
-| [**aether-datafixers-spring-boot-starter**](aether-datafixers-spring-boot-starter) | Spring Boot 3.x auto-config, MigrationService, Actuator, Micrometer - [docs](docs/spring-boot/index.md) |
-| [**aether-datafixers-examples**](aether-datafixers-examples)                       | Runnable usage examples demonstrating real-world patterns                                               |
-| [**aether-datafixers-bom**](aether-datafixers-bom)                                 | Bill of Materials for coordinated version management                                                    |
-| [**aether-datafixers-benchmarks**](aether-datafixers-benchmarks)                   | JMH microbenchmarks for performance validation                                                          |
-| [**aether-datafixers-functional-tests**](aether-datafixers-functional-tests)       | E2E, integration, stress, and chaos tests                                                               |
-
-## 📊 Data Flow
-
-```
-Input Data (JSON, YAML, TOML, XML, ...)
-       │
-       ▼
-DynamicOps<T> wraps raw data as Dynamic<T>
-       │
-       ▼
-DataFixer.update() selects and applies DataFixes in version order
-       │
-       ▼
-Each DataFix transforms Dynamic<T> using composable TypeRewriteRules
-       │
-       ▼
-Output: migrated Dynamic<T> at the target version
-```
-
-The framework handles version ordering, type routing, and rule composition automatically. You define schemas and fixes - Aether Datafixers handles the rest.
-
-## 💡 Code Examples
-
-### Schema-Based Fix with Rules
-
-For production use, extend `SchemaDataFix` and compose rules declaratively:
+Save this class as `LoadOldSettings.java` and run it. It holds the fix, its registration, and the call that migrates the
+data from version 1 to version 2:
 
 ```java
-public class PlayerV1ToV2Fix extends SchemaDataFix {
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
+import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.api.fix.DataFix;
+import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
+import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
+import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.core.AetherDataFixer;
+import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 
-    public PlayerV1ToV2Fix(SchemaRegistry schemas) {
-        super("player_v100_to_v110", new DataVersion(100), new DataVersion(110), schemas);
+public final class LoadOldSettings {
+
+    static final TypeReference SETTINGS = new TypeReference("settings");
+
+    static final class RenameThemeField implements DataFix<JsonElement> {
+        @Override public String name() { return "rename-theme-field"; }
+
+        @Override
+        public DataVersion fromVersion() {
+            return new DataVersion(1);
+        }
+
+        @Override
+        public DataVersion toVersion() {
+            return new DataVersion(2);
+        }
+
+        @Override
+        public Dynamic<JsonElement> apply(TypeReference type,
+                Dynamic<JsonElement> settings, DataFixerContext context) {
+            Dynamic<JsonElement> theme = settings.get("colorScheme");
+            return theme == null ? settings
+                    : settings.remove("colorScheme").set("theme", theme);
+        }
     }
 
-    @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        return Rules.seq(
-            Rules.renameField(GsonOps.INSTANCE, "playerName", "name"),
-            Rules.renameField(GsonOps.INSTANCE, "xp", "experience"),
-            Rules.transformField(GsonOps.INSTANCE, "gameMode",
-                PlayerV1ToV2Fix::gameModeIntToString),
-            Rules.addField(GsonOps.INSTANCE, "level",
-                dynamic -> dynamic.createInt(1))
-        );
+    static final class SettingsMigrations implements DataFixerBootstrap {
+        @Override public void registerSchemas(SchemaRegistry schemas) { }
+        @Override public void registerFixes(FixRegistrar fixes) {
+            fixes.register(SETTINGS, new RenameThemeField());
+        }
     }
 
-    private static Dynamic<?> gameModeIntToString(Dynamic<?> dynamic) {
-        int mode = dynamic.asInt().result().orElse(0);
-        String name = switch (mode) {
-            case 1 -> "creative";
-            case 2 -> "adventure";
-            case 3 -> "spectator";
-            default -> "survival";
-        };
-        return dynamic.createString(name);
+    public static void main(String[] args) {
+        JsonElement old = JsonParser.parseString(
+                "{\"colorScheme\":\"dark\",\"fontSize\":14}");
+        TaggedDynamic settings = new TaggedDynamic(
+                SETTINGS, new Dynamic<>(GsonOps.INSTANCE, old));
+
+        AetherDataFixer fixer = new DataFixerRuntimeFactory()
+                .create(new DataVersion(2), new SettingsMigrations());
+        TaggedDynamic current = fixer.update(
+                settings, new DataVersion(1), new DataVersion(2));
+
+        System.out.println(current.value().value());
     }
 }
 ```
 
-### Batch Operations
+It prints the settings in the new form:
 
-Use `Rules.batch()` to apply multiple field operations in a single pass for optimal performance:
-
-```java
-TypeRewriteRule rule = Rules.batch(GsonOps.INSTANCE, batch -> batch
-    .rename("playerName", "name")
-    .rename("xp", "experience")
-    .remove("deprecated_field")
-    .add("level", dynamic -> dynamic.createInt(1))
-);
+```text
+{"fontSize":14,"theme":"dark"}
 ```
 
-### Multi-Format Support
+Lines that start with `SLF4J(W)` can appear first. They mean that the project has no logging library, and the migration
+works without one.
 
-The same fix works transparently across all serialization formats:
+[Load your first old settings file](https://docs.splatgames.de/user/aether/datafixers/load-your-first-old-file.html)
+explains each part of the class. For common changes you do not write the steps by hand: ready-made rules
+[rename](https://docs.splatgames.de/user/aether/datafixers/rename-a-field.html),
+[move](https://docs.splatgames.de/user/aether/datafixers/move-a-field.html), or
+[convert](https://docs.splatgames.de/user/aether/datafixers/change-the-type-of-a-value.html) fields.
 
-```java
-// JSON via Gson
-Dynamic<JsonElement> gsonData = new Dynamic<>(GsonOps.INSTANCE, jsonElement);
+## Documentation
 
-// JSON via Jackson
-Dynamic<JsonNode> jacksonData = new Dynamic<>(JacksonJsonOps.INSTANCE, jsonNode);
+The documentation is at
+[docs.splatgames.de/user/aether/datafixers](https://docs.splatgames.de/user/aether/datafixers/home.html).
 
-// YAML via SnakeYAML
-Dynamic<Object> yamlData = new Dynamic<>(SnakeYamlOps.INSTANCE, yamlMap);
+| You want to | Start here |
+| --- | --- |
+| Learn it step by step | [Tutorial](https://docs.splatgames.de/user/aether/datafixers/tutorial-rename-a-setting.html) |
+| Change stored fields | [Change your data](https://docs.splatgames.de/user/aether/datafixers/migrations.html) |
+| Load, save, and release | [Run it in your application](https://docs.splatgames.de/user/aether/datafixers/operate.html) |
+| Prove that old files still load | [Test and check](https://docs.splatgames.de/user/aether/datafixers/test.html) |
+| Read data into Java records | [Types, codecs, and optics](https://docs.splatgames.de/user/aether/datafixers/types.html) |
+| Look up a rule, an option, or a message | [Reference](https://docs.splatgames.de/user/aether/datafixers/reference.html) |
+| Move from version 0.5 | [Upgrade guide](https://docs.splatgames.de/user/aether/datafixers/upgrade-from-0-5.html) |
 
-// TOML via Jackson
-Dynamic<JsonNode> tomlData = new Dynamic<>(JacksonTomlOps.INSTANCE, tomlNode);
+## Modules
+
+Most applications need `core`, `codec`, and the library of their data format. All modules have the group
+`de.splatgames.aether.datafixers` and the same version.
+
+| Module | For |
+| --- | --- |
+| `aether-datafixers-core` | Writing and running fixes |
+| `aether-datafixers-codec` | [Adapters for JSON, YAML, TOML, and XML](https://docs.splatgames.de/user/aether/datafixers/choose-a-data-format.html) |
+| `aether-datafixers-testkit` | [Tests of your fixes](https://docs.splatgames.de/user/aether/datafixers/test-a-single-fix.html) |
+| `aether-datafixers-schema-tools` | [Finding format changes without a fix](https://docs.splatgames.de/user/aether/datafixers/find-changes-without-a-fix.html) |
+| `aether-datafixers-cli` | [Migrating files from the command line](https://docs.splatgames.de/user/aether/datafixers/set-up-the-command-line-tool.html) |
+| `aether-datafixers-spring-boot-starter` | [Spring Boot 3 applications](https://docs.splatgames.de/user/aether/datafixers/set-up-spring-boot.html) |
+| `aether-datafixers-bom` | [One version for all modules](https://docs.splatgames.de/user/aether/datafixers/install.html#set-the-version-once) |
+| `aether-datafixers-api` | The types you program against; `core` brings it along |
+
+## Get help and contribute
+
+Ask questions in the [discussions](https://github.com/aether-framework/aether-datafixers/discussions), and report bugs as
+[issues](https://github.com/aether-framework/aether-datafixers/issues). Report a security problem in private, as the
+[security policy](SECURITY.md) describes.
+
+To build the project, you need a JDK of version 17 or later and Maven 3.9.5 or later:
+
+```shell
+mvn clean verify
 ```
 
-All migrations work identically regardless of the underlying format.
+Read the [contributing guide](CONTRIBUTING.md) before you open a pull request. It also covers the sign-off of commits and
+the [rules for AI-assisted changes](AI_USAGE.md). The [code of conduct](CODE_OF_CONDUCT.md) applies to everyone who takes
+part.
 
-> See the [examples module](aether-datafixers-examples) and [tutorials](docs/tutorials/index.md) for complete runnable examples.
+## License
 
-## 🍃 Spring Boot Integration
-
-Add the starter dependency to get auto-configuration, a fluent MigrationService, and Actuator support out of the box.
-
-```xml
-<dependency>
-    <groupId>de.splatgames.aether.datafixers</groupId>
-    <artifactId>aether-datafixers-spring-boot-starter</artifactId>
-</dependency>
-```
-
-Register your bootstrap as a Spring bean:
-
-```java
-@Configuration
-public class DataFixerConfig {
-    @Bean
-    public DataFixerBootstrap gameBootstrap() {
-        return new GameDataBootstrap();
-    }
-}
-```
-
-Inject and use the `MigrationService` with its fluent API:
-
-```java
-@Service
-public class GameService {
-
-    private final MigrationService migrationService;
-
-    public GameService(MigrationService migrationService) {
-        this.migrationService = migrationService;
-    }
-
-    public Dynamic<?> migratePlayerData(TaggedDynamic data, int fromVersion) {
-        MigrationResult result = migrationService
-            .migrate(data)
-            .from(fromVersion)
-            .toLatest()
-            .execute();
-
-        return result.getData().value();
-    }
-}
-```
-
-### Actuator Endpoints
-
-| Endpoint               | Description                                           |
-|------------------------|-------------------------------------------------------|
-| `/actuator/health`     | Health indicator showing DataFixer operational status |
-| `/actuator/info`       | Schema version information                            |
-| `/actuator/datafixers` | Detailed domain and version info                      |
-
-### Micrometer Metrics
-
-| Metric                                      | Type         | Description              |
-|---------------------------------------------|--------------|--------------------------|
-| `aether.datafixers.migrations.success`      | Counter      | Successful migrations    |
-| `aether.datafixers.migrations.failure`      | Counter      | Failed migrations        |
-| `aether.datafixers.migrations.duration`     | Timer        | Migration execution time |
-| `aether.datafixers.migrations.version.span` | Distribution | Version span statistics  |
-
-The starter also supports **multi-domain setups** with `@Qualifier` annotations, async execution via `executeAsync()`, and custom `DynamicOps` via `withOps()`.
-
-> For configuration properties, multi-domain setup, and metrics integration, see the [Spring Boot documentation](docs/spring-boot/index.md).
-
-## 💻 CLI Tool
-
-Migrate and validate data files from the command line without writing Java code.
-
-```bash
-# Migrate a JSON file from version 100 to 200
-aether-cli migrate --from 100 --to 200 --type player \
-  --bootstrap com.example.GameDataBootstrap input.json
-
-# Validate files without modifying them
-aether-cli validate --to 200 --type player \
-  --bootstrap com.example.GameDataBootstrap *.json
-
-# Show available formats and bootstrap info
-aether-cli info --formats
-```
-
-**Supported formats:** `json-gson`, `json-jackson`, `yaml-snakeyaml`, `yaml-jackson`, `toml-jackson`, `xml-jackson`
-
-Features include batch processing, auto-version detection, in-place migration with backups, migration reports (text/JSON), and CI/CD-friendly exit codes.
-
-> For complete usage and format handler details, see the [CLI documentation](docs/cli/index.md).
-
-## 🧪 Testing with Testkit
-
-The testkit module provides fluent builders, custom assertions, and test harnesses for comprehensive migration testing.
-
-```java
-@Test
-void playerNameRenamed() {
-    var fix = QuickFix.renameField(
-        GsonOps.INSTANCE, "rename_name", 1, 2, "playerName", "name");
-
-    Dynamic<JsonElement> input = TestData.gson().object()
-        .put("playerName", "Alice")
-        .put("level", 10)
-        .build();
-
-    Dynamic<JsonElement> result = DataFixTester.forFix(fix)
-        .withInput(input)
-        .forType("player")
-        .apply();
-
-    assertThat(result)
-        .hasStringField("name", "Alice")
-        .hasIntField("level", 10)
-        .doesNotHaveField("playerName");
-}
-```
-
-**Components:** `TestData` (fluent builders for all formats), `AetherAssertions` (AssertJ assertions for `Dynamic`, `DataResult`, `Typed`), `DataFixTester` / `MigrationTester` (test harnesses), `QuickFix` (inline fix factories), `MockSchemas` (mock schema utilities).
-
-```xml
-<dependency>
-    <groupId>de.splatgames.aether.datafixers</groupId>
-    <artifactId>aether-datafixers-testkit</artifactId>
-    <scope>test</scope>
-</dependency>
-```
-
-> For all builders, assertions, and harness patterns, see the [Testkit documentation](docs/testkit/index.md).
-
-## 🔍 Schema Tools
-
-Analyze, validate, and diff your schemas to catch issues before they reach production.
-
-```java
-// Compare schemas between versions
-SchemaDiff diff = SchemaDiffer.compare(schemaV1, schemaV2)
-    .includeFieldLevel(true)
-    .diff();
-
-// Detect missing DataFixes for schema changes
-FixCoverage coverage = MigrationAnalyzer.forBootstrap(bootstrap)
-    .from(100).to(200)
-    .analyzeCoverage();
-
-// Validate schema structure and naming conventions
-ValidationResult result = SchemaValidator.forBootstrap(bootstrap)
-    .validateStructure()
-    .validateConventions()
-    .validate();
-```
-
-> For diffing details, coverage gap analysis, and convention rules, see the [Schema Tools documentation](docs/schema-tools/index.md).
-
-## 🔭 Optics
-
-Optics provide composable, type-safe accessors for nested data structures. They are central to the data fixer system, enabling transformations without manual traversal code.
-
-| Optic         | Focus        | Description                                                   |
-|---------------|--------------|---------------------------------------------------------------|
-| **Iso**       | 1 ↔ 1        | Reversible 1-to-1 transformation between two types            |
-| **Lens**      | 1 → 1        | Focus on exactly one part of a product type (always succeeds) |
-| **Prism**     | 1 → 0..1     | Focus on one case of a sum type (may not match)               |
-| **Affine**    | 1 → 0..1     | Combines lens and prism capabilities                          |
-| **Traversal** | 1 → 0..n     | Focus on zero or more parts                                   |
-| **Getter**    | 1 → 1        | Read-only focus (no modification)                             |
-| **Finder**    | Type → Optic | Locates nested types within a schema                          |
-
-```java
-// Compose lenses for nested access: Person -> Address -> City
-Lens<Person, Person, String, String> cityLens = addressLens.compose(cityLens);
-
-String city = cityLens.get(alice);              // "Boston"
-Person moved = cityLens.set(alice, "Seattle");  // Alice now in Seattle
-```
-
-> For detailed examples with Prism, Iso, Traversal, and Finder, see the [Optics documentation](docs/concepts/optics/index.md).
-
-## 📚 Documentation
-
-| Category                                          | Description                                                                         |
-|---------------------------------------------------|-------------------------------------------------------------------------------------|
-| [Getting Started](docs/getting-started/index.md)  | Installation, quick start, first migration                                          |
-| [Concepts](docs/concepts/index.md)                | Architecture, schemas, codecs, optics, type system, thread safety                   |
-| [Tutorials](docs/tutorials/index.md)              | Step-by-step guides for common scenarios                                            |
-| [How-To Guides](docs/how-to/index.md)             | Focused guides for specific operations (rename, add, remove, transform, batch, ...) |
-| [Advanced Topics](docs/advanced/custom-optics.md) | Custom optics, concurrent migrations, recursive types, traversal strategies         |
-| [Codec Formats](docs/codec/index.md)              | JSON, YAML, TOML, XML - format comparison and usage                                 |
-| [CLI](docs/cli/index.md)                          | Commands, format handlers, usage examples                                           |
-| [Schema Tools](docs/schema-tools/index.md)        | Diffing, migration analysis, validation, introspection                              |
-| [Spring Boot](docs/spring-boot/index.md)          | Auto-configuration, MigrationService, Actuator, Metrics                             |
-| [Testkit](docs/testkit/index.md)                  | Test builders, assertions, harnesses                                                |
-| [Troubleshooting](docs/troubleshooting/faq.md)    | FAQ, common errors, debugging tips                                                  |
-| [Appendix](docs/appendix/glossary.md)             | Glossary, DFU comparison, type theory primer                                        |
-
-## 🔨 Building from Source
-
-**Requirements:** Java 17+, Maven 3.9.5+
-
-```bash
-# Build all modules
-mvn clean install
-
-# Build without tests
-mvn clean install -DskipTests
-
-# Run unit tests
-mvn test
-
-# Run integration & E2E tests
-mvn verify -Pit
-
-# Run stress & chaos tests
-mvn verify -Pstress -pl aether-datafixers-functional-tests
-
-# Run JMH benchmarks
-java -jar aether-datafixers-benchmarks/target/benchmarks.jar
-```
-
-## 🤝 Contributing
-
-We welcome contributions of all kinds - bug fixes, features, documentation improvements, and discussions.
-
-Please read our [Contributing Guide](CONTRIBUTING.md) before submitting a pull request. This project follows the [Contributor Covenant Code of Conduct](CODE_OF_CONDUCT.md). For AI-assisted contributions, please review our [AI Usage Guidelines](AI_USAGE.md).
-
-## 🔒 Security
-
-All release artifacts are **GPG-signed** and published to Maven Central. The project uses automated security scanning via **CodeQL**, **OWASP Dependency-Check**, and **Dependabot**.
-
-To report a vulnerability, see our [Security Policy](SECURITY.md).
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE).
-
-Copyright (c) 2025-2026 [Splatgames.de Software](https://software.splatgames.de) and Contributors.
+[MIT License](LICENSE). Copyright (c) 2025-2026 [Splatgames.de Software](https://software.splatgames.de) and contributors.

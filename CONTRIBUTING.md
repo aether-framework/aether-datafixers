@@ -72,6 +72,8 @@ Use a meaningful branch name with the appropriate prefix:
 - Write tests if applicable (`src/test/java`).
 - Ensure the build is successful (`mvn clean package`).
 
+To change the documentation, edit the pages in `docs/topics`. The code samples on the pages are copied from tests, so change the test and not the copy. The [guide for the documentation](build-config/docsite/README.md) has the steps and the check to run before you open a pull request.
+
 ### 4️⃣ Commit and Push
 ```sh
 git add .
