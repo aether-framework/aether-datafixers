@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<buildprofiles xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/build-profiles.xsd">
+    <variables>
+        <offline-docs>true</offline-docs>
+        <feedback-widget>false</feedback-widget>
+        <noindex-content>false</noindex-content>
+        <web-root>https://docs.splatgames.de/user/aether/datafixers</web-root>
+        <generate-canonicals>true</generate-canonicals>
+        <enable-contribution>false</enable-contribution>
+        <include-in-head>head.html</include-in-head>
+        <include-before-body>before-body.html</include-before-body>
+        <custom-css>site.css</custom-css>
+        <search-scopes-provider>datafixers-search</search-scopes-provider>
+        <header-logo>logo.svg</header-logo>
+        <custom-favicons>favicon.svg</custom-favicons>
+        <primary-color>#A45F00</primary-color>
+        <link-color>#A45F00</link-color>
+        <link-color-dark>#FFB52A</link-color-dark>
+        <color-preset>contrast</color-preset>
+        <download-page>https://central.sonatype.com/artifact/de.splatgames.aether.datafixers/aether-datafixers-core</download-page>
+        <download-title>Get Datafixers</download-title>
+        <showDownloadButton>true</showDownloadButton>
+    </variables>
+    <sitemap change-frequency="monthly"/>
+    <footer>
+        <link href="home.html">Get started</link>
+        <link href="reference.html">Reference</link>
+        <link href="glossary.html">Glossary</link>
+        <link href="https://github.com/aether-framework/aether-datafixers">GitHub</link>
+        <copyright>Splatgames.de Software and Contributors</copyright>
+    </footer>
+</buildprofiles>

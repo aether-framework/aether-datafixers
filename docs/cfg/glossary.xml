@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE terms SYSTEM "https://resources.jetbrains.com/writerside/1.0/glossary.dtd">
+<terms>
+    <term name="bootstrap">The class that registers your schemas and fixes when the fixer is created.</term>
+    <term name="codec">A description of how a Java value is written as data and read back from it.</term>
+    <term name="data version">A whole number that names the shape of your data. Your application stores it with the data.</term>
+    <term name="dynamic">A piece of data together with the ops that can read and change its format.</term>
+    <term name="finder">A reusable path to a value inside nested data.</term>
+    <term name="fix">The code that turns data of one version into data of a later version.</term>
+    <term name="fixer">The object that finds the fixes a piece of data still needs and runs them in order.</term>
+    <term name="migration">One run of the fixer over a piece of data, from its stored version to the version you ask for.</term>
+    <term name="ops">The adapter between the library and one format library, such as Gson or Jackson.</term>
+    <term name="optic">A value that describes how to reach and replace a part of a larger value.</term>
+    <term name="rule">A ready-made step inside a fix, for example one that renames a field.</term>
+    <term name="schema">The list of the data types that exist at one data version.</term>
+    <term name="type reference">The name of a kind of data, such as settings. It decides which fixes run.</term>
+</terms>

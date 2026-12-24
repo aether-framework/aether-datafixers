@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="lib" title="Library" is-library="true">
+    <snippet id="add-dependencies">
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependencies>
+    <dependency>
+        <groupId>%group%</groupId>
+        <artifactId>%core%</artifactId>
+        <version>%version%</version>
+    </dependency>
+    <dependency>
+        <groupId>%group%</groupId>
+        <artifactId>%codec%</artifactId>
+        <version>%version%</version>
+    </dependency>
+    <dependency>
+        <groupId>com.google.code.gson</groupId>
+        <artifactId>gson</artifactId>
+        <version>%gson%</version>
+    </dependency>
+</dependencies>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
+    implementation("%group%:%core%:%version%")
+    implementation("%group%:%codec%:%version%")
+    implementation("com.google.code.gson:gson:%gson%")
+}]]></code-block>
+            </tab>
+        </tabs>
+    </snippet>
+</topic>

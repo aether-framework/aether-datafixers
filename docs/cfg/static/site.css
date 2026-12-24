@@ -1,0 +1,19 @@
+/* Diagrams scale down to the column instead of overflowing it; Writerside has no option for the rendered width. */
+.plantuml svg { max-width: 100%; height: auto; padding: 12px; border-radius: 8px; box-sizing: content-box; }
+
+/* The offline bundle carries no history, so the "last modified" line would show the build time, not an edit. */
+.last-modified { display: none; }
+
+/* No vendor credit in the footer: neither the "Powered by" line nor the logo link the builder renders in its place. */
+.footer__powered,
+.footer__logo {
+    display: none;
+}
+
+/* The logo is a wordmark wider than it is high; it keeps its aspect ratio instead of the builder's square box. */
+.wh-header__product-logo--custom {
+    width: auto;
+}
+
+/* The same date is also printed under the page title. */
+.sub-title--related-h1 .sub-title__edit-info { display: none; }

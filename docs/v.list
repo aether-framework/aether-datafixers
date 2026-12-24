@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<vars>
+    <var name="product" value="Aether Datafixers"/>
+    <var name="version" value="1.0.0"/>
+    <var name="group" value="de.splatgames.aether.datafixers"/>
+    <var name="bom" value="aether-datafixers-bom"/>
+    <var name="core" value="aether-datafixers-core"/>
+    <var name="codec" value="aether-datafixers-codec"/>
+    <var name="testkit" value="aether-datafixers-testkit"/>
+    <var name="schema-tools" value="aether-datafixers-schema-tools"/>
+    <var name="cli" value="aether-datafixers-cli"/>
+    <var name="spring-starter" value="aether-datafixers-spring-boot-starter"/>
+    <var name="gson" value="2.13.2"/>
+    <var name="jackson" value="2.22.1"/>
+    <var name="snakeyaml" value="2.5"/>
+    <var name="java" value="17"/>
+    <var name="maven" value="3.9.5"/>
+    <var name="api" value="https://docs.splatgames.de/java/aether/datafixers"/>
+</vars>
