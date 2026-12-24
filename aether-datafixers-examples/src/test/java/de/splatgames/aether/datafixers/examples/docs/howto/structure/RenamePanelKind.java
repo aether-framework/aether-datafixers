@@ -38,7 +38,6 @@ public final class RenamePanelKind extends SchemaDataFix {
                 new DataVersion(1), new DataVersion(2), schemas);
     }
 
-    // @start region="howto-structure-rename-kind"
     @Override
     protected TypeRewriteRule makeRule(
             Schema inputSchema, Schema outputSchema) {
@@ -49,19 +48,21 @@ public final class RenamePanelKind extends SchemaDataFix {
     private static <T> Dynamic<T> renameKinds(Dynamic<T> panels) {
         return panels.asListStream()
                 .map(entries -> panels.createList(
-                        entries.map(RenamePanelKind::renameKind)))
+                        entries.map(RenamePanelKind::updatePanel)))
                 .result()
                 .orElse(panels); // not a list: leave it alone
     }
 
-    private static <T> Dynamic<T> renameKind(Dynamic<T> panel) {
-        boolean isTerminal = panel.getOptional("kind")
-                .flatMap(kind -> kind.asString().result())
-                .filter("terminal"::equals)
-                .isPresent();
-        return isTerminal
-                ? panel.set("kind", panel.createString("console"))
-                : panel;
+    // @start region="howto-structure-rename-kind"
+    private static <T> Dynamic<T> updatePanel(Dynamic<T> panel) {
+        String kind = panel.getOptional("kind")
+                .flatMap(value -> value.asString().result())
+                .orElse("");
+        return switch (kind) {
+            case "terminal" -> panel.set("kind",
+                    panel.createString("console"));
+            default -> panel; // an unknown kind stays as it is
+        };
     }
     // @end
 }

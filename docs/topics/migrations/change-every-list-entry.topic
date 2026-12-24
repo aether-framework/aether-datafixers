@@ -13,18 +13,21 @@
     </compare>
     <p>The guest has no address. This entry stays as it is and keeps its place.</p>
     <chapter title="Write the fix" id="write-the-fix">
-        <p>One method handles the list, another one a single entry. <code>GsonOps</code> stands for JSON that was read
-            with Gson.</p>
+        <p>One method handles the list, another one a single entry. Both receive a
+            <tooltip term="dynamic">Dynamic</tooltip>, a piece of the data with methods to read and change it.
+            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-list-entries.java"/>
         <p><code>asListStream</code> returns the entries only if the value is a list. <code>createList</code> builds
             the new list in the order of the stream. To change something else, replace only the method for the single
             entry.</p>
         <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+            with a schema for each of its two versions. Then
+            <a href="rename-a-field.topic" anchor="check-the-result">run it on an old file</a>.</p>
     </chapter>
     <chapter title="Turn plain values into objects" id="texts-to-objects">
         <p>A list of texts often becomes a list of objects when each entry needs a second field. Create an empty
-            object and put the old entry into it:</p>
+            object and put the old entry into it. This is the body of the class <code>RecentToObjects</code>, which
+            extends <code>SchemaDataFix</code>:</p>
         <code-block lang="java" src="regions/howto-structure-list-to-objects.java"/>
         <p>Every file name becomes the <code>path</code> of its entry:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -35,16 +38,23 @@
             form.</p>
     </chapter>
     <chapter title="Leave entries out" id="leave-entries-out">
-        <p>Filter the stream to drop entries. The test must be true only for entries that you want to lose.</p>
-        <code-block lang="java" src="regions/howto-structure-list-filter.java"/>
+        <p>Filter the stream to drop entries. <code>filter</code> keeps the entries for which its test is true. So
+            write a method that recognizes the entries you want to lose, and negate it.</p>
         <warning>
-            <p>A dropped entry is gone after the next save. Filter by what you want to remove, not by what you know,
-                so that unknown entries survive.</p>
+            <p>A dropped entry is gone after the next save. Name the entries to remove, and never keep only a list of
+                known ones: that also deletes entries your fix has never seen.</p>
         </warning>
+        <p>The following fix removes unsaved files from the list:</p>
+        <code-block lang="java" src="regions/howto-structure-list-filter.java"/>
+        <p>Only the entry <code>untitled</code> is gone:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/list-filter-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/list-filter-after.json"/>
+        </compare>
     </chapter>
     <chapter title="Know what happens to other files" id="other-files">
-        <p>The code asks before it reads, so no form of the field stops the migration. For the renamed address, that
-            means:</p>
+        <p>The fix checks the form of each value first, so an unexpected one does not stop the migration. For the
+            renamed address, that means:</p>
         <table>
             <tr><td>The old file has</td>
                 <td>Result</td></tr>
@@ -56,9 +66,15 @@
                 <td>Nothing changes, it is no list.</td></tr>
             <tr><td>An entry that is a text or <code>null</code></td>
                 <td>This entry stays, the others change.</td></tr>
+            <tr><td>An entry with <code>mail</code> and <code>email</code></td>
+                <td><code>mail</code> wins, the old <code>email</code> is lost.</td></tr>
             <tr><td>An object with one account per key</td>
                 <td>Nothing changes, it is no list.</td></tr>
         </table>
+        <p>If entries with both names exist and <code>email</code> must win, return the account unchanged when
+            <code>account.has("email")</code> is true.</p>
+        <p>To change every value of an object with one account per key, read its pairs with <code>asMapStream</code>
+            and set each changed value under its key.</p>
         <p>For a list inside another object, use <code>Rules.transformFieldAt</code> with
             <a href="change-nested-data.topic">a path</a>. The methods stay the same.</p>
     </chapter>

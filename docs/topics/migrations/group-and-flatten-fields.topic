@@ -70,9 +70,10 @@
         </warning>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>Run the fix on a file with all fields and on one with only some of them. Compare the field names at both
-            levels with what the new version of your application reads. A field that appears twice or not at all shows
-            a wrong name in the rule.</p>
+        <p><a href="rename-a-field.topic" anchor="check-the-result">Print the migrated data</a> for a file with all
+            fields and for one with only some of them. Compare the field names at both levels with what the new
+            version of your application reads. A field that is still at its old level points to a wrong name in the
+            rule.</p>
         <p><a href="test-a-single-fix.topic">A test of the fix</a> keeps both files as examples.</p>
     </chapter>
     <seealso>

@@ -1,0 +1,9 @@
+{
+  "theme": "dark",
+  "fontSize": 14,
+  "editor": {
+    "font": {
+      "size": 16
+    }
+  }
+}

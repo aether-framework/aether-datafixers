@@ -54,6 +54,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -66,6 +67,7 @@ class StructureSamplesTest {
     static Stream<Arguments> files() {
         return Stream.of(
                 arguments("move-up", fix(MoveTitleUp::new)),
+                arguments("move-unless-present", fix(MoveFontSizeUnlessPresent::new)),
                 arguments("move-into-object", fix(AddSizeToWindow::new)),
                 arguments("combine", fix(UpdateWindowSize::new)),
                 arguments("list-to-objects", fix(RecentToObjects::new)),
@@ -78,6 +80,39 @@ class StructureSamplesTest {
 
     static Stream<Arguments> otherData() {
         return Stream.of(
+                arguments(fix(MoveFontSize::new),
+                        "{\"fontSize\":14,\"editor\":{\"font\":{\"size\":9,\"family\":\"Fira\"}}}",
+                        "{\"editor\":{\"font\":{\"size\":14,\"family\":\"Fira\"}}}"),
+                arguments(fix(MoveFontSizeUnlessPresent::new),
+                        "{\"fontSize\":14}",
+                        "{\"editor\":{\"font\":{\"size\":14}}}"),
+                arguments(fix(MoveFontSizeUnlessPresent::new),
+                        "{\"fontSize\":14,\"editor\":{\"tabs\":4}}",
+                        "{\"editor\":{\"tabs\":4,\"font\":{\"size\":14}}}"),
+                arguments(fix(MoveFontSizeUnlessPresent::new),
+                        "{\"theme\":\"dark\"}",
+                        "{\"theme\":\"dark\"}"),
+                arguments(fix(SplitFont::new),
+                        "{\"font\":\"Fira 14\",\"fontSize\":12,\"fontFamily\":\"Mono\"}",
+                        "{\"fontSize\":14,\"fontFamily\":\"Fira\"}"),
+                arguments(fix(MergeAuthorName::new),
+                        "{\"firstName\":\"Ada\",\"lastName\":\"Lovelace\",\"author\":\"Bob\"}",
+                        "{\"author\":\"Ada Lovelace\"}"),
+                arguments(fix(RenameAccountMail::new),
+                        "{\"accounts\":[{\"mail\":\"new@example.com\",\"email\":\"old@example.com\"}]}",
+                        "{\"accounts\":[{\"email\":\"new@example.com\"}]}"),
+                arguments(fix(ChangePanelsByKind::new),
+                        "{\"panels\":[{\"kind\":\"preview\",\"live\":false}]}",
+                        "{\"panels\":[{\"kind\":\"preview\",\"live\":true}]}"),
+                arguments(fix(ChangeOnePanel::new),
+                        "{\"kind\":\"terminal\",\"shellVersion\":5}",
+                        "{\"kind\":\"terminal\"}"),
+                arguments(fix(ChangeOnePanel::new),
+                        "{\"kind\":\"outline\",\"depth\":2}",
+                        "{\"kind\":\"outline\",\"depth\":2}"),
+                arguments(fix(RenameWithEverywhere::new),
+                        "{\"preview\":{\"colorScheme\":\"light\"}}",
+                        "{\"preview\":{\"colorScheme\":\"light\"}}"),
                 arguments(fix(MoveFontSize::new),
                         "{\"theme\":\"dark\"}",
                         "{\"theme\":\"dark\"}"),
@@ -215,6 +250,56 @@ class StructureSamplesTest {
                 Rules.groupFields(ops, "window", "width", "h"),
                 Rules.renameField(ops, "h", "height")), "{\"width\":1280,\"h\":800}"))
                 .isEqualTo(JsonParser.parseString("{\"window\":{\"width\":1280,\"h\":800}}"));
+    }
+
+    @Test
+    void groupingFirstWithTheNewNamesLeavesTheFieldsLoose() {
+        GsonOps ops = GsonOps.INSTANCE;
+        assertThat(apply(Rules.seq(
+                Rules.groupFields(ops, "window", "width", "height"),
+                Rules.renameField(ops, "w", "width"),
+                Rules.renameField(ops, "h", "height")), "{\"w\":1280,\"h\":800}"))
+                .extracting(result -> ((JsonObject) result).get("width").getAsInt(),
+                        result -> ((JsonObject) result).get("height").getAsInt())
+                .containsExactly(1280, 800);
+    }
+
+    @Test
+    void theTraversalsReachOnlyTheTopLevel() {
+        GsonOps ops = GsonOps.INSTANCE;
+        TypeRewriteRule rename = Rules.renameField(ops, "colorScheme", "theme");
+        for (TypeRewriteRule rule : List.of(Rules.everywhere(ops, rename),
+                Rules.topDown(ops, rename), Rules.bottomUp(ops, rename))) {
+            assertThat(apply(rule, "{\"colorScheme\":\"dark\",\"preview\":{\"colorScheme\":\"light\"}}"))
+                    .isEqualTo(JsonParser.parseString(
+                            "{\"theme\":\"dark\",\"preview\":{\"colorScheme\":\"light\"}}"));
+        }
+    }
+
+    @Test
+    void aSequenceOfFieldRulesMatchesDataWithoutTheFields() {
+        GsonOps ops = GsonOps.INSTANCE;
+        assertThat(apply(Rules.seq(
+                Rules.renameField(ops, "w", "width"),
+                Rules.removeField(ops, "telemetryId")), "{\"theme\":\"dark\"}"))
+                .isEqualTo(JsonParser.parseString("{\"theme\":\"dark\"}"));
+    }
+
+    @Test
+    void aMistypedNameIsAlwaysMissing() {
+        GsonOps ops = GsonOps.INSTANCE;
+        assertThat(apply(Rules.ifFieldMissing(ops, "teme", Rules.setField(ops, "theme", text("light"))),
+                "{\"theme\":\"dark\"}")).isEqualTo(JsonParser.parseString("{\"theme\":\"light\"}"));
+    }
+
+    @Test
+    void theOrderOfTwoConditionsDecides() {
+        GsonOps ops = GsonOps.INSTANCE;
+        TypeRewriteRule rule = Rules.seq(
+                Rules.ifFieldEquals(ops, "theme", "light", Rules.setField(ops, "theme", text("bright"))),
+                Rules.ifFieldEquals(ops, "theme", "classic", Rules.setField(ops, "theme", text("light"))));
+        assertThat(apply(rule, "{\"theme\":\"classic\"}"))
+                .isEqualTo(JsonParser.parseString("{\"theme\":\"light\"}"));
     }
 
     @Test

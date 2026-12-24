@@ -22,7 +22,6 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto;
 
-import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.rewrite.Rules;
@@ -44,14 +43,14 @@ public final class UpdateWindow extends SchemaDataFix {
 
     @Override
     protected TypeRewriteRule makeRule(Schema input, Schema output) {
+        GsonOps ops = GsonOps.INSTANCE;
         return Rules.seq(
-                Rules.renameFieldAt(GsonOps.INSTANCE, "window.size.w", "width"),
-                Rules.transformFieldAt(GsonOps.INSTANCE, "window.title",
+                Rules.renameFieldAt(ops, "window.size.w", "width"),
+                Rules.transformFieldAt(ops, "window.title",
                         UpdateWindow::toUpperCase),
-                Rules.removeFieldAt(GsonOps.INSTANCE, "window.handle"),
-                Rules.addFieldAt(GsonOps.INSTANCE, "window.maximized",
-                        new Dynamic<>(GsonOps.INSTANCE,
-                                new JsonPrimitive(false))));
+                Rules.removeFieldAt(ops, "window.handle"),
+                Rules.addFieldAt(ops, "window.maximized",
+                        new Dynamic<>(ops, ops.createBoolean(false))));
     }
 
     private static Dynamic<?> toUpperCase(Dynamic<?> title) {

@@ -13,13 +13,13 @@
         <code-block lang="json" src="samples/howto/if-field-equals-after.json"/>
     </compare>
     <chapter title="Write the fix" id="write-the-fix">
-        <p>The condition names the field and the value it must have. The rule after it runs only for data that
-            fulfills the condition. <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <p>The condition names the field and the value it must have. <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-if-field-equals.java"/>
         <p>Settings with the theme <code>dark</code>, with another type of value, or without a theme do not change.
             Case matters, so <code>Classic</code> stays too.</p>
         <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+            with a schema for each of its two versions. A few lines are enough to
+            <a href="rename-a-field.topic" anchor="check-the-result">print what it returns</a>.</p>
     </chapter>
     <chapter title="Choose a condition" id="choose-a-condition">
         <p>Three conditions look at one field at the top level of the data.</p>
@@ -33,6 +33,9 @@
             <tr><td><code>ifFieldEquals</code></td>
                 <td>The field has this text, number, or truth value.</td></tr>
         </table>
+        <p>Use <code>ifFieldMissing</code> to write a field only where no value can be lost, as in
+            <a href="rename-a-field.topic" anchor="both-names">files that have both names</a>. For a nested field, see
+            how to <a href="move-a-field.topic" anchor="keep-existing">keep a value at the new path</a>.</p>
         <p>Numbers are compared by value: <code>5</code> equals <code>5.0</code> but not <code>5.7</code> or the text
             <code>"5"</code>.</p>
         <p>An unmet condition does not stop <a href="combine-rules.topic">a sequence of rules</a>. The other rules
@@ -51,10 +54,12 @@
             missing field and for a value that is no number, so such files stay as they are.</p>
     </chapter>
     <chapter title="Replace several values" id="several-values">
-        <p>Two conditions in a row do not work for values that depend on each other. Suppose that <code>classic</code>
-            becomes <code>light</code>, and the old <code>light</code> becomes <code>bright</code>. The second rule
-            sees the result of the first, so <code>classic</code> ends as <code>bright</code>.</p>
-        <p>Decide once for each value instead, with a <code>switch</code> in <code>Rules.transformField</code>:</p>
+        <p>Suppose that <code>classic</code> becomes <code>light</code>, and the old <code>light</code> becomes
+            <code>bright</code>. With two conditions in a row, the order decides. If <code>classic</code> becomes
+            <code>light</code> first, the second rule turns it into <code>bright</code>.</p>
+        <p>A <code>switch</code> in <code>Rules.transformField</code> looks at each value once, so there is no order to
+            get wrong. This is the body of the class <code>RenameThemes</code>, which extends
+            <code>SchemaDataFix</code>:</p>
         <code-block lang="java" src="regions/howto-structure-theme-names.java"/>
         <p>The old theme arrives at the right name:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -69,8 +74,9 @@
             <code-block lang="json" src="samples/howto/if-field-equals-other-before.json"/>
             <code-block lang="json" src="samples/howto/if-field-equals-other-after.json"/>
         </compare>
-        <p>A condition with a mistyped field name never holds and raises no exception. Only the first file shows that.
-            <a href="test-a-single-fix.topic">Test a single fix</a> describes how to keep both files as a test.</p>
+        <p>A mistyped field name raises no exception. <code>ifFieldEquals</code> and <code>ifFieldExists</code> then
+            never hold, and <code>ifFieldMissing</code> always holds. Only the two files together show both
+            mistakes. <a href="test-a-single-fix.topic">Test a single fix</a> describes how to keep them as a test.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

@@ -13,11 +13,14 @@
         <code-block lang="json" src="samples/howto/split-field-after.json"/>
     </compare>
     <chapter title="Split a field" id="split">
-        <p>The method reads the old text, checks its form, and only then changes the data. <code>GsonOps</code> stands
-            for JSON that was read with Gson.</p>
+        <p>The data arrives as a <tooltip term="dynamic">Dynamic</tooltip>. Its methods read a field, remove it, or
+            return a copy with a new one. The method checks the form of the old text and only then changes the data.
+            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-split-field.java"/>
         <p>The pattern takes everything up to the last space as the family, so names with spaces work. The size
             becomes a number, because <code>createInt</code> creates one.</p>
+        <p><code>set</code> overwrites a <code>fontFamily</code> or <code>fontSize</code> that the file already
+            has.</p>
         <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
             with a schema for each of its two versions.</p>
     </chapter>
@@ -40,14 +43,18 @@
                 <td>Nothing changes, because the size is missing.</td></tr>
             <tr><td><code>"font": 12</code></td>
                 <td>Nothing changes, because the value is no text.</td></tr>
-            <tr><td><code>fontFamily</code> and <code>fontSize</code></td>
+            <tr><td>Only <code>fontFamily</code> and <code>fontSize</code></td>
                 <td>Nothing changes, because the work is done.</td></tr>
+            <tr><td><code>font</code> and <code>fontSize</code></td>
+                <td>The size from <code>font</code> wins, the old one is lost.</td></tr>
         </table>
     </chapter>
     <chapter title="Merge two fields" id="merge">
         <p>The other direction works in the same way. Read all parts, continue only if they are complete, then remove
             them and set the new field.</p>
         <code-block lang="java" src="regions/howto-merge-fields.java"/>
+        <p>If a file already has an <code>author</code>, <code>set</code> overwrites it. Choose a new name that no old
+            file uses, or return the data unchanged if <code>settings.has("author")</code> is true.</p>
         <p>The two parts of the name become one author:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
             <code-block lang="json" src="samples/howto/merge-fields-before.json"/>
@@ -55,8 +62,7 @@
         </compare>
     </chapter>
     <chapter title="Decide about incomplete parts" id="incomplete-parts">
-        <p>With only one part, the fix keeps the file as it is. No half name is written, and the first name is not
-            lost:</p>
+        <p>With only one part, the fix keeps the file as it is:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
             <code-block lang="json" src="samples/howto/merge-fields-missing-before.json"/>
             <code-block lang="json" src="samples/howto/merge-fields-missing-after.json"/>
@@ -69,7 +75,8 @@
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Run the fix on the three kinds of files that you expect: the usual form, an unusual one, and one without
-            the field. In each result, look for the new fields and for the old one. A file that had the old field must
+            the field. <a href="rename-a-field.topic" anchor="check-the-result">Rename a field</a> has the few lines
+            that do so. In each result, look for the new fields and for the old one. A file that had the old field must
             have either that field or the new ones, never both and never neither.</p>
         <p>Real files are the best input for <a href="test-old-files.topic">a test of the whole chain</a>.</p>
     </chapter>

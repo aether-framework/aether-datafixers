@@ -12,7 +12,8 @@
         <code-block lang="json" src="samples/howto/nested-fields-after.json"/>
     </compare>
     <chapter title="Write the fix" id="write-the-fix">
-        <p>Each rule changes one place. <code>Rules.seq</code> runs them in the order you write them, and
+        <p>The window handle was only valid while the old program ran, and the new version shows titles in capitals.
+            Each rule changes one place. <code>Rules.seq</code> runs them in the order you write them, and
             <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-nested-fields.java"/>
         <p><code>renameFieldAt</code> takes the full path of the old field but only the new name, because the field
@@ -21,7 +22,7 @@
             with a schema for each of its two versions.</p>
     </chapter>
     <chapter title="Know what a missing part means" id="missing-parts">
-        <p>Three of the rules change something that must exist. The fourth creates what is missing. This window has
+        <p>Three of the rules act only on a field that exists. The fourth creates what is missing. This window has
             neither a <code>w</code> nor a title:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
             <code-block lang="json" src="samples/howto/nested-fields-missing-before.json"/>
@@ -46,6 +47,11 @@
                 <td>Field and parents are created.</td>
                 <td>The old value stays.</td></tr>
         </table>
+        <p>For <code>renameFieldAt</code>, choose a new name that the object does not use yet. Do not count on keeping
+            both values. <a href="move-a-field.topic" anchor="keep-existing">Keep a value at the new path</a> shows how
+            a fix checks a nested field first.</p>
+        <p>A parent that is a text, a number, or a list is never replaced by an object. <code>addFieldAt</code> adds
+            nothing to it.</p>
         <p>The type of the value is not checked, so your function decides about unexpected ones. In the example,
             <code>toUpperCase</code> returns a title that is no text as it is.</p>
     </chapter>
@@ -53,7 +59,7 @@
         <p><code>addFieldAt</code> creates a <code>window</code> even in a file that never had one. If a window
             without a size confuses your application, ask for the object first:</p>
         <code-block lang="java" src="regions/howto-structure-only-with-window.java"/>
-        <p>Files with a window get the new field, and files without one stay as they are.</p>
+        <p>Files with a <code>window</code> object get the new field, and files without one stay as they are.</p>
     </chapter>
     <chapter title="What a path can say" id="path-rules">
         <p>A path is a list of names with dots between them, starting at the top of the data. It has no wildcards and
@@ -66,9 +72,9 @@
             <tr><td>A field in the first entry of a list</td>
                 <td><code>recent.0.file</code></td></tr>
             <tr><td>Every entry of a list</td>
-                <td>Not possible</td></tr>
+                <td>No path; change the list in a method</td></tr>
             <tr><td>A field with a dot in its name</td>
-                <td>Not possible</td></tr>
+                <td>No path; use a rule without <code>At</code></td></tr>
         </table>
         <p>For the whole list, <a href="change-every-list-entry.topic">change every entry</a> in a method of your
             own.</p>
@@ -78,8 +84,9 @@
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>A mistyped path is not an error. It leads nowhere, so three of the four rules change nothing, and
-            <code>addFieldAt</code> creates a second object with the wrong name. Print the migrated data and look at
-            the nested object itself, not only at the top level.</p>
+            <code>addFieldAt</code> creates a second object with the wrong name. <a href="rename-a-field.topic"
+            anchor="check-the-result">Print the migrated data</a> and look at the nested object itself, not only at the
+            top level.</p>
         <p>In a test, <a href="testkit-assertions.topic">the assertions of the testkit</a> check a value by its
             path.</p>
     </chapter>

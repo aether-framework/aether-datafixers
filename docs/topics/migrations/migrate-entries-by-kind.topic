@@ -13,16 +13,18 @@
     </compare>
     <chapter title="Write the fix" id="write-the-fix">
         <p>The outer part <a href="change-every-list-entry.topic">changes every entry of a list</a>. The method
-            <code>updatePanel</code> decides for one panel. This is the body of a <code>SchemaDataFix</code>, and
-            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+            <code>updatePanel</code> decides for one panel. This is the body of the class
+            <code>ChangePanelsByKind</code>, which extends <code>SchemaDataFix</code>. <code>GsonOps</code> stands for JSON that was read with Gson.</p>
         <code-block lang="java" src="regions/howto-structure-by-kind.java"/>
         <p>Each branch returns the panel that goes into the new list. If a branch needs more than one line, call a
             method of its own.</p>
+        <p><code>set</code> overwrites: a preview with <code>"live": false</code> becomes <code>true</code>. If old
+            files can have the field, check <code>panel.has("live")</code> first.</p>
         <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
             with a schema for each of its two versions.</p>
     </chapter>
     <chapter title="Keep kinds you do not know" id="unknown-kinds">
-        <p>The <code>default</code> branch returns the entry unchanged. That matters more than it looks: plugins, test
+        <p>The <code>default</code> branch returns the entry unchanged. Keep it that way: plugins, test
             builds, and newer programs write kinds that your fix has never seen.</p>
         <table>
             <tr><td>The entry</td>
@@ -42,7 +44,8 @@
             gets.</p>
     </chapter>
     <chapter title="Rename a kind" id="rename-a-kind">
-        <p>The kind itself is a normal field. Set it to the new name in the entries that have the old one:</p>
+        <p>The kind itself is a normal field, so a new name is one more branch in <code>updatePanel</code>. The rest
+            of the fix stays the same:</p>
         <code-block lang="java" src="regions/howto-structure-rename-kind.java"/>
         <p>The other fields of the terminal stay, and so does the preview:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -53,12 +56,14 @@
             it as it is.</p>
     </chapter>
     <chapter title="Change one object by its kind" id="single-object">
-        <p>Sometimes the whole file has a kind and not the entries of a list. Then call the same method from
-            <code>Rules.dynamicTransform</code>, which hands you the whole data instead of one field.</p>
+        <p>Sometimes the whole file is one panel and not a list of them. Then pass <code>updatePanel</code> to
+            <code>Rules.dynamicTransform</code>, which hands you the whole data instead of one field:</p>
+        <code-block lang="java" src="regions/howto-structure-one-panel.java"/>
+        <p>The first argument is a name for the rule. The method for the list is not needed.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>Put one entry of every kind into the test file, and one of a kind that does not exist. After the migration,
-            the list must have the same length, and the invented entry must equal its old form.</p>
+        <p>Put one entry of every kind into the test file, and one of a kind that does not exist.
+            <a href="rename-a-field.topic" anchor="check-the-result">Run the fixer</a> on it and print the result. The list must have the same length, and the invented entry must equal its old form.</p>
         <p>See how to <a href="test-a-single-fix.topic">test a single fix</a>.</p>
     </chapter>
     <seealso>

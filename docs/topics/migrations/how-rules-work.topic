@@ -8,6 +8,9 @@
     <p>A <tooltip term="rule">rule</tooltip> receives the whole data and returns either new data or "no match". In the
         following fix for settings and profiles, the middle rule matches only profiles:</p>
     <code-block lang="java" src="regions/howto-seq.java"/>
+    <p>The fix is registered for both type names. <code>input.require</code> looks up the type <code>profile</code> in
+        the <tooltip term="schema">schema</tooltip> of version 1, and <code>ifType</code> compares the type of the
+        data with it.</p>
     <p>Settings that go through this fix come back unchanged. The first and the last rule would match, but they have
         no effect either:</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
@@ -15,8 +18,8 @@
         <code-block lang="json" src="samples/howto/combine-seq-after.json"/>
     </compare>
     <chapter title="Match and no match" id="match">
-        <p>A rule that is not meant for the data does not match. A rule that is meant for the data but finds nothing
-            to change does match.</p>
+        <p>A rule for profiles does not match settings. A rule that renames a field matches every object, even one
+            without that field.</p>
         <table>
             <tr><td>Rule</td>
                 <td>Situation</td>
@@ -30,22 +33,25 @@
             <tr><td><code>ifType</code></td>
                 <td>The data has another type.</td>
                 <td>No match</td></tr>
-            <tr><td>A rule from <code>Fixes</code></td>
+            <tr><td>A rule for one type, made with <code>Fixes</code></td>
                 <td>The data has another type.</td>
                 <td>No match</td></tr>
             <tr><td>Your own rule</td>
                 <td>It returns an empty <code>Optional</code>.</td>
                 <td>No match</td></tr>
         </table>
-        <p>The rules that change fields, and the conditions on fields, match every object. In a fix that uses only
-            them, you never meet a "no match". It appears when a rule asks for a type.</p>
+        <p><code>Fixes</code> is a second class with ready-made rules. Most of them, such as
+            <code>Fixes.renameField</code>, name the type they are for.</p>
+        <p>The rules in <code>Rules</code> that change fields, and its conditions on fields, match every object. In a
+            fix that uses only them, you never meet a "no match". It appears with rules for one type, with
+            <code>Fixes.conditional</code>, and with your own rules.</p>
     </chapter>
     <chapter title="Sequences are all or nothing" id="sequences">
         <p><code>Rules.seq</code> treats its rules as one unit. If one of them does not match, the whole sequence does
             not match, and the results of the earlier rules are dropped. The fix then returns the data it
             received.</p>
-        <p>This protects you from half a change. If a value moves in two steps and the second step does not fit, the
-            data does not stop in between.</p>
+        <p>This protects you from half a change when a rule does not match. It does not protect you from a field
+            rule that finds nothing: that counts as a match, and the sequence goes on.</p>
         <p>The two other forms give up that protection on purpose. The table shows the settings from the start with
             each of them.</p>
         <table>
@@ -67,22 +73,24 @@
     <chapter title="A rule looks at one level" id="depth">
         <p><code>renameField</code> and the other rules with a field name look at the top level of the data. A field
             with the same name inside another object is a different field.</p>
-        <p><code>Rules.everywhere</code>, <code>topDown</code>, and <code>bottomUp</code> sound as if they change
-            that. They follow the declared structure of a type, not the objects in the data. A
-            <tooltip term="schema">schema</tooltip> with <code>DSL.remainder()</code> declares no structure, so there
-            is nothing to follow:</p>
+        <p><code>Rules.everywhere</code>, <code>topDown</code>, and <code>bottomUp</code> do not reach fields nested
+            in the data either. They follow types, not the objects in the data, and a fix hands its rule the whole data
+            as one value. That stays so if the schema declares the fields.</p>
+        <p>The following rule looks as if it renames the field at every depth:</p>
         <code-block lang="java" src="regions/howto-structure-everywhere.java"/>
         <p>Only the field at the top level gets the new name. The one in <code>preview</code> stays:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
             <code-block lang="json" src="samples/howto/structure/everywhere-before.json"/>
             <code-block lang="json" src="samples/howto/structure/everywhere-after.json"/>
         </compare>
-        <p>To reach a nested field, <a href="change-nested-data.topic">name its path</a>. For lists,
-            <a href="change-every-list-entry.topic">change every entry</a> in a method of your own.</p>
+        <p>To reach a nested field, <a href="change-nested-data.topic">name its path</a>, here with
+            <code>Rules.renameFieldAt</code>. For the entries of a list or the values of an object, pass a method to
+            <code>Rules.transformField</code> that <a href="change-every-list-entry.topic">changes every
+            entry</a>.</p>
     </chapter>
     <chapter title="The ops of a rule decide the format" id="format">
         <p>The first argument of most rules is the <tooltip term="ops">ops</tooltip>, the adapter for one format
-            library. The rule converts the data to this format, changes it, and returns it in this format.</p>
+            library. The rule converts the data to this format first, and its result stays in this format.</p>
         <p>With <code>GsonOps</code>, the result is a Gson <code>JsonElement</code>, even if you passed in data from
             Jackson. Your application then receives a tree it does not expect. Use the ops of the library that reads
             your files, in every rule of every fix.</p>

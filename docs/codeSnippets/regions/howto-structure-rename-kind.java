@@ -1,24 +1,10 @@
-@Override
-protected TypeRewriteRule makeRule(
-        Schema inputSchema, Schema outputSchema) {
-    return Rules.transformField(GsonOps.INSTANCE, "panels",
-            panels -> renameKinds(panels));
-}
-
-private static <T> Dynamic<T> renameKinds(Dynamic<T> panels) {
-    return panels.asListStream()
-            .map(entries -> panels.createList(
-                    entries.map(RenamePanelKind::renameKind)))
-            .result()
-            .orElse(panels); // not a list: leave it alone
-}
-
-private static <T> Dynamic<T> renameKind(Dynamic<T> panel) {
-    boolean isTerminal = panel.getOptional("kind")
-            .flatMap(kind -> kind.asString().result())
-            .filter("terminal"::equals)
-            .isPresent();
-    return isTerminal
-            ? panel.set("kind", panel.createString("console"))
-            : panel;
+private static <T> Dynamic<T> updatePanel(Dynamic<T> panel) {
+    String kind = panel.getOptional("kind")
+            .flatMap(value -> value.asString().result())
+            .orElse("");
+    return switch (kind) {
+        case "terminal" -> panel.set("kind",
+                panel.createString("console"));
+        default -> panel; // an unknown kind stays as it is
+    };
 }

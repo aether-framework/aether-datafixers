@@ -19,7 +19,8 @@
         <code-block lang="java" src="regions/howto-move-field.java"/>
         <p><code>GsonOps</code> stands for JSON that was read with Gson.
             <a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
-            with a schema for each of its two versions.</p>
+            with a schema for each of its two versions. To see the moved value, <a href="rename-a-field.topic"
+            anchor="check-the-result">run the fixer and print the result</a>.</p>
     </chapter>
     <chapter title="Move a value up" id="move-up">
         <p>The rule works in both directions. A second path without a dot puts the value at the top level.</p>
@@ -29,8 +30,9 @@
             <code-block lang="json" src="samples/howto/structure/move-up-before.json"/>
             <code-block lang="json" src="samples/howto/structure/move-up-after.json"/>
         </compare>
-        <p>If the title is the only field in <code>window</code>, an empty object remains. Remove it with a second
-            rule if your application does not expect it.</p>
+        <p>If the title is the only field in <code>window</code>, an empty object remains. Let your application accept
+            it. Do not remove <code>window</code> with <code>removeField</code>: in files where it still has other
+            fields, they are deleted too.</p>
     </chapter>
     <chapter title="Move fields into an object that exists" id="existing-object">
         <p>Objects that are already on the new path keep their other fields. Use one <code>moveField</code> per value
@@ -54,7 +56,7 @@
             <code-block lang="json" src="samples/howto/copy-field-after.json"/>
         </compare>
         <p>The two values are independent from then on. A program that changes one of them does not change the
-            other.</p>
+            other. If a value is already stored at the new path, <code>copyField</code> overwrites it.</p>
     </chapter>
     <chapter title="Know what happens to other files" id="other-files">
         <p>The rule looks only at whether the old path leads to a value. For the move of <code>fontSize</code>, that
@@ -70,13 +72,27 @@
                 <td>The text moves as it is.</td></tr>
             <tr><td>An <code>editor</code> with other fields</td>
                 <td>They stay, and <code>font</code> is added.</td></tr>
+            <tr><td><code>"editor": "vim"</code></td>
+                <td>The text is not replaced by an object.</td></tr>
+            <tr><td>A value at <code>editor.font.size</code></td>
+                <td>The value of <code>fontSize</code> overwrites it.</td></tr>
         </table>
-        <warning>
-            <p>Choose a new path that no old file uses. Do not count on keeping a value that is already stored
-                there.</p>
-        </warning>
-        <p>If such files exist, move the value only where the new field is missing. A rule can
-            <a href="apply-a-rule-conditionally.topic">depend on a condition</a>.</p>
+    </chapter>
+    <chapter title="Keep a value at the new path" id="keep-existing">
+        <p><code>moveField</code> and <code>copyField</code> overwrite a value that is already stored at the new path.
+            The old value there is lost. Choose a new path that no old file uses.</p>
+        <p>If such files exist, decide in the fix which value wins. The following rule keeps the size at the new path.
+            Where it finds one, it removes <code>fontSize</code> first, so nothing is left to move:</p>
+        <code-block lang="java" src="regions/howto-structure-move-unless-present.java"/>
+        <p>The size 16 survives, and the old 14 is dropped:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/move-unless-present-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/move-unless-present-after.json"/>
+        </compare>
+        <p>The check asks for each object on the way. <code>Rules.ifFieldMissing</code> cannot do that: it takes the
+            name of a field at the top level, not a path.</p>
+        <p>For a new name at the top level, <a href="apply-a-rule-conditionally.topic" anchor="choose-a-condition">a
+            ready-made condition</a> is enough.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Run the fix on a file with the field and on one without it. In the first result, look for the value at the
@@ -90,7 +106,6 @@
     <seealso>
         <category ref="tasks">
             <a href="change-nested-data.topic">Change nested data</a>
-            <a href="rename-a-field.topic">Rename a field</a>
         </category>
         <category ref="reference">
             <a href="rules-at-a-glance.topic">Rules at a glance</a>

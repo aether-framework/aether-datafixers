@@ -21,9 +21,9 @@
             with a schema for each of its two versions.</p>
     </chapter>
     <chapter title="Get the order right" id="order">
-        <p>A rule sees the data as the rule before it left it. If the fix grouped first, the group would have to use
-            the names <code>w</code> and <code>h</code>. The two renames would then find nothing at the top level, and
-            the window would keep the old names.</p>
+        <p>Suppose the fix groups <code>width</code> and <code>height</code> first and renames afterwards. The group
+            finds neither name, because the file still has <code>w</code> and <code>h</code>. The renames then work, but
+            both values stay loose at the top level.</p>
         <p>No exception points to a wrong order. Write each rule for the data that the previous rule returns, and
             check the final result.</p>
     </chapter>
@@ -60,9 +60,11 @@
             <a href="rename-many-fields.topic">Change many fields in one fix</a> shows <code>batch</code>.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>Run the fix and look for the result of every rule, one after the other. If the fix ran and the data is
-            completely unchanged, a rule in the sequence did not match. If only one change is missing, look at the
-            order and at the field name.</p>
+        <p><a href="rename-a-field.topic" anchor="check-the-result">Run the fix and print the data</a>, then look for
+            the result of every rule, one after the other. If only one change is missing, check its field name and the
+            order.</p>
+        <p>Is the data completely unchanged although the fix ran? Then either a rule in the sequence did not match, or
+            no rule found its field. With field rules only, it is the second case.</p>
         <p>A <a href="see-what-a-migration-did.topic">report of the migration</a> says whether the combined rule
             matched.</p>
     </chapter>
