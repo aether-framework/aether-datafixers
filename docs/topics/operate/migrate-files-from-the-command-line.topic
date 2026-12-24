@@ -97,8 +97,8 @@ done
         <p>This file is known to have version 1:</p>
         <code-block lang="shell">./aether-cli migrate @settings.args --from 1 -o ben-new.json ben.json</code-block>
         <p>The tool updates the version field only if the migrated data has one. It never adds the field, so
-            <code>validate</code> reports an error for such a result. Use it to look at, not to replace the old file. Adding
-            the field in a fix is no way out if the fix is released, because
+            <code>validate</code> reports an error for such a result. Only look at this result, and do not replace the old
+            file with it. Do not add the field in a fix that is already released, because
             <a href="rules-for-released-fixes.topic">released fixes stay as they are</a>.</p>
     </chapter>
     <chapter title="Migrate YAML, TOML, or XML" id="other-formats">
