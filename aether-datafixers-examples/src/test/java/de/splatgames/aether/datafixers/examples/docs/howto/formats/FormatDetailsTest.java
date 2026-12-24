@@ -200,6 +200,8 @@ class FormatDetailsTest {
         assertThat(plain.value().value()).isInstanceOf(JsonNode.class);
         assertThatThrownBy(() -> JacksonYamlOps.INSTANCE.mapper()
                 .writeValueAsString(mixed.value().value())).isInstanceOf(IOException.class);
+        assertThat(new Yaml().dump(mixed.value().value()))
+                .contains("com.google.gson.JsonObject").doesNotContain("dark");
     }
 
     @Test

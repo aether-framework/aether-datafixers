@@ -33,7 +33,9 @@
             <tr><td>a rule with <code>GsonOps</code></td><td><code>JsonObject</code></td><td>no</td></tr>
             <tr><td>only methods of <code>Dynamic</code></td><td><code>JsonNode</code></td><td>yes</td></tr>
         </table>
-        <p>The compiler does not warn about the second case. Use the same ops in the fixes and in the code that reads
+        <warning><p>With SnakeYAML, the second case ends without an error: the saved file contains the name of a Gson class
+            and none of the settings.</p></warning>
+        <p>The compiler does not warn about it either. Use the same ops in the fixes and in the code that reads
             the file, and test with a file on disk.</p>
     </chapter>
     <chapter title="One set of fixes for two formats" id="two-formats">
