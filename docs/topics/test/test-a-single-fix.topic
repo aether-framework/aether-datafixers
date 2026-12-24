@@ -5,17 +5,14 @@
        id="test-a-single-fix" title="Test a single fix">
     <link-summary id="summary">Test one fix with JUnit: old data in, expected data out, plus the settings that lack the field or hold another value.</link-summary>
     <web-summary rel="summary"/>
-    <p>Give the fix a small piece of old data and compare the complete result with the data you expect. The testkit
-        builds
+    <p>Give the fix a small piece of old data and compare the complete result with the data you expect. The testkit builds
         both pieces and runs the fix. The following test covers a fix that
         <a href="rename-a-field.topic">renames <code>colorScheme</code> to <code>theme</code></a>.</p>
     <code-block lang="java" src="regions/howto-test-rule-fix.java"/>
     <p>The test compares every field, so a lost <code>fontSize</code> fails it too. The order of the fields does not
         matter.</p>
-    <p><code>SettingsMigrations</code> is the class that <a href="register-schemas-and-fixes.topic">registers your
-        fixes</a>.
-        The method <code>fixer()</code> is a small helper in the same test class. Apart from your own classes, the test
-        needs
+    <p><code>SettingsMigrations</code> is the class that <a href="register-schemas-and-fixes.topic">registers your fixes</a>.
+        The method <code>fixer()</code> is a small helper in the same test class. Apart from your own classes, the test needs
         these imports:</p>
     <code-block lang="java" src="regions/howto-test-rule-fix-imports.java" collapsible="true"
                 collapsed-title="Imports of RenameColorSchemeTest.java"/>
@@ -56,18 +53,15 @@ tasks.test {
         <p>Real files lack fields. Write one test for that case and expect the old data back, unchanged:</p>
         <code-block lang="java" src="regions/howto-test-rule-fix-missing.java"/>
         <p>This test passes without any fix as well, so keep it next to the first one.</p>
-        <p>If your fix converts the value, also test a value it cannot convert, and expect that value back. A rename
-            never
-            looks at the value. <a href="build-test-data.topic" anchor="many-values">One test can try many
-            values</a>.</p>
+        <p>If your fix converts the value, also test a value it cannot convert, and expect that value back. A rename never
+            looks at the value. <a href="build-test-data.topic" anchor="many-values">One test can try many values</a>.</p>
         <p>A fix can also report a value it does not understand.
             <a href="log-a-migration.topic" anchor="check-the-messages">Test that message</a> as well.</p>
     </chapter>
     <chapter title="See the test fail once" id="see-it-fail">
         <p>Change the expected theme to <code>light</code> and run the test. The message shows both sides:</p>
         <code-block lang="plain text" src="samples/howto/test/failure-wrong-theme.txt"/>
-        <p>If the test stays green, <code>expectOutput</code> is missing. Without it, <code>verify</code> checks only
-            that
+        <p>If the test stays green, <code>expectOutput</code> is missing. Without it, <code>verify</code> checks only that
             no exception was thrown.</p>
     </chapter>
     <seealso>

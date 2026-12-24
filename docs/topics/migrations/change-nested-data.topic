@@ -7,8 +7,7 @@
     <web-summary rel="summary"/>
     <p>To change a field inside another object, take a rule whose name ends in <code>At</code>, such as
         <code>Rules.renameFieldAt</code>. It takes a path like <code>window.size.w</code> instead of a field name. Four
-        such
-        rules turn this window into its new form.</p>
+        such rules turn this window into its new form.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/nested-fields-before.json"/>
         <code-block lang="json" src="samples/howto/nested-fields-after.json"/>

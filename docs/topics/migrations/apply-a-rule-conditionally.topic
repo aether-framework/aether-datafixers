@@ -19,8 +19,7 @@
         <p>Settings with the theme <code>dark</code>, with another type of value, or without a theme do not change.
             Case matters, so <code>Classic</code> stays too.</p>
         <p>First, <a href="register-schemas-and-fixes.topic">register the fix and its two schemas</a>. A few lines are
-            enough to
-            <a href="rename-a-field.topic" anchor="check-the-result">print what it returns</a>.</p>
+            enough to <a href="rename-a-field.topic" anchor="check-the-result">print what it returns</a>.</p>
     </chapter>
     <chapter title="Choose a condition" id="choose-a-condition">
         <p>Three conditions look at one field at the top level of the data.</p>

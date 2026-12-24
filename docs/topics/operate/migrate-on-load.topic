@@ -12,8 +12,7 @@
         <code-block lang="json" src="samples/howto/load-after.json"/>
     </compare>
     <chapter title="Load, migrate, save" id="load-migrate-save">
-        <p>The method belongs to a class <code>SettingsStore</code>. <code>SETTINGS</code> is the type name under which
-            your
+        <p>The method belongs to a class <code>SettingsStore</code>. <code>SETTINGS</code> is the type name under which your
             fixes are registered. Create the <tooltip term="fixer">fixer</tooltip> once at the start, as in
             <a href="tutorial-store-the-version.topic">the tutorial</a>, and pass it in:</p>
         <code-block lang="java" src="regions/howto-migrate-on-load.java"/>
@@ -28,23 +27,19 @@
     </chapter>
     <chapter title="Never replace an existing copy" id="keep-the-copy">
         <p>An existing copy can be the only good one. Suppose someone starts an old release after the migration. It does
-            not find its fields and saves defaults, which the new release later takes for version 1. If it wrote them
-            over
+            not find its fields and saves defaults, which the new release later takes for version 1. If it wrote them over
             <path>settings.json.v1</path>, the real settings would be gone.</p>
         <p>So the method takes the next free name, such as <path>settings.json.v1.2</path>:</p>
         <code-block lang="java" src="regions/howto-keep-copy.java"/>
-        <p>The copy is written completely under a temporary name and then moved. A program that stops in the middle
-            leaves
-            no half copy under the final name, and the next start works as usual. <code>ATOMIC_MOVE</code> is wrong
-            here,
+        <p>The copy is written completely under a temporary name and then moved. A program that stops in the middle leaves
+            no half copy under the final name, and the next start works as usual. <code>ATOMIC_MOVE</code> is wrong here,
             because it can replace an existing file.</p>
     </chapter>
     <chapter title="Replace the file in one step" id="replace-the-file">
         <p>If the program stops while it writes, half a file remains. So write a second file and move it over the first
             one:</p>
         <code-block lang="java" src="regions/howto-safe-save.java"/>
-        <p><code>force</code> waits until the disk has the bytes. Without it, a power failure right after the move can
-            leave an
+        <p><code>force</code> waits until the disk has the bytes. Without it, a power failure right after the move can leave an
             empty file. Use <code>save</code> for every save, not only after a migration.</p>
         <p>Some details matter when you copy the code:</p>
         <list>
@@ -55,8 +50,7 @@
                 stays so after the move. If other accounts need the file, set its permissions before the move.</p></li>
             <li><p>A symbolic link would be replaced by a file, so resolve it with <code>toRealPath()</code>
                 first.</p></li>
-            <li><p>Gson leaves out fields that are <code>null</code> unless you ask for them. The option in the code
-                keeps
+            <li><p>Gson leaves out fields that are <code>null</code> unless you ask for them. The option in the code keeps
                 them.</p></li>
         </list>
         <p>Let only one program at a time load and save the file. Two loads at once lose neither the old file nor its
@@ -73,8 +67,7 @@
             <tr><td>The file is empty or holds a list</td><td><code>IllegalStateException</code></td></tr>
             <tr><td>The version is a word</td><td><code>NumberFormatException</code></td></tr>
             <tr><td>The version is <code>null</code> or negative</td><td>Another <code>RuntimeException</code></td></tr>
-            <tr><td>The text is not UTF-8</td><td><code>MalformedInputException</code>, an
-            <code>IOException</code></td></tr>
+            <tr><td>The text is not UTF-8</td><td><code>MalformedInputException</code>, an <code>IOException</code></td></tr>
             <tr><td>A fix fails</td><td><code>FixException</code> with the name of the fix</td></tr>
         </table>
         <p>Do not start with default settings after such an error. The next save would replace the file with
@@ -82,8 +75,7 @@
             switch saving off.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>Load an old file, then look into the folder. It holds the new <path>settings.json</path> and the old content
-            in
+        <p>Load an old file, then look into the folder. It holds the new <path>settings.json</path> and the old content in
             <path>settings.json.v1</path>. Load the file again: neither of the two changes, because the stored
             version is current.</p>
         <p>If the second start creates <path>settings.json.v1.2</path>, the version was not saved.

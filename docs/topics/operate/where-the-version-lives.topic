@@ -22,11 +22,9 @@
             <code-block lang="json" src="samples/howto/operate/zoom-wrong-label.json"/>
             <code-block lang="json" src="samples/howto/operate/zoom-damaged.json"/>
         </compare>
-        <warning><p>There is no exception and no warning, because 1.25 is a valid percentage. Every further start
-        divides
+        <warning><p>There is no exception and no warning, because 1.25 is a valid percentage. Every further start divides
             the value again.</p></warning>
-        <p>The <tooltip term="fixer">fixer</tooltip> has no memory of earlier runs, and it cannot recognize the new
-            format. Some fixes survive a second
+        <p>The <tooltip term="fixer">fixer</tooltip> has no memory of earlier runs, and it cannot recognize the new format. Some fixes survive a second
             run, for example a rename that no longer finds the old name. Do not rely on that. The stored number is the
             only protection that works for all of them.</p>
         <p>A number that is too high does harm as well. The fixer skips fixes that the data still needs, and the
@@ -51,8 +49,7 @@
         </list>
     </chapter>
     <chapter title="Places for the number" id="places">
-        <p>Choose a place that travels with the data. Someone copies a file, restores a row, or mails a document, and
-            the
+        <p>Choose a place that travels with the data. Someone copies a file, restores a row, or mails a document, and the
             number has to come along.</p>
         <table>
             <tr><td>Place</td><td>Fits</td><td>Watch out for</td></tr>

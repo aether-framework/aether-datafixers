@@ -11,8 +11,7 @@
         <code-block lang="json" src="samples/howto/add-field-before.json"/>
         <code-block lang="json" src="samples/howto/add-field-after.json"/>
     </compare>
-    <p>The field is added at the end of the object. In the fix, the <tooltip term="rule">rule</tooltip> gets the default
-        as
+    <p>The field is added at the end of the object. In the fix, the <tooltip term="rule">rule</tooltip> gets the default as
         data, a <tooltip term="dynamic">dynamic</tooltip>. So the text <code>en</code> is wrapped as a Gson value:</p>
     <code-block lang="java" src="regions/howto-add-field.java"/>
     <p>The fix runs once it is part of your <a href="register-schemas-and-fixes.topic">registered schemas and
@@ -22,11 +21,9 @@
             editor was always in English, the right value for old files is <code>en</code>. That stays true even if a
             fresh installation starts in the language of the system.</p>
         <p>If the code that reads the settings has the same default,
-            <a href="version-numbers.topic" anchor="when-to-raise">you
-            need neither a fix nor a new version</a>.</p>
+            <a href="version-numbers.topic" anchor="when-to-raise">you need neither a fix nor a new version</a>.</p>
         <p>In a fix, write the value itself. A constant that your program uses for fresh files changes one day, and the
-            fix
-            would change with it.</p>
+            fix would change with it.</p>
     </chapter>
     <chapter title="Add an object or a list" id="add-an-object">
         <p>A default can be any JSON value. For an object or a list, write it as JSON
@@ -37,8 +34,7 @@
             <code-block lang="json" src="samples/howto/fields/add-object-before.json"/>
             <code-block lang="json" src="samples/howto/fields/add-object-after.json"/>
         </compare>
-        <p>A file that already has a <code>window</code> keeps it as it is, even if <code>height</code> is missing in
-            it. To
+        <p>A file that already has a <code>window</code> keeps it as it is, even if <code>height</code> is missing in it. To
             add a field inside an object that already exists, use <code>addFieldAt</code> with a path, as in
             <a href="change-nested-data.topic">Change nested data</a>.</p>
     </chapter>

@@ -28,26 +28,22 @@
         </table>
         <p>Check the size yourself, as the method does with the bytes of the upload. Do it before you turn them into
             text. A length that the sender declares proves nothing.</p>
-        <p>In TOML, Jackson does not count names with dots as levels, so its limit does not hold there. Do not accept
-            TOML
+        <p>In TOML, Jackson does not count names with dots as levels, so its limit does not hold there. Do not accept TOML
             from strangers.</p>
-        <p>The next two chapters show the same limits for other parsers. Read the upload with the object that has the
-            limits, then
+        <p>The next two chapters show the same limits for other parsers. Read the upload with the object that has the limits, then
             pass the result to the fixer. The default mapper does not know your limits.</p>
         <chapter title="Stricter limits for Jackson" id="jackson-limits">
             <p>Create a mapper of its own for uploads:</p>
             <code-block lang="java" src="regions/operate-jackson-limits.java"/>
             <p>Text that exceeds a limit ends in a <code>StreamConstraintsException</code>, which is an
-                <code>IOException</code>. Jackson counts the length in blocks, so check the size of the upload as
-                well.</p>
+                <code>IOException</code>. Jackson counts the length in blocks, so check the size of the upload as well.</p>
         </chapter>
         <chapter title="Stricter limits for SnakeYAML" id="snakeyaml-limits">
             <p>In YAML, an alias repeats a value from another place in the file. Uploaded settings do not need that, so
                 this method refuses it like everything else that you do not use:</p>
             <code-block lang="java" src="regions/operate-snakeyaml-limits.java"/>
             <p><code>SafeConstructor</code> creates only plain values such as text, numbers, lists, and maps, never your
-                classes. A broken limit ends in a <code>YAMLException</code>, which is a <code>RuntimeException</code>.
-                The
+                classes. A broken limit ends in a <code>YAMLException</code>, which is a <code>RuntimeException</code>. The
                 method creates new <code>Yaml</code> objects for each upload, because threads cannot share one.</p>
         </chapter>
         <chapter title="External content in XML" id="xml">
@@ -57,14 +53,12 @@
         </chapter>
     </chapter>
     <chapter title="Limit how many imports run at once" id="imports-at-once">
-        <p>Let only a few imports run at the same time, for example with a small thread pool or a
-            <code>Semaphore</code>.
+        <p>Let only a few imports run at the same time, for example with a small thread pool or a <code>Semaphore</code>.
             Each one needs memory and computing time, and strangers decide how many arrive. If too many wait, refuse
             new ones.</p>
     </chapter>
     <chapter title="Check the version" id="check-the-version">
-        <p>The version decides which fixes run, and in an upload the stranger chooses it. Accept only numbers between
-            the
+        <p>The version decides which fixes run, and in an upload the stranger chooses it. Accept only numbers between the
             oldest version that you support and the current one.</p>
         <p>A false number within that range cannot harm other data. It leads to wrong values in this one
             document, and the check of the result has to catch them. Do not guess a missing version for uploads: the
@@ -89,8 +83,7 @@
                 <a href="missing-and-unexpected-values.topic">decide what to do with an unexpected one</a>.</p></li>
             <li><p>Never build the path of a rule from names in the data. The library keeps every path it has seen in
                 memory.</p></li>
-            <li><p>Do not log whole documents. A diagnostic report contains the data before and after each fix, unless
-                you
+            <li><p>Do not log whole documents. A diagnostic report contains the data before and after each fix, unless you
                 switch the snapshots off.</p></li>
         </list>
     </chapter>

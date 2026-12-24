@@ -16,8 +16,7 @@
             the order you list them.</p>
         <code-block lang="java" src="regions/howto-group-fields.java"/>
         <p>The first argument names the format, here JSON read with Gson. Like every fix with rules, this one runs once
-            it
-            is <a href="register-schemas-and-fixes.topic">registered with a schema for both versions</a>.</p>
+            it is <a href="register-schemas-and-fixes.topic">registered with a schema for both versions</a>.</p>
         <p>If the fields also need new names, rename them first. <a href="combine-rules.topic">Combine several
             rules</a> shows such a fix.</p>
     </chapter>

@@ -6,9 +6,7 @@
     <link-summary id="summary">Apply the same change to each entry of a stored list, skip entries that do not fit, and turn plain texts into objects.</link-summary>
     <web-summary rel="summary"/>
     <p>A rule passes a list on as one value. So give <code>Rules.transformField</code> a method that changes every entry
-        and
-        returns a new list. The following
-        fix renames <code>mail</code> to <code>email</code> in every account.</p>
+        and returns a new list. The following fix renames <code>mail</code> to <code>email</code> in every account.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/list-entries-before.json"/>
         <code-block lang="json" src="samples/howto/list-entries-after.json"/>

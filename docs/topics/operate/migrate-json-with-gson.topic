@@ -6,8 +6,7 @@
     <link-summary id="summary">Read a JSON file with Gson, run the fixes, and write it back without losing null values or changing characters.</link-summary>
     <web-summary rel="summary"/>
     <p>Parse the text with <code>JsonParser</code>, wrap the tree with <code>GsonOps</code>, and write the result with a
-        <code>Gson</code> that keeps <code>null</code>. The default <code>new Gson()</code> drops every field whose
-        value is
+        <code>Gson</code> that keeps <code>null</code>. The default <code>new Gson()</code> drops every field whose value is
         <code>null</code>.</p>
     <p>The example renames <code>colorScheme</code> and leaves the other fields alone, including the empty
         <code>lastFile</code>:</p>
@@ -63,8 +62,7 @@
             <code>1.10</code> and a long ID keeps its last digit.</p>
     </chapter>
     <chapter title="Know what Gson accepts" id="what-gson-accepts">
-        <p><code>JsonParser</code> also reads text that is not strict JSON. That helps with files edited by hand, but
-            the
+        <p><code>JsonParser</code> also reads text that is not strict JSON. That helps with files edited by hand, but the
             saved file looks different.</p>
         <table>
             <tr><td>The file has</td><td>Result</td></tr>
@@ -75,8 +73,8 @@
             <tr><td>JSON that ends too early</td><td><code>JsonSyntaxException</code></td></tr>
         </table>
         <p>An empty file is common after a crash. Check <code>old.isJsonObject()</code> before you migrate. If it is
-            <code>false</code>, stop
-            and <a href="migrate-on-load.topic" anchor="when-loading-fails">leave the file as it is</a>.</p>
+            <code>false</code>, stop and <a href="migrate-on-load.topic" anchor="when-loading-fails">leave the file as
+            it is</a>.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Migrate a real old file and compare it with the original. Only the fields that a fix names should differ. A

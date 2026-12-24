@@ -63,8 +63,7 @@
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Put one entry of every kind into the test file, and one of a kind that does not exist.
-            <a href="rename-a-field.topic" anchor="check-the-result">Run the fixer</a> on it and print the result. The
-            list must have the same length, and the invented entry must equal its old form.</p>
+            <a href="rename-a-field.topic" anchor="check-the-result">Run the fixer</a> on it and print the result. The list must have the same length, and the invented entry must equal its old form.</p>
         <p>See how to <a href="test-a-single-fix.topic">test a single fix</a>.</p>
     </chapter>
     <seealso>

@@ -18,22 +18,20 @@
         <tr><td><code>null</code></td><td><code>false</code>, value lost</td><td><code>null</code></td></tr>
         <tr><td>Field missing</td><td>Still missing</td><td>Still missing</td></tr>
     </table>
-    <p>Everything that is not <code>"on"</code> becomes <code>false</code> in the short fix, because <code>text</code>
-        is
+    <p>Everything that is not <code>"on"</code> becomes <code>false</code> in the short fix, because <code>text</code> is
         empty for a value that is no text.</p>
     <p>The third row does the most harm. Perhaps a test build already wrote a boolean, and the short fix switches the
         setting off for those people. No exception tells you, and after the next save the old value is gone.</p>
     <chapter title="A fallback can decide, but not overwrite" id="fallbacks">
-        <p><code>asString</code> does not return a <code>String</code> and does not throw. It returns a result that
-            holds
+        <p><code>asString</code> does not return a <code>String</code> and does not throw. It returns a result that holds
             either the text or an error, and <code>result()</code> turns it into an <code>Optional</code> that is empty
             after an error.</p>
         <p>The careful fix uses a fallback for that case too. The empty text only leads it to the last branch, and that
             branch returns the old value:</p>
         <code-block lang="java" src="regions/howto-concepts-keep-unexpected.java"/>
-        <p>In a fix with rules, the call is
-            <code>Rules.transformField(GsonOps.INSTANCE, "autoSave", AutoSaveValues::toBoolean)</code>.
-            <a href="transform-a-value.topic">Transform a value with your own function</a> shows the complete fix.</p>
+        <p>In a fix with rules, the call is <code>Rules.transformField(GsonOps.INSTANCE, "autoSave",
+            AutoSaveValues::toBoolean)</code>. <a href="transform-a-value.topic">Transform a value with your own
+            function</a> shows the complete fix.</p>
         <p>Look through your own fixes for an <code>orElse</code> whose value ends up in the result. These are the usual
             ones:</p>
         <table>
@@ -52,10 +50,8 @@
         <table>
             <tr><td>Old data</td><td><code>has</code></td><td><code>get</code></td>
                 <td><code>asString</code> on the value</td></tr>
-            <tr><td><code>{}</code></td><td><code>false</code></td><td>Java <code>null</code></td><td>Not
-            possible</td></tr>
-            <tr><td><code>{"theme": null}</code></td><td><code>true</code></td><td>A value</td><td>Error
-            result</td></tr>
+            <tr><td><code>{}</code></td><td><code>false</code></td><td>Java <code>null</code></td><td>Not possible</td></tr>
+            <tr><td><code>{"theme": null}</code></td><td><code>true</code></td><td>A value</td><td>Error result</td></tr>
             <tr><td><code>{"theme": 7}</code></td><td><code>true</code></td><td>A value</td><td>Error result</td></tr>
             <tr><td><code>["theme"]</code></td><td><code>false</code></td><td>Java <code>null</code></td>
                 <td>Not possible</td></tr>
@@ -65,8 +61,7 @@
         <p>In your fixes, <code>get("theme").asString()</code> ends with a
             <code>NullPointerException</code> for the first file without a theme, so use <code>getOptional</code> or
             <code>update</code>. <code>Rules.addField</code> gives a default only to a missing field and does not
-            replace a <code>null</code>. Such a <code>null</code> can still get lost after the migration. Gson leaves
-            such fields out when it writes, unless you
+            replace a <code>null</code>. Such a <code>null</code> can still get lost after the migration. Gson leaves such fields out when it writes, unless you
             build it with <code>serializeNulls()</code>.</p>
         <p>The rules that work on an existing field skip a missing one. <code>renameField</code>,
             <code>removeField</code>, and <code>transformField</code> then leave the data as it is.
@@ -100,8 +95,7 @@
                 <td>Later fixes and your code meet it again.</td></tr>
             <tr><td>Stop the migration</td><td>Wrong data is worse than none</td>
                 <td>The whole file does not load.</td></tr>
-            <tr><td>Replace it</td><td>The old value has no use to anyone</td><td>It is gone after the next
-            save.</td></tr>
+            <tr><td>Replace it</td><td>The old value has no use to anyone</td><td>It is gone after the next save.</td></tr>
         </table>
         <p>To stop, let the conversion throw. This fix writes theme names in lower case and refuses a theme that is not
             text:</p>
@@ -115,16 +109,13 @@
         <p>The target can already hold a value. <code>set</code> on a <code>Dynamic</code>, <code>Rules.setField</code>,
             <code>moveField</code>, and <code>copyField</code> replace it. <code>flattenField</code> does the same to
             top-level fields with the names of the nested ones. <code>Rules.addField</code> keeps the old value.</p>
-        <p>Choose field names that no older version used, and the question does not come up. For files that have the old
-            and
-            the new name, see <a href="rename-a-field.topic" anchor="both-names">how to handle both names</a>. For a
-            path
+        <p>Choose field names that no older version used, and the question does not come up. For files that have the old and
+            the new name, see <a href="rename-a-field.topic" anchor="both-names">how to handle both names</a>. For a path
             into an object, <a href="move-a-field.topic" anchor="keep-existing">keep the value at the new
             path</a>.</p>
     </chapter>
     <chapter title="A value where you expect an object" id="not-an-object">
-        <p>The object that you want to change can turn out to be something else. Suppose <code>window</code> holds the
-            text
+        <p>The object that you want to change can turn out to be something else. Suppose <code>window</code> holds the text
             <code>"1280x800"</code>, and your fix wants to set <code>maximized</code> in it. A text has no fields, so
             <code>set</code> returns a new object with only <code>maximized</code>, and the size is lost.</p>
         <p>Ask <code>isMap()</code> before you call <code>set</code>, and return any other value unchanged:</p>
@@ -142,8 +133,7 @@
             <li><p>a number stands where you expect text</p></li>
             <li><p>a field appears that no fix knows</p></li>
         </list>
-        <p>Migrate the file and compare every value with the original. <a href="test-old-files.topic">Test the whole
-            chain
+        <p>Migrate the file and compare every value with the original. <a href="test-old-files.topic">Test the whole chain
             with old files</a> has the test class for it.</p>
     </chapter>
     <seealso>

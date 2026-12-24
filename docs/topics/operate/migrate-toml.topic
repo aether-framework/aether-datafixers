@@ -5,8 +5,7 @@
        id="migrate-toml" title="Migrate TOML">
     <link-summary id="summary">Migrate a TOML file with Jackson and learn how saving changes tables, dates, comments, and null values.</link-summary>
     <web-summary rel="summary"/>
-    <p>Read the file with the <code>TomlMapper</code> of <code>JacksonTomlOps</code>, run the fixes, and write it with
-        the
+    <p>Read the file with the <code>TomlMapper</code> of <code>JacksonTomlOps</code>, run the fixes, and write it with the
         same mapper. The fix here only renames <code>colorScheme</code>.</p>
     <p>Every other difference comes from saving:</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
@@ -38,8 +37,7 @@
             <code>Rules.renameField(JacksonTomlOps.INSTANCE, "colorScheme", "theme")</code>. A rule made with
             <code>GsonOps</code> returns Gson data, and the mapper fails when it writes that.</p>
         <p>Adapt three values. The type name has to match your registration, because data with another name comes back
-            unchanged. The numbers 1 and 2 are the version of the file and the current one. The fixer leaves the number
-            in
+            unchanged. The numbers 1 and 2 are the version of the file and the current one. The fixer leaves the number in
             the file alone, so <a href="where-the-version-lives.topic">update it in the same step</a>.</p>
         <p>Inside a fix, a table such as <code>[window]</code> is an object, and <code>[[recent]]</code> is a list of
             objects. A rule for <code>window.width</code> works the same way as for JSON.</p>
@@ -62,9 +60,9 @@
     <chapter title="Check the result" id="check-the-result">
         <p>Load the new text with the code that reads the settings in your application, and look at every date and
             every table. A file with the same name twice does not get that far: Jackson rejects it while reading.</p>
-        <p>An empty file, or one with only comments, is read as an empty object. Check
-            <code>old.isEmpty()</code> before you migrate, and
-            <a href="migrate-on-load.topic" anchor="when-loading-fails">leave such a file as it is</a>.</p>
+        <p>An empty file, or one with only comments, is read as an empty object. Check <code>old.isEmpty()</code> before
+            you migrate, and <a href="migrate-on-load.topic" anchor="when-loading-fails">leave such a file as it
+            is</a>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

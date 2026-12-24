@@ -6,20 +6,17 @@
     <link-summary id="summary">Tutorial, part 3: write a second fix with ready-made rules that groups two fields and turns text into a boolean.</link-summary>
     <web-summary rel="summary"/>
     <p>Version 3 of the settings puts the window size into an object of its own and stores <code>autoSave</code> as a
-        boolean. You write a second fix, this time from ready-made rules. A file from the first release then runs
-        through
+        boolean. You write a second fix, this time from ready-made rules. A file from the first release then runs through
         both fixes.</p>
     <compare type="top-bottom" first-title="Version 2" second-title="Version 3">
         <code-block lang="json" src="samples/tutorial/part3/settings-v2.json"/>
         <code-block lang="json" src="samples/tutorial/part3/settings-v3.json"/>
     </compare>
     <chapter title="Say which data exists" id="say-which-data-exists">
-        <p>A <tooltip term="rule">rule</tooltip> is a finished step, such as "move these fields into an object". Some
-            rules
+        <p>A <tooltip term="rule">rule</tooltip> is a finished step, such as "move these fields into an object". Some rules
             apply to one kind of data only. Before a fix runs its rules, it therefore looks up which kind of data it
             has.</p>
-        <p>It looks that up in a <tooltip term="schema">schema</tooltip>, the list of the kinds of data that exist at
-            one
+        <p>It looks that up in a <tooltip term="schema">schema</tooltip>, the list of the kinds of data that exist at one
             version. Without any schema, the fix stops with an exception. The fix from part 1 has no rules, so it needed
             none. Create <path>SettingsSchema.java</path>, imports first:</p>
         <code-block lang="java" src="regions/tutorial-3-schema-imports.java" collapsible="true"
@@ -27,12 +24,10 @@
         <p>The class names one kind of data, the settings:</p>
         <code-block lang="java" src="regions/tutorial-3-schema.java"/>
         <p>Only the line in <code>registerTypes</code> is about your data: it says that settings exist.
-            <code>DSL.remainder()</code> stands for data of any shape, so the schema lists no fields and checks none.
-            That is
+            <code>DSL.remainder()</code> stands for data of any shape, so the schema lists no fields and checks none. That is
             enough, because the fix looks up the name and not the fields.</p>
         <p>The rest is the same in every schema class. <code>createTypeRegistry</code> supplies the empty list that the
-            names go into. <code>parent</code> is the schema of the version before, whose names the new schema takes
-            over.
+            names go into. <code>parent</code> is the schema of the version before, whose names the new schema takes over.
             One class serves all versions of the editor.</p>
     </chapter>
     <chapter title="Write the fix with rules" id="write-the-fix">
@@ -40,21 +35,16 @@
             <path>SettingsV2ToV3.java</path> with these imports:</p>
         <code-block lang="java" src="regions/tutorial-3-fix-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsV2ToV3.java"/>
-        <p>The name and the versions go to the constructor, and <code>makeRule</code> returns the change. Its two
-            parameters
+        <p>The name and the versions go to the constructor, and <code>makeRule</code> returns the change. Its two parameters
             are the schemas of version 2 and version 3, which this fix does not need:</p>
         <code-block lang="java" src="regions/tutorial-3-fix.java"/>
-        <p><code>groupFields</code> creates <code>window</code> and moves the two fields into it. No earlier release
-            wrote a
+        <p><code>groupFields</code> creates <code>window</code> and moves the two fields into it. No earlier release wrote a
             field with that name.
-            <code>transformField</code> hands the value of <code>autoSave</code> to your method and stores what the
-            method
+            <code>transformField</code> hands the value of <code>autoSave</code> to your method and stores what the method
             returns. <code>Rules.seq</code> runs both, one after the other.</p>
         <p>The first argument of both rules is the adapter from part 1. In <code>toBoolean</code>, <code>asString</code>
-            returns the text or, if the value is no text, an error. It throws no exception. <code>result()</code> turns
-            this
-            into a Java <code>Optional</code>, which is empty after an error, and <code>orElse</code> then supplies an
-            empty
+            returns the text or, if the value is no text, an error. It throws no exception. <code>result()</code> turns this
+            into a Java <code>Optional</code>, which is empty after an error, and <code>orElse</code> then supplies an empty
             text.</p>
         <p>Look at the last line of the <code>switch</code>. A user might have written <code>"sometimes"</code> into the
             file by hand. The method keeps such a value, because a default such as <code>false</code> would delete it
@@ -68,8 +58,7 @@
         <p>In the class, every version gets a schema, and each schema knows the one before it. Version 1 has none before
             it, so its parent is <code>null</code>:</p>
         <code-block lang="java" src="regions/tutorial-3-migrations.java"/>
-        <p>The fix looks up the schemas of version 2 and version 3 when it runs. That is why the class keeps the
-            registry
+        <p>The fix looks up the schemas of version 2 and version 3 when it runs. That is why the class keeps the registry
             and hands it to the constructor. The library always calls <code>registerSchemas</code> first.</p>
         <p>The fix from part 1 stays exactly as it is. People still have version 1 files, and that fix is their way to
             version 2.</p>
@@ -80,23 +69,18 @@
         <p>Next, put the file from the first release back:</p>
         <code-block lang="json" src="samples/tutorial/part1/settings-v1.json"/>
         <p>Run <code>Editor</code> again. This time, both fixes run in a row, and the file holds the same settings as
-            before: <code>theme</code>, the <code>window</code> object, <code>true</code>, and version 3. Only the order
-            of the
+            before: <code>theme</code>, the <code>window</code> object, <code>true</code>, and version 3. Only the order of the
             fields differs.</p>
-        <p>You never wrote a fix from version 1 to version 3, and you never need one. Every fix leads one version
-            further,
+        <p>You never wrote a fix from version 1 to version 3, and you never need one. Every fix leads one version further,
             and the fixer <a href="which-fixes-run.topic">picks the ones a file still needs</a>.</p>
     </chapter>
     <chapter title="Try an incomplete file" id="incomplete-file">
-        <p>Copy the version 2 settings into the file again, but leave out <code>width</code> and <code>autoSave</code>.
-            Run
+        <p>Copy the version 2 settings into the file again, but leave out <code>width</code> and <code>autoSave</code>. Run
             <code>Editor</code>. Neither gap is an error.</p>
         <p><code>groupFields</code> moves the fields that are there, so <code>window</code> contains only
             <code>height</code>. If both were missing, no <code>window</code> would appear. <code>transformField</code>
-            finds no
-            <code>autoSave</code> and adds none.</p>
-        <p>The editor needs its own defaults for such files, like <code>light</code> for the theme. If a field must
-            exist after
+            finds no <code>autoSave</code> and adds none.</p>
+        <p>The editor needs its own defaults for such files, like <code>light</code> for the theme. If a field must exist after
             the migration, <a href="add-a-field.topic">add it in the fix</a>.</p>
     </chapter>
     <seealso>

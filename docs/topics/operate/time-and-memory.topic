@@ -64,8 +64,7 @@
         <p>Numbers from other data say little about yours. The report of a migration holds the time of each fix.
             This method prints it, without the snapshots that would falsify the result:</p>
         <code-block lang="java" src="regions/operate-fix-durations.java"/>
-        <p>Use a document of realistic size, preferably your largest one. Repeat the call many times in the same program
-            and
+        <p>Use a document of realistic size, preferably your largest one. Repeat the call many times in the same program and
             ignore the first rounds, because Java first has to load and compile the classes.</p>
         <p>Then multiply by the number of documents, and add the time to read and write them. In many cases, the disk or
             the database takes longer than the fixes. A trial run on a copy of the real data shows it.</p>
