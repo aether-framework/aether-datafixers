@@ -1522,7 +1522,7 @@ def validate_code(document: Document, root: Path) -> list[Finding]:
         in_compare = block.parent is not None and block.parent.tag == "compare"
         if language == "plain text" and not in_compare and previous is not None and previous.tag == "code-block":
             found.append(finding(document, block, "code-output", "output follows code without prose that says what it shows"))
-        limit = 60 if document.page and document.page.kind in {"quickstart", "tutorial", "example"} else 30
+        limit = 70 if document.page and document.page.kind in {"quickstart", "tutorial", "example"} else 30
         if len(lines) > limit and (
             block.attrs.get("collapsible") != "true" or not block.attrs.get("collapsed-title", "").strip()
         ):

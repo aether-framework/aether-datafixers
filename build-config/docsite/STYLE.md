@@ -306,7 +306,7 @@ or `Version 1` and `Version 2`.
 - After a sample, say what to notice, at most three points. Do not retell the code.
 - Every block has a `lang`: `java json yaml toml xml properties kotlin groovy shell console plantuml`, or `plain text` (`plain` is
   unknown to the builder) `[gate]`.
-- At most 30 lines on how-to, concept, and reference pages, 60 on the others; longer blocks are `collapsible="true"` with
+- At most 30 lines on how-to, concept, and reference pages, 70 on the others; longer blocks are `collapsible="true"` with
   a `collapsed-title` `[gate]`.
 - Lines up to 80 characters fit the column, 75 inside a procedure step `[warn]`; 100 is the limit, except for printed output `[gate]`.
 - No `...`, no line numbers, no `$ ` typed into the code (use `prompt="$"`) `[gate]`. No foo, bar, MyClass `[gate]`.

@@ -92,8 +92,8 @@ Nothing here publishes. Each command writes a folder that a maintainer uploads.
    ```
 
 `DIR` is an absolute path outside the repository. Run one site build at a time. While planned pages are missing, the build
-fails with REF002 and CNF024, which is correct. To look at such a site, add `--keep`: the command prints the scratch folder that
-holds the pages.
+fails with REF002 and CNF024, which is correct. To look at such a site, add `--keep`: the command prints the scratch folder,
+whose `out/webHelpDATAFIXERS2-all.zip` holds the pages. Unpack it, serve it with `python3 -m http.server`, and delete the folder.
 
 ## Common findings
 
