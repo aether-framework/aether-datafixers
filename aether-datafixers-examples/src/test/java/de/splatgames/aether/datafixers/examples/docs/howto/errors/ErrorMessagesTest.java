@@ -54,6 +54,7 @@ import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -107,6 +108,45 @@ class ErrorMessagesTest {
                 .hasMessage("Fix 'ruled' failed: Subclasses must override createTypeRegistry() "
                         + "to provide a TypeRegistry implementation")
                 .hasCauseInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void aFunctionThatReturnsNull() {
+        String noTheme = "{\"fontSize\":14}";
+        assertThatThrownBy(() -> run(plain("copy", data -> data.set("theme", data.get("colorScheme"))), noTheme))
+                .hasMessage("Fix 'copy' failed: newValue must not be null");
+        for (TypeRewriteRule rule : List.of(
+                Rules.transformField(OPS, "fontSize", value -> null),
+                Rules.transformFieldAt(OPS, "fontSize", value -> null),
+                Rules.batch(OPS, batch -> batch.set("theme", data -> data.get("colorScheme"))),
+                Rules.batch(OPS, batch -> batch.addIfMissing("theme", data -> data.get("colorScheme"))),
+                Rules.batch(OPS, batch -> batch.transform("fontSize", value -> null)))) {
+            assertThatThrownBy(() -> run(ruled(rule, schema(1, true), schema(2, true)), noTheme))
+                    .isInstanceOf(FixException.class).hasMessage("Fix 'ruled' failed: newValue must not be null");
+        }
+        assertThatThrownBy(() -> run(ruled(Rules.dynamicTransform("all", OPS, data -> null),
+                schema(1, true), schema(2, true)), noTheme))
+                .isInstanceOf(FixException.class).hasMessage("Fix 'ruled' failed: dynamic must not be null");
+    }
+
+    @Test
+    void aFixWithRulesNeedsTheRegistry() {
+        assertThatThrownBy(() -> fixer(schemas -> { }, fixes -> fixes.register(SETTINGS,
+                new SchemaDataFix("ruled", new DataVersion(1), new DataVersion(2), null) {
+                    @Override
+                    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+                        return RENAME;
+                    }
+                }))).isInstanceOf(NullPointerException.class).hasMessage("schemas must not be null");
+    }
+
+    @Test
+    void aFixBeyondTheCurrentVersionDoesNotRun() {
+        AetherDataFixer fixer = fixer(schemas -> { }, fixes -> fixes.register(SETTINGS,
+                fix("new", 2, 3, data -> data.set("language", data.createString("en")))));
+        assertThat(fixer.currentVersion()).isEqualTo(new DataVersion(2));
+        assertThat(fixer.update(settings("{}"), new DataVersion(1), fixer.currentVersion()).value().value())
+                .hasToString("{}");
     }
 
     @Test
@@ -238,6 +278,10 @@ class ErrorMessagesTest {
     }
 
     private static AetherDataFixer ruled(Schema... versions) {
+        return ruled(RENAME, versions);
+    }
+
+    private static AetherDataFixer ruled(TypeRewriteRule rule, Schema... versions) {
         SchemaRegistry[] kept = new SchemaRegistry[1];
         return fixer(schemas -> {
             kept[0] = schemas;
@@ -248,7 +292,7 @@ class ErrorMessagesTest {
                 new SchemaDataFix("ruled", new DataVersion(1), new DataVersion(2), kept[0]) {
                     @Override
                     protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-                        return RENAME;
+                        return rule;
                     }
                 }));
     }

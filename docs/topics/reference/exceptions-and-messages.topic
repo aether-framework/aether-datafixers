@@ -3,13 +3,15 @@
 <topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
        id="exceptions-and-messages" title="Exceptions and messages">
-    <link-summary id="summary">Every exception class of the library, the exact text of its messages, what causes each one, and how to correct it.</link-summary>
+    <link-summary id="summary">The exceptions of a migration with the text of their messages, what causes each one, and how to correct it.</link-summary>
     <web-summary rel="summary"/>
     <p>Search for the text you see. A failing fix gives a <code>FixException</code>, whose real reason stands after
         <code>failed:</code>. Wrong versions and mistakes in the setup give ordinary Java exceptions.</p>
     <chapter title="Exception classes" id="classes">
-        <p>The first three classes extend <code>DataFixerException</code>, which is unchecked. To catch every failed
-            migration, you also need the last two.</p>
+        <p>The first three classes extend <code>DataFixerException</code>, which is unchecked.
+A migration that
+            fails ends with a <code>FixException</code> or, for wrong versions, an
+            <code>IllegalArgumentException</code>.</p>
         <table>
             <tr><td>Class</td><td>Thrown by</td><td>Details</td></tr>
             <tr><td><code>FixException</code></td><td><code>update</code>, if a fix fails</td>
@@ -29,25 +31,29 @@
     <chapter title="Reasons why a fix failed" id="fix-exception">
         <p>The message has the form <code>Fix 'NAME' failed: REASON</code>. The printed exception adds the versions and the
             type name:</p>
-        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: "14px"
-  [context: fix=font-size, version=1->2, type=settings]</code-block>
-        <p>The following reasons come from the library. Any other text comes from your own code or from a library you
-            use.</p>
+        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: "14px" [context: fix=font-size, version=1->2, type=settings]</code-block>
+        <p>These are the frequent reasons that come from the library. Most other texts come from your own code or from a
+            library you use.</p>
         <deflist type="full">
             <def id="get-is-null">
-                <title><code>Cannot invoke "Dynamic.asString()" because the return value of "Dynamic.get(String)" is null</code></title>
-                <p>The field is missing, and the fix uses the result of <code>get</code> without a check. Java prints the
-                    full package names. Check for <code>null</code>, or use <code>getOptional</code>.</p>
+                <title><code>Cannot invoke "de.splatgames.aether.datafixers.api.dynamic.Dynamic.asString()" because the return value of "de.splatgames.aether.datafixers.api.dynamic.Dynamic.get(String)" is null</code></title>
+                <p>The field is missing, and the fix uses the result of <code>get</code> without a check.
+                    <a href="migration-problems-and-fixes.topic" anchor="get-is-null">Check for <code>null</code> first</a>.</p>
+            </def>
+            <def id="new-value-null">
+                <title><code>newValue must not be null</code>, <code>dynamic must not be null</code></title>
+                <p>The fix writes <code>null</code> into a field, or a function of a rule returned <code>null</code>.
+                    Usually, <code>get</code> did not find the field that the fix copies.</p>
             </def>
             <def id="missing-type">
                 <title><code>Missing type for reference: TypeReference{id='settings'}</code></title>
-                <p>The schema of the start version does not know this type name. Register it in
-                    <code>registerTypes</code>.</p>
+                <p>The schema of the start version does not know this type name.
+                    <a href="migration-problems-and-fixes.topic" anchor="missing-type">Register it in <code>registerTypes</code></a>.</p>
             </def>
             <def id="missing-schema">
                 <title><code>No schema found for version: DataVersion{version=1}</code></title>
-                <p>No schema is registered for this version. Register one for every data version in
-                    <code>registerSchemas</code>.</p>
+                <p>No schema is registered for this version. Register one for
+                    <a href="migration-problems-and-fixes.topic" anchor="missing-schema">every data version</a>.</p>
             </def>
             <def id="no-type-registry">
                 <title><code>Subclasses must override createTypeRegistry() to provide a TypeRegistry implementation</code></title>
@@ -64,8 +70,9 @@
             </def>
             <def id="not-a-number">
                 <title><code>Not a number: "14px"</code></title>
-                <p>The fix calls <code>getOrThrow</code> on a value of another type. The other texts of this kind are
-                    in the chapter about values of another type.</p>
+                <p>The fix calls <code>getOrThrow</code> on a value of another type. Convert the value, keep it as it is, or
+                    stop on purpose. The other texts of this kind are under
+                    <a href="exceptions-and-messages.topic" anchor="values">Values of another type</a>.</p>
             </def>
         </deflist>
     </chapter>
@@ -74,13 +81,13 @@
         <deflist type="full">
             <def id="data-too-new">
                 <title><code>fromVersion (DataVersion{version=5}) must be &lt;= toVersion (DataVersion{version=4})</code></title>
-                <p>The data is newer than the target, usually because an older program opened it. Compare the
-                    versions before the update.</p>
+                <p>The data is newer than the target, usually because an older program opened it.
+                    <a href="migration-problems-and-fixes.topic" anchor="data-too-new">Compare the versions</a> before the update.</p>
             </def>
             <def id="target-too-high">
                 <title><code>toVersion must be &lt;= currentVersion</code></title>
-                <p>The fixer was created with a lower current version. Raise it, and use
-                    <code>fixer.currentVersion()</code> as the target.</p>
+                <p>The fixer was created with a lower current version. Raise it, and
+                    <a href="migration-problems-and-fixes.topic" anchor="target-too-high">take the target from the fixer</a>.</p>
             </def>
             <def id="negative-version">
                 <title><code>Version must be non-negative</code></title>
@@ -95,6 +102,16 @@
     <chapter title="Mistakes in the setup" id="setup">
         <p>These messages point to the code that creates or uses the fixer.</p>
         <deflist type="full">
+            <def id="schemas-null">
+                <title><code>schemas must not be null</code></title>
+                <p>A <code>NullPointerException</code> when you create the fixer: a fix with rules got no schema registry. Keep the
+                    registry from <code>registerSchemas</code> in a field, and pass it to the fix.</p>
+            </def>
+            <def id="wrong-format">
+                <title><code>class com.google.gson.JsonObject cannot be cast to class com.fasterxml.jackson.databind.JsonNode</code></title>
+                <p>A <code>ClassCastException</code> in your code after the migration. The rules use the ops of another format than
+                    the data. <a href="migration-problems-and-fixes.topic" anchor="wrong-format">Use the ops of the data</a> in every rule.</p>
+            </def>
             <def id="frozen">
                 <title><code>Registry is frozen and cannot be modified</code></title>
                 <p>Something registers a schema or a fix after the fixer was created. Do it in
@@ -159,10 +176,10 @@
             <code>Not a list</code> and <code>Not a map</code>.</p>
     </chapter>
     <chapter title="Warnings in the log" id="warnings">
-        <p>The library logs two warnings when it creates a fixer. Neither stops it.</p>
+        <p>The library logs these two warnings when it creates a fixer. Neither stops it.</p>
         <deflist type="full">
             <def id="no-schemas">
-                <title><code>Bootstrap registered no schemas</code></title>
+                <title><code>Bootstrap registered no schemas — DataFixer may not function correctly</code></title>
                 <p>Harmless if all fixes work without rules and nobody calls <code>decode</code> or
                     <code>encode</code>.</p>
             </def>
@@ -171,10 +188,11 @@
                 <p>The version you pass to <code>create</code> has no schema. Register one, or check the number.</p>
             </def>
         </deflist>
+        <p>A migration also reports a warning if its fixes do not cover the whole way from the old version to the new one.
+            <a href="which-fixes-run.topic" anchor="gaps">Versions without a matching fix</a> says when it is harmless.</p>
     </chapter>
     <seealso>
         <category ref="tasks">
-            <a href="migration-problems-and-fixes.topic"/>
             <a href="spring-boot-problems-and-fixes.topic"/>
             <a href="command-line-problems-and-fixes.topic"/>
         </category>

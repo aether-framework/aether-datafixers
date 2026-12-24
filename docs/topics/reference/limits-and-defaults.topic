@@ -5,8 +5,8 @@
        id="limits-and-defaults" title="Limits and defaults">
     <link-summary id="summary">What the library does not do, the numbers it is bound to, and how it behaves when you do not set anything.</link-summary>
     <web-summary rel="summary"/>
-    <p>These limits hold for every format. The defaults are for the library itself. The command-line tool and the
-        Spring Boot starter have their own.</p>
+    <p>The library migrates data only forward, never stores the data version, and does not check data against a schema. The
+        defaults here are those of the library. The command-line tool and the Spring Boot starter have their own.</p>
     <chapter title="What the library leaves to you" id="design-limits">
         <p>These limits are by design. The last column says what to do instead.</p>
         <table>
@@ -14,8 +14,8 @@
             <tr><td>Direction</td><td>From older to newer data only</td><td>Keep a backup</td></tr>
             <tr><td>Data version</td><td>Never read from the data, never written</td><td>Store it yourself</td></tr>
             <tr><td>Failed fix</td><td>No partial result</td><td>Keep the old data</td></tr>
-            <tr><td>Scope of a fix</td><td>One piece of data at a time</td><td>Join the data before</td></tr>
-            <tr><td>Format of a rule</td><td>The one of its ops</td><td>Pass the ops to the fix</td></tr>
+            <tr><td>Two files in one fix</td><td>A fix sees one piece of data</td><td>Put both into one object first</td></tr>
+            <tr><td>Format of the result</td><td>That of the ops in the rule</td><td>Pass the ops to the fix</td></tr>
             <tr><td>Schema</td><td>Does not check the data</td><td>Test the result</td></tr>
             <tr><td>Paths in rules</td><td>One list entry, never all</td><td>Use a function</td></tr>
         </table>
@@ -30,7 +30,7 @@
             <tr><td>Data version</td><td>0 to 2,147,483,647</td></tr>
             <tr><td>Fields in one record codec</td><td>8 for each <code>group</code></td></tr>
             <tr><td>Data before and after a fix in a report</td><td>10,000 characters each</td></tr>
-            <tr><td>Depth of a value set into SnakeYAML data</td><td>512 levels</td></tr>
+            <tr><td>Depth of a value set into SnakeYAML data</td><td>512 levels, deeper values make the fix fail</td></tr>
             <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
             <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>
         </table>
@@ -44,8 +44,9 @@
         <p>This is what happens if you call <code>update</code> with the data and two versions and set nothing else.</p>
         <table>
             <tr><td>Topic</td><td>Default</td></tr>
-            <tr><td>Same version twice</td><td>The data comes back as it is</td></tr>
+            <tr><td>Target equals the data version</td><td>The data comes back as it is</td></tr>
             <tr><td>Unknown type name</td><td>The data comes back as it is</td></tr>
+            <tr><td>No fix for a part of the way</td><td>The other fixes run, with a warning</td></tr>
             <tr><td>Two schemas for one version</td><td>The later one replaces the earlier</td></tr>
             <tr><td><code>context.info</code> in a fix</td><td>Standard output, with <code>[INFO]</code></td></tr>
             <tr><td><code>context.warn</code> in a fix</td><td>Standard error output, with <code>[WARN]</code></td></tr>
@@ -64,7 +65,8 @@
             <tr><td><code>captureRuleDetails</code></td><td>On</td><td>Off</td></tr>
             <tr><td><code>captureFieldDetails</code></td><td>On</td><td>Off</td></tr>
         </table>
-        <p>A longer snapshot ends with <code>... (truncated)</code>. A length of 0 turns the limit off. Snapshots contain
+        <p>The option <code>prettyPrintSnapshots</code> is left out, because it concerns only the form of the text. A longer
+            snapshot ends with <code>... (truncated)</code>. A length of 0 turns the limit off. Snapshots contain
             the data itself, so treat them like the file.</p>
     </chapter>
     <chapter title="Defaults of the tools" id="tool-defaults">
