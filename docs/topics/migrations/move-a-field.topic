@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="move-a-field" title="Move a field">
+    <link-summary id="summary">Move a stored value into another object or up to the top level with one rule, and keep the objects that are already there.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use <code>Rules.moveField</code> with the old and the new path. A path names the objects on the way, separated
+        by dots. In the following settings, the font size moves into a new <code>editor</code> object.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/move-field-before.json"/>
+        <code-block lang="json" src="samples/howto/move-field-after.json"/>
+    </compare>
+    <p>The value stays as it is. The objects <code>editor</code> and <code>font</code> did not exist, so the rule
+        creates them.</p>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>Both paths start at the top of the data. The last part of the second path is the new name of the field, so
+            one rule can move and rename.</p>
+        <code-block lang="java" src="regions/howto-move-field.java"/>
+        <p><code>GsonOps</code> stands for JSON that was read with Gson.
+            <a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
+            with a schema for each of its two versions.</p>
+    </chapter>
+    <chapter title="Move a value up" id="move-up">
+        <p>The rule works in both directions. A second path without a dot puts the value at the top level.</p>
+        <code-block lang="java" src="regions/howto-structure-move-up.java"/>
+        <p>Here, the title leaves the <code>window</code> object, and the width stays in it:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/move-up-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/move-up-after.json"/>
+        </compare>
+        <p>If the title is the only field in <code>window</code>, an empty object remains. Remove it with a second
+            rule if your application does not expect it.</p>
+    </chapter>
+    <chapter title="Move fields into an object that exists" id="existing-object">
+        <p>Objects that are already on the new path keep their other fields. Use one <code>moveField</code> per value
+            to add to them:</p>
+        <code-block lang="java" src="regions/howto-structure-move-into-object.java"/>
+        <p>The window keeps its old field and gets two more:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/move-into-object-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/move-into-object-after.json"/>
+        </compare>
+        <p>To build a new object from several fields, <a href="group-and-flatten-fields.topic">group them</a> with a
+            single rule instead.</p>
+    </chapter>
+    <chapter title="Copy instead of move" id="copy">
+        <p><code>Rules.copyField</code> takes the same paths and leaves the old field in place. It helps when older
+            programs still read the old field for a while.</p>
+        <code-block lang="java" src="regions/howto-copy-field.java"/>
+        <p>Afterwards the theme is stored twice:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/copy-field-before.json"/>
+            <code-block lang="json" src="samples/howto/copy-field-after.json"/>
+        </compare>
+        <p>The two values are independent from then on. A program that changes one of them does not change the
+            other.</p>
+    </chapter>
+    <chapter title="Know what happens to other files" id="other-files">
+        <p>The rule looks only at whether the old path leads to a value. For the move of <code>fontSize</code>, that
+            means:</p>
+        <table>
+            <tr><td>The old file has</td>
+                <td>Result</td></tr>
+            <tr><td>No <code>fontSize</code></td>
+                <td>Nothing changes, and no <code>editor</code> appears.</td></tr>
+            <tr><td><code>"fontSize": null</code></td>
+                <td>The new field is <code>null</code>.</td></tr>
+            <tr><td><code>"fontSize": "big"</code></td>
+                <td>The text moves as it is.</td></tr>
+            <tr><td>An <code>editor</code> with other fields</td>
+                <td>They stay, and <code>font</code> is added.</td></tr>
+        </table>
+        <warning>
+            <p>Choose a new path that no old file uses. Do not count on keeping a value that is already stored
+                there.</p>
+        </warning>
+        <p>If such files exist, move the value only where the new field is missing. A rule can
+            <a href="apply-a-rule-conditionally.topic">depend on a condition</a>.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Run the fix on a file with the field and on one without it. In the first result, look for the value at the
+            new path and make sure that the old field is gone. The second result must equal its input:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/move-field-missing-before.json"/>
+            <code-block lang="json" src="samples/howto/move-field-missing-after.json"/>
+        </compare>
+        <p>To keep both checks, write <a href="test-a-single-fix.topic">a test of the fix</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-nested-data.topic">Change nested data</a>
+            <a href="rename-a-field.topic">Rename a field</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>

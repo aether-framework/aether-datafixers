@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="combine-rules" title="Combine several rules">
+    <link-summary id="summary">Put several changes into one fix with Rules.seq, choose their order, and keep one optional rule from stopping the others.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Pass the rules to <code>Rules.seq</code> in the order in which they must run. Each rule receives what the one
+        before it returned. The following fix renames two fields, groups them, and removes a third one.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/structure/combine-before.json"/>
+        <code-block lang="json" src="samples/howto/structure/combine-after.json"/>
+    </compare>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>The method <code>makeRule</code> returns one rule, and <code>seq</code> makes one out of four.
+            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <code-block lang="java" src="regions/howto-structure-combine.java"/>
+        <p>Fields that are missing in an old file do not disturb the sequence. A file with only <code>w</code> ends
+            with a <code>window</code> that has only a <code>width</code>.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
+            with a schema for each of its two versions.</p>
+    </chapter>
+    <chapter title="Get the order right" id="order">
+        <p>A rule sees the data as the rule before it left it. If the fix grouped first, the group would have to use
+            the names <code>w</code> and <code>h</code>. The two renames would then find nothing at the top level, and
+            the window would keep the old names.</p>
+        <p>No exception points to a wrong order. Write each rule for the data that the previous rule returns, and
+            check the final result.</p>
+    </chapter>
+    <chapter title="Make one rule optional" id="optional-rule">
+        <p><code>seq</code> is all or nothing: if one rule does not match, the data stays as it was before the first
+            one. Rules for fields always match, also when the field is missing. A rule for one type does not match
+            data of another type.</p>
+        <p>Wrap such a rule in <code>Rules.tryOnce</code>. The following fix is registered for settings and for
+            profiles, and only profiles have a <code>nick</code>.</p>
+        <code-block lang="java" src="regions/howto-try-once.java"/>
+        <p>For settings, the middle rule does nothing, and the other two do their work:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/combine-try-once-before.json"/>
+            <code-block lang="json" src="samples/howto/combine-try-once-after.json"/>
+        </compare>
+        <p>Without <code>tryOnce</code>, these settings come back unchanged. <a href="how-rules-work.topic">How rules
+            work</a> explains which rules match.</p>
+    </chapter>
+    <chapter title="Choose how rules are combined" id="choose">
+        <p>Four methods take several rules or changes. Start with <code>seq</code> and change only for a reason.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Use it when</td></tr>
+            <tr><td><code>Rules.seq</code></td>
+                <td>The changes belong together (the normal case).</td></tr>
+            <tr><td><code>Rules.seqAll</code></td>
+                <td>Every rule is optional, and rules without a match are skipped.</td></tr>
+            <tr><td><code>Rules.choice</code></td>
+                <td>Only the first rule that matches must run.</td></tr>
+            <tr><td><code>Rules.batch</code></td>
+                <td>Many simple field changes happen at the top level.</td></tr>
+        </table>
+        <p>Do not put field rules into <code>choice</code>. The first one always matches, so the others never run.
+            <a href="rename-many-fields.topic">Change many fields in one fix</a> shows <code>batch</code>.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Run the fix and look for the result of every rule, one after the other. If the fix ran and the data is
+            completely unchanged, a rule in the sequence did not match. If only one change is missing, look at the
+            order and at the field name.</p>
+        <p>A <a href="see-what-a-migration-did.topic">report of the migration</a> says whether the combined rule
+            matched.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="which-fixes-run.topic">Which fixes run</a>
+        </category>
+        <category ref="tasks">
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+            <a href="write-your-own-rule.topic">Write your own rule</a>
+        </category>
+    </seealso>
+</topic>

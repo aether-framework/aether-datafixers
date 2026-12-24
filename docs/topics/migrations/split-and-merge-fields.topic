@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="split-and-merge-fields" title="Split and merge fields">
+    <link-summary id="summary">Turn one stored text into two fields or join two fields into one, and leave data alone that does not have the expected form.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Splitting and merging need your own code, because only you know the form of the text. Put it into
+        <code>Rules.dynamicTransform</code>, which hands you the whole data. The following fix turns one font text
+        into a family and a size.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/split-field-before.json"/>
+        <code-block lang="json" src="samples/howto/split-field-after.json"/>
+    </compare>
+    <chapter title="Split a field" id="split">
+        <p>The method reads the old text, checks its form, and only then changes the data. <code>GsonOps</code> stands
+            for JSON that was read with Gson.</p>
+        <code-block lang="java" src="regions/howto-split-field.java"/>
+        <p>The pattern takes everything up to the last space as the family, so names with spaces work. The size
+            becomes a number, because <code>createInt</code> creates one.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
+            with a schema for each of its two versions.</p>
+    </chapter>
+    <chapter title="Keep text that does not fit" id="unexpected-text">
+        <p>Old files also hold what people typed by hand and what older programs wrote. This fix returns the data
+            unchanged when the text has another form:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/split-field-unexpected-before.json"/>
+            <code-block lang="json" src="samples/howto/split-field-unexpected-after.json"/>
+        </compare>
+        <p>Your application then finds <code>font</code> in new data and must handle it. The alternative is a default
+            font, which deletes the old text for good. <a href="missing-and-unexpected-values.topic">Missing, unknown,
+            and unexpected values</a> compares the choices.</p>
+        <table>
+            <tr><td>The old file has</td>
+                <td>Result</td></tr>
+            <tr><td>No <code>font</code></td>
+                <td>Nothing changes.</td></tr>
+            <tr><td><code>"font": "Fira Code"</code></td>
+                <td>Nothing changes, because the size is missing.</td></tr>
+            <tr><td><code>"font": 12</code></td>
+                <td>Nothing changes, because the value is no text.</td></tr>
+            <tr><td><code>fontFamily</code> and <code>fontSize</code></td>
+                <td>Nothing changes, because the work is done.</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Merge two fields" id="merge">
+        <p>The other direction works in the same way. Read all parts, continue only if they are complete, then remove
+            them and set the new field.</p>
+        <code-block lang="java" src="regions/howto-merge-fields.java"/>
+        <p>The two parts of the name become one author:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/merge-fields-before.json"/>
+            <code-block lang="json" src="samples/howto/merge-fields-after.json"/>
+        </compare>
+    </chapter>
+    <chapter title="Decide about incomplete parts" id="incomplete-parts">
+        <p>With only one part, the fix keeps the file as it is. No half name is written, and the first name is not
+            lost:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/merge-fields-missing-before.json"/>
+            <code-block lang="json" src="samples/howto/merge-fields-missing-after.json"/>
+        </compare>
+        <warning>
+            <p>Merging can lose information. From one stored name, no later fix can tell for certain where the first
+                name ended.</p>
+        </warning>
+        <p>Keep the parts in the data as well if you are not sure that you never need them again.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Run the fix on the three kinds of files that you expect: the usual form, an unusual one, and one without
+            the field. In each result, look for the new fields and for the old one. A file that had the old field must
+            have either that field or the new ones, never both and never neither.</p>
+        <p>Real files are the best input for <a href="test-old-files.topic">a test of the whole chain</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="compute-a-field-from-others.topic">Compute a field from other fields</a>
+            <a href="transform-a-value.topic">Transform a value</a>
+        </category>
+        <category ref="reference">
+            <a href="dynamic-operations.topic">Dynamic operations</a>
+        </category>
+    </seealso>
+</topic>

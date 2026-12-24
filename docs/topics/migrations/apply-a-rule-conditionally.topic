@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="apply-a-rule-conditionally" title="Apply a rule only when a condition holds">
+    <link-summary id="summary">Run a rule only if a field exists, is missing, or has a certain value, or if your own check of the stored data succeeds.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Wrap the rule in <code>Rules.ifFieldEquals</code>, <code>ifFieldExists</code>, or <code>ifFieldMissing</code>.
+        If the condition does not hold, the data stays as it is. The following fix replaces one old theme and leaves
+        all others alone.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/if-field-equals-before.json"/>
+        <code-block lang="json" src="samples/howto/if-field-equals-after.json"/>
+    </compare>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>The condition names the field and the value it must have. The rule after it runs only for data that
+            fulfills the condition. <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <code-block lang="java" src="regions/howto-if-field-equals.java"/>
+        <p>Settings with the theme <code>dark</code>, with another type of value, or without a theme do not change.
+            Case matters, so <code>Classic</code> stays too.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
+            with a schema for each of its two versions.</p>
+    </chapter>
+    <chapter title="Choose a condition" id="choose-a-condition">
+        <p>Three conditions look at one field at the top level of the data.</p>
+        <table>
+            <tr><td>Condition</td>
+                <td>Holds when</td></tr>
+            <tr><td><code>ifFieldExists</code></td>
+                <td>The field is there, even with the value <code>null</code>.</td></tr>
+            <tr><td><code>ifFieldMissing</code></td>
+                <td>The field is not there.</td></tr>
+            <tr><td><code>ifFieldEquals</code></td>
+                <td>The field has this text, number, or truth value.</td></tr>
+        </table>
+        <p>Numbers are compared by value: <code>5</code> equals <code>5.0</code> but not <code>5.7</code> or the text
+            <code>"5"</code>.</p>
+        <p>An unmet condition does not stop <a href="combine-rules.topic">a sequence of rules</a>. The other rules
+            still run.</p>
+    </chapter>
+    <chapter title="Check the data with your own code" id="own-condition">
+        <p>Use <code>Rules.conditionalTransform</code> for a range, a nested field, or two fields together. It takes a
+            method that looks at the whole data and one that changes it.</p>
+        <code-block lang="java" src="regions/howto-condition.java"/>
+        <p>A font size of 400 is limited to 72, and a normal size stays:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/condition-before.json"/>
+            <code-block lang="json" src="samples/howto/condition-after.json"/>
+        </compare>
+        <p>The check must cope with every file. <code>getOptional</code> and <code>result</code> are empty for a
+            missing field and for a value that is no number, so such files stay as they are.</p>
+    </chapter>
+    <chapter title="Replace several values" id="several-values">
+        <p>Two conditions in a row do not work for values that depend on each other. Suppose that <code>classic</code>
+            becomes <code>light</code>, and the old <code>light</code> becomes <code>bright</code>. The second rule
+            sees the result of the first, so <code>classic</code> ends as <code>bright</code>.</p>
+        <p>Decide once for each value instead, with a <code>switch</code> in <code>Rules.transformField</code>:</p>
+        <code-block lang="java" src="regions/howto-structure-theme-names.java"/>
+        <p>The old theme arrives at the right name:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/theme-names-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/theme-names-after.json"/>
+        </compare>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Test both sides: one file that fulfills the condition and one that does not. The second result must equal
+            its input.</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/if-field-equals-other-before.json"/>
+            <code-block lang="json" src="samples/howto/if-field-equals-other-after.json"/>
+        </compare>
+        <p>A condition with a mistyped field name never holds and raises no exception. Only the first file shows that.
+            <a href="test-a-single-fix.topic">Test a single fix</a> describes how to keep both files as a test.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-entries-by-kind.topic">Migrate entries by kind</a>
+            <a href="transform-a-value.topic">Transform a value</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>

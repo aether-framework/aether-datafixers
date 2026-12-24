@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-entries-by-kind" title="Migrate entries by kind">
+    <link-summary id="summary">Change list entries differently depending on a field such as kind or type, and keep entries of a kind the fix does not know.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Read the field that names the kind of each entry and choose the change with a <code>switch</code>. In the
+        following editor, terminal panels lose a field, preview panels get one, and all other panels stay.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/entries-by-kind-before.json"/>
+        <code-block lang="json" src="samples/howto/entries-by-kind-after.json"/>
+    </compare>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>The outer part <a href="change-every-list-entry.topic">changes every entry of a list</a>. The method
+            <code>updatePanel</code> decides for one panel. This is the body of a <code>SchemaDataFix</code>, and
+            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <code-block lang="java" src="regions/howto-structure-by-kind.java"/>
+        <p>Each branch returns the panel that goes into the new list. If a branch needs more than one line, call a
+            method of its own.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
+            with a schema for each of its two versions.</p>
+    </chapter>
+    <chapter title="Keep kinds you do not know" id="unknown-kinds">
+        <p>The <code>default</code> branch returns the entry unchanged. That matters more than it looks: plugins, test
+            builds, and newer programs write kinds that your fix has never seen.</p>
+        <table>
+            <tr><td>The entry</td>
+                <td>Result</td></tr>
+            <tr><td><code>"kind": "outline"</code></td>
+                <td>Stays, because no branch names it.</td></tr>
+            <tr><td><code>"kind": "Terminal"</code></td>
+                <td>Stays, because case matters.</td></tr>
+            <tr><td><code>"kind": 3</code>, or no <code>kind</code></td>
+                <td>Stays, because there is no text to compare.</td></tr>
+            <tr><td>A text instead of an object</td>
+                <td>Stays, because it has no <code>kind</code>.</td></tr>
+        </table>
+        <p>An exception in the <code>default</code> branch is the strict alternative. It stops the migration of the
+            whole file, so use it only if an unknown kind means that the file is damaged.
+            <a href="when-a-fix-fails.topic">What happens when a fix fails</a> describes what your application
+            gets.</p>
+    </chapter>
+    <chapter title="Rename a kind" id="rename-a-kind">
+        <p>The kind itself is a normal field. Set it to the new name in the entries that have the old one:</p>
+        <code-block lang="java" src="regions/howto-structure-rename-kind.java"/>
+        <p>The other fields of the terminal stay, and so does the preview:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/rename-kind-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/rename-kind-after.json"/>
+        </compare>
+        <p>Later fixes must use the new name. A fix that leads to an earlier version still sees the old one, so leave
+            it as it is.</p>
+    </chapter>
+    <chapter title="Change one object by its kind" id="single-object">
+        <p>Sometimes the whole file has a kind and not the entries of a list. Then call the same method from
+            <code>Rules.dynamicTransform</code>, which hands you the whole data instead of one field.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Put one entry of every kind into the test file, and one of a kind that does not exist. After the migration,
+            the list must have the same length, and the invented entry must equal its old form.</p>
+        <p>See how to <a href="test-a-single-fix.topic">test a single fix</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>
+        </category>
+        <category ref="tasks">
+            <a href="apply-a-rule-conditionally.topic">Apply a rule only when a condition holds</a>
+        </category>
+    </seealso>
+</topic>

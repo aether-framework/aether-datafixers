@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="change-nested-data" title="Change nested data">
+    <link-summary id="summary">Rename, transform, remove, and add fields deep inside stored data with paths such as window.size.w, and know their limits.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use the rules whose name ends in <code>At</code>, such as <code>Rules.renameFieldAt</code>. They take a path
+        like <code>window.size.w</code> instead of a field name. Four of them turn this window into its new form.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/nested-fields-before.json"/>
+        <code-block lang="json" src="samples/howto/nested-fields-after.json"/>
+    </compare>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>Each rule changes one place. <code>Rules.seq</code> runs them in the order you write them, and
+            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <code-block lang="java" src="regions/howto-nested-fields.java"/>
+        <p><code>renameFieldAt</code> takes the full path of the old field but only the new name, because the field
+            stays in its object. To take it somewhere else, <a href="move-a-field.topic">move the field</a>.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> for the type name of your data, together
+            with a schema for each of its two versions.</p>
+    </chapter>
+    <chapter title="Know what a missing part means" id="missing-parts">
+        <p>Three of the rules change something that must exist. The fourth creates what is missing. This window has
+            neither a <code>w</code> nor a title:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/nested-fields-missing-before.json"/>
+            <code-block lang="json" src="samples/howto/nested-fields-missing-after.json"/>
+        </compare>
+        <p>The following table lists what each rule does when the path leads nowhere, and when it leads to a
+            value.</p>
+        <table>
+            <tr><td>Rule</td>
+                <td>Path missing</td>
+                <td>Path exists</td></tr>
+            <tr><td><code>renameFieldAt</code></td>
+                <td>Nothing changes.</td>
+                <td>The field gets the new name.</td></tr>
+            <tr><td><code>transformFieldAt</code></td>
+                <td>Your function is not called.</td>
+                <td>Your function gets the value.</td></tr>
+            <tr><td><code>removeFieldAt</code></td>
+                <td>Nothing changes.</td>
+                <td>The field is removed.</td></tr>
+            <tr><td><code>addFieldAt</code></td>
+                <td>Field and parents are created.</td>
+                <td>The old value stays.</td></tr>
+        </table>
+        <p>The type of the value is not checked, so your function decides about unexpected ones. In the example,
+            <code>toUpperCase</code> returns a title that is no text as it is.</p>
+    </chapter>
+    <chapter title="Add a field only where its object exists" id="only-with-parent">
+        <p><code>addFieldAt</code> creates a <code>window</code> even in a file that never had one. If a window
+            without a size confuses your application, ask for the object first:</p>
+        <code-block lang="java" src="regions/howto-structure-only-with-window.java"/>
+        <p>Files with a window get the new field, and files without one stay as they are.</p>
+    </chapter>
+    <chapter title="What a path can say" id="path-rules">
+        <p>A path is a list of names with dots between them, starting at the top of the data. It has no wildcards and
+            no escape character.</p>
+        <table>
+            <tr><td>You want to reach</td>
+                <td>Path</td></tr>
+            <tr><td>A field in an object</td>
+                <td><code>window.title</code></td></tr>
+            <tr><td>A field in the first entry of a list</td>
+                <td><code>recent.0.file</code></td></tr>
+            <tr><td>Every entry of a list</td>
+                <td>Not possible</td></tr>
+            <tr><td>A field with a dot in its name</td>
+                <td>Not possible</td></tr>
+        </table>
+        <p>For the whole list, <a href="change-every-list-entry.topic">change every entry</a> in a method of your
+            own.</p>
+        <p>Some editors store names like <code>editor.fontSize</code> as one flat field. Use the rules without
+            <code>At</code> for them, such as <code>Rules.renameField</code>. They take the name literally. Only
+            <code>moveField</code> and <code>copyField</code> read a dot as a path, too.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>A mistyped path is not an error. It leads nowhere, so three of the four rules change nothing, and
+            <code>addFieldAt</code> creates a second object with the wrong name. Print the migrated data and look at
+            the nested object itself, not only at the top level.</p>
+        <p>In a test, <a href="testkit-assertions.topic">the assertions of the testkit</a> check a value by its
+            path.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>
+        </category>
+        <category ref="tasks">
+            <a href="reach-nested-values.topic">Reach nested values with a finder</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>
