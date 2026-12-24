@@ -12,8 +12,9 @@
         <code-block lang="json" src="samples/tutorial/part5/settings-v1-loaded.json"/>
     </compare>
     <chapter title="Add JUnit to the build" id="add-junit">
-        <p>The testkit brings JUnit with it. If your project has JUnit 5 already, you can skip this step, because the test
-            needs nothing else.</p>
+        <p>The testkit brings JUnit with it. If your project has the dependency <code>junit-jupiter</code> already, you can
+            skip this step. If it has only <code>junit-jupiter-api</code>, add the testkit or
+            <code>junit-jupiter-params</code>, because the test uses parameters.</p>
         <tabs group="build-tool">
             <tab title="Maven" group-key="maven">
                 <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
@@ -35,35 +36,9 @@ tasks.test {
             </tab>
         </tabs>
     </chapter>
-    <chapter title="Collect one file per version" id="collect-the-files">
-        <p>Create the folder <path>src/test/resources/old-settings</path>. For each version, it gets the file as it was
-            saved and the settings you expect after loading.</p>
-        <table>
-            <tr><td>File</td><td>Content</td></tr>
-            <tr><td><code>settings-v1.json</code></td><td>Saved by version 1</td></tr>
-            <tr><td><code>settings-v2.json</code></td><td>Saved by version 2</td></tr>
-            <tr><td><code>settings-v3.json</code></td><td>Saved by version 3</td></tr>
-            <tr><td><code>settings-v4.json</code></td><td>Saved by version 4</td></tr>
-            <tr><td><code>settings-v1-loaded.json</code></td><td>Expected for version 1</td></tr>
-            <tr><td><code>settings-v2-loaded.json</code></td><td>Same as for version 1</td></tr>
-            <tr><td><code>settings-v3-loaded.json</code></td><td>Same as <code>settings-v4.json</code></td></tr>
-            <tr><td><code>settings-v4-loaded.json</code></td><td>Same as <code>settings-v4.json</code></td></tr>
-        </table>
-        <p>The two files for version 1 are the ones from the start. You know the other three from the earlier parts. Version 2
-            is what the editor saved in part 2:</p>
-        <code-block lang="json" src="samples/tutorial/part5/settings-v2.json" collapsible="true"
-                    collapsed-title="settings-v2.json"/>
-        <p>Version 3 is the file with the list of recent entries, before its migration in part 4:</p>
-        <code-block lang="json" src="samples/tutorial/part5/settings-v3.json" collapsible="true"
-                    collapsed-title="settings-v3.json"/>
-        <p>Version 4 is the same file after that migration:</p>
-        <code-block lang="json" src="samples/tutorial/part5/settings-v4.json" collapsible="true"
-                    collapsed-title="settings-v4.json"/>
-        <p>In your own project, take files that a released version saved. A file that you write from memory contains what you
-            think the old format was.</p>
-    </chapter>
     <chapter title="Load every file in a test" id="load-every-file">
-        <p>Create <path>OldSettingsTest.java</path> in <path>src/test/java</path>, imports first:</p>
+        <p>The test reads two files for each version: the settings as they were saved, and the settings you expect after
+            loading. Create <path>OldSettingsTest.java</path> in <path>src/test/java</path>, imports first:</p>
         <code-block lang="java" src="regions/tutorial-5-test-imports.java" collapsible="true"
                     collapsed-title="Imports of OldSettingsTest.java"/>
         <p>The first test runs four times, once for each version:</p>
@@ -71,18 +46,44 @@ tasks.test {
         <p>It calls <code>SettingsFile.load</code>, the method that the editor uses. So it also covers the version check
             and the missing version field of the first release. The order of the fields does not matter when Gson compares
             two objects.</p>
-        <p>The test finds its files with a small helper. Add it to the class:</p>
+        <p>The test finds its files with a small helper. Add it, and then the closing brace of the class:</p>
         <code-block lang="java" src="regions/tutorial-5-resource.java"/>
+    </chapter>
+    <chapter title="Collect one file per version" id="collect-the-files">
+        <p>Create the folder <path>src/test/resources/old-settings</path> for the files that the test reads:</p>
+        <table>
+            <tr><td>File</td><td>Content</td></tr>
+            <tr><td><code>settings-v1.json</code></td><td>Saved by version 1</td></tr>
+            <tr><td><code>settings-v2.json</code></td><td>Saved by version 2</td></tr>
+            <tr><td><code>settings-v3.json</code></td><td>Saved by version 3</td></tr>
+            <tr><td><code>settings-v4.json</code></td><td>Saved by version 4</td></tr>
+            <tr><td><code>settings-v1-loaded.json</code></td><td>Expected for version 1</td></tr>
+            <tr><td><code>settings-v2-loaded.json</code></td><td>Copy of <code>settings-v1-loaded.json</code></td></tr>
+            <tr><td><code>settings-v3-loaded.json</code></td><td>Copy of <code>settings-v4.json</code></td></tr>
+            <tr><td><code>settings-v4-loaded.json</code></td><td>Copy of <code>settings-v4.json</code></td></tr>
+        </table>
+        <p>You create five files and copy three. The two for version 1 are the ones from the start. The next three are
+            files of the earlier parts, beginning with what the editor saved in part 2:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v2.json" collapsible="true"
+                    collapsed-title="settings-v2.json"/>
+        <p>Version 3 has the list of recent entries, before its migration in part 4:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v3.json" collapsible="true"
+                    collapsed-title="settings-v3.json"/>
+        <p>Version 4 is the same file after that migration:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v4.json" collapsible="true"
+                    collapsed-title="settings-v4.json"/>
+        <p>Run the test with <code>mvn test</code>, <code>gradle test</code>, or your IDE. It must pass four times.</p>
+        <p>In your own project, take files that a released version saved. A file that you write from memory contains what you
+            think the old format was.</p>
     </chapter>
     <chapter title="Test a value nobody expected" id="unexpected-value">
         <p>In part 3, you decided that an <code>autoSave</code> that is neither <code>on</code> nor <code>off</code> stays
             in the file. Save the following version 2 settings as <path>settings-unexpected.json</path> in the same
             folder:</p>
         <code-block lang="json" src="samples/tutorial/part5/settings-unexpected.json"/>
-        <p>A second test holds on to the decision. Add it, and then the closing brace of the class:</p>
+        <p>A second test holds on to the decision. Add it before the closing brace of the class:</p>
         <code-block lang="java" src="regions/tutorial-5-unexpected.java"/>
-        <p>Run the tests with <code>mvn test</code>, <code>gradle test</code>, or your IDE. Five tests must pass: four for
-            the old files and this one.</p>
+        <p>Run the tests again. Five must pass: four for the old files and this one.</p>
     </chapter>
     <chapter title="See the test fail" id="see-it-fail">
         <p>A test that has never failed proves little. Change <code>"colorScheme"</code> in

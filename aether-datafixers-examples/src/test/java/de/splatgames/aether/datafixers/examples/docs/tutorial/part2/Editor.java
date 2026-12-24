@@ -36,7 +36,10 @@ public final class Editor {
         Path file = Path.of(args[0]);
         JsonObject settings = SettingsFile.load(file);
         SettingsFile.save(file, settings);
-        System.out.println("Theme: " + settings.get("theme").getAsString());
+
+        String theme = settings.has("theme")
+                ? settings.get("theme").getAsString() : "light";
+        System.out.println("Theme: " + theme);
     }
 }
 // @end

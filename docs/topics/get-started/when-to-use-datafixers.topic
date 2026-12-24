@@ -50,17 +50,18 @@
                     be able to return.</p>
             </def>
             <def title="It does not store the version" id="version-is-yours">
-                <p>Your code passes the version of the data to the library and saves the new one. The command-line tool is
-                    the exception: it reads and writes a version field in files. A wrong number leads to wrong data, and
-                    the library cannot detect it.</p>
+                <p>Your code passes the version to the library and saves the new one. The command-line tool is the
+                    exception: it reads and writes a version field in files. A wrong number leads to wrong data. The
+                    library only notices a number higher than the current version, and rejects it.</p>
             </def>
             <def title="It does not check your data" id="no-validation">
                 <p>A fix that finds nothing to change is not an error, and neither is a value of an odd type. Tests with real
                     old files are the way to find out.</p>
             </def>
             <def title="Rules belong to one format" id="one-format">
-                <p>A fix made of rules for Gson returns Gson data, whatever you pass to it. An application that reads JSON
-                    and YAML with the same fixes needs plain Java fixes, or it
+                <p>A fix can be put together from ready-made steps, called <tooltip term="rule">rules</tooltip>. Each rule
+                    is created for one library, such as Gson, and returns Gson data whatever you pass to it. An application
+                    that reads JSON and YAML with the same fixes writes them without rules, or it
                     <a href="convert-between-formats.topic">converts the data</a>.</p>
             </def>
             <def title="A fix sees one document" id="one-document">
@@ -70,8 +71,8 @@
         </deflist>
     </chapter>
     <chapter title="Where the idea comes from" id="origin">
-        <p>The design is inspired by the ideas of DataFixerUpper: numbered data versions and a chain of fixes between them.
-            You need no knowledge of it to use Datafixers.</p>
+        <p>The design is inspired by DataFixerUpper, a Java library by Mojang: numbered data versions and a chain of fixes
+            between them. You need no knowledge of it to use Datafixers.</p>
     </chapter>
     <seealso>
         <category ref="concepts">

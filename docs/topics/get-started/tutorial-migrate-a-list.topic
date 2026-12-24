@@ -24,6 +24,8 @@
         <p><code>migrateAll</code> opens the list, changes every entry, and builds a new list in the same order.
             <code>migrateEntry</code> reads <code>kind</code> and decides which field to rename. <code>rename</code> is the
             code from part 1 with names as parameters.</p>
+        <p>The <code>&lt;T&gt;</code> says that the list and its entries have the same format, here Gson.
+            <code>createList</code> requires that.</p>
     </chapter>
     <chapter title="Know what the fix leaves alone" id="what-stays">
         <p>Every method has a way out that returns its input. None of these cases loses data or stops the

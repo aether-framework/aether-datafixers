@@ -13,26 +13,38 @@
         <code-block lang="json" src="samples/tutorial/part3/settings-v3.json"/>
     </compare>
     <chapter title="Say which data exists" id="say-which-data-exists">
-        <p>A <tooltip term="rule">rule</tooltip> is a finished step, such as "move these fields into an object". Rules
-            need to know which kinds of data exist at each version. A <tooltip term="schema">schema</tooltip> says that.
-            Create <path>SettingsSchema.java</path>, imports first:</p>
+        <p>A <tooltip term="rule">rule</tooltip> is a finished step, such as "move these fields into an object". Some rules
+            apply to one kind of data only. Before a fix runs its rules, it therefore looks up which kind of data it
+            has.</p>
+        <p>It looks that up in a <tooltip term="schema">schema</tooltip>, the list of the kinds of data that exist at one
+            version. The fix from part 1 has no rules, so it needed no schema. Create <path>SettingsSchema.java</path>,
+            imports first:</p>
         <code-block lang="java" src="regions/tutorial-3-schema-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsSchema.java"/>
         <p>The class names one kind of data, the settings:</p>
         <code-block lang="java" src="regions/tutorial-3-schema.java"/>
-        <p><code>DSL.remainder()</code> stands for data of any shape. The schema therefore lists no fields and checks none,
-            and the same class serves all versions of the editor.</p>
+        <p>Only the line in <code>registerTypes</code> is about your data: it says that settings exist.
+            <code>DSL.remainder()</code> stands for data of any shape, so the schema lists no fields and checks none. That is
+            enough, because the fix looks up the name and not the fields.</p>
+        <p>The rest is the same in every schema class. <code>createTypeRegistry</code> supplies the empty list that the
+            names go into. <code>parent</code> is the schema of the version before, whose names the new schema takes over.
+            One class serves all versions of the editor.</p>
     </chapter>
     <chapter title="Write the fix with rules" id="write-the-fix">
         <p>A fix with rules extends <code>SchemaDataFix</code> instead of implementing <code>DataFix</code>. Create
             <path>SettingsV2ToV3.java</path> with these imports:</p>
         <code-block lang="java" src="regions/tutorial-3-fix-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsV2ToV3.java"/>
-        <p>The name and the versions go to the constructor, and <code>makeRule</code> returns the change:</p>
+        <p>The name and the versions go to the constructor, and <code>makeRule</code> returns the change. Its two parameters
+            are the schemas of version 2 and version 3, which this fix does not need:</p>
         <code-block lang="java" src="regions/tutorial-3-fix.java"/>
-        <p><code>groupFields</code> creates <code>window</code> and moves the two fields into it.
+        <p><code>groupFields</code> creates <code>window</code> and moves the two fields into it. No earlier release wrote a
+            field with that name.
             <code>transformField</code> hands the value of <code>autoSave</code> to your method and stores what the method
             returns. <code>Rules.seq</code> runs both, one after the other.</p>
+        <p>The first argument of both rules is the adapter from part 1. In <code>toBoolean</code>, <code>asString</code> does not throw an exception if the value is no text. Its
+            <code>result()</code> is a Java <code>Optional</code>, which is empty in that case. <code>orElse</code> then
+            supplies an empty text.</p>
         <p>Look at the last line of the <code>switch</code>. A user might have written <code>"sometimes"</code> into the
             file by hand. The method keeps such a value, because a default such as <code>false</code> would delete it
             without telling anyone.</p>
@@ -64,7 +76,8 @@
         <p>Copy the version 2 settings into the file again, but leave out <code>width</code> and <code>autoSave</code>. Run
             <code>Editor</code>. Neither gap is an error.</p>
         <p><code>groupFields</code> moves the fields that are there, so <code>window</code> contains only
-            <code>height</code>. <code>transformField</code> finds no <code>autoSave</code> and adds none. The editor needs its own defaults for such files, as it did before the migration. If a field must exist after
+            <code>height</code>. <code>transformField</code> finds no <code>autoSave</code> and adds none. The editor needs its
+            own defaults for such files, like <code>light</code> for the theme. If a field must exist after
             the migration, <a href="add-a-field.topic">add it in the fix</a>.</p>
     </chapter>
     <seealso>

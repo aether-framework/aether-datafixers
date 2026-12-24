@@ -8,7 +8,7 @@ public final class SettingsV3ToV4 extends SchemaDataFix {
     @Override
     protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.transformField(GsonOps.INSTANCE, "recent",
-                recent -> migrateAll(recent));
+                SettingsV3ToV4::migrateAll);
     }
 
     private static <T> Dynamic<T> migrateAll(Dynamic<T> recent) {

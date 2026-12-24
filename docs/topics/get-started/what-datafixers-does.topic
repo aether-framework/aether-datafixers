@@ -24,12 +24,14 @@
         <p>The first fix knows nothing about <code>window</code>, and the second one never meets
             <code>colorScheme</code>. When version 4 comes, you add a fix from 3 to 4 and leave the other two as they are.
             The number of fixes grows with the changes, not with the combinations of old and new versions.</p>
-        <p>A fix is a small Java class. It can call ready-made steps, such as "rename this field", or change the data
-            with your own code.</p>
+        <p>A fix is a small Java class. It can call ready-made steps such as "rename this field", which are called
+            <tooltip term="rule">rules</tooltip>, or change the data with your own code.</p>
     </chapter>
     <chapter title="What happens to an old file" id="an-old-file">
-        <p>The number that names the form of the data is its <tooltip term="data version">data version</tooltip>. From
-            the stored number and the current one, the <tooltip term="fixer">fixer</tooltip> knows what to do:</p>
+        <p>The number that names the form of the data is its <tooltip term="data version">data version</tooltip>. It is
+            not the number of your release, because it rises only when the format changes. In the editor, both happen to be
+            equal. From the stored number and the current one, the <tooltip term="fixer">fixer</tooltip> knows what to
+            do:</p>
         <table>
             <tr><td>Stored version</td><td>With current version 3</td></tr>
             <tr><td>1</td><td>Both fixes run, one after the other.</td></tr>
@@ -37,10 +39,11 @@
             <tr><td>3</td><td>The settings come back unchanged.</td></tr>
             <tr><td>4</td><td>The call is rejected with an exception.</td></tr>
         </table>
-        <p>The fixer believes the number. It does not look into the data to see whether the number is right. A version 1
-            file that claims to be version 2 skips the first fix, and its theme stays under the old name.</p>
         <p>The last row is a file from the future: somebody went back to an older release. Fixes lead forward only, so no
             fix can help there.</p>
+        <p>In the other rows, the fixer believes the number. It does not look into the data to see whether the number is
+            right. A version 1 file that claims to be version 2 skips the first fix, and its theme stays under the old
+            name.</p>
     </chapter>
     <chapter title="What stays as it was" id="what-stays">
         <p>A fix changes the fields it names. Everything else passes through, including fields that no release of your
@@ -51,11 +54,13 @@
     </chapter>
     <chapter title="What your application does" id="your-application">
         <p>The library works on data in memory, after a parser such as Gson has read it. It opens no file and stores
-            nothing. Three jobs stay with you: read the file, know its version, and save the result with the new version.
-            In the editor, that looks like this:</p>
+            nothing. Three jobs stay with you: read the file, know its version, and save the result with the new version. The
+            editor does the first two in one method, and the caller saves what it returns:</p>
         <code-block lang="java" src="regions/tutorial-2-load.java"/>
-        <p>The call to <code>update</code> in the middle is the migration. The lines around it belong to the application.
-            They are the same for every format change, so you write them once.</p>
+        <p>The call to <code>update</code> is the migration. Before it, <code>storedVersion</code> finds the number in the
+            file, and <code>TaggedDynamic</code> puts the name <code>settings</code> on the data. After it, the method
+            writes the new number into the result. You write these lines once, because they are the same for every format
+            change.</p>
         <p>The data can also be YAML, TOML, or XML, and it can come from a database column instead of a file. The
             rules in a fix are created for the library that parses your data, for example for Gson.
             <a href="choose-a-data-format.topic">Choose that library</a> before you write many of them.</p>
@@ -67,7 +72,7 @@
             <tr><td>Part</td><td>You need it</td></tr>
             <tr><td>Fix</td><td>For each change of the format.</td></tr>
             <tr><td>Bootstrap</td><td>Once, to register the fixes.</td></tr>
-            <tr><td>Schema</td><td>For fixes made of rules.</td></tr>
+            <tr><td>Schema</td><td>For fixes made of rules, to name the kinds of data.</td></tr>
             <tr><td>Codec</td><td>To read data into Java records.</td></tr>
         </table>
         <p>If your application already turns JSON into objects with Gson or Jackson, keep that code. Let the fixer run on the

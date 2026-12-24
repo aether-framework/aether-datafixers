@@ -21,11 +21,17 @@
             <a href="tutorial-rename-a-setting.topic"
                summary="Build the settings of an editor in five parts, from one fix to a test with old files.">Tutorial</a>
             <a href="migrations.topic"
-               summary="Rename, move, split, or convert fields that are already stored.">Change your data</a>
+               summary="Write the fix for a renamed, moved, split, or converted field.">Change your data</a>
             <a href="operate.topic"
                summary="Load and save with a version, use YAML or XML, Spring Boot, or the command line.">Run it in your application</a>
+            <a href="test.topic"
+               summary="Prove that files of every old release still load with the right values.">Test and check</a>
+            <a href="types.topic"
+               summary="Read migrated data into Java records, or write your own codec or rule.">Types, codecs, and optics</a>
             <a href="migration-problems-and-fixes.topic"
                summary="Find out why the data came back unchanged or a fix failed.">Migration problems and fixes</a>
+            <a href="reference.topic"
+               summary="Look up a rule, a message, an option, or a supported version.">Reference</a>
             <a href="choose-your-path.topic"
                summary="Get a short reading list for your situation.">Choose your path</a>
         </primary>

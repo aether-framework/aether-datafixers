@@ -24,9 +24,15 @@ public final class SettingsFile {
     }
 
     public static JsonObject load(Path file) throws IOException {
-        JsonObject settings = JsonParser.parseString(Files.readString(file))
-                .getAsJsonObject();
-        DataVersion stored = storedVersion(settings);
+        JsonObject settings;
+        DataVersion stored;
+        try {
+            settings = JsonParser.parseString(Files.readString(file))
+                    .getAsJsonObject();
+            stored = storedVersion(settings);
+        } catch (RuntimeException e) {
+            throw new IOException("Cannot read the settings in " + file, e);
+        }
         if (stored.compareTo(FIXER.currentVersion()) > 0) {
             throw new IOException(
                     "The settings were saved by a newer version of the editor: "

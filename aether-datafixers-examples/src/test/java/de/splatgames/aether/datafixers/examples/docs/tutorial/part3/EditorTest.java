@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.examples.docs.tutorial.part3;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import org.junit.jupiter.api.Test;
@@ -56,5 +57,18 @@ class EditorTest {
         assertThat(JsonParser.parseString(Files.readString(file)))
                 .isEqualTo(JsonParser.parseString(
                         DocsFiles.text("tutorial/part3/settings-v3.json")));
+    }
+
+    @Test
+    void usesTheDefaultForAFileWithoutATheme() throws Exception {
+        Path file = Files.writeString(
+                directory.resolve("settings.json"), "{\"fontSize\":14}");
+
+        assertThat(DocsFiles.output(() -> Editor.main(new String[]{file.toString()})))
+                .isEqualTo("Theme: light\n");
+        JsonObject saved = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        assertThat(saved.get("fontSize").getAsInt()).isEqualTo(14);
+        assertThat(saved.get("version").getAsInt()).isEqualTo(3);
+        assertThat(saved.has("theme")).isFalse();
     }
 }

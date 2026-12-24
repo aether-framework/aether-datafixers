@@ -5,14 +5,14 @@
        id="tutorial-store-the-version" title="Store the version in the file">
     <link-summary id="summary">Tutorial, part 2: read the data version from the settings file, migrate, write the new version back, and refuse newer files.</link-summary>
     <web-summary rel="summary"/>
-    <p>Write the version into the settings file. On the next start, the editor then knows which fixes the file still needs.
-        The library takes the version as an argument and never writes it.</p>
+    <p>Write the version into the settings file, so that the editor knows which fixes a file still needs. The library
+        takes the version as an argument and never writes it. One run of the editor at the end of this part changes the
+        file like this:</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/tutorial/part2/settings-v1.json"/>
         <code-block lang="json" src="samples/tutorial/part2/settings-v2.json"/>
     </compare>
-    <p>That is the settings file before and after one run at the end of this part. The fix and
-        <code>SettingsMigrations</code> stay as they are. Loading and saving move out of <code>Editor</code>
+    <p>The fix and <code>SettingsMigrations</code> stay as they are. Loading and saving move out of <code>Editor</code>
         into a class of their own, <path>SettingsFile.java</path>.</p>
     <chapter title="Create the fixer once" id="create-the-fixer">
         <p>The new class starts with two constants. The fixer does not change after it is created, so one instance serves
@@ -40,6 +40,8 @@
         <p>The comparison at the start is for people who go back to an older release. Fixes only lead forward, so an old
             program cannot read a newer file. Without the comparison, <code>update</code> would throw an
             <code>IllegalArgumentException</code> about versions, which helps nobody who wants to open the editor.</p>
+        <p>A damaged file ends in an <code>IOException</code> as well. The method does not fall back to default settings,
+            because the next save would then replace a file that someone might still repair.</p>
     </chapter>
     <chapter title="Save the settings" id="save-the-settings">
         <p>The last method writes the object, version included.</p>
@@ -51,15 +53,17 @@
         <p><code>Editor</code> becomes short. Replace the content of the file, imports first:</p>
         <code-block lang="java" src="regions/tutorial-2-editor-imports.java" collapsible="true"
                     collapsed-title="Imports of Editor.java"/>
-        <p>The class only loads, saves, and prints the theme:</p>
+        <p>The class loads, saves, and prints the theme:</p>
         <code-block lang="java" src="regions/tutorial-2-editor.java"/>
+        <p>Someone who never chose a theme has no such field, before the migration and after it. The editor then uses its
+            default, <code>light</code>.</p>
         <p>Run it with <code>settings.json</code>. It prints the theme, and the file looks like version 2 at the start of
             this part:</p>
         <code-block lang="plain text" src="samples/tutorial/part2/output.txt"/>
         <p>Run it again. The output is the same, and so is the file. The stored version equals the current one, so the
             fixer returns the settings without running a fix.</p>
         <p>Then change the version in the file to <code>9</code> and run it once more. The program stops with an
-            <code>IOException</code> and leaves the file alone:</p>
+            <code>IOException</code> and leaves the file alone. The message is:</p>
         <code-block lang="plain text" src="samples/tutorial/part2/newer-message.txt"/>
         <p>Set the version back to <code>2</code> before you go on.</p>
     </chapter>

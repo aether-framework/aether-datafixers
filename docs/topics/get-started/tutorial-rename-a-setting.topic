@@ -18,7 +18,7 @@
     </chapter>
     <chapter title="Give the fix its own file" id="write-the-fix">
         <p>In the quickstart, everything stood in one class. A real project gains one fix with every format change, so
-            each fix gets a class of its own. Create <path>SettingsV1ToV2.java</path> in your source folder, starting with the imports:</p>
+            each fix gets a class of its own. Create <path>SettingsV1ToV2.java</path> in <path>src/main/java</path>, starting with the imports:</p>
         <code-block lang="java" src="regions/tutorial-1-fix-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsV1ToV2.java"/>
         <p>The class implements <code>DataFix</code> for the Gson type <code>JsonElement</code>:</p>
@@ -26,18 +26,21 @@
         <p>The two versions say where the fix belongs: it takes data of version 1 and returns data of version 2.
             <code>apply</code> does the work. <code>get</code> returns <code>null</code> if the field is missing, and the
             fix then returns the settings as they are.</p>
+        <p>A <code>theme</code> that is already there would be replaced. The first release never wrote one, so the fix does
+            not check for it.</p>
         <p><code>remove</code> and <code>set</code> do not change the object that they are called on. Each returns a new
             one, so return the last result.</p>
     </chapter>
     <chapter title="Register the fix" id="register-the-fix">
-        <p>The fixer has to know which fixes exist and for which kind of data. Create
+        <p>The <tooltip term="fixer">fixer</tooltip>, the object that runs the fixes, has to know which ones exist and for
+            which kind of data. Create
             <path>SettingsMigrations.java</path> with these imports:</p>
         <code-block lang="java" src="regions/tutorial-1-migrations-imports.java" collapsible="true"
                     collapsed-title="Imports of SettingsMigrations.java"/>
         <p>The class registers the fix for the settings:</p>
         <code-block lang="java" src="regions/tutorial-1-migrations.java"/>
-        <p><code>SETTINGS</code> is a <tooltip term="type reference">type reference</tooltip>. If the editor later stores
-            projects as well, they get their own name and their own fixes. <code>CURRENT</code> is the version that the
+        <p><code>SETTINGS</code> is a <tooltip term="type reference">type reference</tooltip>, the name of a kind of data. If
+            the editor later stores projects as well, they get their own name and their own fixes. <code>CURRENT</code> is the version that the
             program works with. It rises with every format change.</p>
     </chapter>
     <chapter title="Read the file and migrate it" id="read-the-file">
@@ -49,7 +52,8 @@
         <code-block lang="java" src="regions/tutorial-1-editor.java"/>
         <p>A <code>Dynamic</code> is the parsed JSON together with <code>GsonOps</code>, the adapter that can read and
             change it. <code>TaggedDynamic</code> adds the type reference, and with it the fixer finds the right
-            fixes.</p>
+            fixes. To get the JSON back, <code>current.value()</code> returns the <code>Dynamic</code>, and its own
+            <code>value()</code> returns the JSON.</p>
         <p>Run <code>Editor</code> with <code>settings.json</code> as its only program argument. The path is relative to
             the working directory, which is the project folder in most IDEs. The program prints one line:</p>
         <code-block lang="plain text" src="samples/tutorial/part1/output.txt"/>

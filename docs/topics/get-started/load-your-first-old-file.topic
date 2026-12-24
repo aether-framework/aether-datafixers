@@ -10,11 +10,12 @@
         later and a Maven or Gradle project.</p>
     <procedure title="Migrate the old settings" id="migrate-the-old-settings">
         <step>
-            <p>Add the library and Gson to your build. Gson reads the JSON text.</p>
+            <p>Add the library and Gson to your build. Gson reads the JSON text. With Maven, also set the property
+                <code>maven.compiler.release</code> to <code>%java%</code>, because the default is Java 8.</p>
             <include from="lib.topic" element-id="add-dependencies"/>
         </step>
         <step>
-            <p>Save the following class as <path>LoadOldSettings.java</path> in your source folder.</p>
+            <p>Save the following class as <path>LoadOldSettings.java</path> in <path>src/main/java</path>.</p>
             <code-block lang="java" src="regions/quickstart-load-old-settings.java"/>
         </step>
         <step>
@@ -27,19 +28,26 @@
     <p>The value <code>dark</code> survived under its new name, at the end of the object. The font size is still there
         too, although the <tooltip term="fix">fix</tooltip> never mentions it. What a fix does not touch stays as it was.</p>
     <chapter title="What the class does" id="what-the-class-does">
-        <p>Every project that uses the library needs these three parts:</p>
+        <p>Every project that uses the library needs the first three parts. The last one explains the two wrappers around the
+            data:</p>
         <deflist type="full">
             <def title="RenameThemeField" id="the-fix">
                 <p>This class is the fix. It has a name, the version it starts from, the
                     version it leads to, and one method that changes the data. A <code>theme</code> that is already there would be replaced.</p>
             </def>
             <def title="SettingsMigrations" id="the-bootstrap">
-                <p>This class is the <tooltip term="bootstrap">bootstrap</tooltip>. It registers the fix for data of the type <code>settings</code>. This
-                    fix works without a schema, so <code>registerSchemas</code> stays empty.</p>
+                <p>This class is the <tooltip term="bootstrap">bootstrap</tooltip>. It registers the fix for data of the type <code>settings</code>. The
+                    second method, <code>registerSchemas</code>, stays empty. Only fixes made of ready-made steps need a
+                    <tooltip term="schema">schema</tooltip>.</p>
             </def>
             <def title="fixer.update" id="the-update">
                 <p>This call gets the data, the version it has, and the version you want. It runs the
                     fixes between the two.</p>
+            </def>
+            <def title="Dynamic and TaggedDynamic" id="the-wrappers">
+                <p>A <code>Dynamic</code> holds the JSON and the adapter for Gson. A <code>TaggedDynamic</code> adds the name
+                    <code>settings</code>. In the last line, the first <code>value()</code> takes the name off again, and
+                    the second one returns the JSON.</p>
             </def>
         </deflist>
         <p>The data itself does not say that it is version 1. Here, the class knows it and passes it on. A real program

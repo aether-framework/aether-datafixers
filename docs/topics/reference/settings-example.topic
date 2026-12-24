@@ -24,11 +24,12 @@
             <td><code>SettingsV3ToV4</code></td></tr>
     </table>
     <chapter title="SettingsFile: load and save" id="settings-file">
-        <p>The rest of the editor calls only this class. <code>load</code> reads the version from the file, refuses a file
-            from a newer release, and runs the fixes. Then it sets the new version, so the next <code>save</code> stores
+        <p>The rest of the editor calls only this class. <code>load</code> reads the version from the file and
+            runs the fixes. It reports a file that it cannot read, or one from a newer release, with an
+            <code>IOException</code>. Then it sets the new version, so the next <code>save</code> stores
             both together.</p>
         <code-block lang="java" src="regions/settings-example-file.java"/>
-        <p>If you use the class in another program, change the message for newer files and the version for files that
+        <p>If you use the class in another program, change the messages and the version for files that
             store none. <code>load</code> does not write to the disk. The old file stays until the editor saves. Before
             that first save, <a href="back-up-and-go-back.topic">keep a copy</a> if someone might return to the older
             release.</p>

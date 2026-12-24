@@ -17,9 +17,9 @@
         <primary>
             <title>Start from your task</title>
             <a href="rename-a-field.topic"
-               summary="A field has a new name.">I have one field to change</a>
+               summary="A field has a new name.">I have one field to rename</a>
             <a href="rules-at-a-glance.topic"
-               summary="All ready-made changes in one table.">I know the change, not the rule</a>
+               summary="All ready-made changes in one table.">I have another change</a>
         </primary>
         <misc>
             <links narrow="true">

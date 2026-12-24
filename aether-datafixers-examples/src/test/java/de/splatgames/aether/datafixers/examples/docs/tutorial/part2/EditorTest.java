@@ -22,9 +22,12 @@
 
 package de.splatgames.aether.datafixers.examples.docs.tutorial.part2;
 
+import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,5 +61,27 @@ class EditorTest {
         assertThatThrownBy(() -> SettingsFile.load(newer))
                 .isInstanceOf(IOException.class)
                 .hasMessage(DocsFiles.text("tutorial/part2/newer-message.txt").trim());
+    }
+
+    @Test
+    void usesTheDefaultForAFileWithoutATheme() throws Exception {
+        Path file = Files.writeString(
+                directory.resolve("settings.json"), "{\"fontSize\":14}");
+
+        assertThat(DocsFiles.output(() -> Editor.main(new String[]{file.toString()})))
+                .isEqualTo("Theme: light\n");
+        assertThat(JsonParser.parseString(Files.readString(file)))
+                .isEqualTo(JsonParser.parseString("{\"fontSize\":14,\"version\":2}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "dark", "[1]", "{\"theme\":", "{\"version\":\"two\"}"})
+    void reportsAFileItCannotReadAndKeepsIt(String content) throws Exception {
+        Path file = Files.writeString(directory.resolve("settings.json"), content);
+
+        assertThatThrownBy(() -> Editor.main(new String[]{file.toString()}))
+                .isInstanceOf(IOException.class)
+                .hasMessage("Cannot read the settings in " + file);
+        assertThat(Files.readString(file)).isEqualTo(content);
     }
 }

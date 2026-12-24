@@ -8,11 +8,13 @@
     <p>Add three dependencies: the core, the format adapters, and the library that reads your files. The following block
         is complete for JSON with Gson. You need Java %java% or later.</p>
     <include from="lib.topic" element-id="add-dependencies"/>
-    <p>The core and the adapters bring the API module with them. The quickstart is one class for exactly these three
-        dependencies. If it prints the migrated settings, your build is complete.</p>
+    <p>With Maven, also set the property <code>maven.compiler.release</code> to <code>%java%</code>. Without it, Maven
+        compiles for Java 8 and rejects newer syntax, such as the <code>switch</code> expressions in the tutorial.</p>
+    <p>The core and the adapters bring the API module with them. To test your build, run the class from "Load your first
+        old settings file". It needs exactly these three dependencies.</p>
     <chapter title="Choose the library for your format" id="format-library">
-        <p>The <code>%codec%</code> module contains an adapter for each of the following libraries, but does not pull any of
-            them in. Keep the one that your application already uses, and replace the Gson dependency with it.</p>
+        <p>The library reads your data through an adapter. The <code>%codec%</code> module has one for each of the following
+            libraries, but does not pull any of them in. Keep the one that your application already uses, and replace the Gson dependency with it.</p>
         <table>
             <tr><td>Your data</td><td>Dependency</td><td>Adapter</td></tr>
             <tr><td>JSON, Gson</td><td><code>gson</code></td><td><code>GsonOps</code></td></tr>
@@ -26,8 +28,7 @@
             <code>jackson-dataformat</code> libraries belong to <code>com.fasterxml.jackson.dataformat</code>, and
             <code>snakeyaml</code> to <code>org.yaml</code>. The adapters are built with Jackson %jackson% and SnakeYAML
             %snakeyaml%.</p>
-        <p>If the library is missing at run time, the program stops at the first use of the adapter. For Gson, the
-            message is:</p>
+        <p>If the library is missing at run time, the program stops at the first use of the adapter. The message names a class of that library, for Gson for example:</p>
         <code-block lang="plain text">java.lang.NoClassDefFoundError: com/google/gson/JsonElement</code-block>
         <p>If you are free to choose a format, <a href="choose-a-data-format.topic">compare what each one keeps</a>
             first.</p>
@@ -47,6 +48,11 @@
             <tab title="Gradle" group-key="gradle">
                 <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
     testImplementation("%group%:%testkit%:%version%")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }]]></code-block>
             </tab>
         </tabs>
@@ -54,7 +60,8 @@
     </chapter>
     <chapter title="Set the version once" id="set-the-version-once">
         <p>With more than one or two modules, import <code>%bom%</code>. It sets the version of all Datafixers modules, and
-            you leave the version out of each dependency. It does not manage Gson, Jackson, or SnakeYAML.</p>
+            you leave the version out of each of them. Keep the version of Gson, Jackson, or SnakeYAML in your own
+            build.</p>
         <tabs group="build-tool">
             <tab title="Maven" group-key="maven">
                 <code-block lang="xml" ignore-vars="false"><![CDATA[<dependencyManagement>
@@ -74,6 +81,7 @@
     implementation(platform("%group%:%bom%:%version%"))
     implementation("%group%:%core%")
     implementation("%group%:%codec%")
+    implementation("com.google.code.gson:gson:%gson%")
 }]]></code-block>
             </tab>
         </tabs>
@@ -82,7 +90,9 @@
         <p>The library logs through SLF4J, whose API comes with the core. An application without a logging backend prints
             three lines on the error output when it creates the fixer. The first one is:</p>
         <code-block lang="plain text">SLF4J(W): No SLF4J providers were found.</code-block>
-        <p>The migration works without a backend. The lines disappear when the application has one, such as Logback.</p>
+        <p>The migration works without a backend. The lines disappear when the application has one, such as Logback. A
+            fixer without schemas, like the one in the quickstart, then logs a warning, which
+            <a href="when-you-need-a-schema.topic" anchor="startup-warning">is harmless for fixes without rules</a>.</p>
     </chapter>
     <seealso>
         <category ref="next">
