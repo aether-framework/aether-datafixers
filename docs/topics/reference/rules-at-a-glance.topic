@@ -11,27 +11,30 @@
     <chapter title="Top-level fields" id="top-level-fields">
         <p>These rules take field names. They look only at the top level of the data.</p>
         <table>
-            <tr><td>Rule</td><td>Result</td><td>Field is missing</td><td>Target exists</td>
-                <td>Value of another type</td></tr>
-            <tr><td><code>renameField</code></td><td>The value moves to the new name</td><td>No change</td>
-                <td>Conflict, use a free name</td><td>Moves as it is</td></tr>
+            <tr><td>Rule</td><td>Result</td>
+                <td>Field is missing</td><td>Target exists</td></tr>
+            <tr><td><code>renameField</code></td><td>The value moves to the new name</td>
+                <td>No change</td><td>Conflict, use a free name</td></tr>
             <tr><td><code>renameFields</code></td><td>Several renames, in the order of the map</td>
-                <td>That rename is skipped</td><td>Conflict, use free names</td><td>Moves as it is</td></tr>
-            <tr><td><code>removeField</code></td><td>The field is gone</td><td>No change</td><td>-</td>
-                <td>Removed too</td></tr>
-            <tr><td><code>removeFields</code></td><td>All named fields are gone</td><td>That field is skipped</td>
-                <td>-</td><td>Removed too</td></tr>
-            <tr><td><code>addField</code></td><td>The field with your value</td><td>Added</td>
-                <td>Existing value stays, <code>null</code> too</td><td>Existing value stays</td></tr>
-            <tr><td><code>setField</code></td><td>The field with your value</td><td>Added</td>
-                <td>Overwritten</td><td>Overwritten</td></tr>
+                <td>That rename is skipped</td><td>Conflict, use free names</td></tr>
+            <tr><td><code>removeField</code></td><td>The field is gone</td>
+                <td>No change</td><td>-</td></tr>
+            <tr><td><code>removeFields</code></td><td>All named fields are gone</td>
+                <td>That field is skipped</td><td>-</td></tr>
+            <tr><td><code>addField</code></td><td>The field with your value</td>
+                <td>Added</td><td>Existing value stays, <code>null</code> too</td></tr>
+            <tr><td><code>setField</code></td><td>The field with your value</td>
+                <td>Added</td><td>Overwritten</td></tr>
             <tr><td><code>transformField</code></td><td>What your function returns</td>
-                <td>No change, function not called</td><td>-</td><td>Your function receives it</td></tr>
+                <td>No change, function not called</td><td>-</td></tr>
             <tr><td><code>groupFields</code></td><td>The fields sit in a new object</td>
-                <td>That field is left out</td><td>Conflict, use a free name</td><td>Moves as it is</td></tr>
+                <td>That field is left out</td><td>Conflict, use a free name</td></tr>
             <tr><td><code>flattenField</code></td><td>The fields of the object move to the top level</td>
-                <td>No change</td><td>Nested value wins</td><td>No change if it is no object</td></tr>
+                <td>No change</td><td>Nested value wins</td></tr>
         </table>
+        <p>The type of the value does not matter, with two exceptions. <code>transformField</code> hands your function
+            whatever it finds, also a text where you expect a number. <code>flattenField</code> changes nothing if the
+            value is no object.</p>
         <p>A field with the value <code>null</code> counts as present in every rule. If none of the fields for
             <code>groupFields</code> exists, nothing changes.</p>
         <p>A renamed, moved, or grouped field stands at the end of its object. In <code>renameFields</code>, a later
