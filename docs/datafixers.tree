@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE instance-profile SYSTEM "https://resources.jetbrains.com/writerside/1.0/product-profile.dtd">
 <instance-profile id="datafixers" name="Aether Datafixers" start-page="home.topic">
+    <toc-element toc-title="Get started">
+        <toc-element topic="load-your-first-old-file.topic"/>
+    </toc-element>
+    <toc-element toc-title="Change your data">
+        <toc-element toc-title="How migrations work">
+            <toc-element topic="which-fixes-run.topic"/>
+        </toc-element>
+        <toc-element toc-title="Change fields">
+            <toc-element topic="rename-a-field.topic"/>
+        </toc-element>
+    </toc-element>
     <toc-element toc-title="Reference">
         <toc-element toc-title="Project">
             <toc-element topic="glossary.topic"/>
