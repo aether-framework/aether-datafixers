@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="compute-a-field-from-others" title="Compute a field from other fields">
+    <link-summary id="summary">Fill a field of old data from values that are already there, and leave files alone in which the source is missing or unusable.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Pass a function for the whole object to <code>Rules.ifFieldMissing</code>. The function reads the source field and
+        sets the target. The following fix gives old settings a line height of one and a half times the font size.</p>
+    <code-block lang="java" src="regions/howto-compute-field.java"/>
+    <p>The source field stays, and the computed one is added:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/compute-field-before.json"/>
+        <code-block lang="json" src="samples/howto/compute-field-after.json"/>
+    </compare>
+    <p>The rule checks for <code>lineHeight</code> first. A file that already has one keeps it, even if it does not match
+        the formula.</p>
+    <chapter title="Compute from two fields" id="compute-from-two-fields">
+        <p>With more than one source, read all of them before you set anything. If one is missing, return the settings
+            unchanged.</p>
+        <code-block lang="java" src="regions/howto-fields-compute-two.java"/>
+        <p>For a window that is wider than high, the layout is <code>wide</code>:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/fields/layout-before.json"/>
+            <code-block lang="json" src="samples/howto/fields/layout-after.json"/>
+        </compare>
+        <p>The type parameter <code>T</code> of the two methods stands for the data format.
+            <a href="transform-a-value.topic" anchor="typed-helper">Give the function a type</a> explains why it is
+            needed.</p>
+    </chapter>
+    <chapter title="Know what happens to incomplete files" id="incomplete-files">
+        <p>For the line height, these are the results when the source is not a usable number.</p>
+        <table>
+            <tr><td>The old file has</td><td>Result</td></tr>
+            <tr><td>No <code>fontSize</code></td><td>Nothing changes, no line height appears.</td></tr>
+            <tr><td><code>"fontSize": "large"</code></td><td>Nothing changes.</td></tr>
+            <tr><td><code>"lineHeight": 30</code></td><td>Stays <code>30</code>.</td></tr>
+            <tr><td><code>"lineHeight": null</code></td><td>Stays <code>null</code>, the field exists.</td></tr>
+        </table>
+        <p>Your program therefore needs a fallback when it reads a file without a line height. If every file must have the
+            field, <a href="add-a-field.topic">add a fixed default</a> with a second rule after this one.</p>
+    </chapter>
+    <chapter title="Freeze the formula" id="freeze-the-formula">
+        <p>Write the calculation into the fix, as the example does. If the fix calls a method of your program, a later
+            change of that method also changes how old files are migrated. Two files of the same age would then get
+            different values in different releases.</p>
+        <p>To check the result, run the fix on a file with a known font size and compare the number with your own
+            calculation.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="split-and-merge-fields.topic">Split and merge fields</a>
+            <a href="apply-a-rule-conditionally.topic">Apply a rule only when a condition holds</a>
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+        </category>
+    </seealso>
+</topic>

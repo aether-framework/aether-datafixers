@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="transform-a-value" title="Transform a value">
+    <link-summary id="summary">Convert a stored value with your own Java function, keep values the function cannot handle, and write a typed helper for whole objects.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use <code>Rules.transformField</code> and pass a Java function. It receives the old value and returns the one to
+        store. The following fix turns a zoom in percent into a factor.</p>
+    <code-block lang="java" src="regions/howto-transform-value.java"/>
+    <p>The field keeps its name and its place in the object:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/transform-value-before.json"/>
+        <code-block lang="json" src="samples/howto/transform-value-after.json"/>
+    </compare>
+    <p>If a file has no <code>zoom</code>, the function is not called and nothing changes.</p>
+    <chapter title="Keep a value you cannot convert" id="keep-unexpected-values">
+        <p>The file can contain anything, so <code>asDouble</code> returns a result with either a number or an error. An editor might have stored <code>"fit"</code> to fit the page
+            to the window. The fix leaves such a value alone:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/transform-value-unexpected-before.json"/>
+            <code-block lang="json" src="samples/howto/transform-value-unexpected-after.json"/>
+        </compare>
+        <p>It is tempting to write <code>zoom.asDouble().result().orElse(100.0)</code> instead. The code gets shorter, but
+            <code>"fit"</code> then becomes 1.0. The migration reports no problem, and the original value is gone.</p>
+        <p>Use a default only if it is right for every value that is not a number.</p>
+    </chapter>
+    <chapter title="Give the function a type" id="typed-helper">
+        <p>The function receives a <code>Dynamic&lt;?&gt;</code>. The question mark means that the compiler does not know
+            the data format. You can read a value and create another one, but
+            <code>settings.set("theme", settings.createString("dark"))</code> does not compile. The compiler cannot tell
+            that both sides have the same format.</p>
+        <p>Move the work into a method with a type parameter. Inside it, the format has a name, <code>T</code>, and all
+            methods of <code>Dynamic</code> are available.</p>
+        <code-block lang="java" src="regions/howto-fields-typed-helper.java"/>
+        <p>Here, <code>Rules.dynamicTransform</code> passes the whole object to the function, not a single field. The
+            first argument is a name for the rule. One old value becomes two fields:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/fields/contrast-before.json"/>
+            <code-block lang="json" src="samples/howto/fields/contrast-after.json"/>
+        </compare>
+        <p>With the whole object, a missing field is your responsibility. The method <code>getOptional</code> is empty for
+            it, and the helper returns the settings unchanged. A theme that is a number ends the same way.</p>
+    </chapter>
+    <chapter title="Run the function once" id="run-once">
+        <p>Dividing by 100 is right once and wrong twice. The function cannot see whether 1.25 is a factor or a small
+            percentage. The version protects you: a file at version 2 does not go through this fix again. That works only
+            if your program <a href="where-the-version-lives.topic">stores the version</a> together with the changed
+            data.</p>
+        <p>To check the function, print the zoom of a migrated file. Then store the file, load it a second time, and make
+            sure that the value is still the same.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-the-type-of-a-value.topic">Change the type of a value</a>
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>
+        </category>
+        <category ref="concepts">
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>
+        </category>
+    </seealso>
+</topic>

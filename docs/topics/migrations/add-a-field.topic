@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="add-a-field" title="Add a field">
+    <link-summary id="summary">Add a field to stored data with a default that keeps old files working as before, and leave existing values alone.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use <code>Rules.addField</code> in a fix. It adds the field to data that does not have it and keeps the value of
+        data that does. The following fix gives old editor settings a language.</p>
+    <code-block lang="java" src="regions/howto-add-field.java"/>
+    <p>The <tooltip term="rule">rule</tooltip> needs the default as data, so the text <code>en</code> is wrapped as a Gson
+        value. The field is added at the end of the object:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/add-field-before.json"/>
+        <code-block lang="json" src="samples/howto/add-field-after.json"/>
+    </compare>
+    <chapter title="Choose the default for old files" id="choose-the-default">
+        <p>The default of a fix answers one question: how did the program behave before the field existed? If the old
+            editor was always in English, the right value for old files is <code>en</code>. That stays true even if a
+            fresh installation starts in the language of the system.</p>
+        <p>So do not take the value from a constant that your program uses for fresh files. Such a constant changes one
+            day, and the fix would then change with it. Write the value into the fix.</p>
+    </chapter>
+    <chapter title="Add an object or a list" id="add-an-object">
+        <p>A default can be any JSON value. For more than a single value, parsing a short text is the most readable
+            way.</p>
+        <code-block lang="java" src="regions/howto-fields-add-object.java"/>
+        <p>Every file gets its own copy of the object:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/fields/add-object-before.json"/>
+            <code-block lang="json" src="samples/howto/fields/add-object-after.json"/>
+        </compare>
+        <p>To add a field inside an object that already exists, use <code>addFieldAt</code> with a path, as in
+            <a href="change-nested-data.topic">Change nested data</a>.</p>
+    </chapter>
+    <chapter title="Know which files stay as they are" id="existing-values">
+        <p>The rule asks only whether the field is there. What it holds does not matter.</p>
+        <table>
+            <tr><td>The old file has</td><td>Result</td></tr>
+            <tr><td><code>"language": "de"</code></td><td>The value <code>de</code> stays.</td></tr>
+            <tr><td><code>"language": null</code></td><td>The value stays <code>null</code>.</td></tr>
+            <tr><td><code>"language": 7</code></td><td>The value stays <code>7</code>.</td></tr>
+            <tr><td><code>"Language": "de"</code></td><td><code>language</code> is added next to it.</td></tr>
+        </table>
+        <p>To write the value in every case, use <code>Rules.setField</code> with the same arguments. It replaces what
+            was there, including a choice that someone made on purpose.</p>
+        <p>To see the effect, <a href="rename-a-field.topic" anchor="check-the-result">run the fix and print the
+            result</a> for one file with the field and one without it.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="compute-a-field-from-others.topic">Compute a field from other fields</a>
+            <a href="rename-many-fields.topic">Change many fields in one fix</a>
+        </category>
+        <category ref="concepts">
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>
+        </category>
+    </seealso>
+</topic>

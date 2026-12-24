@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="rename-many-fields" title="Change many fields in one fix">
+    <link-summary id="summary">Rename, remove, and add several fields of the same object in one fix with a batch, and swap two names without losing a value.</link-summary>
+    <web-summary rel="summary"/>
+    <p>When a release changes several fields of the same object, put the changes into one
+        <code>Rules.batch</code>. The batch runs its operations from top to bottom, and each one sees the result of the
+        one before.</p>
+    <code-block lang="java" src="regions/howto-batch.java"/>
+    <p>One old settings file goes through all four operations:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/batch-before.json"/>
+        <code-block lang="json" src="samples/howto/batch-after.json"/>
+    </compare>
+    <p>An operation that finds nothing to do is skipped, and the others still run. A file without
+        <code>colorScheme</code> gets its new font name and its language all the same.</p>
+    <chapter title="Pick the operation" id="pick-the-operation">
+        <p>A batch works on the fields at the top level of the data. It has five kinds of operations.</p>
+        <table>
+            <tr><td>Operation</td><td>What it does</td></tr>
+            <tr><td><code>rename</code></td><td>Moves the value to another name</td></tr>
+            <tr><td><code>remove</code></td><td>Deletes the field</td></tr>
+            <tr><td><code>addIfMissing</code></td><td>Adds a field, keeps an existing one</td></tr>
+            <tr><td><code>set</code></td><td>Writes a field, replaces an existing one</td></tr>
+            <tr><td><code>transform</code></td><td>Replaces the value if the field exists</td></tr>
+        </table>
+        <p>The functions you pass to <code>addIfMissing</code> and <code>set</code> receive the whole object as the
+            earlier operations left it. In the example, <code>current</code> already has <code>theme</code> and no
+            <code>colorScheme</code>. The function for <code>transform</code> receives only the value of its field.</p>
+    </chapter>
+    <chapter title="Rename and nothing else" id="rename-only">
+        <p>For a plain list of names, pass a map to <code>Rules.renameFields</code>.</p>
+        <code-block lang="java" src="regions/howto-rename-fields.java"/>
+        <p>The names are applied in the order of the map. A <code>LinkedHashMap</code> keeps the order in which you wrote
+            them. To delete several fields, <a href="remove-a-field.topic">remove them in one rule</a>.</p>
+    </chapter>
+    <chapter title="Swap two names" id="swap-two-names">
+        <p>Suppose the editor stored its two colors under each other's name. Two renames in a row do not repair that,
+            because the first one meets a name that is still in use. Park one value under a name that no file has.</p>
+        <code-block lang="java" src="regions/howto-fields-swap.java"/>
+        <p>Both colors end up where they belong:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/fields/swap-before.json"/>
+            <code-block lang="json" src="samples/howto/fields/swap-after.json"/>
+        </compare>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Test the fix with two files: one that has all the fields, and one that lacks some of them. The second file
+            shows whether an operation relies on a field that is not always there.
+            <a href="test-a-single-fix.topic">Test a single fix</a> has the code for it.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-nested-data.topic">Change nested data</a>
+            <a href="combine-rules.topic">Combine several rules</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>
