@@ -11,9 +11,6 @@
     de.splatgames.aether.datafixers.cli.AetherCli \
     migrate --bootstrap com.example.editor.SettingsMigrations \
     --type settings --to 4 anna.json</code-block>
-    <p>Options and files can stand in any order after the command. An argument <code>@FILE</code> is replaced by the content of that text
-        file. Every command knows <code>--help</code>. For the version of the tool, use <code>--version</code> without a
-        command.</p>
     <chapter title="Options of migrate and validate" id="common-options">
         <p>Both commands need one or more files and the three required options.</p>
         <table>
@@ -88,6 +85,11 @@
             <a href="%api%/de/splatgames/aether/datafixers/cli/format/FormatHandler.html"><code>FormatHandler</code></a>
             and register it as a Java service on the class path. Its name must differ from the six names in the
             table.</p>
+    </chapter>
+    <chapter title="Order of the arguments" id="arguments">
+        <p>Options and files can stand in any order after the command. An argument <code>@FILE</code> is replaced by the content of that text
+            file. Every command knows <code>--help</code>. For the version of the tool, use <code>--version</code> without a
+            command.</p>
     </chapter>
     <chapter title="Limits" id="limits">
         <p>Input files are read as UTF-8 and can have up to 100 megabytes. A byte order mark at the start is accepted and not
