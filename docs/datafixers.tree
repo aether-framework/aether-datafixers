@@ -1,19 +1,157 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE instance-profile SYSTEM "https://resources.jetbrains.com/writerside/1.0/product-profile.dtd">
 <instance-profile id="datafixers" name="Aether Datafixers" start-page="home.topic">
-    <toc-element toc-title="Get started">
+    <toc-element topic="home.topic" toc-title="Get started">
+        <toc-element topic="what-datafixers-does.topic"/>
+        <toc-element topic="when-to-use-datafixers.topic"/>
+        <toc-element topic="install.topic"/>
         <toc-element topic="load-your-first-old-file.topic"/>
+        <toc-element toc-title="Tutorial">
+            <toc-element topic="tutorial-rename-a-setting.topic"/>
+            <toc-element topic="tutorial-store-the-version.topic"/>
+            <toc-element topic="tutorial-group-settings.topic"/>
+            <toc-element topic="tutorial-migrate-a-list.topic"/>
+            <toc-element topic="tutorial-test-old-files.topic"/>
+        </toc-element>
+        <toc-element topic="choose-your-path.topic"/>
     </toc-element>
-    <toc-element toc-title="Change your data">
+    <toc-element topic="migrations.topic">
         <toc-element toc-title="How migrations work">
+            <toc-element topic="how-a-migration-runs.topic"/>
+            <toc-element topic="data-types-and-versions.topic"/>
+            <toc-element topic="version-numbers.topic"/>
             <toc-element topic="which-fixes-run.topic"/>
+            <toc-element topic="missing-and-unexpected-values.topic"/>
+            <toc-element topic="when-a-fix-fails.topic"/>
+            <toc-element topic="when-you-need-a-schema.topic"/>
+            <toc-element topic="register-schemas-and-fixes.topic"/>
         </toc-element>
         <toc-element toc-title="Change fields">
+            <toc-element topic="add-a-field.topic"/>
             <toc-element topic="rename-a-field.topic"/>
+            <toc-element topic="rename-many-fields.topic"/>
+            <toc-element topic="remove-a-field.topic"/>
+            <toc-element topic="change-the-type-of-a-value.topic"/>
+            <toc-element topic="transform-a-value.topic"/>
+            <toc-element topic="compute-a-field-from-others.topic"/>
+            <toc-element topic="write-a-fix-without-rules.topic"/>
+        </toc-element>
+        <toc-element toc-title="Change the structure">
+            <toc-element topic="how-rules-work.topic"/>
+            <toc-element topic="move-a-field.topic"/>
+            <toc-element topic="group-and-flatten-fields.topic"/>
+            <toc-element topic="split-and-merge-fields.topic"/>
+            <toc-element topic="change-nested-data.topic"/>
+            <toc-element topic="change-every-list-entry.topic"/>
+            <toc-element topic="migrate-entries-by-kind.topic"/>
+        </toc-element>
+        <toc-element toc-title="Combine rules">
+            <toc-element topic="combine-rules.topic"/>
+            <toc-element topic="apply-a-rule-conditionally.topic"/>
+        </toc-element>
+        <toc-element topic="migration-problems-and-fixes.topic"/>
+    </toc-element>
+    <toc-element topic="operate.topic">
+        <toc-element toc-title="Versions in your application">
+            <toc-element topic="where-the-version-lives.topic"/>
+            <toc-element topic="start-with-existing-data.topic"/>
+            <toc-element topic="migrate-on-load.topic"/>
+            <toc-element topic="migrate-many-files.topic"/>
+        </toc-element>
+        <toc-element toc-title="Release and maintain">
+            <toc-element topic="rules-for-released-fixes.topic"/>
+            <toc-element topic="back-up-and-go-back.topic"/>
+            <toc-element topic="roll-out-a-new-version.topic"/>
+            <toc-element topic="retire-old-versions.topic"/>
+            <toc-element topic="time-and-memory.topic"/>
+            <toc-element topic="share-a-fixer-between-threads.topic"/>
+            <toc-element topic="migrate-untrusted-data.topic"/>
+        </toc-element>
+        <toc-element toc-title="Data formats">
+            <toc-element topic="choose-a-data-format.topic"/>
+            <toc-element topic="migrate-json-with-gson.topic"/>
+            <toc-element topic="migrate-json-with-jackson.topic"/>
+            <toc-element topic="migrate-yaml-with-snakeyaml.topic"/>
+            <toc-element topic="migrate-yaml-with-jackson.topic"/>
+            <toc-element topic="migrate-toml.topic"/>
+            <toc-element topic="migrate-xml.topic"/>
+            <toc-element topic="convert-between-formats.topic"/>
+        </toc-element>
+        <toc-element toc-title="Spring Boot">
+            <toc-element topic="set-up-spring-boot.topic"/>
+            <toc-element topic="migrate-documents-in-a-service.topic"/>
+            <toc-element topic="use-several-domains.topic"/>
+            <toc-element topic="check-migrations-with-actuator.topic"/>
+            <toc-element topic="measure-migrations.topic"/>
+            <toc-element topic="spring-boot-problems-and-fixes.topic"/>
+        </toc-element>
+        <toc-element toc-title="Command line">
+            <toc-element topic="set-up-the-command-line-tool.topic"/>
+            <toc-element topic="migrate-files-from-the-command-line.topic"/>
+            <toc-element topic="find-files-with-old-data.topic"/>
+            <toc-element topic="check-files-in-a-pipeline.topic"/>
+            <toc-element topic="command-line-problems-and-fixes.topic"/>
         </toc-element>
     </toc-element>
-    <toc-element toc-title="Reference">
+    <toc-element topic="test.topic">
+        <toc-element toc-title="Test migrations">
+            <toc-element topic="what-to-test.topic"/>
+            <toc-element topic="test-a-single-fix.topic"/>
+            <toc-element topic="test-old-files.topic"/>
+            <toc-element topic="build-test-data.topic"/>
+            <toc-element topic="testkit-assertions.topic"/>
+        </toc-element>
+        <toc-element toc-title="Look inside a migration">
+            <toc-element topic="see-what-a-migration-did.topic"/>
+            <toc-element topic="log-a-migration.topic"/>
+        </toc-element>
+        <toc-element toc-title="Check schemas">
+            <toc-element topic="compare-two-schemas.topic"/>
+            <toc-element topic="find-changes-without-a-fix.topic"/>
+            <toc-element topic="check-schemas-in-the-build.topic"/>
+        </toc-element>
+        <toc-element topic="test-problems-and-fixes.topic"/>
+    </toc-element>
+    <toc-element topic="types.topic">
+        <toc-element toc-title="Schemas">
+            <toc-element topic="schemas-and-types.topic"/>
+            <toc-element topic="describe-a-type.topic"/>
+            <toc-element topic="reuse-types-of-the-previous-version.topic"/>
+        </toc-element>
+        <toc-element toc-title="Codecs">
+            <toc-element topic="how-codecs-work.topic"/>
+            <toc-element topic="read-data-into-a-record.topic"/>
+            <toc-element topic="write-a-codec.topic"/>
+            <toc-element topic="results-and-errors.topic"/>
+        </toc-element>
+        <toc-element toc-title="Optics and extensions">
+            <toc-element topic="reach-nested-values.topic"/>
+            <toc-element topic="optics-in-short.topic"/>
+            <toc-element topic="optics-and-composition.topic"/>
+            <toc-element topic="write-your-own-rule.topic"/>
+            <toc-element topic="support-another-format.topic"/>
+        </toc-element>
+    </toc-element>
+    <toc-element topic="reference.topic">
+        <toc-element toc-title="Library">
+            <toc-element topic="rules-at-a-glance.topic"/>
+            <toc-element topic="dynamic-operations.topic"/>
+            <toc-element topic="built-in-codecs.topic"/>
+            <toc-element topic="format-adapters-compared.topic"/>
+            <toc-element topic="exceptions-and-messages.topic"/>
+            <toc-element topic="limits-and-defaults.topic"/>
+        </toc-element>
+        <toc-element toc-title="Tools">
+            <toc-element topic="spring-boot-properties.topic"/>
+            <toc-element topic="actuator-and-metrics-output.topic"/>
+            <toc-element topic="command-line-options.topic"/>
+            <toc-element topic="exit-codes-and-output.topic"/>
+            <toc-element topic="schema-check-codes.topic"/>
+        </toc-element>
         <toc-element toc-title="Project">
+            <toc-element topic="modules-and-versions.topic"/>
+            <toc-element topic="upgrade-from-0-5.topic"/>
+            <toc-element topic="settings-example.topic"/>
             <toc-element topic="glossary.topic"/>
         </toc-element>
     </toc-element>
