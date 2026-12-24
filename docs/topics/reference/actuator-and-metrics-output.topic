@@ -14,8 +14,11 @@
         <tr><td><code>GET /actuator/info</code></td><td>The entry <code>aether-datafixers</code> among others</td></tr>
         <tr><td><code>GET /actuator/metrics/METER</code></td><td>One meter</td></tr>
     </table>
-    <p>Each of them must be <a href="check-migrations-with-actuator.topic">exposed in the configuration</a>. The examples
-        come from an application with one bootstrap, whose domain is called <code>default</code>.</p>
+    <p><code>health</code> is exposed by default, but <code>/actuator/health/dataFixer</code> answers with 404 until
+        <code>management.endpoint.health.show-details</code> allows details. Add <code>datafixers</code>,
+        <code>info</code>, and <code>metrics</code> to
+        <a href="check-migrations-with-actuator.topic" anchor="expose-the-endpoint">the exposed endpoints</a>.</p>
+    <p>The examples come from an application with one bootstrap, whose domain is called <code>default</code>.</p>
     <chapter title="All domains" id="all-domains">
         <p><code>GET /actuator/datafixers</code> has one entry per domain. The order of the domains is not fixed.</p>
         <code-block lang="json" src="samples/spring/endpoint.json"/>
@@ -31,15 +34,19 @@
             <tr><td>Field</td><td>Meaning</td></tr>
             <tr><td><code>currentVersion</code></td><td>Version to which <code>toLatest()</code> migrates</td></tr>
             <tr><td><code>status</code></td><td><code>UP</code> if the fixer exists, also after failed migrations</td></tr>
+            <tr><td><code>error</code></td><td>Message if the fixer does not answer, with <code>status</code>
+                <code>DOWN</code> and <code>currentVersion</code> -1</td></tr>
             <tr><td><code>lastDiagnostics.durationMs</code></td><td>Whole milliseconds, so a fast migration shows 0</td></tr>
             <tr><td><code>lastDiagnostics.fixCount</code></td><td>Number of fixes that ran</td></tr>
-            <tr><td><code>fieldOperations.type</code></td><td>Kind of change, such as <code>RENAME</code></td></tr>
+            <tr><td><code>fieldOperations.type</code></td><td>What the rule is made to do, such as
+                <code>RENAME</code>, even if the document had no such field</td></tr>
             <tr><td><code>fieldOperations.target</code></td><td>New name or place, <code>null</code> if the operation has
                 none</td></tr>
         </table>
     </chapter>
     <chapter title="Health and info" id="health-and-info">
-        <p><code>GET /actuator/health/dataFixer</code> lists each domain with two flat keys. In
+        <p><code>GET /actuator/health/dataFixer</code> has two keys per domain, <code>NAME.status</code> and
+            <code>NAME.currentVersion</code>. In
             <code>GET /actuator/health</code>, the same object stands under <code>components.dataFixer</code>.</p>
         <code-block lang="json" src="samples/spring/health.json"/>
         <p><code>GET /actuator/info</code> contains the same versions in another shape:</p>
@@ -70,16 +77,22 @@
             <tr><td><code>unknown_error</code></td><td>Everything else, such as the <code>IllegalArgumentException</code> for a
                 wrong version range</td></tr>
         </table>
+        <p>An exception inside a fix always arrives as a <code>FixException</code>, whatever the fix threw. In practice, expect
+            <code>fix_error</code> and <code>unknown_error</code>.</p>
     </chapter>
     <chapter title="Prometheus names" id="prometheus-names">
         <p>The Prometheus registry of Micrometer changes the names. The common prefix is
             <code>aether_datafixers_migrations</code>.</p>
         <table>
-            <tr><td>Meter</td><td>Series after the prefix</td></tr>
-            <tr><td><code>.success</code></td><td><code>_success_total</code></td></tr>
-            <tr><td><code>.failure</code></td><td><code>_failure_total</code></td></tr>
-            <tr><td><code>.duration</code></td><td><code>_duration_seconds_count</code>, <code>_sum</code>, <code>_max</code></td></tr>
-            <tr><td><code>.version.span</code></td><td><code>_version_span_count</code>, <code>_sum</code>, <code>_max</code></td></tr>
+            <tr><td>Series after the prefix</td><td>Meter</td></tr>
+            <tr><td><code>_success_total</code></td><td><code>.success</code></td></tr>
+            <tr><td><code>_failure_total</code></td><td><code>.failure</code></td></tr>
+            <tr><td><code>_duration_seconds_count</code></td><td><code>.duration</code></td></tr>
+            <tr><td><code>_duration_seconds_sum</code></td><td><code>.duration</code></td></tr>
+            <tr><td><code>_duration_seconds_max</code></td><td><code>.duration</code></td></tr>
+            <tr><td><code>_version_span_count</code></td><td><code>.version.span</code></td></tr>
+            <tr><td><code>_version_span_sum</code></td><td><code>.version.span</code></td></tr>
+            <tr><td><code>_version_span_max</code></td><td><code>.version.span</code></td></tr>
         </table>
         <p>Series that end in <code>_bucket</code> exist only with
             <a href="measure-migrations.topic" anchor="measure-the-duration">a histogram for the duration</a>.</p>

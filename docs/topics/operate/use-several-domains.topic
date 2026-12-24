@@ -7,7 +7,7 @@
     <web-summary rel="summary"/>
     <p>Use one domain for each kind of data that has its own version number. Declare one
         <code>AetherDataFixer</code> bean per domain and name the domain in every migration. Here, settings are at version 2
-        and profiles at version 5:</p>
+        and profiles at version 5, in which <code>mail</code> became <code>email</code>:</p>
     <compare type="top-bottom" first-title="Profile, version 4" second-title="Profile, version 5">
         <code-block lang="json" src="samples/spring/profile-before.json"/>
         <code-block lang="json" src="samples/spring/profile-after.json"/>
@@ -16,9 +16,12 @@
         <code>settings</code> and <code>profile</code> if both share one version number. Split them when they are released
         or stored independently.</p>
     <chapter title="Declare one fixer per domain" id="declare-the-fixers">
-        <p>Both bootstraps are beans, and each fixer bean names its domain. <code>createQualifiedFixer</code> is a static
-            method of <code>DataFixerAutoConfiguration</code>. It creates the fixer and makes the domain known to
-            <code>MigrationService</code>.</p>
+        <p><code>ProfileMigrations</code> is a bootstrap like
+            <a href="set-up-spring-boot.topic" anchor="current-version">the one for the settings</a>, with the version
+            numbers 4 and 5. Both bootstraps are beans, and each fixer bean names its domain.</p>
+        <p><code>createQualifiedFixer</code> is a static method of <code>DataFixerAutoConfiguration</code>, which the sample
+            imports. It creates the fixer and makes the domain known to <code>MigrationService</code>. The properties and the
+            registry are beans of the starter, so you only add them as parameters.</p>
         <code-block lang="java" src="regions/spring-domains.java"/>
         <p>The bootstrap beans alone are not enough. With two of them and no fixer bean, the starter creates neither a fixer
             nor a <code>MigrationService</code>, and logs a warning.</p>
@@ -26,18 +29,18 @@
             only once. A second fixer with the same name stops the start.</p>
     </chapter>
     <chapter title="Name the domain in the migration" id="name-the-domain">
-        <p>Add <code>usingDomain</code> to the call. <code>ProfileMigrations</code> is a bootstrap like that of
-            the settings, with the version numbers 4 and 5.</p>
+        <p>Add <code>usingDomain</code> to the call:</p>
         <code-block lang="java" src="regions/spring-use-domain.java"/>
         <p>In this setup, no domain is called <code>default</code>. A migration without <code>usingDomain</code> ends with an
             exception that lists the names you have:</p>
         <code-block lang="plain text">Unknown domain: 'default'. Available domains: [settings, profile]</code-block>
-        <p>The same holds for <code>getCurrentVersion()</code>. Pass the name:
+        <p><code>getCurrentVersion()</code> without a name throws an exception as well. Pass the name:
             <code>getCurrentVersion("profile")</code>.</p>
     </chapter>
     <chapter title="Check both domains" id="check-both-domains">
-        <p>In a test, ask the service for its domains and versions, then migrate one old document per domain and compare the
-            data. <code>getAvailableDomains()</code> must return <code>settings</code> and <code>profile</code>.</p>
+        <p>This test asks for the domains and their versions, then migrates one old profile and compares the data. Add the
+            same for the settings:</p>
+        <code-block lang="java" src="regions/spring-domains-test.java"/>
         <p>Compare the data and not only <code>isSuccess()</code>. If you migrate a profile with the domain
             <code>settings</code> and a version that this domain knows, no fix matches the type. The call succeeds, and the
             profile comes back unchanged.</p>

@@ -44,9 +44,9 @@ class SettingsMigrationTest {
 
     @Test
     void renamesTheColorScheme() {
-        JsonObject old = JsonParser
-                .parseString("{\"colorScheme\":\"dark\",\"fontSize\":14}")
-                .getAsJsonObject();
+        JsonObject old = JsonParser.parseString("""
+                {"colorScheme":"dark","fontSize":14,"language":"en"}
+                """).getAsJsonObject();
 
         MigrationResult result = migrations
                 .migrate(new TaggedDynamic(SettingsMigrations.SETTINGS,
@@ -56,7 +56,8 @@ class SettingsMigrationTest {
                 .execute();
 
         assertThat(result.getData().value().value())
-                .hasToString("{\"fontSize\":14,\"theme\":\"dark\"}");
+                .hasToString("""
+                        {"fontSize":14,"language":"en","theme":"dark"}""");
     }
 }
 // @end
