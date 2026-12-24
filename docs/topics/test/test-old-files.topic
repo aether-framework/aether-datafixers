@@ -45,13 +45,14 @@
         <p>Never let the test write the expected files itself. It would accept every mistake as the new truth. An
             expected file changes when you add a data version. If it changes without one, a fix behaves
             differently for files that are still old.</p>
-        <p>Some results look wrong and are right. Somebody typed <code>sometimes</code> into the settings of version 2. The
-            fix knows only <code>on</code> and <code>off</code>, so it keeps the text:</p>
-        <compare type="top-bottom" first-title="Saved by version 2" second-title="Expected in version 4">
-            <code-block lang="json" src="samples/howto/old-settings/saved/v2-auto-save-by-hand.json"/>
-            <code-block lang="json" src="samples/howto/old-settings/expected/v2-auto-save-by-hand.json"/>
+        <p>Some results look incomplete and are right. After its first start, version 1 had stored nothing but the size of the
+            window:</p>
+        <compare type="top-bottom" first-title="Saved by version 1" second-title="Expected in version 4">
+            <code-block lang="json" src="samples/howto/old-settings/saved/v1-first-start.json"/>
+            <code-block lang="json" src="samples/howto/old-settings/expected/v1-first-start.json"/>
         </compare>
-        <p>The expected file records that decision. Whoever changes the fix later sees it in the failing test.</p>
+        <p>No fix adds a theme here, so the code that reads the settings must have a default for it. The expected file records
+            that decision. Whoever changes a fix later sees it in the failing test.</p>
     </chapter>
     <chapter title="Notice a version without a file" id="every-version">
         <p>A new data version needs a new file in the folder. One more test in the same class fails if the current version
@@ -60,11 +61,12 @@
         <p>So each release adds the file that the next release has to load.</p>
     </chapter>
     <chapter title="Load the result a second time" id="second-load">
-        <p>A file is opened more than once. If the new version is not written back, the same fixes run again on data
-            that is already new. This test saves the loaded settings and loads them again:</p>
+        <p>A file is opened more than once, and the second load must change nothing. This test saves the loaded settings and
+            loads them again:</p>
         <code-block lang="java" src="regions/howto-old-files-twice.java"/>
-        <p>It also finds a field that your own save method drops. If it fails, look at
-            <a href="where-the-version-lives.topic">where the version lives</a> first.</p>
+        <p>It finds a field that your save method drops, and data that changes again although it is already new. If the version
+            is missing in the saved file, read <a href="where-the-version-lives.topic">where the version lives</a>. The
+            expected files contain the version, so the first test notices that too.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

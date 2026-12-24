@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="find-changes-without-a-fix" title="Find changes without a fix">
+    <link-summary id="summary">Compare your schemas with the registered fixes in a test and list every changed type that has no fix for that step.</link-summary>
+    <web-summary rel="summary"/>
+    <p><code>MigrationAnalyzer</code> compares your <tooltip term="schema">schemas</tooltip> with your registered fixes and lists
+        each changed type without a fix. This JUnit test fails if the <code>settings</code> changed and nobody wrote one.</p>
+    <code-block lang="java" src="regions/howto-test-coverage.java"/>
+    <p>Here, <code>migrations</code> is the <tooltip term="bootstrap">bootstrap</tooltip> of your application, and the numbers
+        are your first and your current data version. The test needs the module <code>%schema-tools%</code> and AssertJ.
+        <a href="compare-two-schemas.topic" anchor="add-the-schema-tools">Add the module</a> in the test scope.</p>
+    <chapter title="Print the gaps" id="print-the-gaps">
+        <p>For a look at all types at once, print the list. The following bootstrap registers two schemas and has no fix
+            yet:</p>
+        <code-block lang="java" src="regions/howto-checked-bootstrap.java"/>
+        <p>This method goes through the steps between the two versions and prints a line for each gap:</p>
+        <code-block lang="java" src="regions/howto-find-missing-fixes.java"/>
+        <p>It finds one gap that matters and one that does not:</p>
+        <code-block lang="plain text" src="samples/checks/missing-fixes-output.txt"/>
+        <p>The settings need a fix. The type <code>keymap</code> is new, so no old data of it exists. The analyzer cannot know
+            that and reports it. That is why the test asks only for the gaps of the settings.</p>
+    </chapter>
+    <chapter title="Know what the check cannot see" id="limits">
+        <p>The check compares declarations. It does not run a fix, and no data is involved. Three things follow from
+            that.</p>
+        <deflist type="full">
+            <def title="A fix that does half of the work counts" id="half-a-fix">
+                <p>In the sample, the settings changed twice: a field was renamed, and the font size became a number. A fix
+                    that only renames the field closes the gap. The analyzer does not check which fields it changes.</p>
+            </def>
+            <def title="Fields that no schema names stay unchecked" id="undeclared-fields">
+                <p>With <code>DSL.remainder()</code> alone, a schema says that a type exists and not what is in it. The check
+                    can then report a new or removed type, but no changed field.
+                    <a href="describe-a-type.topic">Describe the fields</a> to include them.</p>
+            </def>
+            <def title="Only registered schemas count" id="registered-schemas">
+                <p>The analyzer goes from one registered schema to the next. With fewer than two schemas in the range, it has
+                    nothing to compare and reports no gap.</p>
+            </def>
+        </deflist>
+        <p>So the check tells you that a fix is missing, never that a fix is right. A
+            <a href="test-old-files.topic">test with old files</a> does that.</p>
+    </chapter>
+    <chapter title="Find a fix for an unknown type" id="unknown-type">
+        <p>The reverse mistake is a fix registered for a type that exists in no schema, for example because of a typo in the
+            name. It never runs for your data. The same result lists such fixes in <code>orphanFixes()</code>. In a test,
+            expect this list to be empty.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="check-schemas-in-the-build.topic">Check schemas in the build</a>
+        </category>
+        <category ref="reference">
+            <a href="schema-check-codes.topic">Schema check codes and settings</a>
+        </category>
+    </seealso>
+</topic>
