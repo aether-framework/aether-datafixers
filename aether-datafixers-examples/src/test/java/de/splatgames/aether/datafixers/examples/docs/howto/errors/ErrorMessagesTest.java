@@ -136,6 +136,12 @@ class ErrorMessagesTest {
         assertThatThrownBy(() -> fixer(schemas -> { }, fixes -> fixes.register(SETTINGS, fix("back", 2, 1, d -> d))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("fix.fromVersion must be <= fix.toVersion for fix 'back'");
+        assertThatThrownBy(() -> new Schema(1, null) {
+            {
+                registerType(SETTINGS, DSL.remainder());
+            }
+        }).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Cannot register types outside of registerTypes()");
         SchemaRegistry[] kept = new SchemaRegistry[1];
         fixer(schemas -> kept[0] = schemas, fixes -> { });
         assertThatThrownBy(() -> kept[0].register(schema(1, true)))
