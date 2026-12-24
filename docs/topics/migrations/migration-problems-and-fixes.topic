@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migration-problems-and-fixes" title="Migration problems and fixes">
+    <link-summary id="summary">Find out why a migration changed nothing, changed only a part, lost a value, or ended with an exception, and correct it.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Look for what you see: old data that comes back unchanged, a value that is wrong, or the text of an exception.
+        Every entry has a check that tells its causes apart.</p>
+    <chapter title="The migration runs and nothing changes" id="nothing-changes">
+        <p>First look at the object that <code>update</code> returns. It is a new one. The data you passed in stays as it
+            was, and so does the file, until you save the result.</p>
+        <p>If the returned data is old too, let a <code>DiagnosticContext</code> record the run. The following method
+            prints which fixes ran and what each of them did.</p>
+        <code-block lang="java" src="regions/trouble-explain.java"/>
+        <p>Here is its output for a fix that works and for three that change nothing:</p>
+        <code-block lang="plain text" src="samples/howto/trouble/explain-output.txt"/>
+        <p>The next three entries follow these lines.</p>
+    </chapter>
+    <chapter title="The check prints: 0 fixes" id="no-fix-ran">
+        <p>The fixer found no fix for this type name and these two versions. Compare them with the fix.</p>
+        <list>
+            <li><p>The type name differs from the one in <code>registerFixes</code>. Case matters:
+                <code>Settings</code> is not <code>settings</code>.</p></li>
+            <li><p>The version you pass is higher than the version the fix starts from. The data is older than its
+                version number says, or it was saved with a number in between.</p></li>
+            <li><p>Both versions are the same, or the target is lower than the version the fix leads to.</p></li>
+            <li><p>The fix is missing in <code>registerFixes</code>.</p></li>
+        </list>
+        <p>The rules behind this are in <a href="which-fixes-run.topic">which fixes run</a>.</p>
+    </chapter>
+    <chapter title="The check prints: found nothing to change" id="found-nothing">
+        <p>The fix ran, but the field it looks for is not there. A rule compares the exact name, case included. It
+            looks only at the top level of the data, so a field inside <code>window</code> needs
+            <a href="change-nested-data.topic">a path such as <code>window.width</code></a>.</p>
+        <p>If the data is a list, or the settings sit inside another object, the top level is not the object you
+            think of. Print the data before the update to see it.</p>
+    </chapter>
+    <chapter title="The check prints: its rule did not match" id="did-not-match">
+        <p><code>Rules.seq</code> applies all of its rules or none. If one of them is meant for another type, the
+            whole sequence is dropped. Wrap that rule in <code>Rules.tryOnce</code>, or use
+            <code>Rules.seqAll</code>. Both are shown in <a href="combine-rules.topic">Combine several rules</a>.</p>
+    </chapter>
+    <chapter title="Some fields are new, others are still old" id="half-migrated">
+        <p>A later fix ran and an earlier one did not. The fixer uses every fix that fits and does not insist on an
+            unbroken chain. Run the check for unchanged data and compare the names it prints with the fixes you expect.</p>
+        <p>If the first fixes are missing, the version you passed is probably too high for this data. If one is
+            missing in the middle, it is not registered. For files saved between two versions, add
+            <a href="which-fixes-run.topic" anchor="data-in-between">a fix that starts at their version</a>.</p>
+    </chapter>
+    <chapter title="A value became 0, empty, or the default" id="value-became-default">
+        <p>The fix read the value with <code>orElse</code>, and the old value had another type than expected. For
+            example, <code>fontSize.asInt().orElse(0)</code> returns <code>0</code> for the text
+            <code>"14px"</code>. The fix then writes the zero over the text.</p>
+        <p>To check this, search your fixes for <code>orElse</code> and look up the old value in a backup. Return the
+            value you received if you cannot convert it. This rule keeps a font size that is no number:</p>
+        <code-block lang="java" src="regions/howto-change-type.java"/>
+        <p>The choices for such values are in <a href="missing-and-unexpected-values.topic">Missing, unknown, and
+            unexpected values</a>.</p>
+    </chapter>
+    <chapter title="The second start changes the data again" id="second-run">
+        <p>The new version number was not saved. The library does not write it, so the next start reads the old number
+            and runs the same fixes on data that is already new.</p>
+        <p>Open the file after the first run. If the version field still holds the old number, write the version you
+            passed as the target, together with the data. <a href="where-the-version-lives.topic">Where the version
+            lives</a> shows the place for it.</p>
+    </chapter>
+    <chapter title="Fields disappear when the settings are saved" id="fields-disappear">
+        <p>The data went through a Java object. A record codec writes only the fields it knows, so everything else is
+            gone after the first save. Print the data once after <code>update</code> and once after encoding. If the
+            field is in the first output only, the codec dropped it.</p>
+        <p>Either add the field to the record, or change the migrated data directly and save that.
+            <a href="read-data-into-a-record.topic">Read migrated data into a record</a> has the details.</p>
+    </chapter>
+    <chapter title="FixException: Fix 'font-size' failed: Not a number: &quot;14px&quot;" id="fix-exception">
+        <p>A fix threw an exception, and the fixer added the name of the fix, its versions, and the type name:</p>
+        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: "14px"
+  [context: fix=font-size, version=1->2, type=settings]</code-block>
+        <p>The first stack trace points into the library. The line in your code is under <code>Caused by</code>. Your old
+            data is unchanged, so you can keep it and <a href="when-a-fix-fails.topic">handle the failure</a>.</p>
+        <p>The text after <code>failed:</code> is the reason. This one comes from <code>getOrThrow</code> on a value of
+            another type. Decide whether such a value stops the migration or stays as it is.</p>
+    </chapter>
+    <chapter title="Cannot invoke &quot;Dynamic.asString()&quot; because the return value of &quot;Dynamic.get(String)&quot; is null" id="get-is-null">
+        <p>The data has no such field. <code>get</code> returns <code>null</code> for a missing field, not an empty
+            value. The real message has the full package names.</p>
+        <p>Check for <code>null</code> before you use the value, as this fix does:</p>
+        <code-block lang="java" src="regions/tutorial-1-fix.java"/>
+        <p><code>getOptional</code> returns an <code>Optional</code> instead, which fits better in a chain of calls.</p>
+    </chapter>
+    <chapter title="Missing type for reference: TypeReference{id='settings'}" id="missing-type">
+        <p>A fix with rules needs a schema that knows the type name. Look at the schema of the version from which the fix
+            starts. Its <code>registerTypes</code> does not register <code>settings</code>, or spells it differently.</p>
+        <p>One line there is enough: <code>registerType(SETTINGS, DSL.remainder())</code>. The complete class is in
+            <a href="when-you-need-a-schema.topic">When you need a schema</a>.</p>
+    </chapter>
+    <chapter title="No schema found for version: DataVersion{version=1}" id="missing-schema">
+        <p>No schema is registered for this version or an earlier one. Register a schema for the version from which your
+            first fix with rules starts. A schema counts until the next one, so a version without its own schema uses the
+            one before it.</p>
+        <p>The fixer looks for schemas only when a fix runs. The program therefore starts, and the message appears with the
+            first old file. <a href="test-old-files.topic">A test with one old file per version</a> finds it earlier.</p>
+    </chapter>
+    <chapter title="toVersion must be &lt;= currentVersion" id="target-too-high">
+        <p>You ask for a version that the fixer does not know. The current version is the number you passed to
+            <code>create</code>. Raise it together with every new fix, and pass <code>fixer.currentVersion()</code> as
+            the target. Then the two cannot differ.</p>
+    </chapter>
+    <chapter title="fromVersion (DataVersion{version=5}) must be &lt;= toVersion (DataVersion{version=4})" id="data-too-new">
+        <p>The data is newer than the target. This happens when someone opens a file with an older release of your
+            program. Migrations lead forward only, so compare the two versions before the update and say in
+            your own message that the file is too new.</p>
+    </chapter>
+    <chapter title="JsonObject cannot be cast to class JsonNode" id="wrong-format">
+        <p>The rules use another format than the data, for example <code>GsonOps</code> for a Jackson tree. The
+            ops in the rule decide the format of the result, so the fix returns a Gson object.</p>
+        <p>To check it, print <code>result.value().value().getClass()</code>. Use the ops of your data in every rule,
+            or pass them to the fix as shown in <a href="choose-a-data-format.topic">Choose a data format</a>.</p>
+    </chapter>
+    <chapter title="DynamicOps mismatch" id="ops-mismatch">
+        <p>A fix puts a value of one format into data of another one. Create new values from the data itself, for
+            example with <code>settings.createString("dark")</code>. They always have the right format.</p>
+    </chapter>
+    <chapter title="SLF4J(W): No SLF4J providers were found." id="slf4j">
+        <p>This is no error, and your migration is not affected. The library reports problems of the setup through the
+            SLF4J logging interface, and your project has no logger behind it. Add the one your application uses, such as
+            Logback, to see these messages.</p>
+        <p>With a logger you can meet the warning <code>Bootstrap registered no schemas</code>. It is harmless as long as
+            all your fixes work without rules and you do not call <code>decode</code>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="see-what-a-migration-did.topic">See what a migration did</a>
+        </category>
+        <category ref="reference">
+            <a href="exceptions-and-messages.topic">Exceptions and messages</a>
+        </category>
+    </seealso>
+</topic>
