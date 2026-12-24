@@ -46,7 +46,6 @@
             <tr><td>Topic</td><td>Default</td></tr>
             <tr><td>Same version twice</td><td>The data comes back as it is</td></tr>
             <tr><td>Unknown type name</td><td>The data comes back as it is</td></tr>
-            <tr><td>Version without its own schema</td><td>The schema of the next lower version counts</td></tr>
             <tr><td>Two schemas for one version</td><td>The later one replaces the earlier</td></tr>
             <tr><td><code>context.info</code> in a fix</td><td>Standard output, with <code>[INFO]</code></td></tr>
             <tr><td><code>context.warn</code> in a fix</td><td>Standard error output, with <code>[WARN]</code></td></tr>

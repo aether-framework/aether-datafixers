@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="settings-example" title="The settings example">
+    <link-summary id="summary">All classes of the text editor example in one place: four versions of a settings file, three fixes, and the code that loads and saves.</link-summary>
+    <web-summary rel="summary"/>
+    <p>These six classes load the settings of a small text editor, whichever release saved them. They need Gson and the
+        two modules from <a href="install.topic">Add Datafixers to a project</a>. Here are the settings of the first
+        release and what the current one makes of them:</p>
+    <compare type="top-bottom" first-title="Version 1" second-title="Version 4">
+        <code-block lang="json" src="samples/tutorial/part5/settings-v1.json"/>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v1-loaded.json"/>
+    </compare>
+    <p>Each version changed one thing, and one fix belongs to each change.</p>
+    <table>
+        <tr><td>Data version</td><td>Change in the file</td><td>Class</td></tr>
+        <tr><td>1</td><td>First release, no version stored</td><td>-</td></tr>
+        <tr><td>2</td><td><code>colorScheme</code> becomes <code>theme</code></td>
+            <td><code>SettingsV1ToV2</code></td></tr>
+        <tr><td>3</td><td><code>window</code> groups the size, <code>autoSave</code> becomes a boolean</td>
+            <td><code>SettingsV2ToV3</code></td></tr>
+        <tr><td>4</td><td>Recent files and projects both use <code>path</code></td>
+            <td><code>SettingsV3ToV4</code></td></tr>
+    </table>
+    <chapter title="SettingsFile: load and save" id="settings-file">
+        <p>The rest of the editor calls only this class. <code>load</code> reads the version from the file, refuses a file
+            from a newer release, and runs the fixes. Then it sets the new version, so the next <code>save</code> stores
+            both together.</p>
+        <code-block lang="java" src="regions/settings-example-file.java"/>
+        <p>If you use the class in another program, change the message for newer files and the version for files that
+            store none. <code>load</code> does not write to the disk. The old file stays until the editor saves. Before
+            that first save, <a href="back-up-and-go-back.topic">keep a copy</a> if someone might return to the older
+            release.</p>
+    </chapter>
+    <chapter title="SettingsMigrations: what exists" id="settings-migrations">
+        <p>This class lists the versions and the fixes. A new data version adds one schema, one fix, and a new number in
+            <code>CURRENT</code>.</p>
+        <code-block lang="java" src="regions/tutorial-4-migrations.java"/>
+        <p>The class needs these imports:</p>
+        <code-block lang="java" src="regions/tutorial-4-migrations-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsMigrations.java"/>
+    </chapter>
+    <chapter title="SettingsSchema: one class for all versions" id="settings-schema">
+        <p>The fixes with rules need a schema for their versions. This one says only that the type
+            <code>settings</code> exists, which is all that the rules need.</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p>Its imports are:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsSchema.java"/>
+    </chapter>
+    <chapter title="SettingsV1ToV2: a fix without rules" id="settings-v1-to-v2">
+        <p>The first fix changes the data directly. It returns the settings as they are if <code>colorScheme</code> is
+            missing. A <code>theme</code> that is already there would be overwritten. The editor never stored one before
+            version 2.</p>
+        <code-block lang="java" src="regions/tutorial-1-fix.java"/>
+        <p>These imports belong to it:</p>
+        <code-block lang="java" src="regions/tutorial-1-fix-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsV1ToV2.java"/>
+    </chapter>
+    <chapter title="SettingsV2ToV3: two rules in a sequence" id="settings-v2-to-v3">
+        <p>Two independent changes belong to one version, so one fix does both. An <code>autoSave</code> that is neither
+            <code>on</code> nor <code>off</code> stays as it is.</p>
+        <code-block lang="java" src="regions/tutorial-3-fix.java"/>
+        <p>The file starts with these imports:</p>
+        <code-block lang="java" src="regions/tutorial-3-fix-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsV2ToV3.java"/>
+        <p>If only one of <code>width</code> and <code>height</code> is stored, <code>window</code> holds that one. Code
+            that reads the window must therefore expect a missing height.</p>
+    </chapter>
+    <chapter title="SettingsV3ToV4: a list with mixed entries" id="settings-v3-to-v4">
+        <p>The entries in <code>recent</code> have different fields depending on their <code>kind</code>. The fix handles
+            each one on its own and returns a kind it does not know unchanged.</p>
+        <code-block lang="java" src="regions/tutorial-4-fix.java"/>
+        <p>The imports of this fix are:</p>
+        <code-block lang="java" src="regions/tutorial-4-fix-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsV3ToV4.java"/>
+        <p>This is the effect on settings of version 3. The link is a kind that the fix does not name.</p>
+        <compare type="top-bottom" first-title="Version 3" second-title="Version 4">
+            <code-block lang="json" src="samples/tutorial/part4/settings-v3.json"/>
+            <code-block lang="json" src="samples/tutorial/part4/settings-v4.json"/>
+        </compare>
+    </chapter>
+    <chapter title="Try it with your own copy" id="try-it">
+        <p>Save the settings of version 1 as a file, and call <code>load</code> with its path. The returned object has
+            <code>theme</code> and <code>window</code>, and its <code>version</code> is 4. Call <code>load</code> again
+            after <code>save</code>: no fix runs, and the settings are the same.</p>
+        <p>The tutorial builds the classes step by step, starting with
+            <a href="tutorial-rename-a-setting.topic">Rename a setting</a>. Its last part has the test for all four
+            versions.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="tutorial-test-old-files.topic"/>
+            <a href="write-a-fix-without-rules.topic"/>
+        </category>
+    </seealso>
+</topic>

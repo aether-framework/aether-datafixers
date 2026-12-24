@@ -46,7 +46,7 @@
             </def>
             <def id="missing-schema">
                 <title><code>No schema found for version: DataVersion{version=1}</code></title>
-                <p>No schema is registered for this version or an earlier one. Register one in
+                <p>No schema is registered for this version. Register one for every data version in
                     <code>registerSchemas</code>.</p>
             </def>
             <def id="no-type-registry">
@@ -168,8 +168,7 @@
             </def>
             <def id="no-schema-for-current">
                 <title><code>No schema registered for currentVersion</code></title>
-                <p>Every registered schema belongs to a version higher than the current one. Check the number you pass to
-                    <code>create</code>.</p>
+                <p>The version you pass to <code>create</code> has no schema. Register one, or check the number.</p>
             </def>
         </deflist>
     </chapter>

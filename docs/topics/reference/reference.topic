@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="reference" title="Reference">
+    <link-summary id="summary">Tables to look things up: rules, data operations, codecs, formats, messages, options, exit codes, and versions.</link-summary>
+    <web-summary rel="summary"/>
+    <section-starting-page>
+        <title>Reference</title>
+        <description>Look up what a rule does, what a message means, or which options exist.</description>
+        <spotlight>
+            <a href="rules-at-a-glance.topic" type="data"
+               summary="What each rule does to a missing field, an existing target, and a value of another type.">Rules at a glance</a>
+            <a href="exceptions-and-messages.topic" type="search"
+               summary="The exact text, its cause, and the correction.">Exceptions and messages</a>
+        </spotlight>
+        <primary>
+            <title>Library</title>
+            <a href="dynamic-operations.topic" summary="Read, change, and create values inside a fix."/>
+            <a href="built-in-codecs.topic" summary="Turn data into Java values and back."/>
+            <a href="format-adapters-compared.topic" summary="What JSON, YAML, TOML, and XML keep or lose."/>
+            <a href="limits-and-defaults.topic" summary="What the library does not do, and what happens if you set nothing."/>
+        </primary>
+        <secondary>
+            <title>Project</title>
+            <a href="modules-and-versions.topic" summary="Which module you need, and which Java version."/>
+            <a href="upgrade-from-0-5.topic" summary="Imports, calls, and settings that changed."/>
+            <a href="settings-example.topic" summary="All classes of the editor example on one page."/>
+            <a href="glossary.topic" summary="The words of this documentation."/>
+        </secondary>
+        <misc>
+            <links narrow="true">
+                <group>
+                    <title>Tools</title>
+                    <a href="command-line-options.topic" summary="Every command with its options and defaults."/>
+                    <a href="exit-codes-and-output.topic" summary="What a script can rely on."/>
+                    <a href="spring-boot-properties.topic" summary="Settings and beans of the starter."/>
+                    <a href="actuator-and-metrics-output.topic" summary="JSON fields, meter names, and tags."/>
+                    <a href="schema-check-codes.topic" summary="Codes and settings of the schema checks."/>
+                </group>
+            </links>
+        </misc>
+    </section-starting-page>
+</topic>
