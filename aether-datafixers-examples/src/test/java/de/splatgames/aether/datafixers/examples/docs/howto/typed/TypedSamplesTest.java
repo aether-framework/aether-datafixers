@@ -28,9 +28,11 @@ import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
+import de.splatgames.aether.datafixers.api.codec.RecordCodecBuilder;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.api.exception.DecodeException;
+import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.type.SimpleType;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
@@ -61,7 +63,9 @@ class TypedSamplesTest {
         Settings settings = LoadSettings.load(fixer, json("howto/typed/old.json"), 1);
 
         assertThat(settings.toString()).isEqualTo(text("howto/typed/loaded.txt"));
-        assertThat(ReadSettings.write(settings)).isEqualTo(json("howto/typed/saved.json"));
+        JsonElement saved = SaveSettings.save(fixer, settings);
+        assertThat(saved).isEqualTo(json("howto/typed/saved.json"));
+        assertThat(LoadSettings.load(fixer, saved, 2)).isEqualTo(settings);
     }
 
     @Test
@@ -142,6 +146,25 @@ class TypedSamplesTest {
     }
 
     @Test
+    void aRecordWithABadListEntryHasAPartialResult() {
+        DataResult<Files> result = Files.CODEC.parse(data(JsonParser.parseString(
+                "{\"theme\":\"dark\",\"recent\":[\"notes.md\",7,\"todo.md\"]}")));
+
+        assertThat(result.result()).isEmpty();
+        assertThat(result.promotePartial(message -> { }).result())
+                .contains(new Files("dark", List.of("notes.md", "todo.md")));
+    }
+
+    @Test
+    void aWindowIsReadAndWritten() {
+        JsonElement before = JsonParser.parseString("{\"width\":1280,\"height\":800}");
+        Window window = parse(Window.CODEC, before);
+
+        assertThat(window).isEqualTo(new Window(1280, 800));
+        assertThat(Window.CODEC.encodeStart(GsonOps.INSTANCE, window).result()).contains(before);
+    }
+
+    @Test
     void aSchemaHasTheTypesOfTheOneBefore() throws Exception {
         SimpleSchemaRegistry schemas = new SimpleSchemaRegistry();
         EditorSchemas.register(schemas);
@@ -154,6 +177,34 @@ class TypedSamplesTest {
                 .require(new TypeReference("settings")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(text("howto/typed/missing-type-output.txt"));
+    }
+
+    @Test
+    void aVersionReplacesTheDescriptionOfAType() {
+        Schema version2 = new EditorSchemas.Version2(new EditorSchemas.Version1());
+        Schema version3 = new EditorSchemas.Version3(version2);
+        TypeReference settings = new TypeReference("settings");
+        Dynamic<JsonElement> empty = data(JsonParser.parseString("{}"));
+
+        assertThat(version2.require(settings).codec().parse(empty).isSuccess()).isTrue();
+        assertThat(version3.require(settings).codec().parse(empty).isError()).isTrue();
+        assertThat(version3.require(new TypeReference("keymap"))).isNotNull();
+    }
+
+    @Test
+    void decodeOfAnOpenTypeGivesADynamic() {
+        TypeReference reference = new TypeReference("settings");
+        SimpleSchemaRegistry schemas = new SimpleSchemaRegistry();
+        schemas.register(new EditorSchemas.Version1());
+        AetherDataFixer fixer = new AetherDataFixer(new DataVersion(1), schemas,
+                new DataFixerBuilder(new DataVersion(1)).build());
+        TaggedDynamic stored = new TaggedDynamic(reference, data(json("howto/record.json")));
+
+        Object decoded = fixer.decode(new DataVersion(1), stored);
+        assertThat(decoded).isInstanceOf(Dynamic.class);
+        assertThatThrownBy(() -> {
+            Settings settings = fixer.decode(new DataVersion(1), stored);
+        }).isInstanceOf(ClassCastException.class);
     }
 
     @Test
@@ -170,6 +221,14 @@ class TypedSamplesTest {
                 new TaggedDynamic(reference, data(json("howto/record-missing.json")))))
                 .isInstanceOf(DecodeException.class)
                 .hasMessageContaining("Missing field: theme");
+    }
+
+    private record Files(String theme, List<String> recent) {
+
+        private static final Codec<Files> CODEC = RecordCodecBuilder.create(files -> files.group(
+                Codecs.STRING.fieldOf("theme").forGetter(Files::theme),
+                Codecs.STRING.listOf().fieldOf("recent").forGetter(Files::recent)
+        ).apply(files, Files::new));
     }
 
     private static String error(String json) {

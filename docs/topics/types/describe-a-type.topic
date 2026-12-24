@@ -14,9 +14,8 @@
         <code-block lang="java" src="regions/howto-dsl-fields.java"/>
         <p>Then use it as the type of the field <code>window</code>:</p>
         <code-block lang="java" src="regions/howto-dsl-nested.java"/>
-        <p>In your schema, pass the declaration to <code>registerType</code> in place of <code>DSL.remainder()</code>. For a
-            flat type, you can write it there directly:</p>
-        <code-block lang="java" src="regions/howto-declared-schema-new.java"/>
+        <p>In your schema, pass the declaration to <code>registerType</code> in place of <code>DSL.remainder()</code>:</p>
+        <code-block lang="java" src="regions/howto-dsl-schema.java"/>
         <p>Types you do not want to describe keep <code>DSL.remainder()</code>, like <code>keymap</code> here.</p>
     </chapter>
     <chapter title="Pick the right building block" id="building-blocks">
@@ -28,7 +27,7 @@
             <tr><td>Decimal number</td><td><code>doubleType()</code>, <code>floatType()</code></td></tr>
             <tr><td>Field that is always there</td><td><code>field(name, type)</code></td></tr>
             <tr><td>Field that can be missing</td><td><code>optionalField(name, type)</code></td></tr>
-            <tr><td>Several fields</td><td><code>and(field, field)</code></td></tr>
+            <tr><td>Several fields</td><td><code>and(field, field, ...)</code></td></tr>
             <tr><td>List</td><td><code>list(type)</code></td></tr>
             <tr><td>One of two shapes</td><td><code>or(type, type)</code></td></tr>
             <tr><td>Anything</td><td><code>remainder()</code></td></tr>
@@ -44,16 +43,31 @@
         <code-block lang="json" src="samples/howto/typed/panel.json"/>
         <p><code>taggedChoice</code> takes the name of that field and one declaration per kind:</p>
         <code-block lang="java" src="regions/howto-dsl-kinds.java"/>
+        <p>Use the result like any other type, for example <code>DSL.field("panels", DSL.list(panel()))</code> for a list of
+            panels.</p>
     </chapter>
     <chapter title="Check a file against the declaration" id="check-a-file">
         <p>A migration does not compare your data with the declaration. The following method does, for example in a test
             that reads real files.</p>
         <code-block lang="java" src="regions/howto-dsl-check.java"/>
-        <p>It reports the first difference. A window without a height, a window with a text as width, and a panel of an
-            unknown kind give these lines:</p>
-        <code-block lang="plain text" src="samples/types/dsl-check-output.txt"/>
+        <p><code>apply</code> turns the declaration into a type that can read data. <code>TypeFamily.empty()</code> is the
+            argument for every declaration that does not contain itself.</p>
+        <p>Pass the declaration and the data, for example <code>check(window(), data)</code>. After
+            <code>Does not match:</code>, the method prints one of these messages:</p>
+        <table>
+            <tr><td>Data</td><td>Declaration</td><td>Message</td></tr>
+            <tr><td><code>{"width":1280}</code></td><td><code>window()</code></td>
+                <td><code>Missing field: height</code></td></tr>
+            <tr><td><code>{"width":"wide","height":800}</code></td><td><code>window()</code></td>
+                <td><code>Not a number: "wide"</code></td></tr>
+            <tr><td><code>{"kind":"outline"}</code></td><td><code>panel()</code></td>
+                <td><code>Unknown tag value: outline</code></td></tr>
+        </table>
+        <p>Data with several mistakes gives one message, which does not always contain all of them. Correct what it
+            names, and check again.</p>
         <p>Two things are not reported. Fields you did not declare are ignored. For a tagged choice, only the kind is
-            checked, so a terminal without <code>shell</code> passes.</p>
+            checked, so a terminal without <code>shell</code> passes. The tools that compare versions do see the fields
+            of each kind.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

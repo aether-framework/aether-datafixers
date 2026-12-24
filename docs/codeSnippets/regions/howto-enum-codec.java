@@ -1,14 +1,21 @@
 public enum Theme {
-    LIGHT, DARK;
+    LIGHT("light"), DARK("dark");
 
     public static final Codec<Theme> CODEC = Codecs.STRING.comapFlatMap(
-            Theme::fromName, theme -> theme.name().toLowerCase(Locale.ROOT));
+            Theme::fromStored, theme -> theme.stored);
 
-    private static DataResult<Theme> fromName(String name) {
-        return switch (name) {
-            case "light" -> DataResult.success(LIGHT);
-            case "dark" -> DataResult.success(DARK);
-            default -> DataResult.error("Unknown theme: " + name);
-        };
+    private final String stored;
+
+    Theme(String stored) {
+        this.stored = stored;
+    }
+
+    private static DataResult<Theme> fromStored(String stored) {
+        for (Theme theme : values()) {
+            if (theme.stored.equals(stored)) {
+                return DataResult.success(theme);
+            }
+        }
+        return DataResult.error("Unknown theme: " + stored);
     }
 }

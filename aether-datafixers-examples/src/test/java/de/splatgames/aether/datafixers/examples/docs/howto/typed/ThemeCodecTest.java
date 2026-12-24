@@ -20,13 +20,15 @@
  * SOFTWARE.
  */
 
+
 package de.splatgames.aether.datafixers.examples.docs.howto.typed;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.examples.docs.howto.Theme;
 import org.junit.jupiter.api.Test;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,15 +36,19 @@ class ThemeCodecTest {
 
     // @start region="howto-typed-round-trip"
     @Test
-    void writesTheThemeAsItWasStored() {
-        JsonElement stored = new JsonPrimitive("dark");
+    void everyThemeKeepsItsStoredName() {
+        Map<String, Theme> names = Map.of(
+                "light", Theme.LIGHT,
+                "dark", Theme.DARK);
 
-        Theme theme = Theme.CODEC.parse(GsonOps.INSTANCE, stored)
-                .getOrThrow(AssertionError::new);
-
-        assertThat(theme).isEqualTo(Theme.DARK);
-        assertThat(Theme.CODEC.encodeStart(GsonOps.INSTANCE, theme).result())
-                .contains(stored);
+        assertThat(names.values()).containsExactlyInAnyOrder(Theme.values());
+        names.forEach((name, theme) -> {
+            JsonPrimitive stored = new JsonPrimitive(name);
+            assertThat(Theme.CODEC.parse(GsonOps.INSTANCE, stored).result())
+                    .contains(theme);
+            assertThat(Theme.CODEC.encodeStart(GsonOps.INSTANCE, theme).result())
+                    .contains(stored);
+        });
     }
     // @end
 }

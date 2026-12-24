@@ -24,11 +24,15 @@ package de.splatgames.aether.datafixers.examples.docs.types;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
+import de.splatgames.aether.datafixers.schematools.introspection.FieldInfo;
+import de.splatgames.aether.datafixers.schematools.introspection.TypeIntrospector;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,6 +61,42 @@ class DeclaredTypesTest {
         assertThat(fits(EditorTypes.panel(), "{\"kind\":\"terminal\"}")).isTrue();
         assertThat(fits(EditorTypes.panel(), "{\"kind\":\"outline\"}")).isFalse();
         assertThat(fits(EditorTypes.panel(), "{\"shell\":\"bash\"}")).isFalse();
+    }
+
+    @Test
+    void theToolsSeeTheFieldsOfEveryKind() {
+        assertThat(TypeIntrospector.extractFields(EditorTypes.panel().apply(TypeFamily.empty())))
+                .extracting(FieldInfo::name)
+                .contains("shell", "live");
+    }
+
+    @Test
+    void theSchemasHoldTheDeclarations() {
+        Schema described = new DescribedSchema();
+        Schema fields = new FieldsSchemaV1();
+
+        assertThat(reads(described, DocsFiles.text("howto/typed/declared.json"))).isTrue();
+        assertThat(reads(described, "{\"theme\":\"dark\"}")).isFalse();
+        assertThat(described.require(new TypeReference("keymap"))).isNotNull();
+        assertThat(reads(fields, "{\"colorScheme\":\"dark\",\"fontSize\":14}")).isTrue();
+        assertThat(reads(fields, "{\"colorScheme\":3,\"fontSize\":14}")).isFalse();
+        assertThat(reads(fields, "{\"colorScheme\":\"dark\",\"fontSize\":\"14\"}")).isFalse();
+    }
+
+    @Test
+    void aListReportsEveryWrongEntry() {
+        Dynamic<JsonElement> data = new Dynamic<>(GsonOps.INSTANCE,
+                JsonParser.parseString("{\"theme\":\"dark\",\"recent\":[1,\"a.md\",2],"
+                        + "\"window\":{\"width\":1,\"height\":2}}"));
+
+        assertThat(EditorTypes.settings().apply(TypeFamily.empty()).read(data).error())
+                .hasValueSatisfying(message -> assertThat(message)
+                        .contains("Not a string: 1", "Not a string: 2"));
+    }
+
+    private static boolean reads(Schema schema, String json) {
+        return schema.require(new TypeReference("settings")).codec()
+                .parse(new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(json))).isSuccess();
     }
 
     private static boolean fits(TypeTemplate template, String json) {

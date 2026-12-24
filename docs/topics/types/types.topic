@@ -9,7 +9,7 @@
         <title>Types, codecs, and optics</title>
         <description>Go beyond changing fields: get Java objects from your data, describe its types, and extend the library.</description>
         <spotlight>
-            <a href="read-data-into-a-record.topic" type="start" summary="From an old file to a Java record, and back without losing fields.">Read migrated data into a record</a>
+            <a href="read-data-into-a-record.topic" type="start" summary="From an old file to a Java record and back, and which fields get lost on the way.">Read migrated data into a record</a>
             <a href="how-codecs-work.topic" type="learn" summary="Which values a codec accepts, and what it leaves out when it writes.">How codecs work</a>
         </spotlight>
         <primary>

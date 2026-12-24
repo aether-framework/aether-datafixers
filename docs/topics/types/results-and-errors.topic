@@ -18,26 +18,29 @@
             <tr><td><code>getOrThrow(function)</code></td><td>Throws the exception your function makes.</td></tr>
             <tr><td><code>orElse(value)</code></td><td>Returns the default, without a trace.</td></tr>
             <tr><td><code>ifError(action)</code></td><td>Passes the message to your action.</td></tr>
-            <tr><td><code>result()</code></td><td>Returns an empty <code>Optional</code>.</td></tr>
+            <tr><td><code>result()</code></td><td>Returns an empty <code>Optional</code>, without the message.</td></tr>
+            <tr><td><code>error()</code></td><td>Returns the message in an <code>Optional</code>.</td></tr>
         </table>
         <p>Use <code>getOrThrow</code> where the program cannot go on without the value, such as for a whole settings file.
             Use <code>orElse</code> where a default is right for every possible error, and report the message first. The API
             documentation of <a href="%api%/de/splatgames/aether/datafixers/api/result/DataResult.html"><code>DataResult</code></a> lists all methods.</p>
     </chapter>
-    <chapter title="A default hides the difference" id="defaults">
+    <chapter title="Report the reason before you use a default" id="defaults">
         <p>A missing font size and a font size of 400 are two problems. The following method keeps them apart until the
-            last step. Each step runs only if the one before it had a value.</p>
+            last step.</p>
         <code-block lang="java" src="regions/howto-result-chain.java"/>
-        <p><code>flatMap</code> adds a check that can fail. <code>mapError</code> changes only the message. The caller then
-            reports the error and picks the default:</p>
+        <p><code>flatMap</code> adds a check that can fail and runs only if there is a value. <code>mapError</code> runs only
+            on an error and changes the message.</p>
+        <p><code>asInt</code> itself fails only if the value is no number. It cuts off fractions and wraps large numbers,
+            <a href="missing-and-unexpected-values.topic" anchor="numbers">without an error</a>. <code>Codecs.INT</code>
+            rejects such numbers.</p>
+        <p>The caller then reports the error and picks the default:</p>
         <code-block lang="java" src="regions/howto-result-use.java"/>
         <p>Settings without a font size and settings with a font size of 400 both lead to 12, but the output tells them
             apart:</p>
         <code-block lang="plain text" src="samples/types/result-chain-output.txt"/>
         <warning><p>If you write the default back, the unexpected value is lost. In a fix, keep the old value unless you
             know that it is worthless.</p></warning>
-        <p>How fixes should treat such values is the topic of
-            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>.</p>
     </chapter>
     <chapter title="An error can carry a partial result" id="partial-results">
         <p>One bad entry makes a list unreadable, but the other entries are fine. The codec of a list therefore returns an
@@ -47,9 +50,11 @@
             result. To accept it, call <code>promotePartial</code>, which hands you the message and turns the error into a
             success.</p>
         <code-block lang="java" src="regions/howto-typed-partial.java"/>
-        <p>The output shows the message and the two entries that are left:</p>
+        <p>The method prints the message. The second line is the list it returns:</p>
         <code-block lang="plain text" src="samples/howto/typed/recent-output.txt"/>
-        <p>The skipped entry disappears from the file when you save the list. If the data is no list at all, there is no
+        <p>If the list is a field of a record, the partial result is the record with the shorter list. In both cases, the
+            skipped entry disappears from the file when you save.</p>
+        <p>If the data is no list at all, there is no
             partial result, and the error stays an error.</p>
     </chapter>
     <chapter title="What still throws" id="what-still-throws">
@@ -59,7 +64,8 @@
         <p>The constructor of a record is different. If it rejects a value with an exception, the record codec turns the
             exception into an error with the same message.</p>
         <p><code>AetherDataFixer.decode</code> does not return a <code>DataResult</code>. It throws a
-            <code>DecodeException</code> that contains the message and the type name.</p>
+            <code>DecodeException</code> that contains the message and the type name. A type name that is not in the
+            schema gives an <code>IllegalStateException</code>.</p>
     </chapter>
     <seealso>
         <category ref="concepts">

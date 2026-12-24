@@ -1,11 +1,15 @@
 @Test
-void writesTheThemeAsItWasStored() {
-    JsonElement stored = new JsonPrimitive("dark");
+void everyThemeKeepsItsStoredName() {
+    Map<String, Theme> names = Map.of(
+            "light", Theme.LIGHT,
+            "dark", Theme.DARK);
 
-    Theme theme = Theme.CODEC.parse(GsonOps.INSTANCE, stored)
-            .getOrThrow(AssertionError::new);
-
-    assertThat(theme).isEqualTo(Theme.DARK);
-    assertThat(Theme.CODEC.encodeStart(GsonOps.INSTANCE, theme).result())
-            .contains(stored);
+    assertThat(names.values()).containsExactlyInAnyOrder(Theme.values());
+    names.forEach((name, theme) -> {
+        JsonPrimitive stored = new JsonPrimitive(name);
+        assertThat(Theme.CODEC.parse(GsonOps.INSTANCE, stored).result())
+                .contains(theme);
+        assertThat(Theme.CODEC.encodeStart(GsonOps.INSTANCE, theme).result())
+                .contains(stored);
+    });
 }
