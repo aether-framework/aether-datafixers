@@ -60,11 +60,11 @@
         <table>
             <tr><td>Bean</td><td>Type</td><td>Created if</td></tr>
             <tr><td><code>dataFixerRegistry</code></td><td><a href="%api%/de/splatgames/aether/datafixers/spring/autoconfigure/DataFixerRegistry.html"><code>DataFixerRegistry</code></a></td>
-                <td>A bootstrap bean or a fixer bean exists.</td></tr>
+                <td>At least one bootstrap bean exists.</td></tr>
             <tr><td><code>aetherDataFixer</code></td><td><code>AetherDataFixer</code></td>
                 <td>One bootstrap bean exists or is <code>@Primary</code>, and no fixer bean of yours exists.</td></tr>
             <tr><td><code>migrationService</code></td><td><a href="%api%/de/splatgames/aether/datafixers/spring/service/MigrationService.html"><code>MigrationService</code></a></td>
-                <td>A fixer bean exists.</td></tr>
+                <td>A bootstrap bean and a fixer bean exist.</td></tr>
             <tr><td><code>dataFixerEndpoint</code></td><td><code>DataFixerEndpoint</code></td>
                 <td>Actuator and a fixer bean exist, and the endpoint is exposed.</td></tr>
             <tr><td><code>dataFixerHealthIndicator</code></td><td><code>DataFixerHealthIndicator</code></td>
@@ -74,8 +74,9 @@
             <tr><td><code>migrationMetrics</code></td><td><code>MigrationMetrics</code></td>
                 <td>Actuator, a fixer bean, and a <code>MeterRegistry</code> bean exist.</td></tr>
         </table>
-        <p><code>MigrationService</code> finds a fixer through the registry. Create a fixer bean of your own with
-            <code>DataFixerAutoConfiguration.createQualifiedFixer</code>, which also registers it under a domain name, see
+        <p>If you declare a fixer bean of your own, declare its bootstrap as a bean too. The fixer must also be in the
+            registry, where <code>MigrationService</code> finds it.
+            <code>DataFixerAutoConfiguration.createQualifiedFixer</code> creates and registers it, see
             <a href="use-several-domains.topic">how to use several domains</a>.</p>
     </chapter>
     <chapter title="Beans for the data formats" id="ops-beans">
