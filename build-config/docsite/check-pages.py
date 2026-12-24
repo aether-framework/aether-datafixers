@@ -510,7 +510,40 @@ class Schema:
             for element in root.findall(self.NS + "attributeGroup")
             if "name" in element.attrib
         }
+        declarations: dict[str, list[ET.Element]] = {}
+        for element in root.iter(self.NS + "element"):
+            if "name" in element.attrib:
+                declarations.setdefault(element.attrib["name"], []).append(element)
+        self.attributes = {
+            name: set().union(*(self._attributes_of(declaration, set()) for declaration in members))
+            for name, members in declarations.items()
+        }
         self.required = {name: self._required_for(declaration, set()) for name, declaration in self.global_elements.items()}
+
+    def _attributes_of(self, declaration: ET.Element, seen: set[int]) -> set[str]:
+        """Collect the attributes an element declares itself or takes from its type, base type, and attribute groups."""
+        if id(declaration) in seen:
+            return set()
+        seen.add(id(declaration))
+        found: set[str] = set()
+        linked = [self.types.get(declaration.attrib.get("type", ""))]
+        # Attributes of child elements declared inside this one belong to them, not to this element.
+        pending = list(declaration)
+        while pending:
+            node = pending.pop()
+            if node.tag == self.NS + "element":
+                continue
+            if node.tag == self.NS + "attribute":
+                found.add(node.attrib.get("name") or node.attrib.get("ref", ""))
+            elif node.tag == self.NS + "attributeGroup":
+                linked.append(self.groups.get(node.attrib.get("ref", "")))
+            elif node.tag in {self.NS + "extension", self.NS + "restriction"}:
+                linked.append(self.types.get(node.attrib.get("base", "")))
+            pending.extend(node)
+        for target in linked:
+            if target is not None:
+                found |= self._attributes_of(target, seen)
+        return found
 
     def _required_for(self, declaration: ET.Element, seen: set[int]) -> set[str]:
         """Collect required attributes through named types and attribute groups."""
@@ -680,6 +713,10 @@ def validate_schema(document: Document, schema: Schema) -> list[Finding]:
         if node.tag not in schema.elements:
             found.append(finding(document, node, "markup-schema", f"unknown element <{node.tag}>", False))
             continue
+        known = schema.attributes[node.tag]
+        for attribute in node.attrs:
+            if attribute not in known and not attribute.startswith(("xmlns", "xsi:", "xml:")):
+                found.append(finding(document, node, "markup-schema", f"<{node.tag}> has no attribute {attribute}", False))
         for attribute in sorted(schema.required.get(node.tag, set()) - set(node.attrs)):
             found.append(finding(document, node, "markup-schema", f"<{node.tag}> needs attribute {attribute}", False))
     return found
@@ -751,13 +788,21 @@ def validate_markup(document: Document, root: Path) -> list[Finding]:
     return found
 
 
+def heading_of(node: Node) -> str:
+    """Return a heading from its attribute or its title child, without the code in it."""
+    if "title" in node.attrs:
+        return node.attrs["title"]
+    title = next(iter(find_children(node, "title")), None)
+    return "" if title is None else " ".join(raw_text(title, placeholders=True).replace(" X ", " ").removesuffix(" X").split())
+
+
 def validate_titles(document: Document, root: Path) -> list[Finding]:
     """Check page and structural heading forms."""
     found: list[Finding] = []
     proper = set(read_list(root / "build-config/docsite/words/proper-nouns.txt"))
     allowed_acronyms = {line.split("\t", 1)[0] for line in read_list(root / "build-config/docsite/words/acronyms.txt")}
     title_nodes: list[tuple[Node, str]] = [(document.root, document.root.attrs.get("title", ""))]
-    title_nodes.extend((node, node.attrs.get("title", "")) for node in walk(document.root) if node.tag in {"chapter", "procedure"})
+    title_nodes.extend((node, heading_of(node)) for node in walk(document.root) if node.tag in {"chapter", "procedure"})
     seen: dict[str, Node] = {}
     if document.page is not None:
         page_title = document.root.attrs.get("title", "")
@@ -1978,6 +2023,16 @@ def self_test() -> int:
         synthetic = Document(path, unknown, [], [], None, False)
         if not any(item.rule == "markup-schema" for item in validate_schema(synthetic, schema)):
             raise AssertionError("unknown schema element was accepted")
+        for attributes, rejected in (({"title": "A", "id": "a", "collapsible": "true"}, False), ({"title": "A", "caption": "b"}, True)):
+            synthetic = Document(path, Node("chapter", attributes, 1), [], [], None, False)
+            if bool(validate_schema(synthetic, schema)) != rejected:
+                raise AssertionError(f"chapter attributes were judged wrongly: {attributes}")
+        code_heading = Node("chapter", {"id": "read"}, 1)
+        code_heading.parts.append(Node("title", {}, 1, code_heading))
+        code_heading.children[0].parts.extend(("Read ", Node("code", {}, 1), " first"))
+        code_heading.children[0].children[0].parts.append("Schema")
+        if heading_of(code_heading) != "Read first":
+            raise AssertionError(f"a heading with code was read as {heading_of(code_heading)!r}")
         cdata_path = Path(temporary) / "cdata.topic"
         cdata_path.write_text(
             '<topic id="cdata" title="CDATA"><p><![CDATA[p = &x; done]]></p><!-- &x; --></topic>',
