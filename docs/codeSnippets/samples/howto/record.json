@@ -1,0 +1,11 @@
+{
+  "theme": "dark",
+  "fontSize": 14,
+  "window": {
+    "width": 1280,
+    "height": 800
+  },
+  "pluginData": {
+    "wordCount": true
+  }
+}

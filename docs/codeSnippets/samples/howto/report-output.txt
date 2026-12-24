@@ -1,0 +1,7 @@
+Fixes for "settings": 2
+settings-v2-to-v3
+  before: {"version":2,"width":1280,"height":800,"autoSave":"on"}
+  after:  {"version":2,"window":{"width":1280,"height":800},"autoSave":true}
+settings-v3-to-v4
+  before: {"version":2,"window":{"width":1280,"height":800},"autoSave":true}
+  after:  {"version":2,"window":{"width":1280,"height":800},"autoSave":true}

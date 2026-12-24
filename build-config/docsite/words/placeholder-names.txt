@@ -1,0 +1,8 @@
+# Placeholder names prohibited in samples.
+foo
+bar
+baz
+qux
+MyClass
+Foo
+Bar
