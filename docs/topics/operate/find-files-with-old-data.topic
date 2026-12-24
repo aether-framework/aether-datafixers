@@ -27,7 +27,7 @@ Summary: 1 up-to-date, 2 need migration, 1 errors</code-block>
             <tr><td><code>MIGRATE</code></td><td>The file has an earlier version</td>
                 <td><a href="migrate-files-from-the-command-line.topic">Migrate the file</a></td></tr>
             <tr><td><code>ERROR</code></td><td>The file or its version cannot be read</td>
-                <td>Read the message after the dash</td></tr>
+                <td><a href="command-line-problems-and-fixes.topic">Look up the message</a></td></tr>
         </table>
         <p>A file from a newer release of your application counts as <code>OK</code>. The number in brackets shows
             it: a version higher than your target means that somebody used a newer release.</p>
@@ -37,6 +37,8 @@ Summary: 1 up-to-date, 2 need migration, 1 errors</code-block>
             a migration:</p>
         <code-block lang="shell">./aether-cli validate @settings.args users/*.json \
     | sed -n 's/^MIGRATE: \(.*\) (v.*/\1/p'</code-block>
+        <p>For the four files, it prints <path>users/anna.json</path> and <path>users/cleo.json</path>. You do not need
+            the list to migrate, because <code>migrate</code> skips files that are up to date.</p>
         <p>Here, <path>settings.args</path> is a text file that holds the four options of the first command.</p>
     </chapter>
     <chapter title="What the check does not see" id="limits">
@@ -45,9 +47,11 @@ Summary: 1 up-to-date, 2 need migration, 1 errors</code-block>
             fixes.</p>
         <p>It does not test your fixes either. Whether they turn old files into correct new ones is a question for
             <a href="test-old-files.topic">a test with old files</a>.</p>
-        <p>A file without a version is an error, not an old file. If your first release stored no version, treat these
-            files as version 1 and <a href="migrate-files-from-the-command-line.topic" anchor="without-version">migrate
-            them with a version you name yourself</a>.</p>
+        <p>A file without a version is an error, not an old file. If only your first release stored no version, these
+            files are version 1, and you can <a href="migrate-files-from-the-command-line.topic"
+            anchor="without-version">migrate them with a version you name yourself</a>. If several releases stored none,
+            first <a href="start-with-existing-data.topic" anchor="tell-formats-apart">find out which file has which
+            format</a>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

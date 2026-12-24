@@ -28,17 +28,21 @@
             <tr><td>Errors and summary of <code>migrate</code></td><td>Standard error</td></tr>
             <tr><td>Log messages</td><td>Standard error</td></tr>
         </table>
-        <p>Each command that loads a bootstrap class logs one warning about it. To see only errors in the log, 
-            add this option between <code>java</code> and <code>-cp</code>:</p>
+        <p>Each command that loads a <tooltip term="bootstrap">bootstrap</tooltip> class logs one warning about it. To see
+            only errors in the log, add this option between <code>java</code> and <code>-cp</code>, in the start script or in
+            your own command:</p>
         <code-block lang="plain text">-Dorg.slf4j.simpleLogger.defaultLogLevel=error</code-block>
     </chapter>
     <chapter title="Lines of validate" id="validate-lines">
-        <p>There is one line per file in the order of the command line, then an empty line and the summary:</p>
+        <p>The result of each file starts a new line, in the order of the command line. After an empty line follows the
+            summary:</p>
         <code-block lang="plain text">MIGRATE: anna.json (v2 -> v4)
 OK: dora.json (v4)
 ERROR: ben.json - Version field not found: version
 
 Summary: 1 up-to-date, 1 need migration, 1 errors</code-block>
+        <p>The message of a parser can continue on further lines. A script that filters the output must look for
+            <code>OK:</code>, <code>MIGRATE:</code>, and <code>ERROR:</code> at the start of a line.</p>
     </chapter>
     <chapter title="Summary of migrate" id="migrate-summary">
         <p>The summary appears for two or more files, and for a single one with <code>-v</code>:</p>
@@ -57,14 +61,20 @@ Completed: 2 migrated, 1 skipped, 1 errors</code-block>
         <code-block lang="plain text">Migration: anna.json [settings] v2 -> v4 (182ms)</code-block>
         <p>With <code>--report-format json</code>, each file gives one object:</p>
         <code-block lang="json" src="samples/cli/report.json"/>
-        <p>With <code>--diagnostics</code>, the object also holds the fixes, their rules, and the changed fields:</p>
+        <p>With <code>--diagnostics</code>, the object also holds the fixes, their rules, and the fields that the rules work on:</p>
         <code-block lang="json" collapsible="true" collapsed-title="Diagnostics of one file"
                     src="samples/cli/diagnostics.json"/>
-        <p>The keys <code>target</code> and <code>description</code> of a field operation are left out if they have no value.
+        <p>A field operation is what the rule is made to do, even if the file does not have the field. For the same reason,
+            <code>matched</code> can be true although no field changed. The <code>type</code> is <code>RENAME</code>,
+            <code>REMOVE</code>, <code>ADD</code>, <code>TRANSFORM</code>, <code>SET</code>, <code>MOVE</code>,
+            <code>COPY</code>, <code>GROUP</code>, <code>FLATTEN</code>, or <code>CONDITIONAL</code>.</p>
+        <p>The keys <code>target</code> and <code>description</code> of a field operation are left out if they have no value. <code>warnings</code> lists
+            the messages that a fix passed to <code>context.warn</code>.
             Several files give several objects in a row, not an array. With both options, all reports come first
             and all diagnostics after them.</p>
         <p>The file from <code>--report-file</code> is replaced if you use <code>--report</code>. With
-            <code>--diagnostics</code> alone, new output is added at its end.</p>
+            <code>--diagnostics</code> alone, new output is added at its end. If no file was migrated, the file is not written, and an older one
+            stays.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

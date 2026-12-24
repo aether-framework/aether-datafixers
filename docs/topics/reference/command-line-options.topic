@@ -22,7 +22,7 @@
             <tr><td><code>--to</code></td><td>required</td>
                 <td>Target version, at most the highest registered version</td></tr>
             <tr><td><code>--version-field</code></td><td><code>dataVersion</code></td>
-                <td>Field that holds the version, nested as in <code>meta.version</code></td></tr>
+                <td>Field with the version, such as <code>meta.version</code></td></tr>
             <tr><td><code>--format</code></td><td><code>json-gson</code></td>
                 <td>Format of the files, whatever their names are</td></tr>
         </table>
@@ -32,18 +32,18 @@
         <table>
             <tr><td>Option</td><td>Default</td><td>Meaning</td></tr>
             <tr><td><code>--from</code></td><td>the version field</td>
-                <td>Version of all input files, even if a file stores another one</td></tr>
-            <tr><td><code>--output</code>, <code>-o</code></td><td>see the next table</td>
-                <td>Output file or existing folder; replaces files without a backup</td></tr>
+                <td>Version of all input files; overrides the stored one</td></tr>
+            <tr><td><code>--output</code>, <code>-o</code></td><td>next table</td>
+                <td>File or existing folder; replaces without a backup</td></tr>
             <tr><td><code>--backup</code>, <code>--no-backup</code></td><td>on</td>
                 <td>Keep the old file when a file is replaced in place</td></tr>
             <tr><td><code>--pretty</code>, <code>--no-pretty</code></td><td>on</td>
-                <td>Write line breaks and indentation, or the compact form</td></tr>
+                <td>Indented output, or the compact form</td></tr>
             <tr><td><code>--fail-fast</code></td><td>off</td>
                 <td>Stop at the first file with an error</td></tr>
             <tr><td><code>--report</code></td><td>off</td><td>Print one entry per migrated file</td></tr>
             <tr><td><code>--diagnostics</code></td><td>off</td>
-                <td>Print the fixes, rules, and fields of each migrated file</td></tr>
+                <td>Print the fixes, their rules, and the fields rules name</td></tr>
             <tr><td><code>--report-format</code></td><td><code>text</code></td>
                 <td><code>text</code> or <code>json</code>, for reports and diagnostics</td></tr>
             <tr><td><code>--report-file</code></td><td>standard error</td>
@@ -70,7 +70,7 @@
         </table>
     </chapter>
     <chapter title="Formats" id="formats">
-        <p>The fixes must be written for the ops in the second column, because the tool does not convert between
+        <p>The fixes must be written for the <tooltip term="ops">ops</tooltip> in the second column, because the tool does not convert between
             formats.</p>
         <table>
             <tr><td>Name</td><td>Ops of the fixes</td><td>Files</td></tr>
@@ -87,13 +87,16 @@
             table.</p>
     </chapter>
     <chapter title="Order of the arguments" id="arguments">
-        <p>Options and files can stand in any order after the command. An argument <code>@FILE</code> is replaced by the content of that text
-            file. Every command knows <code>--help</code>. For the version of the tool, use <code>--version</code> without a
+        <p>Options and files can stand in any order after the command. An argument such as
+            <code>@settings.args</code> is replaced by the content of that text file, with one option and its value per
+            line. Every command knows <code>--help</code>. For the version of the tool, use <code>--version</code> without a
             command.</p>
     </chapter>
     <chapter title="Limits" id="limits">
-        <p>Input files are read as UTF-8 and can have up to 100 megabytes. A byte order mark at the start is accepted and not
-            written back. Comments and the original line layout are lost.</p>
+        <p>Input files can have up to 100 megabytes. Files and standard output use UTF-8. A byte order mark at the start of
+            a file is accepted and not written back.</p>
+        <p>Comments and the original line layout are lost, and XML attributes come back as elements. See
+            <a href="format-adapters-compared.topic" anchor="saving">what each format loses</a>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

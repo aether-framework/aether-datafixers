@@ -18,7 +18,8 @@
         </step>
         <step>
             <p>Save this script as <path>check-data.sh</path> in the root of the repository. It expects the compiled classes
-                where Maven puts them, in <path>target/classes</path>.</p>
+                where Maven puts them, in <path>target/classes</path>. If your fixes use other libraries, add their JAR files to the class
+                path.</p>
             <code-block lang="shell" ignore-vars="false">#!/bin/sh
 set -e
 tool=%cli%-%version%-fat.jar
@@ -41,14 +42,16 @@ java -cp "$tool:target/classes" \
         </step>
     </procedure>
     <p>This protects files that live in the repository, such as default settings, templates, or test data.
-        The script needs no test for the result. Its last command is the check, and a pipeline step fails on every exit code
-        except 0.</p>
+        The script ends with the exit code of <code>validate</code>, and a pipeline step fails on every code except 0. Add the
+        downloaded JAR to <path>.gitignore</path>.</p>
     <chapter title="Raise the version together with the fixes" id="raise-the-version">
         <p>The check compares the files with the number in <path>settings.args</path>, not with your newest fix. If you
             add a fix to version 5 and forget the number, the check stays green for files at version 4.</p>
-        <p>Change three things in one commit: the fix, the number after <code>--to</code>, and the migrated files. To
-            migrate them, use <a href="migrate-files-from-the-command-line.topic" anchor="a-folder">the
-            <code>migrate</code> command for a folder</a> with the same options file. Do not commit the backups.</p>
+        <p>Change three things in one commit: the fix, the number after <code>--to</code>, and the migrated files.</p>
+        <p>To migrate them, write <code>migrate --no-backup</code> in place of <code>validate</code> in the script, run it
+            once, and undo the edit. It replaces the files, and Git still has the old content. With a single data file, use
+            <code>migrate -o data</code> instead, because <a href="migrate-files-from-the-command-line.topic"
+            anchor="in-place">one file alone is only printed</a>.</p>
     </chapter>
     <chapter title="React to old and broken files differently" id="react-differently">
         <p>Exit code 1 means that something is broken: a file cannot be read, or the command line is wrong. Exit code 2
@@ -65,12 +68,18 @@ exit "$code"</code-block>
     </chapter>
     <chapter title="Include files in subfolders" id="subfolders">
         <p>The tool takes files, not folders. The pattern <code>data/*.json</code> finds only the files directly in
-            <path>data</path>. If you use Bash, turn on the pattern for all levels before the check, and start the script
-            with <code>bash</code>:</p>
+            <path>data</path>. In Bash, <code>**</code> stands for all levels once you turn it on. Replace the last command of
+            the script by these lines:</p>
         <code-block lang="shell">shopt -s globstar
-ls data/**/*.json</code-block>
-        <p>The second line shows what the pattern finds. Avoid <code>find</code> with <code>-exec</code> and
-            <code>xargs</code> here: both replace the exit code of the tool with one of their own.</p>
+java -cp "$tool:target/classes" \
+    de.splatgames.aether.datafixers.cli.AetherCli \
+    validate @data/settings.args data/**/*.json</code-block>
+        <p>Start the script with <code>bash check-data.sh</code>, also in the pipeline. The output must list the files in
+            the subfolders:</p>
+        <code-block lang="plain text">OK: data/default.json (v4)
+OK: data/templates/dark.json (v4)</code-block>
+        <p>Avoid <code>find</code> with <code>-exec</code> and <code>xargs</code> here: both replace the exit code of the
+            tool with one of their own.</p>
     </chapter>
     <seealso>
         <category ref="tasks">
