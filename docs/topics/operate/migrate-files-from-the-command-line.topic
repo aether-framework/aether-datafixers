@@ -78,17 +78,28 @@
             rule works on, changed or not.</p>
     </chapter>
     <chapter title="Migrate files without a version" id="without-version">
-        <p>A file that lacks the version field ends with an error. If you know its version, name it with
-            <code>--from</code>.</p>
+        <p>A file that lacks the version field ends with an error. Give such files their number first, then migrate the
+            folder without <code>--from</code>. For JSON, the separate program <code>jq</code> does it:</p>
+        <code-block lang="shell">mkdir -p numbered migrated
+for file in users/*.json; do
+    jq '.version //= 1' "$file" > "numbered/$(basename "$file")"
+done
+./aether-cli migrate @settings.args -o migrated numbered/*.json</code-block>
+        <p>A file that has a number keeps it. This is right only if every file without a number has version 1. If several
+            releases stored none, <a href="start-with-existing-data.topic" anchor="tell-formats-apart">tell the formats
+            apart</a> first.</p>
+        <p>The originals stay unchanged. <code>jq</code> can change the spelling of long numbers, so compare some files. A
+            file that it cannot read ends up empty in <path>numbered</path>, and the migration reports an error for it.</p>
+        <p>To look at the result of a single file, you can also name its version with <code>--from</code>.</p>
         <warning><p><code>--from</code> applies to every file of the command, even if a file stores another version. A
             second run with <code>--from 1</code> starts at version 1 again, and fixes that run on migrated data can destroy
             values.</p></warning>
         <p>This file is known to have version 1:</p>
         <code-block lang="shell">./aether-cli migrate @settings.args --from 1 -o ben-new.json ben.json</code-block>
         <p>The tool updates the version field only if the migrated data has one. It never adds the field, so
-            <code>validate</code> still reports an error for such a result. Let a new fix
-            <a href="add-a-field.topic">add the field</a>. Its value does not matter, because the tool replaces it with
-            the version from <code>--to</code>.</p>
+            <code>validate</code> reports an error for such a result. Use it to look at, not to replace the old file. Adding
+            the field in a fix is no way out if the fix is released, because
+            <a href="rules-for-released-fixes.topic">released fixes stay as they are</a>.</p>
     </chapter>
     <chapter title="Migrate YAML, TOML, or XML" id="other-formats">
         <p>The format does not follow from the file name. The default is JSON with fixes written for
