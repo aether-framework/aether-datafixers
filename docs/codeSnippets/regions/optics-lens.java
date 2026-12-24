@@ -10,6 +10,5 @@ static final Lens<Window, Window, Integer, Integer> WIDTH = Lens.of(
         Window::width,
         (window, width) -> new Window(width, window.height()));
 
-static Settings widen(Settings settings) {
-    return WINDOW.compose(WIDTH).modify(settings, width -> width + 200);
-}
+static final Lens<Settings, Settings, Integer, Integer> WINDOW_WIDTH =
+        WINDOW.compose(WIDTH);

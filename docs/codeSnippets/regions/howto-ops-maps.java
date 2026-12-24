@@ -1,7 +1,4 @@
-@Override
-public Object emptyMap() {
-    return Map.of();
-}
+@Override public Object emptyMap() { return Map.of(); }
 
 @Override
 public Object createMap(Stream<Pair<Object, Object>> entries) {
@@ -19,7 +16,8 @@ public DataResult<Stream<Pair<Object, Object>>> getMapEntries(Object input) {
 
 @Override
 public DataResult<Object> mergeToMap(Object map, Object key, Object value) {
-    return mergeToMap(map, createMap(Stream.of(Pair.of(key, value))));
+    return getStringValue(key)
+            .flatMap(name -> mergeToMap(map, Map.of(name, value)));
 }
 
 @Override

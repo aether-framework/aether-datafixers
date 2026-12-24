@@ -1,9 +1,10 @@
-public static <T> TypeRewriteRule requireList(DynamicOps<T> ops, String field) {
+public static <T> TypeRewriteRule requireText(
+        DynamicOps<T> ops, String field) {
     return (type, input) -> {
-        boolean isList = input.encode(ops).result()
+        boolean isText = input.encode(ops).result()
                 .map(data -> data.get(field))
-                .filter(Dynamic::isList)
+                .filter(Dynamic::isString)
                 .isPresent();
-        return isList ? Optional.of(input) : Optional.empty();
+        return isText ? Optional.of(input) : Optional.empty();
     };
 }

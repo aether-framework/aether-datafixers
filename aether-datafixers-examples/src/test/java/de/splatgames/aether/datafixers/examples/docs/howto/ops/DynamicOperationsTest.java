@@ -147,6 +147,8 @@ class DynamicOperationsTest {
         assertThat(data.createLong(3_000_000_000L).asLong().result()).contains(3_000_000_000L);
         assertThat(data.createInt(300).asByte().result()).contains((byte) 44);
         assertThat(data.createInt(3).asDouble().result()).contains(3.0);
+        assertThat(new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString("1e400")).asDouble().result())
+                .contains(Double.POSITIVE_INFINITY);
     }
 
     @ParameterizedTest
@@ -175,6 +177,7 @@ class DynamicOperationsTest {
         assertError(ops.mergeToList(one, one));
         assertError(ops.mergeToMap(one, ops.createString("a"), one));
         assertError(ops.mergeToMap(one, map));
+        assertError(ops.mergeToMap(map, one, one));
         assertError(ops.mergeToMap(map, one));
     }
 

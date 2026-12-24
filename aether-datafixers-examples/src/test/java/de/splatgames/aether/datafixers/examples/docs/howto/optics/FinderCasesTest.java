@@ -29,7 +29,11 @@ import de.splatgames.aether.datafixers.api.rewrite.Rules;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
+import de.splatgames.aether.datafixers.examples.docs.howto.WidenWindow;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
+import de.splatgames.aether.datafixers.examples.docs.tutorial.part3.SettingsSchema;
+import de.splatgames.aether.datafixers.testkit.harness.DataFixTester;
 import org.junit.jupiter.api.Test;
 
 import java.util.function.Function;
@@ -64,6 +68,41 @@ class FinderCasesTest {
     }
 
     @Test
+    void aParentOfAnotherShapeCanBeRecognizedBeforeSet() {
+        Finder<?> window = Finder.field("window");
+
+        assertThat(window.getOptional(data("{'window':{}}")).filter(Dynamic::isMap)).isPresent();
+        assertThat(window.getOptional(data("{'window':'640x480'}")).filter(Dynamic::isMap)).isEmpty();
+        assertThat(window.getOptional(data("{'window':null}")).filter(Dynamic::isMap)).isEmpty();
+        assertThat(window.getOptional(data("{'theme':'dark'}")).filter(Dynamic::isMap)).isEmpty();
+    }
+
+    @Test
+    void onlyASmallWidthIsRaised() {
+        assertThat(widen("640")).isEqualTo("800");
+        assertThat(widen("799.9")).isEqualTo("800");
+        assertThat(widen("800")).isEqualTo("800");
+        assertThat(widen("3000000000")).isEqualTo("3000000000");
+        assertThat(widen("\"640\"")).isEqualTo("\"640\"");
+        assertThat(widen("null")).isEqualTo("null");
+    }
+
+    private static String widen(String width) {
+        Dynamic<?> settings = data("{'window':{'width':" + width + "}}");
+        SimpleSchemaRegistry schemas = new SimpleSchemaRegistry();
+        schemas.register(new SettingsSchema(1, null));
+        schemas.register(new SettingsSchema(2, null));
+        Dynamic<?> result = DataFixTester.forFix(new WidenWindow(schemas))
+                .withInput(cast(settings)).forType("settings").apply();
+        return WIDTH.get(result).value().toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T cast(Object value) {
+        return (T) value;
+    }
+
+    @Test
     void indexesCountFromZeroAndNeverGrowTheList() {
         Finder<?> second = Finder.field("recent").then(Finder.index(1));
 
@@ -80,6 +119,9 @@ class FinderCasesTest {
 
         assertThat(rest.get(settings)).isEqualTo(data("{'theme':'dark'}"));
         assertThat(rest.set(settings, data("{'zoom':2}"))).isEqualTo(data("{'version':3,'zoom':2}"));
+        assertThat(Finder.remainder("version", "theme").get(data("{'version':3,'theme':'dark','zoom':1}")))
+                .isEqualTo(data("{'zoom':1}"));
+        assertThat(rest.set(settings, data("{'version':9}"))).isEqualTo(data("{'version':9}"));
         assertThat(rest.get(data("[1]"))).isNull();
         assertThat(Finder.identity().get(settings)).isEqualTo(settings);
     }

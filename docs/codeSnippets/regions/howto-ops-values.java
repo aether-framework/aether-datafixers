@@ -2,7 +2,9 @@ public final class JavaOps implements DynamicOps<Object> {
 
     public static final JavaOps INSTANCE = new JavaOps();
 
-    private static final Object EMPTY = new Object();
+    private static final Object EMPTY = new Object() {
+        @Override public String toString() { return "null"; }
+    };
 
     private JavaOps() {
     }

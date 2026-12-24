@@ -17,8 +17,8 @@
             <code>Rules.updateAt</code> takes a name for the rule, the format of the data, the finder, and your
             function.</p>
         <code-block lang="java" src="regions/howto-finder.java"/>
-        <p>The function receives the value at the end of the path, never the whole settings. It returns a width that is
-            large enough, or no number at all, as it is.</p>
+        <p>The function receives the value at the end of the path, never the whole settings. A width that is large
+            enough stays as it is, and so does a value that is no number.</p>
         <p><a href="register-schemas-and-fixes.topic">Register the fix</a> like any other fix with rules, together with a
             schema for both versions.</p>
     </chapter>
@@ -33,10 +33,12 @@
             <li><p>A name on the way contains a dot. <code>Finder.field("editor.tabSize")</code> is one field, while a
                 path reads two.</p></li>
         </list>
+        <p>A list entry alone is no reason. The path <code>recent.0.path</code> reaches it as well.</p>
     </chapter>
     <chapter title="Reach an entry of a list" id="list-entry">
         <p><code>Finder.index</code> goes to one entry of a list and counts from 0. The same finder answers whether the
-            value exists and changes it. No fix is involved here, only a <code>Dynamic</code>.</p>
+            value exists and changes it. No fix is involved here, only a
+            <tooltip term="dynamic">Dynamic</tooltip>, a piece of the data with methods to read and change it.</p>
         <code-block lang="java" src="regions/finder-list-entry.java"/>
         <p>The method <code>archive</code> returns a new <code>Dynamic</code> in which only the first path differs:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -69,12 +71,18 @@
         </table>
         <p>So <code>set</code> can add the last field, but it creates no parents. An index outside the list changes
             nothing in either method. Prefer <code>update</code>, because it touches only what is there.</p>
+        <p>Before you call <code>set</code>, check that the parent is an object. An old file might store the window as the
+            text <code>640x480</code>, which has no place for a width. Read the parent with
+            <code>Finder.field("window").get(data)</code>, and go on only if the result is not Java <code>null</code> and
+            its <code>isMap()</code> is true. Otherwise, turn the old value into an object first.</p>
         <p>The type of the value is not checked. If a file has a text as width, your function gets the text.</p>
     </chapter>
     <chapter title="Take everything except some fields" id="remainder">
-        <p><code>Finder.remainder("version", "theme")</code> is a finder for an object without the named fields. With
-            <code>get</code>, you receive all the others as one object. With <code>set</code>, you replace all the
-            others at once, and the named ones stay. Fields that your new object does not contain are gone.</p>
+        <p>Sometimes another method needs all fields except the ones you handle yourself. For the settings
+            <code>{"version": 3, "theme": "dark", "zoom": 1}</code>,
+            <code>Finder.remainder("version", "theme").get(settings)</code> returns <code>{"zoom": 1}</code>.</p>
+        <p><code>set</code> replaces all of these other fields at once. A field that your new object does not contain is
+            gone. The named fields stay, unless your new object contains them too: then its values win.</p>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>A mistyped name is not an error. The finder then finds nothing, and the data stays as it was. Test the fix with

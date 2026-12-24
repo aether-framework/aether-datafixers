@@ -48,6 +48,9 @@ class EditorOpticsTest {
         assertThat(EditorOptics.widen(sparse))
                 .isEqualTo(new Settings(new Window(1480, 800), null, sparse.theme(), List.of()));
         assertThat(full.window()).isEqualTo(WINDOW);
+        assertThat(EditorOptics.widenByHand(full)).isEqualTo(EditorOptics.widen(full));
+        assertThat(EditorOptics.resetWidth(EditorOptics.widen(full))).isEqualTo(full);
+        assertThat(EditorOptics.WINDOW_WIDTH.id()).isEqualTo("window.width");
     }
 
     @Test

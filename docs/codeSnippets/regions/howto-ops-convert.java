@@ -19,6 +19,9 @@
         if (ops.isBoolean(input)) {
             return ops.getBooleanValue(input).orElse(null);
         }
-        return EMPTY; // null in the source format
+        if (ops.empty().equals(input)) {
+            return EMPTY;
+        }
+        throw new IllegalArgumentException("Unsupported: " + input.getClass());
     }
 }

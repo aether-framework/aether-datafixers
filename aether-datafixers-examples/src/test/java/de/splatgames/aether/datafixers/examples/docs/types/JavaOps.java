@@ -37,7 +37,9 @@ public final class JavaOps implements DynamicOps<Object> {
 
     public static final JavaOps INSTANCE = new JavaOps();
 
-    private static final Object EMPTY = new Object();
+    private static final Object EMPTY = new Object() {
+        @Override public String toString() { return "null"; }
+    };
 
     private JavaOps() {
     }
@@ -52,6 +54,31 @@ public final class JavaOps implements DynamicOps<Object> {
     @Override public Object createShort(short value) { return value; }
     @Override public Object createBoolean(boolean value) { return value; }
     @Override public Object createNumeric(Number value) { return value; }
+    // @end
+
+    // @start region="howto-ops-null"
+    /** Prepares the tree of a parser: Java null becomes empty(). */
+    public static Object wrap(Object tree) {
+        return replace(tree, null, EMPTY);
+    }
+
+    /** Prepares a result for the writer: empty() becomes Java null. */
+    public static Object unwrap(Object tree) {
+        return replace(tree, EMPTY, null);
+    }
+
+    private static Object replace(Object node, Object from, Object to) {
+        if (node instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            map.forEach((key, value) ->
+                    copy.put(String.valueOf(key), replace(value, from, to)));
+            return copy;
+        }
+        if (node instanceof List<?> list) {
+            return list.stream().map(entry -> replace(entry, from, to)).toList();
+        }
+        return node == from ? to : node;
+    }
     // @end
 
     // @start region="howto-ops-read"
@@ -142,10 +169,7 @@ public final class JavaOps implements DynamicOps<Object> {
     // @end
 
     // @start region="howto-ops-maps"
-    @Override
-    public Object emptyMap() {
-        return Map.of();
-    }
+    @Override public Object emptyMap() { return Map.of(); }
 
     @Override
     public Object createMap(Stream<Pair<Object, Object>> entries) {
@@ -163,7 +187,8 @@ public final class JavaOps implements DynamicOps<Object> {
 
     @Override
     public DataResult<Object> mergeToMap(Object map, Object key, Object value) {
-        return mergeToMap(map, createMap(Stream.of(Pair.of(key, value))));
+        return getStringValue(key)
+                .flatMap(name -> mergeToMap(map, Map.of(name, value)));
     }
 
     @Override
@@ -196,7 +221,10 @@ public final class JavaOps implements DynamicOps<Object> {
         if (ops.isBoolean(input)) {
             return ops.getBooleanValue(input).orElse(null);
         }
-        return EMPTY; // null in the source format
+        if (ops.empty().equals(input)) {
+            return EMPTY;
+        }
+        throw new IllegalArgumentException("Unsupported: " + input.getClass());
     }
 }
 // @end

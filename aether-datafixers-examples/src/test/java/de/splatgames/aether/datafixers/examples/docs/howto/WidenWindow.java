@@ -51,7 +51,7 @@ public final class WidenWindow extends SchemaDataFix {
     }
 
     private static Dynamic<?> widen(Dynamic<?> width) {
-        Optional<Integer> pixels = width.asInt().result();
+        Optional<Double> pixels = width.asDouble().result();
         return pixels.isPresent() && pixels.get() < 800
                 ? width.createInt(800)
                 : width;

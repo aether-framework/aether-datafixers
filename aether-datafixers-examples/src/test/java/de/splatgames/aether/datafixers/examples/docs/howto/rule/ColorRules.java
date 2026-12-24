@@ -29,44 +29,35 @@ import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 
 import java.util.Optional;
 
-public final class ListRules {
+/** Rules of an application, built from the ready-made ones. */
+public final class ColorRules {
 
-    private ListRules() {
+    private ColorRules() {
     }
 
-    // @start region="own-rule-list"
-    public static <T> TypeRewriteRule renameInEntries(
-            DynamicOps<T> ops, String list, String oldName, String newName) {
-        return Rules.transformField(ops, list,
-                value -> renameAll(value, oldName, newName));
+    // @start region="own-rule-color"
+    public static <T> TypeRewriteRule addHash(
+            DynamicOps<T> ops, String field) {
+        return Rules.transformField(ops, field, ColorRules::withHash);
     }
 
-    private static <T> Dynamic<T> renameAll(
-            Dynamic<T> list, String oldName, String newName) {
-        return list.asListStream()
-                .map(entries -> list.createList(
-                        entries.map(entry -> rename(entry, oldName, newName))))
-                .orElse(list); // not a list: keep it
-    }
-
-    private static <T> Dynamic<T> rename(
-            Dynamic<T> entry, String oldName, String newName) {
-        Dynamic<T> value = entry.get(oldName);
-        if (value == null || entry.has(newName)) {
-            return entry; // nothing to rename, or the new name is taken
-        }
-        return entry.remove(oldName).set(newName, value);
+    private static <T> Dynamic<T> withHash(Dynamic<T> color) {
+        return color.asString().result()
+                .filter(text -> text.matches("[0-9a-fA-F]{6}"))
+                .map(text -> color.createString("#" + text))
+                .orElse(color); // no color in the old form: keep it
     }
     // @end
 
     // @start region="own-rule-condition"
-    public static <T> TypeRewriteRule requireList(DynamicOps<T> ops, String field) {
+    public static <T> TypeRewriteRule requireText(
+            DynamicOps<T> ops, String field) {
         return (type, input) -> {
-            boolean isList = input.encode(ops).result()
+            boolean isText = input.encode(ops).result()
                     .map(data -> data.get(field))
-                    .filter(Dynamic::isList)
+                    .filter(Dynamic::isString)
                     .isPresent();
-            return isList ? Optional.of(input) : Optional.empty();
+            return isText ? Optional.of(input) : Optional.empty();
         };
     }
     // @end

@@ -5,16 +5,16 @@
        id="dynamic-operations" title="Dynamic operations">
     <link-summary id="summary">What each method of Dynamic returns for a missing field, for null, and for a value of another type, with the methods of DynamicOps.</link-summary>
     <web-summary rel="summary"/>
-    <p>No method of <code>Dynamic</code> changes the data it is called on. Methods that write return a new
-        <code>Dynamic</code>, so <code>settings.set(...)</code> without using the result has no effect.</p>
+    <p>A <code>Dynamic</code> is a piece of data together with the adapter of its format. Create one with
+        <code>new Dynamic&lt;&gt;(GsonOps.INSTANCE, tree)</code>. No method changes the data it is called on:
+        <code>settings.set(...)</code> without using the result has no effect.</p>
     <chapter title="Methods that take a field name" id="field-methods">
-        <p>A name is taken literally and only at the top level: a dot is part of it. The last column is about a text, a
-            number, a list, or <code>null</code>.</p>
+        <p>A name is taken literally and only at the top level: a dot is part of it.</p>
         <table>
             <tr><td>Method</td>
                 <td>Field missing</td>
                 <td>Field is <code>null</code></td>
-                <td>Not an object</td></tr>
+                <td>Data is no object</td></tr>
             <tr><td><code>get</code></td>
                 <td>Java <code>null</code></td>
                 <td>A <code>Dynamic</code></td>
@@ -44,6 +44,8 @@
                 <td>Replaced in place</td>
                 <td>New object, value lost</td></tr>
         </table>
+        <p>With SnakeYAML, call <a href="migrate-yaml-with-snakeyaml.topic"><code>wrap</code></a> on the tree first. Otherwise,
+            a field with <code>null</code> looks missing to <code>get</code>.</p>
         <warning>
             <p><code>set</code> on a text, a number, or a list returns an object with only the new field. Ask
                 <code>isMap()</code> first if the data can have another shape.</p>
@@ -56,7 +58,8 @@
     </chapter>
     <chapter title="Methods that read a value" id="reading-methods">
         <p>These methods return a <a href="results-and-errors.topic"><code>DataResult</code></a>. For <code>null</code> and for
-            a value of another type, it is an error with a message, never an exception.</p>
+            a value of another type, it is an error with a message, never an exception. A stream in a result can be used once
+            only, like every Java stream.</p>
         <table>
             <tr><td>Method</td>
                 <td>Success for</td>
@@ -83,9 +86,9 @@
                 <td>Object, as pairs of name and value</td>
                 <td>List</td></tr>
         </table>
-        <p>A number that does not fit is no error. <code>asInt</code> turns 3.7 into 3 and 3000000000 into -1294967296. If
-            such values can occur, read with <code>asNumber</code> or <code>asLong</code> and check the range
-            yourself.</p>
+        <p>A number that does not fit is no error. <code>asInt</code> turns 3.7 into 3 and 3000000000 into -1294967296, and
+            <code>asDouble</code> turns <code>1e400</code> into infinity. If such values can occur, check the range on
+            <code>asDouble</code> before you call <code>asInt</code>.</p>
         <p>The message contains the value it rejects, and its wording depends on the format. Do not compare messages in
             your code, and do not log them if the data is private.</p>
         <p><code>isString</code>, <code>isNumber</code>, <code>isBoolean</code>, <code>isList</code>, and
@@ -111,8 +114,7 @@
             <tr><td><code>empty</code></td>
                 <td>The <code>null</code> of the format</td></tr>
         </table>
-        <p>To build an object, start with <code>emptyMap()</code> and call <code>set</code> for each field. A list read with
-            <code>asListStream</code> can be used once only, like every Java stream.</p>
+        <p>To build an object, start with <code>emptyMap()</code> and call <code>set</code> for each field.</p>
     </chapter>
     <chapter title="Methods for the whole value" id="whole-value">
         <p>The remaining methods give you the tree of your format library or replace it.</p>
@@ -134,9 +136,27 @@
         <p>A <code>TaggedDynamic</code> adds the type name to the data. Its methods <code>type()</code> and
             <code>value()</code> return the two parts, and the data is a <code>Dynamic</code> again.</p>
     </chapter>
-    <chapter title="Methods that only the ops have" id="ops-methods">
-        <p><code>DynamicOps</code> has a counterpart for each method that reads, writes, or creates a value. The following methods exist
-            only there. You need them for your own codec or adapter, not in a fix.</p>
+    <chapter title="Methods of the ops" id="ops-methods">
+        <p>Most methods have a counterpart in <code>DynamicOps</code> that takes the tree as its first argument. These have
+            another name there:</p>
+        <table>
+            <tr><td><code>Dynamic</code></td>
+                <td><code>DynamicOps</code></td></tr>
+            <tr><td><code>asString</code></td>
+                <td><code>getStringValue</code></td></tr>
+            <tr><td><code>asNumber</code>, <code>asInt</code>, other numbers</td>
+                <td><code>getNumberValue</code></td></tr>
+            <tr><td><code>asBoolean</code></td>
+                <td><code>getBooleanValue</code></td></tr>
+            <tr><td><code>asListStream</code></td>
+                <td><code>getList</code></td></tr>
+            <tr><td><code>asMapStream</code></td>
+                <td><code>getMapEntries</code></td></tr>
+            <tr><td><code>convert</code></td>
+                <td><code>convertTo</code></td></tr>
+        </table>
+        <p>The following methods exist only in <code>DynamicOps</code>. You need them for your own codec or adapter, not in a
+            fix.</p>
         <table>
             <tr><td>Method</td>
                 <td>Success</td>
@@ -146,7 +166,7 @@
                 <td>The first value is no list.</td></tr>
             <tr><td><code>mergeToMap(map, key, value)</code></td>
                 <td>The field is added or replaced.</td>
-                <td>The first value is no object.</td></tr>
+                <td>The first value is no object, or the key is no text.</td></tr>
             <tr><td><code>mergeToMap(map, other)</code></td>
                 <td>Fields of <code>other</code> win.</td>
                 <td>One of the two is no object.</td></tr>

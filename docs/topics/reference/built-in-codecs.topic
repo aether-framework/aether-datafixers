@@ -24,7 +24,7 @@
                 <td>Whole numbers in the range of the type, <code>3.0</code></td>
                 <td><code>3.9</code>, numbers out of range</td></tr>
             <tr><td><code>DOUBLE</code>, <code>FLOAT</code></td>
-                <td>Every number, rounded to the type</td>
+                <td>Every number, rounded to the type, too large becomes infinity</td>
                 <td>Text</td></tr>
             <tr><td><code>intRange(6, 72)</code></td>
                 <td>Whole numbers from 6 to 72</td>
@@ -62,11 +62,16 @@
                 <td>Error</td>
                 <td>Leaves out the default</td></tr>
         </table>
-        <p>The message for a missing field is <code>Missing field: fontSize</code>. The same message appears if the data is
-            not an object at all.</p>
+        <p>The message for a missing field is <code>Missing field: fontSize</code>. A default that is left out is not in the
+            file. If a later release changes the default,
+            <a href="how-codecs-work.topic" anchor="what-is-lost">old files get the new one</a>.</p>
         <p>To accept <code>null</code> as well as a missing field, write
-            <code>INT.optionalOf().optionalFieldOf("fontSize", Optional.empty())</code>. It reads a wrong value as empty,
-            too.</p>
+            <code>INT.optionalOf().optionalFieldOf("fontSize", Optional.empty())</code>. It also
+            reads a wrong value such as <code>"14"</code> as empty, and the next save removes that value.</p>
+        <warning>
+            <p>If every field of a record is optional, check with <code>isMap()</code> that the data is an object before you
+                parse it. Then a text or a list is never read as empty settings and replaced by the next save.</p>
+        </warning>
         <p><code>codec()</code> turns a single <code>MapCodec</code> into a codec for an object with this one field.</p>
     </chapter>
     <chapter title="Codecs made of other codecs" id="combined-codecs">
@@ -79,7 +84,7 @@
                 <td>A list, also an empty one</td>
                 <td>Any entry fails</td></tr>
             <tr><td><code>either(left, right)</code></td>
-                <td>The first that fits, left before right</td>
+                <td>An <code>Either</code> with the first that fits</td>
                 <td>Both fail</td></tr>
             <tr><td><code>pair(first, second)</code></td>
                 <td>Two values from one object</td>
@@ -88,7 +93,7 @@
                 <td>A value, or empty for anything else</td>
                 <td>Never</td></tr>
             <tr><td><code>Codec.unit(value)</code></td>
-                <td>Always the same value</td>
+                <td>Always the same value, for a type without data</td>
                 <td>Never</td></tr>
         </table>
         <warning>
@@ -104,7 +109,8 @@
             plain values do not fit into one place. <code>Codec.unit</code> writes nothing of its own.</p>
     </chapter>
     <chapter title="Methods that adapt a codec" id="adapting-methods">
-        <p>Four methods change the Java type. They differ in whether your function can reject a value.</p>
+        <p>Four methods change the Java type. Each takes two functions, first the one for reading, then the one for writing.
+            They differ in which of the two can reject a value.</p>
         <table>
             <tr><td>Method</td>
                 <td>Rejects when reading</td>
@@ -129,8 +135,9 @@
             message.</p>
     </chapter>
     <chapter title="Records" id="records">
-        <p><code>RecordCodecBuilder</code> combines up to eight fields. For a larger record, put related fields into a
-            record of their own and give it a codec.</p>
+        <p><code>RecordCodecBuilder</code> combines up to eight fields. For a larger record, build the codecs of its parts
+            with <code>mapCodec</code>, so that
+            <a href="read-data-into-a-record.topic" anchor="more-than-eight-fields">the stored data stays flat</a>.</p>
         <p>The API documentation of
             <a href="%api%/de/splatgames/aether/datafixers/api/codec/Codec.html"><code>Codec</code></a> and
             <code>Codecs</code> has the signatures.</p>

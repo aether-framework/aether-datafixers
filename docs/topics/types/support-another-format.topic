@@ -5,22 +5,37 @@
        id="support-another-format" title="Support another data format">
     <link-summary id="summary">Write a DynamicOps for a data tree that has no adapter, part by part, and prove with a round trip that no value gets lost.</link-summary>
     <web-summary rel="summary"/>
-    <p>Implement <code>DynamicOps</code> for the tree that your parser returns, and fixes work on it. The following
-        adapter treats plain Java maps, lists, texts, and numbers as data. Many parsers and drivers return such
-        values.</p>
+    <p>Implement <code>DynamicOps</code> for the tree that your parser returns, and make your fixes with this adapter. The
+        class <code>JavaOps</code> in the following test does it for plain Java maps, lists, texts, and numbers, which many
+        parsers and drivers return.</p>
     <code-block lang="java" src="regions/howto-ops-use.java"/>
-    <p>The test runs a fix without any file format. The map goes in with <code>colorScheme</code> and comes out with
-        <code>theme</code>. The class <code>JavaOps</code> behind it consists of the following six parts.</p>
+    <p>The map goes in with <code>colorScheme</code> and comes out with <code>theme</code>. <code>RenameTheme</code> is
+        <a href="write-a-fix-without-rules.topic">a fix without rules</a>, which works with every adapter.
+        <code>DataFixTester</code> comes with the testkit.</p>
+    <p>Rules are bound to one format. A rule made with <code>GsonOps</code> returns Gson data, so your existing fixes do not
+        work with the new adapter. Write <code>Rules.renameField(JavaOps.INSTANCE, "colorScheme", "theme")</code> instead,
+        or <a href="support-another-format.topic" anchor="existing-fixes">convert the data around the existing fixes</a>.</p>
     <p>Check first whether you need an adapter. <a href="choose-a-data-format.topic">Ready-made ones</a> exist for JSON,
         YAML, TOML, and XML. If your library can write JSON, you can also read that text with Gson and migrate it
         there.</p>
     <chapter title="Create values" id="create-values">
+        <p>The code blocks from here to the conversion are the complete class <code>JavaOps</code>, in this order. Two
+            blocks without surprises are folded.</p>
         <p>The type parameter is the common type of all nodes in your tree, here <code>Object</code>. Every
             <code>create</code> method returns such a node.</p>
         <code-block lang="java" src="regions/howto-ops-values.java"/>
         <p><code>empty()</code> is the <code>null</code> of the format. It must be a real object, because Java
             <code>null</code> means "field is missing" to the library. One shared instance is enough, as adapters have no
             state.</p>
+    </chapter>
+    <chapter title="Replace null on the way in and out" id="null-values">
+        <p>Parsers return Java <code>null</code> for an empty value. The library takes that for a missing field, so fixes skip
+            it, and reading the whole object fails. Call <code>wrap</code> on the tree before the migration, and
+            <code>unwrap</code> on the result before you write it:</p>
+        <code-block lang="java" src="regions/howto-ops-null.java"/>
+        <p>Both methods copy the tree and turn every key into text, because a field name is always a text. If your parser has
+            an object of its own for <code>null</code>, return that from <code>empty()</code> and leave these methods
+            out.</p>
     </chapter>
     <chapter title="Read values" id="read-values">
         <p>Each <code>is</code> method and its <code>get</code> method must agree. For another type, return an error result
@@ -32,7 +47,8 @@
     <chapter title="Handle lists" id="handle-lists">
         <p>A list keeps the order of the stream. <code>mergeToList</code> adds one value and starts a new list if it
             gets <code>empty()</code>.</p>
-        <code-block lang="java" src="regions/howto-ops-lists.java"/>
+        <code-block lang="java" src="regions/howto-ops-lists.java" collapsible="true"
+                    collapsed-title="JavaOps: lists"/>
         <p>The result is a new list each time. No method of an adapter changes a value it receives, because the caller
             still uses the old data after a failed migration.</p>
     </chapter>
@@ -46,24 +62,35 @@
     <chapter title="Handle whole objects" id="handle-objects">
         <p>Codecs and conversions build objects from pairs. A value in the second object replaces the one with the same
             name in the first.</p>
-        <code-block lang="java" src="regions/howto-ops-maps.java"/>
-        <p>Keys arrive as nodes of your format. This adapter turns every key into text.</p>
+        <code-block lang="java" src="regions/howto-ops-maps.java" collapsible="true"
+                    collapsed-title="JavaOps: whole objects"/>
+        <p>Keys arrive as nodes of your format. A key that is no text is an error when a single field is added.</p>
     </chapter>
     <chapter title="Convert from another format" id="convert-values">
         <p><code>convertTo</code> receives a node of another format together with the adapter of that format. It rebuilds
             the tree in yours, from the outside in.</p>
         <code-block lang="java" src="regions/howto-ops-convert.java"/>
-        <p>Everything that is neither an object, a list, a text, a number, nor a boolean ends as <code>empty()</code>. If
-            your format has more types, such as dates, decide in the <code>is</code> and <code>get</code> methods what
-            they look like to others.</p>
+        <p>A value that is none of these must not become <code>null</code> unnoticed. The method throws instead. If your format
+            has more types, such as dates, decide in the <code>is</code> and <code>get</code> methods what they look like to
+            others, for example text.</p>
+        <p>A number can keep a class of the other library. If your writer accepts only <code>Integer</code>,
+            <code>Long</code>, or <code>Double</code>, convert it in the number branch, without cutting digits.</p>
+    </chapter>
+    <chapter title="Keep fixes that are made for Gson" id="existing-fixes">
+        <p>If your fixes use <code>GsonOps</code> and must stay as they are, convert the data before and after the migration.
+            The adapter then only translates:</p>
+        <code-block lang="java" src="regions/howto-ops-existing-fixes.java"/>
+        <p>The fixes see JSON only. To make the same fixes for two formats, <a href="choose-a-data-format.topic"
+            anchor="two-formats">pass the ops to their constructor</a>.</p>
     </chapter>
     <chapter title="Prove that nothing gets lost" id="round-trip">
-        <p>Convert a file that has every kind of value to your format and back, then compare. Include a nested object, a
-            list with mixed entries, a fraction, and a <code>null</code>.</p>
+        <p>Start with data as your parser returns it, convert it to another format and back, then compare. Include a nested
+            object, a mixed list, and a fraction. Put a <code>null</code> into an object and into a list.</p>
         <code-block lang="java" src="regions/howto-ops-round-trip.java"/>
         <p>Then run one of your fixes on data in the new format, as in the first test.
-            <a href="dynamic-operations.topic">Dynamic operations</a> lists what every method returns for a missing field and
-            for a value of another type. Your adapter must do the same.</p>
+            <a href="dynamic-operations.topic">Dynamic operations</a> lists what the methods return for a missing field and
+            for a value of another type. Your adapter must do the same. The page also names the method of
+            <code>DynamicOps</code> behind each one.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

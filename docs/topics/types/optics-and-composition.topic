@@ -28,7 +28,7 @@
         <tr><td><code>Affine</code></td>
             <td><code>getOption</code>: <code>Optional</code></td>
             <td><code>set</code>: old object and value</td>
-            <td><code>modify</code> changes nothing</td></tr>
+            <td><code>modify</code> changes nothing, <code>set</code> calls your function</td></tr>
         <tr><td><code>Traversal</code></td>
             <td><code>getAll</code>, <code>toList</code>: all values</td>
             <td><code>modify</code>: a function for each</td>
@@ -38,12 +38,12 @@
             <td>Not possible</td>
             <td>Cannot happen</td></tr>
     </table>
-    <p>Every optic except <code>Getter</code> also has <code>modify</code> and <code>set</code>. The simple form of each,
-        where a change keeps the Java types, comes from its <code>of</code> method. <a href="optics-in-short.topic">Optics
+    <p>Every optic except <code>Getter</code> also has <code>modify</code> and <code>set</code>. The
+        <code>of</code> method of each optic creates the usual form, in which a change keeps the Java types. <a href="optics-in-short.topic">Optics
         in short</a> explains the kinds with one record.</p>
     <chapter title="Pairs that compose" id="pairs">
-        <p>Write <code>first.compose(second)</code>. The table is complete for optics that are declared with their own
-            type.</p>
+        <p>Write <code>first.compose(second)</code>. A pair that is not in the table does not compose
+            directly. <a href="optics-and-composition.topic" anchor="conversions">Convert it first</a>.</p>
         <table>
             <tr><td>First, then second</td>
                 <td>Result</td></tr>
@@ -82,8 +82,10 @@
         <p>A <code>Getter</code> is not an <code>Optic</code>. The compiler rejects it next to any other kind.</p>
     </chapter>
     <chapter title="Conversions for mixed pairs" id="conversions">
-        <p>Convert both sides to the same kind, then compose. An affine is enough as long as there is at most one value, and
-            a traversal covers everything.</p>
+        <p>Convert both sides to the same kind, then compose. If one of the two is a
+            <code>Traversal</code>, make both a traversal. In every other case, make both an affine, for example for a
+            <code>Lens</code> followed by a <code>Prism</code>.</p>
+        <p>The conversions are single calls:</p>
         <table>
             <tr><td>From, to</td>
                 <td>Write</td></tr>
@@ -98,14 +100,16 @@
             <tr><td><code>Prism</code> or <code>Affine</code>, to <code>Traversal</code></td>
                 <td><code>Traversal.of</code> with <code>getOption</code>, <code>modify</code></td></tr>
         </table>
+        <p>For the last row, the first function of <code>Traversal.of</code> is
+            <code>source -&gt; prism.getOption(source).stream()</code>, and the second one is
+            <code>prism::modify</code>.</p>
         <p>In the settings of a text editor, a theme is a name or a file. The lens <code>THEME</code> reaches the theme, and
             the prism <code>FILE</code> picks the file. Together they reach the file theme inside the settings:</p>
         <code-block lang="java" src="regions/optics-mixed.java"/>
         <p>Settings with a file theme get the new file through <code>THEME_FILE.set</code>. Settings with a named theme
             come back unchanged.</p>
-        <p>For the last row of the table, the first function of <code>Traversal.of</code> is
-            <code>source -&gt; prism.getOption(source).stream()</code>, and the second one is
-            <code>prism::modify</code>.</p>
+        <p>In an affine made of two, <code>set</code> changes nothing if the first part is missing. If only the last part is
+            missing, its own <code>set</code> function decides.</p>
     </chapter>
     <chapter title="Order and names" id="order-and-names">
         <p>The optic on the left starts at the outer object. The names join in the same order: a lens <code>window</code>

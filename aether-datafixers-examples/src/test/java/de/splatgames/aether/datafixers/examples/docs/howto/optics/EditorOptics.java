@@ -60,6 +60,15 @@ public final class EditorOptics {
     }
     // @end
 
+    // @start region="optics-by-hand"
+    static Settings widenByHand(Settings settings) {
+        Window old = settings.window();
+        return new Settings(
+                new Window(old.width() + 200, old.height()),
+                settings.author(), settings.theme(), settings.recent());
+    }
+    // @end
+
     // @start region="optics-lens"
     static final Lens<Settings, Settings, Window, Window> WINDOW = Lens.of(
             "window",
@@ -73,8 +82,17 @@ public final class EditorOptics {
             Window::width,
             (window, width) -> new Window(width, window.height()));
 
+    static final Lens<Settings, Settings, Integer, Integer> WINDOW_WIDTH =
+            WINDOW.compose(WIDTH);
+    // @end
+
+    // @start region="optics-lens-use"
     static Settings widen(Settings settings) {
-        return WINDOW.compose(WIDTH).modify(settings, width -> width + 200);
+        return WINDOW_WIDTH.modify(settings, width -> width + 200);
+    }
+
+    static Settings resetWidth(Settings settings) {
+        return WINDOW_WIDTH.set(settings, 1280);
     }
     // @end
 
