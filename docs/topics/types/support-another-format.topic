@@ -33,9 +33,11 @@
             it, and reading the whole object fails. Call <code>wrap</code> on the tree before the migration, and
             <code>unwrap</code> on the result before you write it:</p>
         <code-block lang="java" src="regions/howto-ops-null.java"/>
-        <p>Both methods copy the tree and turn every key into text, because a field name is always a text. If your parser has
-            an object of its own for <code>null</code>, return that from <code>empty()</code> and leave these methods
-            out.</p>
+        <p>Both methods copy the tree and turn every key into text, because a field name is always a text. A key
+            <code>1</code> is therefore saved as <code>"1"</code>. If an object has both keys, only the later one is
+            left.</p>
+        <p>Some parsers have an object of their own for <code>null</code>. If yours does and all keys are texts, return that
+            object from <code>empty()</code> and leave these methods out.</p>
     </chapter>
     <chapter title="Read values" id="read-values">
         <p>Each <code>is</code> method and its <code>get</code> method must agree. For another type, return an error result
@@ -80,7 +82,8 @@
         <p>If your fixes use <code>GsonOps</code> and must stay as they are, convert the data before and after the migration.
             The adapter then only translates:</p>
         <code-block lang="java" src="regions/howto-ops-existing-fixes.java"/>
-        <p>The fixes see JSON only. To make the same fixes for two formats, <a href="choose-a-data-format.topic"
+        <p>JSON has no dates or binary data. If your adapter shows such a value as text, it comes back as text, so your
+            program must turn it into a date again. To make the same fixes for two formats, <a href="choose-a-data-format.topic"
             anchor="two-formats">pass the ops to their constructor</a>.</p>
     </chapter>
     <chapter title="Prove that nothing gets lost" id="round-trip">

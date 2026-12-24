@@ -11,8 +11,9 @@ void keepsTheNameOfAColor() {
 }
 
 private static Object migrate(String old) {
-    TypeRewriteRule rule = ColorRules.addHash(OPS, "background");
-    Dynamic<?> data = new Dynamic<>(OPS, json(old));
+    GsonOps ops = GsonOps.INSTANCE;
+    TypeRewriteRule rule = ColorRules.addHash(ops, "background");
+    Dynamic<?> data = new Dynamic<>(ops, json(old));
     Typed<?> result = rule.applyOrThrow(new Typed<>(Type.PASSTHROUGH, data));
     return ((Dynamic<?>) result.value()).value();
 }

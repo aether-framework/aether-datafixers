@@ -70,7 +70,8 @@
             sequence. Here, the field gets a new name only if it holds a text:</p>
         <code-block lang="java" src="regions/own-rule-condition-use.java"/>
         <p>If <code>background</code> is missing or an object such as a color gradient, nothing changes. The file still counts
-            as migrated, so your program must be able to read a gradient under the old name.</p>
+            as migrated, so your program must be able to read a gradient under the old name. Choose a new name that no old
+            file uses, or two values compete for one field.</p>
         <p>Inside a longer sequence, wrap this one in <code>Rules.tryOnce</code>. Otherwise, the other rules have no effect
             either. <a href="how-rules-work.topic">How rules work</a> explains match and "no match". For a condition that
             must not stop anything, use <a href="apply-a-rule-conditionally.topic">the condition rules</a>.</p>
