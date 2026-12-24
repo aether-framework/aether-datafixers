@@ -5,7 +5,7 @@
        id="which-fixes-run" title="Which fixes run">
     <link-summary id="summary">How the fixer picks fixes from two versions and a type name, in which order they run, and what happens at gaps.</link-summary>
     <web-summary rel="summary"/>
-    <p>The <tooltip term="fixer">fixer</tooltip> runs every fix that lies between the version of your data and the
+    <p>The <tooltip term="fixer">fixer</tooltip> runs every <tooltip term="fix">fix</tooltip> that lies between the version of your data and the
         target version you ask for, lowest start version first. In the following example, three fixes lead the settings of a
         text editor from version 1 to version 4.</p>
     <code-block lang="plantuml"><![CDATA[
@@ -34,8 +34,10 @@ v3 --> v4 : add-language
         data, whatever version the file had at the start.</p>
     <chapter title="The version and the type name come from you" id="your-input">
         <p>The fixer never looks into the data to find out how old it is. If you pass version 3 for a file that is at
-            version 1, the first two fixes are skipped and the old field names stay. So
-            <a href="where-the-version-lives.topic">store the version</a> with the data. For files that never had one,
+            version 1, the first two fixes are skipped and the old field names stay. If your program then saves the file as
+            version 4, <a href="which-fixes-run.topic" anchor="added-later">no fix for the earlier versions repairs
+            it</a>.</p>
+        <p>So <a href="where-the-version-lives.topic">store the version</a> with the data. For files that never had one,
             see how to <a href="start-with-existing-data.topic">start with data that has no version</a>.</p>
         <p>The type name must match exactly. A fix registered for <code>settings</code> does not run for data
             that you pass as <code>Settings</code>. The data comes back unchanged, without an exception.</p>
@@ -47,30 +49,32 @@ v3 --> v4 : add-language
             result of the other, put both changes into one fix. The order is then visible in one place.</p>
     </chapter>
     <chapter title="Versions the fixer rejects" id="rejected-versions">
-        <p>Fixes lead forward only. They end at the current version that you gave the fixer when you created it. Two
-            calls end with an <code>IllegalArgumentException</code> before any fix runs.</p>
+        <p>Fixes lead forward only. The last possible target is the current version that you gave the fixer when you
+            created it. Two calls end with an <code>IllegalArgumentException</code> before any fix runs.</p>
         <table>
             <tr><td>Call</td><td>Typical cause</td></tr>
             <tr><td>A target lower than the data version</td>
                 <td>An older program opens a newer file.</td></tr>
             <tr><td>A target higher than the current version</td>
-                <td>The current version was not raised.</td></tr>
+                <td>You wrote a new fix and did not raise the current version.</td></tr>
         </table>
         <p>The first case happens whenever someone goes back to an older release. Compare the versions before you call
             the fixer, and say in your own error message that the file is too new.</p>
     </chapter>
     <chapter title="Versions without a matching fix" id="gaps">
         <p>The fixer does not require an unbroken chain. It runs the fixes that fit and reports a warning when they do
-            not cover the whole way. Three situations lead there.</p>
+            not cover the whole way. That happens in three situations.</p>
         <chapter title="A missing step" id="missing-step">
             <p>With fixes for 1 to 2 and for 3 to 4, nothing leads from version 2 to version 3. Both fixes run, and the
-                second one receives data of version 2. That is harmless only if version 3 changed nothing in the
-                stored data. In every other case, a fix is missing.</p>
+                second one receives data of version 2.</p>
+            <p>Ask whether version 3 changed anything in this type of data. If it did, a fix is missing. If not, the
+                chain is complete and the warning is harmless.</p>
         </chapter>
         <chapter title="Data between two versions" id="data-in-between">
-            <p>Suppose a fix leads from 10 to 20, the next one from 20 to 30, and a test build wrote files with version
-                15. For those files, the first fix does not run, because it starts before 15. The second one does. The
-                window is grouped, but the old color field stays:</p>
+            <p>Suppose <code>rename-color-scheme</code> leads from 10 to 20 and <code>group-window</code> from 20 to 30. A
+                test build wrote files with version 15.</p>
+            <p>For those files, <code>rename-color-scheme</code> does not run, because it starts before 15.
+                <code>group-window</code> does. The window is grouped, but the old color field stays:</p>
             <compare type="top-bottom" first-title="Before, version 15" second-title="After, version 30">
                 <code-block lang="json" src="samples/howto/select/in-between-before.json"/>
                 <code-block lang="json" src="samples/howto/select/in-between-after.json"/>
@@ -79,14 +83,23 @@ v3 --> v4 : add-language
                 the first fix. Write it so that it changes nothing when its work is already done.</p>
         </chapter>
         <chapter title="A fix across several versions" id="long-fix">
-            <p>A fix from 1 to 3 does not run when you ask for version 2, because it ends too late. It is not a
-                shortcut either. If fixes for 1 to 2 and 2 to 3 exist as well, all three run. Lead from each version to
-                the next one, and both questions disappear.</p>
+            <p>A fix from 1 to 3 does not run when you ask for version 2, because it ends too late.</p>
+            <p>It does not replace the short ones either. If fixes for 1 to 2 and 2 to 3 exist as well, all three run. The last one
+                then receives data that is already changed. So let every fix lead to the next version.</p>
         </chapter>
+    </chapter>
+    <chapter title="A fix added later misses saved files" id="added-later">
+        <p>Find a gap before you ship. Your application saves the result as version 4, whether or not every needed fix ran.
+            From then on, the file counts as current. A fix from 2 to 3 that you add or correct later does not run for it,
+            and the old field stays.</p>
+        <p>A wrong type name, a wrong field name in a rule, and a stored version that is too high have the same
+            effect.</p>
+        <p>To repair such files, raise the current version to 5 and write a fix from 4 to 5. It does the missed work where
+            the old field is still there, and changes nothing in all other files.</p>
     </chapter>
     <chapter title="The fixes that ran for your data" id="see-the-fixes">
         <p>A <code>DiagnosticContext</code> records what a <tooltip term="migration">migration</tooltip> did. The
-            following method prints the names of the fixes for any pair of versions.</p>
+            following method prints the names of the fixes for a data version and a higher target version.</p>
         <code-block lang="java" src="regions/howto-select-fixes.java"/>
         <p>For the editor settings and three pairs of versions, it prints the fixes that ran:</p>
         <code-block lang="plain text" src="samples/howto/select/fixes-output.txt"/>

@@ -22,12 +22,17 @@
         <p>The format changes again, and version 5 is due. Only the bootstrap and a new fix class change. The old
             fixes stay as they are.</p>
         <procedure title="Add version 5" id="add-version-5">
-            <step><p>Write the fix from version 4 to version 5.</p></step>
+            <step><p>Write the fix from version 4 to version 5. A fix with rules extends <code>SchemaDataFix</code>.
+                Its constructor passes on the name, both versions, and <code>schemas</code>.
+                <a href="rename-a-field.topic" anchor="write-the-fix">The fix for a renamed field</a> shows such a
+                class.</p></step>
             <step><p>Set <code>CURRENT</code> to 5.</p></step>
             <step><p>Create a <code>SettingsSchema</code> for version 5 with <code>version4</code> as its parent, and
                 register it.</p></step>
             <step><p>Register the fix for <code>SETTINGS</code>. The order of the lines does not matter, because the
                 fixer sorts the fixes by their start version.</p></step>
+            <step><p>Run the check from the next chapter with a file of version 1.
+                The new fix appears as the last name, and its change is in the data.</p></step>
         </procedure>
         <p>For a second kind of file, add a second type name to the same bootstrap. The schema class gets one more line
             in <code>registerTypes</code>, and its fixes are registered under the new name.</p>
@@ -52,7 +57,7 @@
             <tr><td><code>CURRENT</code> not raised</td><td>The new fix never runs, and no exception tells you.</td></tr>
             <tr><td>Fix not registered</td><td>The old field stays in the data.</td></tr>
             <tr><td>Fix registered for another type name</td><td>The old field stays in the data.</td></tr>
-            <tr><td>Two schemas with the same version</td><td>The second one replaces the first.</td></tr>
+            <tr><td>Two schemas with the same version</td><td>No exception, and fixes use the second one.</td></tr>
             <tr><td>Registry not kept in the field</td>
                 <td><code>NullPointerException: schemas must not be null</code></td></tr>
             <tr><td>Fix that leads backward</td><td><code>IllegalArgumentException</code> on creation</td></tr>
@@ -62,10 +67,12 @@
         <p>The last row shows why creating the fixer is not a sufficient check. The types of a schema are built when a
             fix asks for them. Turn the check into <a href="test-old-files.topic">a test with one old file per
             version</a>, and it runs with every build.</p>
+        <p>The two mistakes that leave an old field do lasting damage. After the next save, the file carries the new
+            version, and <a href="which-fixes-run.topic" anchor="added-later">the corrected fix does not run for
+            it</a>.</p>
     </chapter>
     <seealso>
         <category ref="concepts">
-            <a href="which-fixes-run.topic"/>
             <a href="rules-for-released-fixes.topic"/>
         </category>
         <category ref="api">

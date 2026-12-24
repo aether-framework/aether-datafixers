@@ -16,12 +16,12 @@
         <tr><td><code>Dynamic</code></td><td>The data and the adapter for its format</td>
             <td>The result has another format or an exception ends the run.</td></tr>
         <tr><td><code>TypeReference</code></td><td>The name of the kind of data, here <code>settings</code></td>
-            <td>No fix runs, and the data comes back unchanged.</td></tr>
+            <td>No fix runs, or those of the other type do.</td></tr>
         <tr><td><code>DataVersion</code></td><td>A whole number from 0 up</td>
             <td>Fixes are skipped or run twice.</td></tr>
     </table>
-    <p><code>TaggedDynamic</code> is the data with its name attached. Neither the name nor the version is taken from
-        the file or written to it.</p>
+    <p><code>TaggedDynamic</code> is the data with its name attached. The fixer does not take the version from the file and
+        does not write it there. Your loading code <a href="where-the-version-lives.topic">reads and stores it</a>.</p>
     <chapter title="Data is a tree, not your Java object" id="data">
         <p>A fix works on the parsed file, made of objects, lists, text, and numbers. It never needs the class that your
             application loads the settings into. You can rename that class, or delete it, and a five year old fix still
@@ -60,11 +60,14 @@
         <code-block lang="json" src="samples/howto/concepts/nested-before.json"/>
         <p>The fixer does not search the data for other types. Register a fix for the type of the whole file and
             let it <a href="change-nested-data.topic">change the nested data</a>.</p>
+        <p>The other way is to take the shortcuts out in your loading code and pass them as <code>keymap</code> in a call
+            of their own. That pays off if the same shortcuts also exist as a separate file.</p>
     </chapter>
     <chapter title="One version line for all types" id="versions">
         <p>A fixer has one current version, and every type counts along that line. If only the settings change in
             version 4, the shortcuts move to version 4 as well. They need no fix for that, because nothing changed in
-            them.</p>
+            them. A warning about <a href="which-fixes-run.topic" anchor="missing-step">the step without a fix</a> is
+            harmless in this case.</p>
         <p>Store the version with each file. After an update, some files are saved again and others are not, so
             <path>settings.json</path> can be at version 4 while <path>keymap.json</path> is still at 3. Kinds of data
             that are released on their own schedule are better off with a fixer each.</p>
@@ -73,7 +76,7 @@
     </chapter>
     <seealso>
         <category ref="concepts">
-            <a href="which-fixes-run.topic">Which fixes run</a>
+            <a href="how-a-migration-runs.topic">How a migration runs</a>
         </category>
         <category ref="api">
             <a href="%api%/de/splatgames/aether/datafixers/api/dynamic/TaggedDynamic.html">TaggedDynamic</a>

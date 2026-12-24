@@ -18,19 +18,21 @@
     <p>Look at the <code>version</code> field: it still says 1. To the library, it is a field like any other, and no fix
         names it.</p>
     <chapter title="What the library does and what you do" id="who-does-what">
-        <p>The loading code of the editor shows three steps that no library call takes over. It finds the stored
-            version, refuses files that are too new, and writes the new version into the result.</p>
-        <code-block lang="java" src="regions/tutorial-2-load.java"/>
-        <p>The call to <code>update</code> returns data in memory. Reading and saving the file is up to you.</p>
+        <p>The library works on data in memory. Your loading code reads the file, finds the stored version, and refuses
+            files that are too new. After the migration, it writes the new version into the result and saves it.
+            <a href="what-datafixers-does.topic" anchor="your-application">The loading code of the editor</a> does all of
+            this in one method.</p>
         <warning><p>Set the new version in the result before you save it. Otherwise the next start runs the same fixes
             again, on data that already has the new shape.</p></warning>
-        <p>A second run is harmless for a rename, because the old name is gone. A fix that divides a zoom value by 100
-            divides it once more. <a href="where-the-version-lives.topic">Where the version lives</a> covers the
-            places to store the number.</p>
+        <p>A fix that divides a zoom value by 100 then divides it once more. A second rename often does nothing, because
+            the old name is gone. If a later version uses that name for something else, the rename finds the wrong
+            value. <a href="where-the-version-lives.topic">Where the version lives</a> covers the places to store the
+            number.</p>
     </chapter>
     <chapter title="What a fix gets to see" id="what-a-fix-sees">
-        <p>A fix receives the whole piece of data, in the shape that the fix before it left. The fix from 2 to 3 always
-            sees version 2 data, whether the file started at version 1 or at version 2.</p>
+        <p>A fix receives the whole piece of data, in the shape that the fix before it left. If every change has
+            its fix, the one from 2 to 3 always sees version 2 data. It does not matter whether the file started at
+            version 1 or at version 2.</p>
         <p>Write each fix against that shape and forget the later ones. In the example, the fix from 1 to 2 can use the
             name <code>theme</code>, but it must look for <code>width</code> at the top level. The <code>window</code>
             object does not exist yet at that point.</p>
@@ -39,7 +41,9 @@
             run</a> has the exact rules for the selection.</p>
     </chapter>
     <chapter title="What happens inside a fix" id="inside-a-fix">
-        <p>There are two ways to write a fix, and one chain can mix them. Both take data and return data.</p>
+        <p>Inside a fix, the data is a <tooltip term="dynamic">Dynamic</tooltip>. Its methods read a field, or return a
+            copy in which a field is changed or removed. There are two ways to write a fix, and one chain can mix
+            them.</p>
         <table>
             <tr><td>The fix</td><td>What runs</td><td>What it needs</td></tr>
             <tr><td>Implements <code>DataFix</code></td><td>Your method, with the data as its argument</td>
@@ -55,16 +59,17 @@
         <p>The fixer does not compare the data with the versions you pass, neither before the first fix nor after the
             last one. A migration that ends without an exception has run the fixes it found. That does not prove that
             the result has the shape your code expects.</p>
-        <p>Three mistakes end without an exception: a stored version that is too high, a wrong type name, and a
-            wrong field name in a rule. Each time, the old fields stay in the data. So check the result of a
-            migration, for example in <a href="test-old-files.topic">a test with old
+        <p>For example, a file has version 1 data, but your code passes 2. The first fix is skipped, and the old fields
+            stay in the result. The fixer rejects only a version that is higher than the target. Once you save such a
+            result, <a href="which-fixes-run.topic" anchor="added-later">a corrected fix does not reach the file any
+            more</a>.</p>
+        <p>So check the result before you ship, for example in <a href="test-old-files.topic">a test with old
             files</a>.</p>
     </chapter>
     <chapter title="What happens to the old data" id="old-data">
-        <p>The rules and the methods of <code>Dynamic</code> return new data. The object you passed in keeps its
-            fields, so you still have the old settings if a later step goes wrong. If a fix throws an exception, you get no
-            half-migrated result either. <a href="when-a-fix-fails.topic">What happens when a fix fails</a> shows how to
-            react.</p>
+        <p>The rules and the methods of <code>Dynamic</code> never change the data you passed in. You still have the
+            old settings if a later step goes wrong. If a fix throws an exception, you get no half-migrated result
+            either. <a href="when-a-fix-fails.topic">What happens when a fix fails</a> shows how to react.</p>
         <p>If the data is already at the version you ask for, no fix runs and it comes back unchanged. Your loading
             code needs no special case for current files.</p>
     </chapter>

@@ -5,11 +5,12 @@
        id="missing-and-unexpected-values" title="Missing, unknown, and unexpected values">
     <link-summary id="summary">What a fix does with a missing field, null, an unknown field, and a value of the wrong type, and which fallback deletes data.</link-summary>
     <web-summary rel="summary"/>
-    <p>A <tooltip term="fix">fix</tooltip> keeps every field it does not name. Data gets lost where a fix meets a value
-        it did not expect and writes a fallback over it.</p>
-    <p>Compare two fixes that turn <code>autoSave</code> from <code>"on"</code> or <code>"off"</code> into a boolean:</p>
+    <p>A <tooltip term="fix">fix</tooltip> leaves alone the fields it does not touch. Data gets lost where a fix writes
+        over a value it did not expect. The
+        short fix writes <code>"on".equals(text)</code> into <code>autoSave</code>, the careful one converts only
+        <code>"on"</code> and <code>"off"</code>:</p>
     <table>
-        <tr><td><code>autoSave</code> in the old file</td><td><code>"on".equals(text)</code></td><td>Careful fix</td></tr>
+        <tr><td>In the old file</td><td>Short fix</td><td>Careful fix</td></tr>
         <tr><td><code>"on"</code></td><td><code>true</code></td><td><code>true</code></td></tr>
         <tr><td><code>"off"</code></td><td><code>false</code></td><td><code>false</code></td></tr>
         <tr><td><code>true</code></td><td><code>false</code>, wrong</td><td><code>true</code></td></tr>
@@ -18,17 +19,21 @@
         <tr><td><code>null</code></td><td><code>false</code>, value lost</td><td><code>null</code></td></tr>
         <tr><td>Field missing</td><td>Still missing</td><td>Still missing</td></tr>
     </table>
-    <p>The first fix writes the result of <code>"on".equals(text)</code>, where <code>text</code> is empty for
-        everything that is not text. So whatever it does not know becomes <code>false</code>. The careful fix converts
-        the two known values and keeps the rest.</p>
-    <p>The third row does the most harm. Perhaps a test build already wrote a boolean, and the first fix switches the
+    <p>Everything that is not <code>"on"</code> becomes <code>false</code> in the short fix, because <code>text</code> is
+        empty for a value that is no text. The third row does the most harm. Perhaps a test build already wrote a boolean, and the short fix switches the
         setting off for those people. No exception tells you, and after the next save the old value is gone.</p>
     <chapter title="A fallback can decide, but not overwrite" id="fallbacks">
-        <p>The careful fix uses a fallback too. The empty text only leads it to the last branch, and that branch returns
-            the old value:</p>
+        <p><code>asString</code> does not return a <code>String</code> and does not throw. It returns a result that holds
+            either the text or an error, and <code>result()</code> turns it into an <code>Optional</code> that is empty
+            after an error.</p>
+        <p>The careful fix uses a fallback for that case too. The empty text only leads it to the last branch, and that
+            branch returns the old value:</p>
         <code-block lang="java" src="regions/howto-concepts-keep-unexpected.java"/>
-        <p>Pass the method to <code>Rules.transformField</code>. Look through your own fixes for an <code>orElse</code>
-            whose value ends up in the result. These are the usual ones:</p>
+        <p>In a fix with rules, the call is
+            <code>Rules.transformField(GsonOps.INSTANCE, "autoSave", AutoSaveValues::toBoolean)</code>.
+            <a href="transform-a-value.topic">Transform a value</a> shows the complete fix.</p>
+        <p>Look through your own fixes for an <code>orElse</code> whose value ends up in the result. These are the usual
+            ones:</p>
         <table>
             <tr><td>In the fix</td><td>Deletes</td></tr>
             <tr><td><code>asInt().result().orElse(0)</code></td><td>Text such as <code>"14"</code></td></tr>
@@ -51,11 +56,12 @@
             <tr><td><code>["theme"]</code></td><td><code>false</code></td><td>Java <code>null</code></td>
                 <td>Not possible</td></tr>
         </table>
-        <p>Two consequences matter for your fixes. <code>get("theme").asString()</code> ends with a
+        <p>With SnakeYAML, this holds only for data that went through <code>SnakeYamlOps.wrap</code>, see
+            <a href="migrate-yaml-with-snakeyaml.topic">how to migrate YAML with SnakeYAML</a>.</p>
+        <p>In your fixes, <code>get("theme").asString()</code> ends with a
             <code>NullPointerException</code> for the first file without a theme, so use <code>getOptional</code> or
-            <code>update</code>. And <code>Rules.addField</code> gives a default only to a missing field. It does not
-            replace a <code>null</code>.</p>
-        <p>A <code>null</code> can also get lost after the migration. Gson leaves such fields out when it writes, unless you
+            <code>update</code>. <code>Rules.addField</code> gives a default only to a missing field and does not
+            replace a <code>null</code>. Such a <code>null</code> can still get lost after the migration. Gson leaves such fields out when it writes, unless you
             build it with <code>serializeNulls()</code>.</p>
         <p>The rules that work on an existing field skip a missing one. <code>renameField</code>,
             <code>removeField</code>, and <code>transformField</code> then leave the data as it is.
@@ -65,14 +71,9 @@
         <p>Plugins and test builds add fields that your fixes know nothing about. They pass through the whole
             migration. The usual place to lose them comes later, when the application reads the data into a Java
             record and writes the record back.</p>
-        <p>The following file has a field <code>pluginData</code>, and the record has none:</p>
-        <compare type="top-bottom" first-title="Read into the record" second-title="Written from the record">
-            <code-block lang="json" src="samples/howto/record.json"/>
-            <code-block lang="json" src="samples/howto/record-written.json"/>
-        </compare>
-        <p>If other programs write to your files, keep the migrated tree. Change single fields in it instead
-            of writing the whole record. <a href="read-data-into-a-record.topic">Read data into a record</a> shows the
-            record.</p>
+        <p>The record writes only the fields it knows, and every other field is gone after that save.
+            <a href="how-codecs-work.topic" anchor="what-is-lost">What a record loses</a> shows it with a file. If other
+            programs write to your files, keep the migrated tree and change single fields in it.</p>
     </chapter>
     <chapter title="Numbers can change without an error" id="numbers">
         <p><code>asInt</code> succeeds for every number, also for one that does not fit. It cuts off fractions and wraps
@@ -99,15 +100,25 @@
         <p>To stop, let the conversion throw. This fix writes theme names in lower case and refuses a theme that is not
             text:</p>
         <code-block lang="java" src="regions/howto-strict-value.java"/>
-        <p>For <code>{"theme": 7}</code>, the migration ends with a <code>FixException</code>, and
-            <a href="when-a-fix-fails.topic">the old data stays untouched</a>. If you replace a value, at least
+        <p>For <code>{"theme": 7}</code>, and also for <code>{"theme": null}</code>, the migration ends with a
+            <code>FixException</code>, and <a href="when-a-fix-fails.topic">the old data stays untouched</a>. A file
+            without the field passes. If you replace a value, at least
             <a href="log-a-migration.topic">log the old one</a>.</p>
     </chapter>
-    <chapter title="Values that already exist at the target" id="existing-target">
-        <p>Unexpected data can also sit where you want to write. <code>set</code> on a <code>Dynamic</code> and
-            <code>Rules.setField</code> replace what is there. <code>Rules.addField</code> keeps it.</p>
+    <chapter title="Unexpected data where you want to write" id="existing-target">
+        <p>The target can already hold a value. <code>set</code> on a <code>Dynamic</code>, <code>Rules.setField</code>,
+            <code>moveField</code>, and <code>copyField</code> replace it. <code>flattenField</code> does the same to
+            top-level fields with the names of the nested ones. <code>Rules.addField</code> keeps the old value.</p>
         <p>Choose field names that no older version used, and the question does not come up. For files that have the old and
             the new name, see <a href="rename-a-field.topic" anchor="both-names">how to handle both names</a>.</p>
+    </chapter>
+    <chapter title="A value where you expect an object" id="not-an-object">
+        <p>The object that you want to change can turn out to be something else. Suppose <code>window</code> holds the text
+            <code>"1280x800"</code>, and your fix wants to set <code>maximized</code> in it. A text has no fields, so check
+            <code>isMap()</code> before you call <code>set</code>, and return any other value unchanged. Do the same for
+            the entries of a list.</p>
+        <p>The rules that write a field make this check themselves. They never replace a text, a number, or a list by an
+            object.</p>
     </chapter>
     <chapter title="A test file with all of these cases" id="test-it">
         <p>A clean example file never shows these cases. Write one old file that has all of them:</p>

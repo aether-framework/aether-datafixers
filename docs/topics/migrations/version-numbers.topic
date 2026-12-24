@@ -3,9 +3,9 @@
 <topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
        id="version-numbers" title="How to number data versions">
-    <link-summary id="summary">Count data versions 1, 2, 3, raise the number only when stored data changes, and avoid the traps of release numbers.</link-summary>
+    <link-summary id="summary">Count data versions 1, 2, 3, raise the number when new code would misread an old file, and avoid the traps of release numbers.</link-summary>
     <web-summary rel="summary"/>
-    <p>Count 1, 2, 3, and raise the number whenever the stored data gets a new shape or meaning. Keep this <tooltip
+    <p>Count 1, 2, 3, and raise the number when new code would miss or misread a value in an old file. Keep this <tooltip
         term="data version">data version</tooltip> apart from the version of your application.</p>
     <p>The releases of a small text editor could look like this:</p>
     <table>
@@ -30,12 +30,12 @@
             <tr><td>A new field, and the code has a default for it</td><td>No</td>
                 <td>A missing field is read as the default.</td></tr>
             <tr><td>The default itself changes</td><td>Depends</td>
-                <td>Old files keep the old behavior only if a fix writes the old default into them.</td></tr>
+                <td>Yes, if a fix must write the old default into files that lack the value.</td></tr>
             <tr><td>A field is no longer used</td><td>No</td>
-                <td>It does no harm.</td></tr>
+                <td>It does no harm, as long as you do not reuse its name.</td></tr>
         </table>
         <p>A changed unit is the case that people miss. The code compiles, the file parses, and the window
-            opens at a hundred times its size. A change of meaning counts like a change of shape.</p>
+            opens at a hundred times its size. A new meaning needs a new number, even if the field looks the same.</p>
     </chapter>
     <chapter title="One number for each change that leaves your machine" id="unreleased">
         <p>During development you can collect several changes under the next number. Once somebody else has
@@ -45,8 +45,8 @@
             has nothing else to go by. <a href="rules-for-released-fixes.topic">Rules for released fixes</a> covers what
             you can still change after a release.</p>
         <p>Two branches that both add version 4 collide when they are merged. Give the later one number 5 and change
-            its fix to start at 4. Files that were written on that branch in the meantime carry the wrong
-            number, so replace them.</p>
+            its fix to start at 4. Files that were written on that branch say 4 but lack the change of the other
+            branch. The fixer skips that change for them, so delete these test files and create them again.</p>
     </chapter>
     <chapter title="Gaps such as 10, 20, 30" id="gaps">
         <p>The numbers only need an order. Steps of 10 or 100 leave room to insert a version later, but that
@@ -57,7 +57,7 @@
     </chapter>
     <chapter title="Release numbers as data versions" id="release-numbers">
         <p>A data version is a single whole number that is not negative. A release such as 1.2.0 does not fit, but
-            10200 does. The trap lies in the releases that change nothing.</p>
+            10200 does, with two digits each for the second and the third part. The trap lies in the releases that change nothing.</p>
         <p>Suppose release 1.1 stores 10100 in its files, although the format is still that of 1.0. The fix for
             the renamed theme leads from 10000 to 10200. It does not run for a file at 10100, because that file
             is already past its start.</p>

@@ -6,24 +6,31 @@
     <link-summary id="summary">One exception ends the whole migration and leaves the old data as it was, and your loading code must not save defaults over it.</link-summary>
     <web-summary rel="summary"/>
     <p>An exception in one <tooltip term="fix">fix</tooltip> ends the whole
-        <tooltip term="migration">migration</tooltip>. You get a <code>FixException</code> instead of a result, and the data you passed in is unchanged.</p>
-    <p>It names the fix, here one that expects text and finds the number 7:</p>
+        <tooltip term="migration">migration</tooltip>. You get a <code>FixException</code> instead of a result, and the data
+        you passed in is unchanged.</p>
+    <p>The exception names the fix, here one that expects text and finds the number 7:</p>
     <code-block lang="plain text" src="samples/howto/concepts/failure-message.txt"/>
     <p>The text after <code>failed:</code> comes from the original exception, which you also get from
-        <code>getCause()</code>. It often quotes the value it stumbled over. Think of that before you send such messages
-        to a server.</p>
+        <code>getCause()</code>. It often quotes the value from the file, so a log
+        or an error report can contain personal data.</p>
     <chapter title="All fixes or none" id="all-or-none">
-        <p>Suppose three fixes lead from version 1 to 4 and the last one throws. The work of the first two is gone as
-            well. There is no result at version 3 that you could save, and no switch that skips the broken fix.</p>
-        <p>That protects your files. Half-migrated data has a shape that no version describes, and no later
-            fix could repair it. The old data, on the other hand, is complete. Correct the fix, ship it, and the
-            same file loads.</p>
-        <p>One migration covers one piece of data. If the settings fail, the shortcuts in another file are not affected.</p>
+        <p>Suppose three fixes lead from version 1 to 4 and the last one throws. The work of the first two is lost with
+            it, because <code>update</code> returns the final result or nothing. No switch skips the broken
+            fix.</p>
+        <p>That protects your files. The old data is complete and still carries its old version. Correct the fix, ship
+            it, and the same file loads. If the settings fail, the shortcuts in another file are not affected.</p>
+        <p>The old data stays unchanged as long as your fixes use the rules and the methods of <code>Dynamic</code>. A fix that changes the
+            object from <code>value()</code> directly also changes your old data.</p>
+        
     </chapter>
     <chapter title="Keep the file and say what happened" id="react">
         <p>The worst reaction is to catch the exception, start with default settings, and save them on exit. That
             replaces the only good copy. Let the loading fail instead and leave the file alone:</p>
         <code-block lang="java" src="regions/howto-concepts-load-or-fail.java"/>
+        <p>A file that cannot be read, a file from a newer release, and a failed fix all reach the caller as an
+            <code>IOException</code>. A file without a version counts as version 1. If yours differ, see how to
+            <a href="start-with-existing-data.topic">start with data that has no version</a>. The class around such a
+            method is part of <a href="tutorial-store-the-version.topic">the tutorial</a>.</p>
         <p>The method only reads the file, so there is nothing to undo. The caller decides whether the program stops or
             runs with defaults that it does not save. A second attempt with the same fixes fails again, so do not
             retry.</p>
@@ -46,20 +53,18 @@
             <tr><td>Memory or stack runs out</td><td>The Java <code>Error</code> itself</td></tr>
         </table>
         <p>The two version errors occur before any fix runs. Compare the stored version with
-            <code>fixer.currentVersion()</code> first, because a file from a newer release is a normal event and not a
-            bug. <a href="exceptions-and-messages.topic">Exceptions and messages</a> lists the exact texts.</p>
-    </chapter>
-    <chapter title="Mistakes that do not fail" id="silent-mistakes">
-        <p>Many mistakes do not lead to an exception at all. A rule that finds no field with its name leaves the data as
-            it is. So does a migration with a type name that has no fixes. An application that only watches for
-            exceptions does not notice either of them.</p>
-        <p>If the old fields are still there after a migration without an exception, go through
+            <code>fixer.currentVersion()</code> first, as the method for loading does. A file from a newer release is a
+            normal event and not a bug. <a href="exceptions-and-messages.topic">Exceptions and messages</a> lists the exact texts.</p>
+        <p>A rule that finds no field and a type name without fixes cause no exception. The old fields then stay in the
+            result, and saving it as the new version <a href="which-fixes-run.topic" anchor="added-later">makes the damage
+            permanent</a>. If you see old fields, go through
             <a href="migration-problems-and-fixes.topic">migration problems and fixes</a>.</p>
     </chapter>
     <chapter title="Let a fix fail on purpose" id="fail-on-purpose">
         <p>Throw an exception from a fix if saving a wrong result would do more harm than not loading the file. Use an
             ordinary one such as <code>IllegalArgumentException</code>, with a text that says what is wrong with the
-            data. The fixer adds the name of the fix, the versions, and the type.</p>
+            data. The fixer adds the name of the fix, the versions, and the type. Do not throw a <code>FixException</code>
+            yourself, because it gets none of these details.</p>
         <p>Remember the price: one strange value then keeps somebody from opening their settings. For most
             fields it is better
             to <a href="missing-and-unexpected-values.topic">keep the unexpected value</a>.</p>

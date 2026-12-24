@@ -176,7 +176,97 @@ class ConceptSamplesTest {
                 .isEqualTo(json("{\"theme\":\"light\"}"));
     }
 
+    @Test
+    void someRulesReplaceAnExistingTargetAndOneKeepsIt() {
+        GsonOps ops = GsonOps.INSTANCE;
+        assertRule(Rules.setField(ops, "a", dynamic("3")), "{\"a\":1}", "{\"a\":3}");
+        assertRule(Rules.moveField(ops, "a", "b"), "{\"a\":1,\"b\":2}", "{\"b\":1}");
+        assertRule(Rules.copyField(ops, "a", "b"), "{\"a\":1,\"b\":2}", "{\"a\":1,\"b\":1}");
+        assertRule(Rules.flattenField(ops, "window"), "{\"width\":5,\"window\":{\"width\":1}}", "{\"width\":1}");
+        assertRule(Rules.addField(ops, "a", dynamic("3")), "{\"a\":1}", "{\"a\":1}");
+    }
+
+    @Test
+    void theCheckForAnObjectKeepsAValueOfAnotherShape() {
+        UnaryOperator<Dynamic<JsonElement>> change = window -> window.isMap()
+                ? window.set("maximized", window.createBoolean(false))
+                : window;
+        for (String other : new String[]{"\"1280x800\"", "7", "null", "[1]"}) {
+            JsonElement old = json("{\"window\":" + other + "}");
+            assertThat(dynamic(old.toString()).update("window", change::apply).value()).isEqualTo(old);
+        }
+        assertThat(dynamic("{\"window\":{}}").update("window", change::apply).value())
+                .isEqualTo(json("{\"window\":{\"maximized\":false}}"));
+    }
+
+    @Test
+    void theStrictFixStopsForNullAndPassesAMissingTheme() {
+        AetherDataFixer fixer = fixer(2, fixes -> fixes.register(SETTINGS, new NormalizeTheme()));
+        for (String theme : new String[]{"7", "null"}) {
+            assertThatThrownBy(() -> update(fixer, SETTINGS, json("{\"theme\":" + theme + "}"), 1, 2))
+                    .isInstanceOf(FixException.class);
+        }
+        assertThat(update(fixer, SETTINGS, json("{\"fontSize\":14}"), 1, 2)).isEqualTo(json("{\"fontSize\":14}"));
+    }
+
     // What happens when a fix fails
+
+    @Test
+    void loadsAFileWithoutAVersionAsVersion1(@TempDir Path directory) throws IOException {
+        Path file = Files.writeString(directory.resolve("settings.json"), "{\"theme\":\"Dark\"}");
+        AetherDataFixer fixer = fixer(2, fixes -> fixes.register(SETTINGS, new NormalizeTheme()));
+        assertThat(LoadOrFail.load(fixer, file)).isEqualTo(json("{\"theme\":\"dark\",\"version\":2}"));
+    }
+
+    @Test
+    void refusesAFileFromANewerRelease(@TempDir Path directory) throws IOException {
+        String text = "{\"version\":3,\"theme\":\"dark\"}";
+        Path file = Files.writeString(directory.resolve("settings.json"), text);
+        AetherDataFixer fixer = fixer(2, fixes -> fixes.register(SETTINGS, new NormalizeTheme()));
+        assertThatThrownBy(() -> LoadOrFail.load(fixer, file))
+                .isInstanceOf(IOException.class)
+                .hasMessage("settings.json was saved by a newer version.");
+        assertThat(file).hasContent(text);
+    }
+
+    @Test
+    void refusesUnreadableText(@TempDir Path directory) throws IOException {
+        Path file = directory.resolve("settings.json");
+        AetherDataFixer fixer = fixer(2, fixes -> fixes.register(SETTINGS, new NormalizeTheme()));
+        for (String text : new String[]{"", "{\"theme\":", "[1]", "{\"version\":\"new\"}", "{\"version\":null}"}) {
+            Files.writeString(file, text);
+            assertThatThrownBy(() -> LoadOrFail.load(fixer, file)).as(text)
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("Cannot read settings.json.")
+                    .hasCauseInstanceOf(RuntimeException.class);
+            assertThat(file).hasContent(text);
+        }
+    }
+
+    @Test
+    void aFixThatEditsTheParsedObjectChangesTheInput() {
+        JsonElement old = json("{\"colorScheme\":\"dark\"}");
+        AetherDataFixer fixer = fixer(3, fixes -> {
+            fixes.register(SETTINGS, fix("edit", 1, 2, data -> {
+                data.value().getAsJsonObject().remove("colorScheme");
+                return data;
+            }));
+            fixes.register(SETTINGS, fix("fail", 2, 3, data -> {
+                throw new IllegalArgumentException("Unknown theme");
+            }));
+        });
+        assertThatThrownBy(() -> update(fixer, SETTINGS, old, 1, 3)).isInstanceOf(FixException.class);
+        assertThat(old).isEqualTo(json("{}"));
+    }
+
+    @Test
+    void aFixExceptionOfYourOwnGetsNoDetails() {
+        AetherDataFixer fixer = fixer(2, fixes -> fixes.register(SETTINGS, fix("own", 1, 2, data -> {
+            throw new FixException("Unknown theme");
+        })));
+        assertThatThrownBy(() -> update(fixer, SETTINGS, json("{}"), 1, 2))
+                .isInstanceOfSatisfying(FixException.class, e -> assertThat(e.getFixName()).isNull());
+    }
 
     @Test
     void aFailureKeepsTheFile(@TempDir Path directory) throws IOException {
@@ -243,14 +333,6 @@ class ConceptSamplesTest {
     }
 
     @Test
-    void theNearestLowerSchemaIsUsed() {
-        assertThat(update(rule(3, 4, new int[]{1}, SETTINGS), SETTINGS, json("{\"a\":1}"), 3, 4))
-                .isEqualTo(json("{\"b\":1}"));
-        assertThatThrownBy(() -> update(rule(3, 4, new int[]{4}, SETTINGS), SETTINGS, json("{\"a\":1}"), 3, 4))
-                .isInstanceOf(FixException.class);
-    }
-
-    @Test
     void aSchemaDoesNotCheckTheData() {
         AetherDataFixer fixer = rule(1, 2, new int[]{1, 2}, SETTINGS);
         assertThat(update(fixer, SETTINGS, json("{\"fontSize\":{\"x\":null}}"), 1, 2))
@@ -287,8 +369,14 @@ class ConceptSamplesTest {
         JsonElement input = json("{\"autoSave\":" + old + "}");
         assertThat(update(autoSaveFixer(ConceptSamplesTest::careless), SETTINGS, input, 1, 2))
                 .isEqualTo(json("{\"autoSave\":" + careless + "}"));
-        assertThat(update(autoSaveFixer(AutoSaveValues::toBoolean), SETTINGS, input, 1, 2))
+        AetherDataFixer keeping =
+                ruleFixer(Rules.transformField(GsonOps.INSTANCE, "autoSave", AutoSaveValues::toBoolean));
+        assertThat(update(keeping, SETTINGS, input, 1, 2))
                 .isEqualTo(json("{\"autoSave\":" + careful + "}"));
+    }
+
+    private static void assertRule(TypeRewriteRule rule, String before, String after) {
+        assertThat(update(ruleFixer(rule), SETTINGS, json(before), 1, 2)).isEqualTo(json(after));
     }
 
     private static Dynamic<?> careless(Dynamic<?> autoSave) {

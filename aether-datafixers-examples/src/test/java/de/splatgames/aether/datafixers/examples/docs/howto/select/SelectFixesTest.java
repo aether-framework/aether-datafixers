@@ -129,6 +129,22 @@ class SelectFixesTest {
     }
 
     @Test
+    void aFixAddedLaterMissesSavedFilesAndANewVersionRepairsThem() {
+        TaggedDynamic saved = fixer(4, GROUP, LANGUAGE)
+                .update(settings("{\"colorScheme\":\"dark\"}"), new DataVersion(1), new DataVersion(4));
+        TaggedDynamic again = fixer(4, RENAME, GROUP, LANGUAGE)
+                .update(saved, new DataVersion(4), new DataVersion(4));
+        assertThat(again.value().value())
+                .isEqualTo(JsonParser.parseString("{\"colorScheme\":\"dark\",\"language\":\"en\"}"));
+
+        AetherDataFixer repaired = fixer(5, RENAME, GROUP, LANGUAGE, step(RENAME, 4, 5));
+        JsonElement expected = JsonParser.parseString("{\"theme\":\"dark\",\"language\":\"en\"}");
+        assertThat(repaired.update(saved, new DataVersion(4), new DataVersion(5)).value().value()).isEqualTo(expected);
+        assertThat(repaired.update(settings("{\"colorScheme\":\"dark\"}"), new DataVersion(1), new DataVersion(5))
+                .value().value()).isEqualTo(expected);
+    }
+
+    @Test
     void anotherTypeNameRunsNothing() {
         DiagnosticContext context = DiagnosticContext.create();
         fixer(4, RENAME).update(new TaggedDynamic(new TypeReference("Settings"), settings("{}").value()),
