@@ -18,6 +18,8 @@
             <tooltip term="rule">rule</tooltip> that connects them. <code>GsonOps</code> stands for JSON read with
             Gson.</p>
         <code-block lang="java" src="regions/howto-rename-field.java"/>
+        <p>The samples leave out their imports. <a href="packages-for-imports.topic">Packages for imports</a> lists the package
+            of every class.</p>
         <p>Give the fix a name that says what it does. The name appears in error messages and reports.</p>
     </chapter>
     <chapter title="Register the fix" id="register-the-fix">

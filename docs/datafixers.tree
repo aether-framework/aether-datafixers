@@ -150,6 +150,7 @@
         </toc-element>
         <toc-element toc-title="Project">
             <toc-element topic="modules-and-versions.topic"/>
+            <toc-element topic="packages-for-imports.topic"/>
             <toc-element topic="upgrade-from-0-5.topic"/>
             <toc-element topic="settings-example.topic"/>
             <toc-element topic="glossary.topic"/>

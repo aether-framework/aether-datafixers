@@ -24,6 +24,7 @@
         <secondary>
             <title>Project</title>
             <a href="modules-and-versions.topic" summary="Which module you need, and which Java version."/>
+            <a href="packages-for-imports.topic" summary="The package of every class in the samples."/>
             <a href="upgrade-from-0-5.topic" summary="Imports, calls, and settings that changed."/>
             <a href="settings-example.topic" summary="All classes of the editor example on one page."/>
             <a href="glossary.topic" summary="The words of this documentation."/>

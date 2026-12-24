@@ -57,6 +57,7 @@
     </chapter>
     <seealso>
         <category ref="reference">
+            <a href="packages-for-imports.topic"/>
             <a href="upgrade-from-0-5.topic"/>
             <a href="format-adapters-compared.topic"/>
         </category>
