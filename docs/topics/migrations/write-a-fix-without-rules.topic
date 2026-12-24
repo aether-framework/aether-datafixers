@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="write-a-fix-without-rules" title="Write a fix without rules">
+    <link-summary id="summary">Implement DataFix directly for a change that needs a loop over several fields or a message, without schemas and for any data format.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Implement <code>DataFix</code> if a change needs a loop over several fields. You need no
+        <tooltip term="rule">rule</tooltip> and no <tooltip term="schema">schema</tooltip>. The following settings keep the
+        recent files in one list and the last line of each file in another.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/fields/merge-lists-before.json"/>
+        <code-block lang="json" src="samples/howto/fields/merge-lists-after.json"/>
+    </compare>
+    <p>A rule for list entries sees one entry at a time and not the other list. In plain Java, one loop walks through
+        both:</p>
+    <code-block lang="java" src="regions/howto-fields-merge-lists.java"/>
+    <p>For a change to a single field, <a href="rename-a-field.topic">a rule is shorter</a>.</p>
+    <chapter title="Return what you changed" id="return-the-change">
+        <p>The settings arrive as a <tooltip term="dynamic">dynamic</tooltip>, and a dynamic never changes. Methods such as
+            <code>set</code> and <code>remove</code> return a changed copy, so a call whose result you ignore has no
+            effect. Chain the calls, or assign each result to a variable, and return the last one.</p>
+        <p>The method <code>set</code> replaces a value that is already there. Here, that is intended for
+            <code>recent</code>. If you write to a new name that old files might use, check for it first.</p>
+    </chapter>
+    <chapter title="Know what happens to other files" id="other-files">
+        <p>Without rules, every special case is your own code. This fix treats them like this:</p>
+        <table>
+            <tr><td>The old file has</td><td>Result</td></tr>
+            <tr><td>No <code>recent</code>, or one that is not a list</td><td>Nothing changes.</td></tr>
+            <tr><td>No <code>lines</code></td><td>Every file gets a <code>path</code> only.</td></tr>
+            <tr><td>Fewer lines than files</td><td>The last files have no <code>line</code>.</td></tr>
+            <tr><td>More lines than files</td><td>The surplus numbers are deleted.</td></tr>
+            <tr><td><code>"lines": 7</code></td><td>The <code>7</code> is deleted.</td></tr>
+        </table>
+        <p>If you do not want to lose such a value silently, use the <code>context</code> argument to
+            <a href="log-a-migration.topic">log a warning</a>.</p>
+    </chapter>
+    <chapter title="Register the fix" id="register-the-fix">
+        <p>Register the fix for the type name of your data and raise the current version to 2. Because the fix does not
+            ask for a schema, <code>registerSchemas</code> stays empty.</p>
+        <code-block lang="java" src="regions/howto-fields-plain-register.java"/>
+        <p>The class has a type parameter, so the same fix works for other formats too. <code>JsonElement</code> is the
+            type of JSON read with Gson. If you need only one format, write
+            <code>implements DataFix&lt;JsonElement&gt;</code> and drop the parameter.</p>
+        <p>For a file with both lists, <a href="rename-a-field.topic" anchor="check-the-result">run the fixer and print the result</a>.</p>
+    </chapter>
+    <chapter title="Choose between rules and Java" id="rules-or-java">
+        <p>Both kinds of fixes can follow each other in one chain, so you decide for each change.</p>
+        <table>
+            <tr><td>Your change</td><td>Better choice</td></tr>
+            <tr><td>Rename, add, move, or remove fields</td><td>Rules</td></tr>
+            <tr><td>A field deep inside other objects</td><td>Rules with a path</td></tr>
+            <tr><td>A new value from one or two fields</td><td>A rule with a function</td></tr>
+            <tr><td>A loop over several lists</td><td>Plain Java</td></tr>
+            <tr><td>A message about unexpected data</td><td>Plain Java</td></tr>
+            <tr><td>A report that names the fields of each rule</td><td>Rules</td></tr>
+        </table>
+        <p>The last row is about <a href="see-what-a-migration-did.topic">migration reports</a>. For every fix, a report
+            can show the data before and after. For rules, it also lists the fields that each rule is made to change,
+            whether the data had them or not.</p>
+    </chapter>
+    <chapter title="Test the fix on its own" id="test-the-fix">
+        <p>A fix without rules is one object without further setup, which makes the test short. The testkit runs it and
+            compares the result with the data you expect. This test covers a file with fewer lines than files:</p>
+        <code-block lang="java" src="regions/howto-fields-test-merge.java"/>
+        <p>Write one such test for each row of the table that can occur in your files. The dependency for the testkit is
+            in <a href="test-a-single-fix.topic">Test a single fix</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="how-rules-work.topic">How rules work</a>
+            <a href="when-a-fix-fails.topic">What happens when a fix fails</a>
+        </category>
+    </seealso>
+</topic>

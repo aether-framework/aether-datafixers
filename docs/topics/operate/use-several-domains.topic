@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="use-several-domains" title="Use several data domains">
+    <link-summary id="summary">Give two kinds of stored data in one Spring Boot application their own version numbers, fixes, and migrations.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use one domain for each kind of data that has its own version number. Declare one
+        <code>AetherDataFixer</code> bean per domain and name the domain in every migration. Here, settings are at version 2
+        and profiles at version 5, in which <code>mail</code> became <code>email</code>:</p>
+    <compare type="top-bottom" first-title="Profile, version 4" second-title="Profile, version 5">
+        <code-block lang="json" src="samples/spring/profile-before.json"/>
+        <code-block lang="json" src="samples/spring/profile-after.json"/>
+    </compare>
+    <p>You do not need domains only because you have several types. One bootstrap can register fixes for
+        <code>settings</code> and <code>profile</code> if both share one version number. Split them when they are released
+        or stored independently.</p>
+    <chapter title="Declare one fixer per domain" id="declare-the-fixers">
+        <p><code>ProfileMigrations</code> is a bootstrap like
+            <a href="set-up-spring-boot.topic" anchor="current-version">the one for the settings</a>, with the version
+            numbers 4 and 5. Both bootstraps are beans, and each fixer bean names its domain.</p>
+        <p><code>createQualifiedFixer</code> is a static method of <code>DataFixerAutoConfiguration</code>, which the sample
+            imports. It creates the fixer and makes the domain known to <code>MigrationService</code>. The properties and the
+            registry are beans of the starter, so you only add them as parameters.</p>
+        <code-block lang="java" src="regions/spring-domains.java"/>
+        <p>The bootstrap beans alone are not enough. With two of them and no fixer bean, the starter creates neither a fixer
+            nor a <code>MigrationService</code>, and logs a warning.</p>
+        <p>Each domain takes its version from <code>CURRENT_VERSION</code> of its own bootstrap. A domain name can exist
+            only once. A second fixer with the same name stops the start.</p>
+    </chapter>
+    <chapter title="Name the domain in the migration" id="name-the-domain">
+        <p>Add <code>usingDomain</code> to the call:</p>
+        <code-block lang="java" src="regions/spring-use-domain.java"/>
+        <p>In this setup, no domain is called <code>default</code>. A migration without <code>usingDomain</code> ends with an
+            exception that lists the names you have:</p>
+        <code-block lang="plain text">Unknown domain: 'default'. Available domains: [settings, profile]</code-block>
+        <p><code>getCurrentVersion()</code> without a name throws an exception as well. Pass the name:
+            <code>getCurrentVersion("profile")</code>.</p>
+    </chapter>
+    <chapter title="Check both domains" id="check-both-domains">
+        <p>This test asks for the domains and their versions, then migrates one old profile and compares the data. Add the
+            same for the settings:</p>
+        <code-block lang="java" src="regions/spring-domains-test.java"/>
+        <p>Compare the data and not only <code>isSuccess()</code>. If you migrate a profile with the domain
+            <code>settings</code> and a version that this domain knows, no fix matches the type. The call succeeds, and the
+            profile comes back unchanged.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="check-migrations-with-actuator.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="spring-boot-properties.topic"/>
+        </category>
+    </seealso>
+</topic>

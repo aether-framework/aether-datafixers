@@ -103,8 +103,8 @@ All other public API is source-compatible with v0.5.0.
 
 ### Documentation Index
 
-- See [Documentation Changelog](docs/appendix/changelog.md) for documentation-specific changes
-- See [Migration Guide](docs/migration/v0.5-to-v1.0.md) for the v0.5.x → 1.0.0 upgrade walkthrough
+- See [Documentation Changelog](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/appendix/changelog.md) for documentation-specific changes
+- See [Migration Guide](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md) for the v0.5.x → 1.0.0 upgrade walkthrough
 
 ---
 
@@ -299,9 +299,9 @@ Dynamic<JsonNode> data = TestData.jacksonJson().object().build();
 
 ### Documentation
 
-- Updated [Format Handlers](docs/cli/format-handlers.md) with all new built-in handlers
-- Updated [Test Data Builders](docs/testkit/test-data-builders.md) with new factory methods and deprecation notice
-- Added version 0.5.0 section to [Documentation Changelog](docs/appendix/changelog.md)
+- Updated [Format Handlers](https://github.com/aether-framework/aether-datafixers/blob/v0.5.0/docs/cli/format-handlers.md) with all new built-in handlers
+- Updated [Test Data Builders](https://github.com/aether-framework/aether-datafixers/blob/v0.5.0/docs/testkit/test-data-builders.md) with new factory methods and deprecation notice
+- Added version 0.5.0 section to [Documentation Changelog](https://github.com/aether-framework/aether-datafixers/blob/v0.5.0/docs/appendix/changelog.md)
 
 ---
 
@@ -442,15 +442,15 @@ New module providing seamless Spring Boot integration with auto-configuration, f
 
 #### Codec Formats Documentation
 - Added new `docs/codec/` section with comprehensive format documentation
-- [Codec Overview](docs/codec/index.md) - Format comparison, package structure, dependency guide
-- [JSON Support](docs/codec/json.md) - GsonOps and JacksonJsonOps usage, examples, comparison
-- [YAML Support](docs/codec/yaml.md) - SnakeYamlOps and JacksonYamlOps usage, examples, comparison
-- [TOML Support](docs/codec/toml.md) - JacksonTomlOps usage, configuration file examples
-- [XML Support](docs/codec/xml.md) - JacksonXmlOps usage, XML-to-JsonNode mapping
-- Updated [Dynamic System](docs/concepts/dynamic-system.md) with all DynamicOps implementations table
-- Updated [Codec System](docs/concepts/codec-system.md) with links to format-specific docs
-- Updated [How-To Index](docs/how-to/index.md) with Format Integration section
-- Updated [Custom DynamicOps Tutorial](docs/tutorials/custom-dynamicops.md) with built-in implementations reference
+- [Codec Overview](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/codec/index.md) - Format comparison, package structure, dependency guide
+- [JSON Support](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/codec/json.md) - GsonOps and JacksonJsonOps usage, examples, comparison
+- [YAML Support](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/codec/yaml.md) - SnakeYamlOps and JacksonYamlOps usage, examples, comparison
+- [TOML Support](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/codec/toml.md) - JacksonTomlOps usage, configuration file examples
+- [XML Support](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/codec/xml.md) - JacksonXmlOps usage, XML-to-JsonNode mapping
+- Updated [Dynamic System](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/concepts/dynamic-system.md) with all DynamicOps implementations table
+- Updated [Codec System](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/concepts/codec-system.md) with links to format-specific docs
+- Updated [How-To Index](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/how-to/index.md) with Format Integration section
+- Updated [Custom DynamicOps Tutorial](https://github.com/aether-framework/aether-datafixers/blob/v0.4.0/docs/tutorials/custom-dynamicops.md) with built-in implementations reference
 
 #### Spring Boot Integration Documentation
 - Added comprehensive Spring Boot Integration documentation

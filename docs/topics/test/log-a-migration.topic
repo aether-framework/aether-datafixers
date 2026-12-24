@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="log-a-migration" title="Log a migration">
+    <link-summary id="summary">Send the messages of your fixes to SLF4J, and write one log line for each migration with its versions and fixes.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Pass a <code>Slf4jDataFixerContext</code> to <code>update</code>, and the messages of your fixes go to your log. If you also
+        want one line per migration, use a <code>DiagnosticContext</code> instead and log its report.</p>
+    <chapter title="Report an unexpected value from a fix" id="write-a-message">
+        <p>Every fix gets a context with the methods <code>info</code> and <code>warn</code>. Use <code>warn</code> for data that
+            the fix keeps because it does not understand it. This one knows two themes:</p>
+        <code-block lang="java" src="regions/howto-log-warning.java"/>
+        <p>The method belongs to <a href="write-a-fix-without-rules.topic">a fix without rules</a>. Here it leads from version 1 to
+            2, and you register it like any other fix. Each <code>{}</code> in the message takes the next value. A format such as
+            <code>%s</code> is not replaced.</p>
+        <p>A fix made of rules, a <code>SchemaDataFix</code>, has no access to the context where it builds its rules. A check like
+            this belongs in a
+            fix of its own that implements <code>DataFix</code>.</p>
+    </chapter>
+    <chapter title="Send the messages to your log" id="use-your-log">
+        <p>Without a context, <code>info</code> goes to the standard output and <code>warn</code> to the standard error output.
+            To use SLF4J instead, pass a context with the name of your logger:</p>
+        <code-block lang="java" src="regions/howto-log-context.java"/>
+        <p><code>stored</code> is the version that your load method
+            <a href="where-the-version-lives.topic">read from the file</a>. The target comes from the fixer, which has it from your
+            <tooltip term="bootstrap">bootstrap</tooltip>. With a fixed number, fixes would run again on data that is already
+            new.</p>
+        <p>A file with the theme <code>solarized</code> leaves this line. The part before the message depends on your
+            logging library, here SLF4J Simple:</p>
+        <code-block lang="plain text" src="samples/howto/test/log-context-output.txt"/>
+        <p>SLF4J needs a logging library such as Logback on the class path. Without one, it drops all messages. The context
+            applies to this one call, so pass it wherever you call <code>update</code>.</p>
+    </chapter>
+    <chapter title="Log one line per migration" id="log-the-migration">
+        <p>When someone reports a broken file, you want to know which versions it went through. A
+            <code>DiagnosticContext</code> collects that. It replaces the context for SLF4J, because <code>update</code> takes only
+            one.</p>
+        <p>It keeps the warnings for its report and sends no message to your log. Info messages do not appear in the report. The
+            following method writes the summary and the warnings.</p>
+        <code-block lang="java" src="regions/howto-log-migration.java"/>
+        <p>The log names the versions, the fixes, and the unknown theme:</p>
+        <code-block lang="plain text" src="samples/howto/test/log-migration-output.txt"/>
+        <p>A file that is already at the current version leaves no line. <code>DiagnosticOptions.minimal()</code> leaves out
+            the data itself. Keep it that way in a log, because
+            <a href="see-what-a-migration-did.topic" anchor="production">the data can be personal</a>.</p>
+        <p>If a fix throws an exception, the method ends before it logs anything. Log the exception where you
+            <a href="when-a-fix-fails.topic">handle the failed fix</a>. Its message names the fix.</p>
+    </chapter>
+    <chapter title="Check the messages in a test" id="check-the-messages">
+        <p>A warning is part of what the fix does, so test it. A <code>RecordingContext</code> from the testkit keeps the
+            messages:</p>
+        <code-block lang="java" src="regions/howto-test-warning.java"/>
+        <p><code>DataFixTester</code> runs one <code>DataFix</code> object without a fixer, whatever versions the fix names. A fix
+            with rules needs <a href="test-a-single-fix.topic"><code>MigrationTester</code></a> instead.</p>
+        <p>If a fix must accept some data without a warning, use <code>failOnWarning()</code> instead of
+            <code>withContext</code>. The first warning then fails the test.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="missing-and-unexpected-values.topic">Missing and unexpected values</a>
+        </category>
+    </seealso>
+</topic>

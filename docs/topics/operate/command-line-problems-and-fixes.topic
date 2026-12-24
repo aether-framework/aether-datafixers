@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="command-line-problems-and-fixes" title="Command-line problems and fixes">
+    <link-summary id="summary">Find the cause when the command-line tool cannot load your fixes, read a version, or write a file, message by message.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Search for the message you see. The first two problems have no message. Add <code>-v</code> to a <code>migrate</code> command to get one line per file
+        and the full stack trace of an error.</p>
+    <chapter title="The command succeeds, but the file on the disk is still old" id="file-not-changed">
+        <p>You passed a single file and no <code>-o</code>. The result went to the console. Only a command with two
+            or more files changes them in place. Name the output:</p>
+        <code-block lang="shell">./aether-cli migrate @settings.args -o anna-new.json anna.json</code-block>
+        <p>If you did pass several files, look at the summary. Files that count as skipped already store the target version
+            or a later one.</p>
+    </chapter>
+    <chapter title="The version is new, but the content is still old" id="content-not-changed">
+        <p>The fixes ran and changed nothing, or no fix covers this step. Run the command on one old file with
+            <code>--diagnostics</code>. The output names every fix that ran and, for fixes made of rules, the fields that the
+            rules work on.</p>
+        <p>If a version has no fix in the list, check whether it changed this kind of data. If it did, a fix is missing or
+            registered under other versions, see <a href="which-fixes-run.topic">which fixes run</a>.</p>
+        <p>If the fix is in the list, compare its field names with those in the file. A listed field is no proof of a
+            change: the rule names it even if the file does not have it. A fix that implements <code>DataFix</code> itself lists
+            no fields, so compare the data before and after.
+            <a href="migration-problems-and-fixes.topic">Migration problems and fixes</a> goes through the causes.</p>
+    </chapter>
+    <chapter title="Bootstrap class not found" id="bootstrap-not-found">
+        <p>Java does not find the class with your fixes. Check the start command first: with <code>java -jar</code>, the
+            tool sees only itself. Use <code>java -cp</code> with both files, as in
+            <a href="set-up-the-command-line-tool.topic">the start script</a>.</p>
+        <p>If the command is right, compare the name with the content of your JAR:</p>
+        <code-block lang="shell">jar tf editor.jar | grep SettingsMigrations</code-block>
+        <p>The name after <code>--bootstrap</code> needs the full package with dots and without <code>.class</code>.
+            If the path starts with <path>BOOT-INF</path>, the file is an executable Spring Boot JAR. Use the folder with
+            the compiled classes instead.</p>
+    </chapter>
+    <chapter title="must have a public no-argument constructor" id="constructor">
+        <p>The tool creates your class itself and has no arguments for it. Make the class and its constructor public. If your
+            application passes something to the constructor, add a second one without parameters.</p>
+    </chapter>
+    <chapter title="does not implement DataFixerBootstrap" id="not-a-bootstrap">
+        <p>The name after <code>--bootstrap</code> belongs to another class, often a schema or a single fix. Pass the class that
+            registers them.</p>
+    </chapter>
+    <chapter title="Failed to instantiate bootstrap" id="failed-to-instantiate">
+        <p>Java found the class and its constructor, but could not create an object. Either the class is not public, or its
+            constructor threw an exception. Run the <code>migrate</code> command with <code>-v</code>: the stack trace
+            names the cause.</p>
+    </chapter>
+    <chapter title="java.lang.NoClassDefFoundError" id="missing-library">
+        <p>Your fixes use a class that is not on the class path, usually from another library. The message names the class.
+            Add the JAR file of that library to the start script.</p>
+    </chapter>
+    <chapter title="Version field not found: dataVersion" id="version-field-not-found">
+        <p>The file has no field with this name. <code>dataVersion</code> is the name the tool uses if you give none. Open
+            the file and look for its version number.</p>
+        <p>If it is there under another name, pass that name, for example <code>--version-field version</code>. For a
+            number inside another object, write the path with a dot: <code>meta.version</code>. If the file has no
+            version, <a href="migrate-files-from-the-command-line.topic" anchor="without-version">name the version
+            yourself</a>.</p>
+    </chapter>
+    <chapter title="Version field is not a valid integer" id="version-not-an-integer">
+        <p>The field exists, but holds something else than a whole number. The message ends with the value that was found.
+            Text such as <code>1.4.2</code> is often the version of the application and not of the data. Point
+            <code>--version-field</code> to the right field, or pass <code>--from</code>.</p>
+    </chapter>
+    <chapter title="Unknown type" id="unknown-type">
+        <p>No fix and no schema is registered under the name after <code>--type</code>. The next line lists the names that
+            exist. Upper and lower case matter:</p>
+        <code-block lang="plain text">Unknown type: Settings
+Known types: [settings]</code-block>
+        <p>The name is the text in the <code>TypeReference</code> with which you registered the fixes, not the name of a
+            Java class.</p>
+    </chapter>
+    <chapter title="Unknown target version" id="unknown-target-version">
+        <p>The number after <code>--to</code> is higher than every version in your fixes and schemas:</p>
+        <code-block lang="plain text">Unknown target version: 5. The highest registered version is 4.</code-block>
+        <p>If version 5 exists in your source code, the JAR on the class path is older than the code. Build it
+            again. Otherwise, the fix to version 5 is not registered.</p>
+    </chapter>
+    <chapter title="Unknown format: yaml" id="unknown-format">
+        <p>A format name consists of the file type and the library, such as <code>yaml-snakeyaml</code>. The next line of
+            the message lists all names. Choose the one that fits the <tooltip term="ops">ops</tooltip> in your fixes, see
+            <a href="command-line-options.topic" anchor="formats">the formats and their ops</a>.</p>
+    </chapter>
+    <chapter title="The fixes returned GsonOps data, but --format yaml-snakeyaml needs SnakeYamlOps" id="format-mismatch">
+        <p>Your fixes are written for another format than the one you named. A fix always returns data of the ops
+            it was written with. The tool does not convert the result and leaves the file as it is.</p>
+        <p>For a JSON file, use the format that fits the ops in your fixes, such as <code>json-gson</code> for
+            <code>GsonOps</code>. For a YAML file, the fixes themselves must use the ops for YAML. See
+            <a href="choose-a-data-format.topic">how a fix is bound to its format</a>.</p>
+    </chapter>
+    <chapter title="Failed to parse JSON" id="failed-to-parse">
+        <p>The file is damaged or has another format. The tool does not look at the file name, so a YAML file needs
+            <code>--format</code>. The rest of the message comes from the parser and names the line.</p>
+        <p>The message <code>Cannot parse empty or whitespace-only content</code> means that the file is empty. This
+            happens after a command that redirects its output into its own input file.</p>
+    </chapter>
+    <chapter title="Output must be a directory when multiple input files are specified" id="output-directory">
+        <p>You passed several files, and the path after <code>-o</code> is not an existing folder. Create the folder first.
+            The tool does not do that for you.</p>
+        <p>The message <code>Output directory does not exist: nodir</code> has the same cause: a folder in the path after
+            <code>-o</code> is missing.</p>
+        <p>The message <code>Several input files would be written to</code> names a file that two inputs share, because
+            only the file name is kept. Migrate the source folders one after the other, each into its own folder.</p>
+    </chapter>
+    <chapter title="Not a file" id="not-a-file">
+        <p>You passed a folder. The tool reads files only. Let the shell list them, for example with
+            <code>users/*.json</code>.</p>
+        <p>If a message only repeats the file name, as in <code>ERROR: ann.json - ann.json</code>, the file does not exist.
+            A pattern that matches no file appears there unchanged.</p>
+    </chapter>
+</topic>

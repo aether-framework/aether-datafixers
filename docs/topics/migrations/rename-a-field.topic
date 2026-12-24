@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="rename-a-field" title="Rename a field">
+    <link-summary id="summary">Rename a field in stored data with one rule, keep its value, and handle files that lack it or have both names.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use <code>Rules.renameField</code> in a fix. The value moves to the new name as it is, and every other field
+        stays. The following settings are from an editor that renamed <code>colorScheme</code> to
+        <code>theme</code>.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/rename-field-before.json"/>
+        <code-block lang="json" src="samples/howto/rename-field-after.json"/>
+    </compare>
+    <p>The renamed field moves to the end of the object. Code that reads fields by name does not notice.</p>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>The fix names the old version, the version that has the new name, and the
+            <tooltip term="rule">rule</tooltip> that connects them. <code>GsonOps</code> stands for JSON read with
+            Gson.</p>
+        <code-block lang="java" src="regions/howto-rename-field.java"/>
+        <p>The samples leave out their imports. <a href="packages-for-imports.topic">Packages for imports</a> lists the package
+            of every class.</p>
+        <p>Give the fix a name that says what it does. The name appears in error messages and reports.</p>
+    </chapter>
+    <chapter title="Register the fix" id="register-the-fix">
+        <p>Register the fix for the type name of your data and raise the current version to 2. A fix with rules also
+            needs a schema for both of its versions.</p>
+        <code-block lang="java" src="regions/howto-rename-register.java"/>
+        <p>Here, <code>SettingsSchema</code> says only that the type exists. It does not list the fields, so one class
+            serves both versions. The second argument is the schema of the previous version. This class registers its
+            type itself and takes nothing over, so it can be <code>null</code>.</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p><a href="register-schemas-and-fixes.topic">Register schemas and fixes</a> shows how the class grows with
+            the next versions.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Run the fixer on the old settings and print what comes back.</p>
+        <code-block lang="java" src="regions/howto-rename-run.java"/>
+        <p>For the settings in the first example, the method prints the new name with the old value:</p>
+        <code-block lang="plain text" src="samples/howto/rename/run-output.txt"/>
+        <p>If <code>colorScheme</code> is still there, the fix did not run or did not find the field.
+            <a href="migration-problems-and-fixes.topic">Migration problems and fixes</a> lists the causes. To keep the
+            check, turn it into <a href="test-a-single-fix.topic">a test of the fix</a>.</p>
+    </chapter>
+    <chapter title="Know what happens to other files" id="other-files">
+        <p>Real files do not all look like the example. The rule looks for the exact name at the top level of the data
+            and never looks at the value.</p>
+        <table>
+            <tr><td>The old file has</td><td>Result</td></tr>
+            <tr><td>No <code>colorScheme</code></td><td>Nothing changes, and no <code>theme</code> appears.</td></tr>
+            <tr><td><code>"colorScheme": null</code></td><td><code>theme</code> is <code>null</code>.</td></tr>
+            <tr><td><code>"colorScheme": 3</code></td><td><code>theme</code> is <code>3</code>, because the type
+                is not checked.</td></tr>
+            <tr><td><code>"colorscheme": "dark"</code></td><td>Nothing changes, because case matters.</td></tr>
+            <tr><td>A nested <code>colorScheme</code></td><td>Nothing changes.</td></tr>
+        </table>
+        <p>If a missing theme needs a default, <a href="add-a-field.topic">add the field</a> in the same fix. For a
+            field inside another object, use <a href="change-nested-data.topic">a rule with a path</a>.</p>
+    </chapter>
+    <chapter title="Handle files that have both names" id="both-names">
+        <p>If a file has both names, only one of the two values can survive. So choose a new name that no old file
+            uses.</p>
+        <p>Sometimes it is too late for that, for example because a test build already wrote <code>theme</code>. Decide
+            in the fix which value wins. The following rule renames <code>colorScheme</code> only where <code>theme</code> is missing. Otherwise, it
+            deletes <code>colorScheme</code> together with its value.</p>
+        <p><code>Rules.seq</code> runs both parts in this order. Only <code>makeRule</code> differs from the first
+            fix:</p>
+        <code-block lang="java" src="regions/howto-rename-unless-present.java"/>
+        <p>In a file with both names, <code>light</code> stays and <code>dark</code> is gone:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/rename/both-names-before.json"/>
+            <code-block lang="json" src="samples/howto/rename/both-names-after.json"/>
+        </compare>
+        <p>The value of <code>colorScheme</code> is also deleted if <code>theme</code> is <code>null</code>, because the
+            field exists.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="rename-many-fields.topic">Change many fields in one fix</a>
+            <a href="move-a-field.topic">Move a field</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>

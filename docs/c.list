@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<categories>
+    <category id="next" name="Next" order="1"/>
+    <category id="concepts" name="Concepts" order="2"/>
+    <category id="tasks" name="Tasks" order="3"/>
+    <category id="reference" name="Reference" order="4"/>
+    <category id="api" name="API documentation" order="5"/>
+</categories>

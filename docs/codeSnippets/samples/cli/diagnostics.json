@@ -1,0 +1,56 @@
+{
+  "file": "anna.json",
+  "type": "settings",
+  "fromVersion": 2,
+  "toVersion": 4,
+  "durationMs": 52,
+  "fixCount": 2,
+  "ruleCount": 2,
+  "fieldOperationCount": 3,
+  "fixes": [
+    {
+      "name": "settings-v2-to-v3",
+      "fromVersion": 2,
+      "toVersion": 3,
+      "durationMs": 42,
+      "rules": [
+        {
+          "name": "seq([groupFields(window), transformField(autoSave)])",
+          "matched": true,
+          "durationMs": 24,
+          "fieldOperations": [
+            {
+              "type": "GROUP",
+              "field": "width.height",
+              "target": "window"
+            },
+            {
+              "type": "TRANSFORM",
+              "field": "autoSave"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "settings-v3-to-v4",
+      "fromVersion": 3,
+      "toVersion": 4,
+      "durationMs": 6,
+      "rules": [
+        {
+          "name": "transformField(recent)",
+          "matched": true,
+          "durationMs": 3,
+          "fieldOperations": [
+            {
+              "type": "TRANSFORM",
+              "field": "recent"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "warnings": []
+}

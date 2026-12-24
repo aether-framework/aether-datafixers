@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="describe-a-type" title="Describe a type with the DSL">
+    <link-summary id="summary">Declare the fields of stored data so that tools can compare two versions, and check a file against the declaration.</link-summary>
+    <web-summary rel="summary"/>
+    <p>List the fields with <code>DSL.field</code> and join them with <code>DSL.and</code>. Fixes run without such a
+        declaration, but <a href="find-changes-without-a-fix.topic">the search for changes without a fix</a> needs it.
+        These settings contain a text, an object, and a list:</p>
+    <code-block lang="json" src="samples/howto/typed/declared.json"/>
+    <chapter title="Declare the fields" id="declare-the-fields">
+        <p>Start with the inner object. The title of the window can be missing, so it is an optional field.</p>
+        <code-block lang="java" src="regions/howto-dsl-fields.java"/>
+        <p>Then use it as the type of the field <code>window</code>:</p>
+        <code-block lang="java" src="regions/howto-dsl-nested.java"/>
+        <p>In your schema, pass the declaration to <code>registerType</code> in place of <code>DSL.remainder()</code>:</p>
+        <code-block lang="java" src="regions/howto-dsl-schema.java"/>
+        <p>Types you do not want to describe keep <code>DSL.remainder()</code>, like <code>keymap</code> here.</p>
+    </chapter>
+    <chapter title="Pick the right building block" id="building-blocks">
+        <p>These methods of <code>DSL</code> cover most stored data:</p>
+        <table>
+            <tr><td>Data</td><td>Declaration</td></tr>
+            <tr><td>Text, true or false</td><td><code>string()</code>, <code>bool()</code></td></tr>
+            <tr><td>Whole number</td><td><code>intType()</code>, <code>longType()</code></td></tr>
+            <tr><td>Decimal number</td><td><code>doubleType()</code>, <code>floatType()</code></td></tr>
+            <tr><td>Field that is always there</td><td><code>field(name, type)</code></td></tr>
+            <tr><td>Field that can be missing</td><td><code>optionalField(name, type)</code></td></tr>
+            <tr><td>Several fields</td><td><code>and(field, field, ...)</code></td></tr>
+            <tr><td>List</td><td><code>list(type)</code></td></tr>
+            <tr><td>One of two shapes</td><td><code>or(type, type)</code></td></tr>
+            <tr><td>Anything</td><td><code>remainder()</code></td></tr>
+        </table>
+        <p>For a field that can be missing, do not use <code>field</code> with <code>optional</code> around the type. The
+            field itself is then still required, and a wrong value counts as empty.</p>
+        <p>Data that contains itself, such as folders in folders, has <code>DSL.recursive</code>. The
+            <a href="%api%/de/splatgames/aether/datafixers/api/dsl/DSL.html">API documentation of <code>DSL</code></a>
+            shows its form.</p>
+    </chapter>
+    <chapter title="Describe objects of several kinds" id="several-kinds">
+        <p>The panels of the editor are objects whose fields depend on <code>kind</code>:</p>
+        <code-block lang="json" src="samples/howto/typed/panel.json"/>
+        <p><code>taggedChoice</code> takes the name of that field and one declaration per kind:</p>
+        <code-block lang="java" src="regions/howto-dsl-kinds.java"/>
+        <p>Use the result like any other type, for example <code>DSL.field("panels", DSL.list(panel()))</code> for a list of
+            panels.</p>
+    </chapter>
+    <chapter title="Check a file against the declaration" id="check-a-file">
+        <p>A migration does not compare your data with the declaration. The following method does, for example in a test
+            that reads real files.</p>
+        <code-block lang="java" src="regions/howto-dsl-check.java"/>
+        <p><code>apply</code> turns the declaration into a type that can read data. <code>TypeFamily.empty()</code> is the
+            argument for every declaration that does not contain itself.</p>
+        <p>Pass the declaration and the data, for example <code>check(window(), data)</code>. After
+            <code>Does not match:</code>, the method prints one of these messages:</p>
+        <table>
+            <tr><td>Data</td><td>Declaration</td><td>Message</td></tr>
+            <tr><td><code>{"width":1280}</code></td><td><code>window()</code></td>
+                <td><code>Missing field: height</code></td></tr>
+            <tr><td><code>{"width":"wide","height":800}</code></td><td><code>window()</code></td>
+                <td><code>Not a number: "wide"</code></td></tr>
+            <tr><td><code>{"kind":"outline"}</code></td><td><code>panel()</code></td>
+                <td><code>Unknown tag value: outline</code></td></tr>
+        </table>
+        <p>Data with several mistakes gives one message, which does not always contain all of them. Correct what it
+            names, and check again.</p>
+        <p>Two things are not reported. Fields you did not declare are ignored. For a tagged choice, only the kind is
+            checked, so a terminal without <code>shell</code> passes. The tools that compare versions do see the fields
+            of each kind.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="compare-two-schemas.topic">Compare two schemas</a>
+        </category>
+        <category ref="concepts">
+            <a href="schemas-and-types.topic">Schemas and types</a>
+        </category>
+    </seealso>
+</topic>

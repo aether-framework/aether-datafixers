@@ -1,0 +1,5 @@
+Migration from v1 to v2 did not produce expected output.
+Expected:
+  {"theme":"light","fontSize":14}
+Actual:
+  {"fontSize":14,"theme":"dark"}

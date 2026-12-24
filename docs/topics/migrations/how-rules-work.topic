@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="how-rules-work" title="How rules work">
+    <link-summary id="summary">What a rule receives and returns, when it does not match, why Rules.seq drops everything then, and how deep a rule looks.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <tooltip term="rule">rule</tooltip> receives the whole data and returns either new data or "no match". In the
+        following fix for settings and profiles, the middle rule matches only profiles:</p>
+    <code-block lang="java" src="regions/howto-seq.java"/>
+    <p>The fix is registered for both type names. <code>input.require</code> looks up the type <code>profile</code> in
+        the <tooltip term="schema">schema</tooltip> of version 1, and <code>ifType</code> compares the type of the
+        data with it.</p>
+    <p>Settings that go through this fix come back unchanged. The first and the last rule would match, but they have
+        no effect either:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/combine-seq-before.json"/>
+        <code-block lang="json" src="samples/howto/combine-seq-after.json"/>
+    </compare>
+    <chapter title="Match and no match" id="match">
+        <p>A rule for profiles does not match settings. A rule that renames a field matches every object, even one
+            without that field.</p>
+        <table>
+            <tr><td>Rule</td>
+                <td>Situation</td>
+                <td>Answer</td></tr>
+            <tr><td><code>renameField</code></td>
+                <td>The field is missing.</td>
+                <td>Match, data unchanged</td></tr>
+            <tr><td><code>ifFieldEquals</code></td>
+                <td>The condition does not hold.</td>
+                <td>Match, data unchanged</td></tr>
+            <tr><td><code>ifType</code></td>
+                <td>The data has another type.</td>
+                <td>No match</td></tr>
+            <tr><td>A rule for one type, made with <code>Fixes</code></td>
+                <td>The data has another type.</td>
+                <td>No match</td></tr>
+            <tr><td>Your own rule</td>
+                <td>It returns an empty <code>Optional</code>.</td>
+                <td>No match</td></tr>
+        </table>
+        <p><code>Fixes</code> is a second class with ready-made rules. Most of them, such as
+            <code>Fixes.renameField</code>, name the type they are for.</p>
+        <p>The rules in <code>Rules</code> that change fields, and its conditions on fields, match every object. In a
+            fix that uses only them, you never meet a "no match". It appears with rules for one type, with
+            <code>Fixes.conditional</code>, and with your own rules.</p>
+    </chapter>
+    <chapter title="Sequences are all or nothing" id="sequences">
+        <p><code>Rules.seq</code> treats its rules as one unit. If one of them does not match, the whole sequence does
+            not match, and the results of the earlier rules are dropped. The fix then returns the data it
+            received.</p>
+        <p>This protects you from half a change when a rule does not match. It does not protect you from a field
+            rule that finds nothing: that counts as a match, and the sequence goes on.</p>
+        <p>The two other forms give up that protection on purpose. The table shows the settings from the start with
+            each of them.</p>
+        <table>
+            <tr><td>Combination</td>
+                <td>Result for the settings</td></tr>
+            <tr><td><code>Rules.seq</code></td>
+                <td>Unchanged</td></tr>
+            <tr><td><code>Rules.seq</code>, profile rule inside <code>tryOnce</code></td>
+                <td><code>{"theme": "dark"}</code></td></tr>
+            <tr><td><code>Rules.seqAll</code></td>
+                <td><code>{"theme": "dark"}</code></td></tr>
+        </table>
+        <p><code>Rules.tryOnce</code> turns "no match" into "unchanged" for one rule, and <code>Rules.seqAll</code>
+            does so for all of its rules. Prefer <code>tryOnce</code>: it shows which rule is optional.
+            <a href="combine-rules.topic">Combine several rules</a> has the complete fix.</p>
+        <p>An exception is not a "no match". It leaves the sequence and <a href="when-a-fix-fails.topic">stops the
+            migration</a>.</p>
+    </chapter>
+    <chapter title="A rule looks at one level" id="depth">
+        <p><code>renameField</code> and the other rules with a field name look at the top level of the data. A field
+            with the same name inside another object is a different field.</p>
+        <p><code>Rules.everywhere</code>, <code>topDown</code>, and <code>bottomUp</code> do not reach fields nested
+            in the data either. They follow types, not the objects in the data, and a fix hands its rule the whole data
+            as one value. That stays so if the schema declares the fields.</p>
+        <p>The following rule looks as if it renames the field at every depth:</p>
+        <code-block lang="java" src="regions/howto-structure-everywhere.java"/>
+        <p>Only the field at the top level gets the new name. The one in <code>preview</code> stays:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/everywhere-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/everywhere-after.json"/>
+        </compare>
+        <p>To reach a nested field, <a href="change-nested-data.topic">name its path</a>, here with
+            <code>Rules.renameFieldAt</code>. For the entries of a list or the values of an object, pass a method to
+            <code>Rules.transformField</code> that <a href="change-every-list-entry.topic">changes every
+            entry</a>.</p>
+    </chapter>
+    <chapter title="The ops of a rule decide the format" id="format">
+        <p>The first argument of most rules is the <tooltip term="ops">ops</tooltip>, the adapter for one format
+            library. The rule converts the data to this format first, and its result stays in this format.</p>
+        <p>With <code>GsonOps</code>, the result is a Gson <code>JsonElement</code>, even if you passed in data from
+            Jackson. Your application then receives a tree it does not expect. Use the ops of the library that reads
+            your files, in every rule of every fix.</p>
+        <p>If the same fixes must serve two formats, pass the ops to the constructor of the fix.
+            <a href="choose-a-data-format.topic">Choose a data format</a> shows when that pays off.</p>
+    </chapter>
+    <chapter title="When a rule is created" id="creation">
+        <p>Each time the fix runs, it calls <code>makeRule</code> before it looks at the data. The method receives the
+            two schemas but not the data. An <code>if</code> around a rule can therefore never depend on a stored
+            value. Put such a decision into the rule, as <a href="apply-a-rule-conditionally.topic">a condition</a> or
+            in a function.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="how-a-migration-runs.topic">How a migration runs</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>

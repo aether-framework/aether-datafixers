@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="back-up-and-go-back" title="Back up data and go back">
+    <link-summary id="summary">Keep a copy of the old file, restore it when people return to an older release, or undo a format change with another fix.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Keep a copy of the old data before you store the migrated version. A <tooltip term="fix">fix</tooltip> only leads
+        forward, so the copy is the way back to an older release.</p>
+    <p>After a <tooltip term="migration">migration</tooltip>, the folder of the editor holds two files:</p>
+    <compare type="top-bottom" first-title="settings.json.v1" second-title="settings.json">
+        <code-block lang="json" src="samples/howto/load-before.json"/>
+        <code-block lang="json" src="samples/howto/load-after.json"/>
+    </compare>
+    <chapter title="Keep the copy" id="keep-the-copy">
+        <p>Write the copy after the migration has succeeded and before you replace the file. The method in
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a> does this in the right order. Write the
+            text that you read from the disk. Data that you parse and write again can lose comments and layout.</p>
+        <p>Put the old version into the name, so that you know which release can read the copy. Never replace a copy that
+            exists, because it can be the only good one. The method then uses <path>settings.json.v1.2</path>.</p>
+        <p>For documents in a database, copy the rows and their version into a second table. A regular backup also does,
+            if you have tried to restore it.</p>
+    </chapter>
+    <chapter title="Restore the old version" id="restore">
+        <p>The following method puts a copy back and keeps the newer file beside it as
+            <path>settings.json.newer</path>. <code>keep</code> and <code>replace</code> are methods of
+            <code>SettingsStore</code> from <a href="migrate-on-load.topic" anchor="keep-the-copy">the page about
+            loading</a>:</p>
+        <code-block lang="java" src="regions/operate-restore.java"/>
+        <p>Stop the application first, call the method with the path of <path>settings.json.v1</path>, and start the older
+            release. If there are several copies of version 1, look at their dates and contents before you choose. The first
+            one is the oldest.</p>
+        <p>You can call the method again, also after it was interrupted. It never replaces a file that it kept before: other
+            content gets the next free name, such as <path>settings.json.newer.2</path>.</p>
+        <warning><p>Everything that people changed after the migration is only in the newer file. Tell them before you
+            restore.</p></warning>
+        <p>When they install the newer release again, it finds a version 1 file and migrates it like the first time.
+            If the settings were changed in between, their copy gets a name of its own.
+            The changes in <path>settings.json.newer</path> do not come back on their own.</p>
+    </chapter>
+    <chapter title="Let the older release refuse newer files" id="refuse-newer-files">
+        <p>An older release that opens a newer file does not find its fields. It starts with defaults, saves them, and
+            the settings are lost. If it keeps fields that it does not know, it can save its old names beside version 2. No
+            fix ever runs on that file again.</p>
+        <p>So compare the versions when you load, and stop if the file is newer.</p>
+        <p>Add this check to the first release that stores a version. A release that is already out cannot learn
+            it later. The load method linked in the first chapter contains it.</p>
+    </chapter>
+    <chapter title="Undo a format change for everyone" id="undo-for-everyone">
+        <p>Perhaps the format itself was a mistake and you want the old one back. Do not remove the fix, because migrated
+            files exist. Go forward to the old shape instead, with one more
+            fix:</p>
+        <code-block lang="java" src="regions/operate-undo-fix.java"/>
+        <p><a href="register-schemas-and-fixes.topic">Register it</a> together with a schema for version 3. Version 3 looks
+            like version 1, and every file gets there, whether it was migrated or not:</p>
+        <compare type="top-bottom" first-title="Version 2" second-title="Version 3">
+            <code-block lang="json" src="samples/howto/operate/undo-before.json"/>
+            <code-block lang="json" src="samples/howto/operate/undo-after.json"/>
+        </compare>
+        <p>An older release with the check from the last chapter still refuses these files, because 3 is higher than its
+            version. Only the new release reads them, so it has to work with the old names again.</p>
+        <p>It works as long as the first change kept all information. What a fix removed or merged is only in the
+            copy.</p>
+    </chapter>
+    <chapter title="Test the way back" id="test-the-way-back">
+        <p>Migrate a file, restore it, and compare it with the original byte by byte. Then open it with the older
+            release. Do this before the new release is out, not when the first person needs it.</p>
+        <p>Delete old copies only when nobody uses the older release anymore. They contain the same private data as the
+            settings, so they fall under the same deletion rules.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="rules-for-released-fixes.topic">Rules for released fixes</a>
+        </category>
+        <category ref="tasks">
+            <a href="roll-out-a-new-version.topic">Roll out a new data version of a service</a>
+        </category>
+    </seealso>
+</topic>

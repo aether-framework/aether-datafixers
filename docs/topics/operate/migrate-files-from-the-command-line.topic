@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-files-from-the-command-line" title="Migrate files from the command line">
+    <link-summary id="summary">Migrate one file or a whole folder with the migrate command, keep backups, and check that the new version is stored.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Run <code>migrate</code> with the files and the version you want. The tool reads the version of each file, runs
+        the fixes, and writes the new version into the result.</p>
+    <p>Here, <path>anna.json</path> holds the settings of a text editor at version 2, and the fixes lead to version 4:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/tutorial/part5/settings-v2.json"/>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v2-loaded.json"/>
+    </compare>
+    <chapter title="Migrate one file" id="one-file">
+        <p>The commands use the start script <path>aether-cli</path> from
+            <a href="set-up-the-command-line-tool.topic">the setup of the tool</a>. One input file goes to the console and
+            stays unchanged on the disk. Look at the result first:</p>
+        <code-block lang="shell">./aether-cli migrate --bootstrap com.example.editor.SettingsMigrations \
+    --type settings --version-field version --to 4 anna.json</code-block>
+        <p><code>--bootstrap</code> names your class with the fixes, and <code>--type</code> the name under which you
+            registered them. <code>--version-field</code> is the field that holds the version, and <code>--to</code> the
+            version you want. Write these four options into a text file called <path>settings.args</path>, and the
+            command gets short.</p>
+        <warning><p>The tool replaces an existing file at <code>-o</code> without a backup. Never redirect the output with
+            <code>></code> into the input file: the shell empties the file before the tool reads it.</p></warning>
+        <p>The option <code>-o</code> names the file for the result:</p>
+        <code-block lang="shell">./aether-cli migrate @settings.args -o anna-new.json anna.json</code-block>
+    </chapter>
+    <chapter title="Migrate a folder" id="a-folder">
+        <p>Write the results into a second folder. The originals stay as they are, and the command behaves the same for one
+            file and for many. The folder must exist and be empty, so that no result of an earlier run is left in it:</p>
+        <code-block lang="shell">mkdir -p migrated
+./aether-cli migrate @settings.args -o migrated users/*.json</code-block>
+        <p>The results keep their file names. If two inputs have the same name, the tool stops before it writes
+            anything.</p>
+        <p>Some files can be missing in the new folder: a file with an error, and every file that the pattern does not
+            match. <code>users/*.json</code> leaves out subfolders and files with another ending. Do not replace the old
+            folder before the summary shows <code>0 errors</code> and both folders hold the same files.</p>
+        <chapter title="Replace the files in place" id="in-place">
+            <p>Without <code>-o</code>, two or more files are replaced in place. A single file is printed instead and stays
+                unchanged, also if a pattern matches only one.</p>
+            <code-block lang="shell">./aether-cli migrate @settings.args users/*.json</code-block>
+            <p>Before it replaces a file, the tool renames the old one to a name such as
+                <path>anna.json.bak.20261224T193126Z</path>. The end is the time in coordinated universal time (UTC). The
+                option <code>--no-backup</code> turns this off.</p>
+        </chapter>
+        <chapter title="Read the summary" id="summary-line">
+            <p>For several files, or with <code>-v</code> also for a single one, the last line counts what happened:</p>
+            <code-block lang="plain text">Completed: 2 migrated, 1 skipped, 0 errors</code-block>
+            <p>A skipped file already had version 4 or a later one. An error concerns one file only: the original stays as
+                it was, and the others are still migrated. The option <code>--fail-fast</code> stops at the first error
+                instead.</p>
+        </chapter>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Ask for the versions of the new files. Each file must be listed with <code>OK</code>:</p>
+        <code-block lang="shell">./aether-cli validate @settings.args migrated/*.json</code-block>
+        <p>This compares version numbers only. To see that the content is right, open some of the files and compare them
+            with the old ones.</p>
+        <p>To see which fixes ran, run an old file again with <code>--diagnostics</code>. A migrated file is skipped and gives no
+            report.</p>
+        <code-block lang="shell">./aether-cli migrate @settings.args --diagnostics \
+    -o anna-new.json anna.json</code-block>
+        <p>The report goes to the console:</p>
+        <code-block lang="plain text">Diagnostic Report: anna.json [settings] v2 -> v4 (49ms)
+  Fixes applied: 2, Rules: 2, Field operations: 3
+
+  Fix: settings-v2-to-v3 (v2 -> v3) 43ms
+    Rule: seq([groupFields(window), transformField(autoSave)]) [matched] 24ms
+      GROUP(width.height -> window)
+      TRANSFORM(autoSave)
+
+  Fix: settings-v3-to-v4 (v3 -> v4) 2ms
+    Rule: transformField(recent) [matched] 1ms
+      TRANSFORM(recent)</code-block>
+        <p>The last fix lists <code>recent</code>, although this file has no such field. The report names the fields that a
+            rule works on, changed or not.</p>
+    </chapter>
+    <chapter title="Migrate files without a version" id="without-version">
+        <p>A file that lacks the version field ends with an error. Give such files their number first, then migrate the
+            folder without <code>--from</code>. For JSON, the separate program <code>jq</code> does it:</p>
+        <code-block lang="shell">mkdir -p numbered migrated
+for file in users/*.json; do
+    jq '.version //= 1' "$file" > "numbered/$(basename "$file")"
+done
+./aether-cli migrate @settings.args -o migrated numbered/*.json</code-block>
+        <p>A file that has a number keeps it. This is right only if every file without a number has version 1. If several
+            releases stored none, <a href="start-with-existing-data.topic" anchor="tell-formats-apart">tell the formats
+            apart</a> first.</p>
+        <p>The originals stay unchanged. <code>jq</code> can change the spelling of long numbers, so compare some files. A
+            file that it cannot read ends up empty in <path>numbered</path>, and the migration reports an error for it.</p>
+        <p>To look at the result of a single file, you can also name its version with <code>--from</code>.</p>
+        <warning><p><code>--from</code> applies to every file of the command, even if a file stores another version. A
+            second run with <code>--from 1</code> starts at version 1 again, and fixes that run on migrated data can destroy
+            values.</p></warning>
+        <p>This file is known to have version 1:</p>
+        <code-block lang="shell">./aether-cli migrate @settings.args --from 1 -o ben-new.json ben.json</code-block>
+        <p>The tool updates the version field only if the migrated data has one. It never adds the field, so
+            <code>validate</code> reports an error for such a result. Only look at this result, and do not replace the old
+            file with it. Do not add the field in a fix that is already released, because
+            <a href="rules-for-released-fixes.topic">released fixes stay as they are</a>.</p>
+    </chapter>
+    <chapter title="Migrate YAML, TOML, or XML" id="other-formats">
+        <p>The format does not follow from the file name. The default is JSON with fixes written for
+            <code>GsonOps</code>. For other files, name the format:</p>
+        <code-block lang="shell">./aether-cli migrate @settings.args --format yaml-snakeyaml anna.yml</code-block>
+        <p>The fixes must be written for the same format, here <code>SnakeYamlOps</code>. Otherwise, the tool reports an
+            error and writes nothing. <a href="command-line-options.topic" anchor="formats">All format names</a> are
+            listed with the <tooltip term="ops">ops</tooltip> they need.</p>
+        <p>Comments in a file are lost. In XML, attributes come back as elements, so read
+            <a href="migrate-xml.topic">what happens to XML files</a> before you migrate them. The reference lists
+            <a href="format-adapters-compared.topic" anchor="saving">the losses of every format</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="command-line-problems-and-fixes.topic">Command-line problems and fixes</a>
+            <a href="migrate-many-files.topic">Migrate many files in one run</a>
+        </category>
+        <category ref="reference">
+            <a href="exit-codes-and-output.topic">Exit codes and output</a>
+        </category>
+    </seealso>
+</topic>

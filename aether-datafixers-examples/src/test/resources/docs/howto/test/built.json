@@ -1,0 +1,15 @@
+{
+  "fontSize": 14,
+  "theme": null,
+  "window": {
+    "width": 1280,
+    "height": 800
+  },
+  "recent": [
+    {
+      "kind": "file",
+      "file": "notes.md"
+    },
+    "todo.md"
+  ]
+}

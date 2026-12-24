@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="spring-boot-problems-and-fixes" title="Spring Boot problems and fixes">
+    <link-summary id="summary">Find the cause of startup errors, unknown domains, missing endpoints, and unchanged documents in a Spring Boot application.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Find the message or the behavior you see. The first problem has no message, and the next four stop the
+        application at startup. The others appear while it runs or, for a missing library, at any time.</p>
+    <chapter title="The migration succeeds, but the document is still old" id="document-unchanged">
+        <p>The result says <code>isSuccess()</code>, because no fix failed. Record the migration to see how many fixes ran:
+            add <code>withDiagnostics()</code> to the call and print
+            <code>result.getDiagnosticReport().orElseThrow().fixCount()</code>.</p>
+        <p>With 0 fixes, the fixer found nothing for this call. Check these values:</p>
+        <list>
+            <li><p>The type name in <code>TaggedDynamic</code> is the one you registered, including case.</p></li>
+            <li><p>The version in <code>from</code> is the stored one.</p></li>
+            <li><p><code>CURRENT_VERSION</code> was raised. The log shows the version at startup.</p></li>
+            <li><p>With several domains, <code>usingDomain</code> names the domain of this type.</p></li>
+        </list>
+        <p>With 1 or more fixes, the fix ran but did not find its field.
+            <a href="migration-problems-and-fixes.topic">Migration problems and fixes</a> continues there. If the result is
+            right and the stored document is old, the code does not save it. The service never writes to your database.</p>
+    </chapter>
+    <chapter title="required a bean of type 'MigrationService' that could not be found" id="no-migration-service">
+        <p>The starter creates the service only if a fixer exists, and a fixer only if it can choose a bootstrap. Start the
+            application with <code>--debug</code> and search the report in the log for <code>Did not match</code> under a
+            name with <code>DataFixer</code>. The condition there tells you which cause it is:</p>
+        <list>
+            <li><p>No bean of type <code>DataFixerBootstrap</code> exists, and the report says <code>did not find any beans</code>.
+                Declare one, and check that its configuration class is in a package that Spring scans.</p></li>
+            <li><p>Several bootstrap beans exist, but no fixer bean, and the report says <code>found multiple beans</code>.
+                <a href="use-several-domains.topic">Declare one fixer per domain</a>.</p></li>
+            <li><p><code>aether.datafixers.enabled</code> is <code>false</code> in the active profile. The report says
+                <code>found different value in property 'enabled'</code>.</p></li>
+        </list>
+    </chapter>
+    <chapter title="Cannot determine current version for domain 'default'" id="no-current-version">
+        <p>The bootstrap has no usable constant, and no property replaces it. The constant must be exactly this, in a
+            public class:</p>
+        <code-block lang="java" src="regions/spring-current-version.java"/>
+        <p>An <code>int</code>, a private field, or another name such as <code>CURRENT</code> does not count. If you cannot
+            change the class, set <code>aether.datafixers.domains.default.current-version</code>.</p>
+    </chapter>
+    <chapter title="required a single bean, but 6 were found" id="several-ops">
+        <p>Your code injects <code>DynamicOps&lt;?&gt;</code>. The starter creates one bean for each format library on the class
+            path, so Spring cannot choose. Inject the class you need, such as <code>GsonOps</code> or
+            <code>JacksonJsonOps</code>. The number in the message depends on your libraries.</p>
+    </chapter>
+    <chapter title="DataFixer already registered for domain: settings" id="domain-exists">
+        <p>Two fixer beans use the same domain name. Search for calls of <code>createQualifiedFixer</code> and give each
+            one its own name. In a test, a configuration that is loaded twice under different bean names has the same
+            effect.</p>
+    </chapter>
+    <chapter title="java.lang.NoClassDefFoundError: com/google/gson/JsonElement" id="no-gson">
+        <p>Your fixes use <code>GsonOps</code>, but Gson is not there. The compiler reports it as <code>cannot access
+            JsonElement</code>. If the application compiles and fails later, Gson has a scope that leaves it out at run time,
+            such as <code>provided</code> or <code>compileOnly</code>.</p>
+        <p>The starter does not bring a format library, and a Spring Boot web application brings Jackson. Add
+            <a href="set-up-spring-boot.topic" anchor="add-the-starter">the library next to the starter</a>.</p>
+    </chapter>
+    <chapter title="Unknown domain: 'default'. Available domains: [settings, profile]" id="unknown-domain">
+        <p>The application has named domains, and the call does not name one. Add <code>usingDomain("settings")</code> to the
+            migration, or pass the name to <code>getCurrentVersion</code>. The message lists the names that exist.
+            For <code>getCurrentVersion</code>, it starts with <code>No DataFixer registered for domain</code>.</p>
+        <p>If the domain you expect is missing in the list, no fixer is registered under this name. Create the fixer with
+            <code>createQualifiedFixer</code>, which also registers it.</p>
+    </chapter>
+    <chapter title="Cannot get data from failed migration" id="no-data">
+        <p>The migration failed, and the code asked for its data anyway. The text after <code>Error:</code> is the cause, and
+            the log has it with its stack trace. Check <code>isFailure()</code> before <code>getData()</code>, and leave the
+            stored document as it is.</p>
+    </chapter>
+    <chapter title="toVersion must be &lt;= currentVersion" id="target-too-high">
+        <p><code>execute()</code> does not throw this exception. You get it from <code>getError()</code> of the result.
+            You asked for a version that the fixer does not have. Use
+            <code>toLatest()</code> instead of a fixed number, or raise <code>CURRENT_VERSION</code>.</p>
+    </chapter>
+    <chapter title="must be &lt;= toVersion" id="document-too-new">
+        <p>The message starts with <code>fromVersion</code> and the version of the document. The document is newer than the
+            application, or <code>to</code> names a version before that of the document.</p>
+        <p>Do not lower the stored number. Read the document with the release that wrote it or
+            a later one.</p>
+    </chapter>
+    <chapter title="/actuator/datafixers answers with 404" id="endpoint-404">
+        <p>Open <code>/actuator</code>. It lists the exposed endpoints. If <code>datafixers</code> is missing there,
+            <a href="check-migrations-with-actuator.topic">add it to the exposed endpoints</a>. If the list is right and only
+            <code>/actuator/datafixers/NAME</code> gives 404, no domain has that name.</p>
+        <p>A meter under <code>/actuator/metrics</code> answers with 404 until the first migration is counted.</p>
+    </chapter>
+</topic>

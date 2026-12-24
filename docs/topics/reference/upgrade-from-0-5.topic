@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="upgrade-from-0-5" title="Upgrade from 0.5 to 1.0">
+    <link-summary id="summary">See which results changed silently, then correct imports, calls, and settings to move from Aether Datafixers 0.5 to 1.0.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Every project has to compare its results, because some changed without a compiler error. The compiler finds the
+        rest, for most projects a single import. Your data files and data versions stay as they are.</p>
+    <procedure title="Upgrade a project" id="upgrade-a-project">
+        <step><p>With 0.5, migrate one old file of every data version and save the results.</p></step>
+        <step><p>In the tables of silent changes, mark the rows that concern you.</p></step>
+        <step><p>Change the imports of the moved classes. They work in 0.5 too.</p></step>
+        <step><p>Set all Datafixers modules to version %version%, and compile.</p></step>
+        <step><p>Correct the remaining errors, in calls of <code>fixTypeEverywhere</code> or in your own extensions.</p></step>
+        <step><p>With Spring Boot, delete the removed properties.</p></step>
+        <step><p>Adapt scripts that call the command-line tool.</p></step>
+        <step><p>Migrate the same old files again and compare. A difference is a mistake if it is in no table and
+            does not come from <code>fixTypeEverywhere</code>.</p></step>
+    </procedure>
+    <chapter title="Migrated data that changed silently" id="behavior">
+        <p>Your code still compiles, but the same old file can give another result:</p>
+        <table>
+            <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td>Rules that write a field</td><td>Replaced a list or a text by an object</td>
+                <td>Never replace it</td></tr>
+            <tr><td>Rules that write to an index in a path</td><td>Replaced the list by an object</td>
+                <td>Change that entry</td></tr>
+            <tr><td><code>removeFieldAt</code>, <code>moveField</code> on a list entry</td><td>Left the entry in the list</td>
+                <td>Take it out</td></tr>
+            <tr><td>Field name of digits in a path</td><td>Was not found</td><td>Is found</td></tr>
+            <tr><td><code>groupFields</code> without any of the fields</td><td>Wrote an empty object</td>
+                <td>Changes nothing</td></tr>
+            <tr><td><code>ifFieldEquals</code> with <code>5</code></td><td>Accepted 5.7</td><td>Accepts 5 and 5.0</td></tr>
+            <tr><td>Gson data converted to another format</td><td>5 became 5.0, long numbers lost digits</td>
+                <td>Numbers keep their value</td></tr>
+            <tr><td>YAML dates and binary values, converted</td><td>Became <code>null</code></td><td>Become texts</td></tr>
+            <tr><td>YAML sets, converted</td><td>Became <code>null</code></td><td>Become lists</td></tr>
+            <tr><td><code>null</code> in TOML</td><td>Became an empty text</td><td>The field is left out</td></tr>
+            <tr><td>2.0 in TOML</td><td>Became 2</td><td>Stays 2.0</td></tr>
+        </table>
+        <p>If you read or write data with codecs, types, or finders, compare these as well:</p>
+        <table>
+            <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td><code>INT</code>, <code>LONG</code>, <code>SHORT</code>, <code>BYTE</code> codecs</td>
+                <td>3.9 became 3, a number too large became another one</td><td>Both are an error</td></tr>
+            <tr><td><code>floatRange</code>, <code>doubleRange</code></td><td>Accepted NaN</td><td>NaN is an error</td></tr>
+            <tr><td>Record with only optional fields</td><td>Read a text as a record of defaults</td>
+                <td>That is an error</td></tr>
+            <tr><td><code>Codecs.pair</code> of two single values</td><td>Lost the first one</td>
+                <td>Writing is an error</td></tr>
+            <tr><td>Fields joined with <code>DSL.and</code></td><td>Only the last one was written</td>
+                <td>All are written</td></tr>
+            <tr><td>Tagged choice with a changed tag</td><td>Wrote the old tag</td><td>Writes the new one</td></tr>
+            <tr><td><code>everywhere</code> on a <code>Type.named</code></td><td>Ran the rule twice</td>
+                <td>Runs it once</td></tr>
+            <tr><td><code>Finder.set</code></td><td>Replaced a text by an object</td><td>Never replaces it</td></tr>
+        </table>
+        <p>Files that 0.5 already migrated and saved stay as they are. To correct them, write
+            <a href="rules-for-released-fixes.topic">a new fix with a new version</a>.</p>
+    </chapter>
+    <chapter title="Messages and checks that changed silently" id="messages">
+        <p>Look for <code>%s</code> in the messages of your fixes first. Such a message still appears, but without its
+            value:</p>
+        <table>
+            <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td>Value in <code>context.info</code>, <code>context.warn</code></td><td><code>%s</code></td>
+                <td><code>{}</code></td></tr>
+            <tr><td><code>context.warn</code> without a logger</td><td>Standard output</td>
+                <td>Standard error output</td></tr>
+            <tr><td>Record whose constructor throws</td><td><code>decode</code> passed that exception on</td>
+                <td><code>DecodeException</code></td></tr>
+            <tr><td>Chained errors of <code>DataResult</code></td><td>In one line, after a semicolon</td>
+                <td>In a new line, after <code>caused by:</code></td></tr>
+            <tr><td>Printed exceptions</td><td>Started with the package</td>
+                <td>Start with <code>FixException</code></td></tr>
+            <tr><td>Fixes that do not cover the whole way</td><td>No message</td><td>A warning</td></tr>
+            <tr><td>Program without a logger</td><td>No message</td><td>A harmless SLF4J notice</td></tr>
+            <tr><td>Schema checks</td><td>Missed changed fields in declared schemas</td><td>Find them</td></tr>
+        </table>
+        <p>A schema check can therefore fail after the upgrade although your schemas are the same.</p>
+    </chapter>
+    <chapter title="Moved and renamed classes" id="moved-classes">
+        <p>The compiler reports <code>package de.splatgames.aether.datafixers.codec.gson does not exist</code> or
+            <code>cannot find symbol</code>. The table leaves out the start of each package,
+            <code>de.splatgames.aether.datafixers</code>.</p>
+        <table>
+            <tr><td>0.5</td><td>1.0</td></tr>
+            <tr><td><code>codec.gson.GsonOps</code></td><td><code>codec.json.gson.GsonOps</code></td></tr>
+            <tr><td><code>codec.jackson.JacksonOps</code></td>
+                <td><code>codec.json.jackson.JacksonJsonOps</code></td></tr>
+            <tr><td><code>TestData.jackson()</code></td><td><code>TestData.jacksonJson()</code></td></tr>
+        </table>
+        <p>For Gson, only the import changes. The class for Jackson has a new name as well:</p>
+        <compare type="top-bottom" first-title="0.5" second-title="1.0">
+            <code-block lang="plain text">import de.splatgames.aether.datafixers.codec.jackson.JacksonOps;
+
+Rules.renameField(JacksonOps.INSTANCE, "colorScheme", "theme")</code-block>
+            <code-block lang="plain text">import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+
+Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
+        </compare>
+        <p>If you gave <code>JacksonOps</code> a mapper for YAML, TOML, or XML, use <code>JacksonYamlOps</code>,
+            <code>JacksonTomlOps</code>, or <code>JacksonXmlOps</code>.</p>
+    </chapter>
+    <chapter title="Fixes.fixTypeEverywhere now changes data" id="fix-type-everywhere">
+        <p>The compiler reports that <code>fixTypeEverywhere</code> cannot be applied to the given types. The method takes
+            the ops of your format as its second argument:</p>
+        <compare type="top-bottom" first-title="0.5" second-title="1.0">
+            <code-block lang="plain text">Fixes.fixTypeEverywhere("clean-settings", type, this::clean)</code-block>
+            <code-block lang="plain text">Fixes.fixTypeEverywhere(
+        "clean-settings", GsonOps.INSTANCE, type, this::clean)</code-block>
+        </compare>
+        <warning><p>In 0.5, this method never called your function, and the data passed unchanged. In 1.0 the function runs,
+            so test every fix that uses it with real old files.</p></warning>
+        <p>Files that your application already migrated with 0.5 have the new version number but not the change. The
+            corrected fix does not run for them again. If they need the change, add a new fix with a new version.</p>
+    </chapter>
+    <chapter title="Changes for your own extensions" id="extensions">
+        <p>These changes concern you only if you create the objects or implement the interfaces yourself.</p>
+        <deflist type="full">
+            <def id="diagnostic-options">
+                <title><code>DiagnosticOptions</code></title>
+                <p>The constructor has a fifth parameter, <code>captureFieldDetails</code>. Use
+                    <code>DiagnosticOptions.builder()</code>, which works in both versions.</p>
+            </def>
+            <def id="rule-application">
+                <title><code>RuleApplication</code></title>
+                <p>The constructor takes the list of field operations as well. <code>RuleApplication.of</code> is
+                    unchanged.</p>
+            </def>
+            <def id="report-formatter">
+                <title><code>ReportFormatter</code></title>
+                <p>Your own report format for the command-line tool must implement <code>formatDiagnostic</code>.</p>
+            </def>
+            <def id="request-builder">
+                <title><code>MigrationRequestBuilder</code></title>
+                <p>Your own implementation for Spring, for example in a test, must implement
+                    <code>withDiagnostics(DiagnosticOptions)</code>.</p>
+            </def>
+            <def id="endpoint-records">
+                <title><code>DomainSummary</code> and <code>DomainDetails</code></title>
+                <p>The constructors of these records of the actuator endpoint have more parameters. The JSON has the new
+                    fields <code>error</code> and, for a single domain, <code>lastDiagnostics</code>.</p>
+            </def>
+        </deflist>
+    </chapter>
+    <chapter title="Spring Boot properties and monitoring" id="spring-properties">
+        <p>With the prefix <code>aether.datafixers</code>, three properties remain: <code>enabled</code>,
+            <code>default-current-version</code>, and <code>domains.NAME.current-version</code>. The groups
+            <code>actuator</code> and <code>metrics</code>, <code>default-format</code>, and the entries <code>primary</code>
+            and <code>description</code> of a domain are gone. They had no effect in 0.5.</p>
+        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code>
+            no longer exists.</p>
+        <p>Dashboards and alerts can show other values:</p>
+        <table>
+            <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td>Meter tag <code>error_type</code></td><td><code>FixException</code></td>
+                <td><code>fix_error</code></td></tr>
+            <tr><td>Meter <code>.version.span</code></td><td>Only successful migrations</td>
+                <td>Failed ones too</td></tr>
+            <tr><td>Endpoint, <code>status</code> of a failing domain</td><td><code>DOWN: MESSAGE</code></td>
+                <td><code>DOWN</code>, message in <code>error</code></td></tr>
+        </table>
+        <p>The other values of the tag are in
+            <a href="actuator-and-metrics-output.topic">Actuator and metrics output</a>.</p>
+    </chapter>
+    <chapter title="Scripts that call the command-line tool" id="scripts">
+        <p>If a script changes the version in the file after <code>migrate</code>, remove that step. Keep it for files without
+            a version field, because the tool never adds one. Then check the rest:</p>
+        <table>
+            <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td>Version in a migrated file</td><td>Stayed old</td><td>Is the new one</td></tr>
+            <tr><td>Backup of a file</td><td><code>NAME.bak</code>, replaced each time</td>
+                <td><code>NAME.bak.TIME</code>, one for each run</td></tr>
+            <tr><td><code>--backup</code>, <code>--pretty</code></td><td>Switched the default off</td>
+                <td>Keep it on</td></tr>
+            <tr><td><code>--no-backup</code>, <code>--no-pretty</code></td><td>Did not exist</td>
+                <td>Switch it off</td></tr>
+            <tr><td>Exit code 2</td><td>Files to migrate, or a wrong command line</td>
+                <td>Only files to migrate</td></tr>
+            <tr><td>Unknown type, or a <code>--format</code> that does not fit the fixes</td><td>Exit code 0</td>
+                <td>Exit code 1, nothing written</td></tr>
+            <tr><td>Single file that already has the target version</td><td>No output</td><td>Its unchanged content</td></tr>
+            <tr><td>Summary of several files</td><td><code>2 migrated, 0 errors</code></td>
+                <td><code>2 migrated, 0 skipped, 0 errors</code></td></tr>
+            <tr><td>Standard error output</td><td>No message about the bootstrap</td><td>One warning about it</td></tr>
+        </table>
+        <p>The content of the migrated files differs in four cases:</p>
+        <table>
+            <tr><td>Data</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td>JSON field with <code>null</code></td><td>Was removed</td><td>Stays</td></tr>
+            <tr><td><code>&lt;</code>, <code>&amp;</code>, <code>=</code> in JSON texts</td><td>Written as <code>\u003c</code> and so on</td>
+                <td>Stay as they are</td></tr>
+            <tr><td>YAML field with <code>null</code>, renamed by a fix</td><td>The file was broken</td>
+                <td>Stays <code>null</code></td></tr>
+            <tr><td>Root element in XML</td><td>Became <code>ObjectNode</code></td><td>Keeps its name</td></tr>
+        </table>
+        <p>Backups add up. <a href="exit-codes-and-output.topic">Exit codes and output</a> has
+            the complete list for scripts.</p>
+    </chapter>
+    <chapter title="Deprecated methods" id="deprecated">
+        <p><code>Rules.all</code>, <code>one</code>, <code>everywhere</code>, <code>topDown</code>, and
+            <code>bottomUp</code> without an ops argument still compile with a warning. They do not visit nested values.
+            Pass the ops first, and read <a href="rules-at-a-glance.topic" anchor="traversals">what these rules reach</a>
+            before you rely on them.</p>
+    </chapter>
+</topic>

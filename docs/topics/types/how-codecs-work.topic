@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="how-codecs-work" title="How codecs work">
+    <link-summary id="summary">What a codec reads, what it rejects, what it leaves out when it writes, and why it does not replace a fix.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A codec describes one value in both directions: <code>parse</code> turns stored data into a Java value, and
+        <code>encodeStart</code> turns the value back into data. The following program does both with a list of files, then
+        reads a text where a number is expected. <code>GsonOps.INSTANCE</code> stands for JSON read with Gson.</p>
+    <code-block lang="java" src="regions/howto-codec-basics.java"/>
+    <p>It prints the data, the list, and the reason why the last value was rejected:</p>
+    <code-block lang="plain text" src="samples/types/codec-basics-output.txt"/>
+    <p><code>parse</code> does not throw when a value does not fit. It returns a <code>DataResult</code> with a message,
+        and you decide <a href="results-and-errors.topic">what happens with the error</a>.</p>
+    <chapter title="Large codecs are made of small ones" id="composition">
+        <p><code>Codecs.STRING</code> handles one text. <code>listOf()</code> makes a codec for a list of texts from it, and
+            <code>fieldOf("theme")</code> a codec for the field <code>theme</code> of an object. The class
+            <a href="%api%/de/splatgames/aether/datafixers/api/codec/Codecs.html"><code>Codecs</code></a> holds the ready-made ones.</p>
+        <p>A codec for a record groups several fields. This one reads the fields <code>width</code> and
+            <code>height</code> and passes them to the constructor of <code>Window</code>:</p>
+        <code-block lang="java" src="regions/howto-typed-window.java"/>
+        <p>You therefore write a codec for a value once and use it wherever that value appears. The codec of the settings
+            record contains the codec of the window in the same way. See the code in
+            <a href="read-data-into-a-record.topic">Read migrated data into a record</a>.</p>
+    </chapter>
+    <chapter title="What a codec accepts" id="what-is-accepted">
+        <p>A codec compares the type of the stored value with the type it expects. It does not guess and does not convert
+            text to numbers. For a required field <code>fontSize</code> with <code>Codecs.INT</code>:</p>
+        <table>
+            <tr><td>In the data</td><td>Result</td></tr>
+            <tr><td><code>14</code></td><td><code>14</code></td></tr>
+            <tr><td><code>14.0</code></td><td><code>14</code></td></tr>
+            <tr><td><code>14.5</code></td><td>Error</td></tr>
+            <tr><td><code>5000000000</code></td><td>Error, too large for an <code>int</code></td></tr>
+            <tr><td><code>"14"</code></td><td>Error</td></tr>
+            <tr><td><code>null</code></td><td>Error</td></tr>
+            <tr><td>No such field</td><td>Error, the message names the field</td></tr>
+        </table>
+        <p>An error in one field is an error of the whole record, so you never get a record with a missing field by accident.
+            Only a list with wrong entries can give you a partial result, and you have to ask for it.</p>
+        <p>A missing field is fine only with <code>optionalFieldOf</code>. The default stands for a field that is absent. It
+            does not replace a wrong value, so damaged data does not turn into a default unnoticed.</p>
+    </chapter>
+    <chapter title="What reading and writing leaves out" id="what-is-lost">
+        <p>A codec knows the fields you named and nothing else. It ignores other fields when it reads, so they are not in
+            the Java value and not in the data you write from it.</p>
+        <compare type="top-bottom" first-title="Data that is read" second-title="Data that is written">
+            <code-block lang="json" src="samples/howto/record.json"/>
+            <code-block lang="json" src="samples/howto/record-written.json"/>
+        </compare>
+        <p>The plugin data is gone. That is harmless while you only read. Before you save, make sure that every field you
+            want to keep has a place in the record.</p>
+        <p>Optional fields that hold their default are also left out, even if the file had them. The next read fills in the
+            default of that release, which can be another one.</p>
+    </chapter>
+    <chapter title="Codecs and fixes" id="codecs-and-fixes">
+        <p>A fix changes data and never sees a Java object. A codec makes Java objects and knows one shape of the data, the
+            current one. The migration runs first, on data alone, and works without any codec.</p>
+        <p>You could teach a codec to read the old field name as well as the new one. Then every change stays in the codec
+            forever. After five changes, nobody can tell which combinations are valid. A fix describes one step and
+            does not touch the code for current data.</p>
+        <p>There is one exception. Two shapes can be valid at the same data version, for example one font or a list
+            of fonts. That is a matter for the codec. See
+            <a href="write-a-codec.topic" anchor="two-shapes">how to accept two shapes</a>.</p>
+    </chapter>
+    <chapter title="The same codec for every format" id="formats">
+        <p>A codec contains no JSON code. It asks the <tooltip term="ops">ops</tooltip> for a text, a number, or a field.
+            The program at the start passes <code>GsonOps.INSTANCE</code>. With the ops of another library, the same codec
+            reads and writes YAML or TOML.</p>
+        <p>Formats differ in the types they have. XML stores every value as text, so <code>Codecs.INT</code> rejects a
+            number there. Convert such a value in a fix, or read it with <code>Codecs.STRING</code> and a conversion of your
+            own. The comparison of the <a href="format-adapters-compared.topic">format adapters</a> lists such
+            differences.</p>
+    </chapter>
+    <seealso>
+        <category ref="reference">
+            <a href="built-in-codecs.topic">Built-in codecs</a>
+        </category>
+    </seealso>
+</topic>

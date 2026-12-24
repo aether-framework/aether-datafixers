@@ -1,0 +1,17 @@
+# First words that make a concept or reference heading task-shaped.
+Add
+Build
+Choose
+Create
+Emit
+Generate
+Install
+Parse
+Read
+Recover
+Render
+Resolve
+Run
+Test
+Use
+Write

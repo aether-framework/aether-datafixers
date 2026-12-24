@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="check-schemas-in-the-build" title="Check schemas in the build">
+    <link-summary id="summary">Add a JUnit test that fails the build when a schema is empty, has a wrong parent, or uses a name against your rules.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Add one JUnit test that runs <code>SchemaValidator</code> on your <tooltip term="bootstrap">bootstrap</tooltip>. Your
+        build then fails if a <tooltip term="schema">schema</tooltip> is empty, has a wrong parent, or uses a name against
+        your rules.</p>
+    <code-block lang="java" src="regions/howto-validate-schemas.java"/>
+    <p>Replace <code>SettingsMigrations</code> with your own bootstrap. The test needs the module <code>%schema-tools%</code> and
+        AssertJ. <a href="compare-two-schemas.topic" anchor="add-the-schema-tools">Add the module</a> in the test scope. The test
+        runs with all others, on your machine and in the pipeline.</p>
+    <p>The parent of a schema is the schema of the version before it. Types that a schema does not register come
+        <a href="reuse-types-of-the-previous-version.topic">from its parent</a>.</p>
+    <chapter title="Compare the issues, not the verdict" id="issues">
+        <p>The test expects an empty list of issues. The result also has a method <code>isValid()</code>, and it looks like the
+            better question. It is <code>true</code> as long as there is no error, so warnings pass unnoticed. An empty
+            schema and a missing fix are warnings.</p>
+    </chapter>
+    <chapter title="Choose the checks" id="choose-the-checks">
+        <p>A validator checks nothing until you switch a check on. Without one of these calls, the result is always empty.</p>
+        <table>
+            <tr><td>Call</td><td>Finds</td></tr>
+            <tr><td><code>validateStructure()</code></td><td>Empty schemas, unregistered parents, parents that are not
+                older</td></tr>
+            <tr><td><code>validateConventions()</code></td><td>Names of types, fields, and schema classes against the
+                rules</td></tr>
+            <tr><td><code>validateFixCoverage()</code></td><td>Changed types without a fix</td></tr>
+            <tr><td><code>validateAll()</code></td><td>All of the listed problems</td></tr>
+        </table>
+        <p>The third check also reports every new type, although no old data of it exists. A build that fails on any issue is
+            then red for good reasons and for none. Leave it out here and
+            <a href="find-changes-without-a-fix.topic">test the types that matter</a> on their own.</p>
+    </chapter>
+    <chapter title="Set your own name rules" id="name-rules">
+        <p>If you pass no rules, <code>ConventionRules.RELAXED</code> applies. It accepts letters, digits, and underscores. A type
+            name such as <code>recent-files</code> breaks it. If your names follow another pattern, write it down as regular
+            expressions:</p>
+        <code-block lang="java" src="regions/howto-print-issues.java"/>
+        <p>The call to <code>treatViolationsAsErrors</code> turns a wrong name into an error. For a bootstrap with a badly named
+            type, the method prints:</p>
+        <code-block lang="plain text" src="samples/checks/name-issues-output.txt"/>
+        <p>The line has the severity, a code, the message, and the place. The code stays the same when a message changes, so use
+            it to filter: <code>result.byCode("CONVENTION_TYPE_NAME")</code>.</p>
+    </chapter>
+    <chapter title="Do not rename to please the check" id="stored-names">
+        <p>The names in a schema are the names in stored files. If the check complains about a released field, adjust the rule.
+            A new name needs <a href="rename-a-field.topic">a fix that renames the field</a>, or your code no
+            longer finds the value in old files.</p>
+    </chapter>
+    <seealso>
+        <category ref="reference">
+            <a href="schema-check-codes.topic">Schema check codes and settings</a>
+        </category>
+    </seealso>
+</topic>

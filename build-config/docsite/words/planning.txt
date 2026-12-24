@@ -1,0 +1,21 @@
+# Notes and references that belong into working documents, never into a page. A lower-case entry ignores case.
+ai-docs
+PAGES\.tsv
+\bTODO\b
+\bFIXME\b
+\bTBD\b
+needs page
+not available yet
+not implemented yet
+not written yet
+placeholder text
+lorem ipsum
+known bug
+will be fixed
+until (?:it|this) is fixed
+issue #?\d+
+#\d{2,4}\b(?!["';])
+design document
+decision record
+research note
+\bA\d{2}\b

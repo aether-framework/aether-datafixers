@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="find-files-with-old-data" title="Find files with old data">
+    <link-summary id="summary">List which files still need a migration with the validate command, which reads the stored version and changes no file.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Run <code>validate</code> on your files. It compares the version stored in each file with the version you name and
+        prints one line per file. It never changes a file.</p>
+    <code-block lang="shell">./aether-cli validate --bootstrap com.example.editor.SettingsMigrations \
+    --type settings --version-field version --to 4 users/*.json</code-block>
+    <p>The script <path>aether-cli</path> comes from
+        <a href="set-up-the-command-line-tool.topic">the setup of the tool</a>. For four settings files, the command
+        prints:</p>
+    <code-block lang="plain text">MIGRATE: users/anna.json (v2 -> v4)
+ERROR: users/ben.json - Version field not found: version
+MIGRATE: users/cleo.json (v3 -> v4)
+OK: users/dora.json (v4)
+
+Summary: 1 up-to-date, 2 need migration, 1 errors</code-block>
+    <chapter title="Read the result" id="read-the-result">
+        <p>The first word of a line says what to do with the file.</p>
+        <table>
+            <tr><td>Line starts with</td><td>Meaning</td><td>What to do</td></tr>
+            <tr><td><code>OK</code></td><td>The file has the version from <code>--to</code> or a later one</td>
+                <td>Nothing</td></tr>
+            <tr><td><code>MIGRATE</code></td><td>The file has an earlier version</td>
+                <td><a href="migrate-files-from-the-command-line.topic">Migrate the file</a></td></tr>
+            <tr><td><code>ERROR</code></td><td>The file or its version cannot be read</td>
+                <td><a href="command-line-problems-and-fixes.topic">Look up the message</a></td></tr>
+        </table>
+        <p>A file from a newer release of your application counts as <code>OK</code>. The number in brackets shows
+            it: a version higher than your target means that somebody used a newer release.</p>
+    </chapter>
+    <chapter title="Show only the old files" id="only-old-files">
+        <p>The lines go to the standard output, so you can filter them. This command prints the names of the files that need
+            a migration:</p>
+        <code-block lang="shell">./aether-cli validate @settings.args users/*.json \
+    | sed -n 's/^MIGRATE: \(.*\) (v.*/\1/p'</code-block>
+        <p>For the four files, it prints <path>users/anna.json</path> and <path>users/cleo.json</path>. You do not need
+            the list to migrate, because <code>migrate</code> skips files that are up to date.</p>
+        <p>Here, <path>settings.args</path> is a text file that holds the four options of the first command.</p>
+    </chapter>
+    <chapter title="What the check does not see" id="limits">
+        <p>The command trusts the version field. It does not look at any other field, so a file with version 4 and the old
+            field names is <code>OK</code>. The usual cause is a program that stored the new number without running the
+            fixes.</p>
+        <p>It does not test your fixes either. Whether they turn old files into correct new ones is a question for
+            <a href="test-old-files.topic">a test with old files</a>.</p>
+        <p>A file without a version is an error, not an old file. If only your first release stored no version, these
+            files are version 1, and you can <a href="migrate-files-from-the-command-line.topic"
+            anchor="without-version">migrate them with a version you name yourself</a>. If several releases stored none,
+            first <a href="start-with-existing-data.topic" anchor="tell-formats-apart">find out which file has which
+            format</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="check-files-in-a-pipeline.topic">Check data files in a build pipeline</a>
+        </category>
+        <category ref="reference">
+            <a href="exit-codes-and-output.topic">Exit codes and output</a>
+        </category>
+    </seealso>
+</topic>

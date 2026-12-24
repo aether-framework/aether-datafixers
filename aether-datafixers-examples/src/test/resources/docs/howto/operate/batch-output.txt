@@ -1,0 +1,1 @@
+ben.json: java.io.EOFException: End of input at line 1 column 16 path $.colorScheme

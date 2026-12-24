@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="group-and-flatten-fields" title="Group and flatten fields">
+    <link-summary id="summary">Collect loose fields in a new object, or lift the fields of an object to the top level, and know what happens to partial data.</link-summary>
+    <web-summary rel="summary"/>
+    <p><code>Rules.groupFields</code> collects fields in a new object, and <code>Rules.flattenField</code> takes such an
+        object apart. Here, version 1 stores the window size loosely and version 2 in a <code>window</code> object.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/group-fields-before.json"/>
+        <code-block lang="json" src="samples/howto/group-fields-after.json"/>
+    </compare>
+    <chapter title="Group fields" id="group">
+        <p>Name the new object first, then the fields that go into it. They keep their names and values and appear in
+            the order you list them.</p>
+        <code-block lang="java" src="regions/howto-group-fields.java"/>
+        <p>The first argument names the format, here JSON read with Gson. Like every fix with rules, this one runs once
+            it is <a href="register-schemas-and-fixes.topic">registered with a schema for both versions</a>.</p>
+        <p>If the fields also need new names, rename them first. <a href="combine-rules.topic">Combine several
+            rules</a> shows such a fix.</p>
+    </chapter>
+    <chapter title="Old files with only some of the fields" id="partial-data">
+        <p>A field that is missing in the old file is also missing in the new object. The rule does not invent a
+            value:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/group-fields-partial-before.json"/>
+            <code-block lang="json" src="samples/howto/group-fields-partial-after.json"/>
+        </compare>
+        <p>A file with none of the fields stays as it is and gets no empty <code>window</code>. If your application
+            needs both values, <a href="add-a-field.topic">add defaults</a> before you group.</p>
+        <warning>
+            <p>Give the new object a name that no old file uses. Do not count on keeping a value that is already
+                stored under that name.</p>
+        </warning>
+        <p>To add fields to an object that exists, use <a href="move-a-field.topic" anchor="existing-object">one move
+            per field</a>. That keeps what is already in the object.</p>
+    </chapter>
+    <chapter title="Flatten an object" id="flatten">
+        <p>The opposite change needs only the name of the object. All of its fields move to the top level, and the
+            object disappears.</p>
+        <code-block lang="java" src="regions/howto-flatten-field.java"/>
+        <p>The window size is stored loosely again:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/flatten-field-before.json"/>
+            <code-block lang="json" src="samples/howto/flatten-field-after.json"/>
+        </compare>
+        <p>Only one level is taken apart. An object inside <code>window</code> arrives at the top level as an
+            object.</p>
+    </chapter>
+    <chapter title="Know what flattening does to other files" id="flatten-other-files">
+        <p>The rule needs an object under the given name. It leaves everything else alone.</p>
+        <table>
+            <tr><td>The old file has</td>
+                <td>Result</td></tr>
+            <tr><td>No <code>window</code></td>
+                <td>Nothing changes.</td></tr>
+            <tr><td><code>"window": "maximized"</code></td>
+                <td>Nothing changes, because a text has no fields.</td></tr>
+            <tr><td><code>"window": {}</code></td>
+                <td>The empty object is removed.</td></tr>
+            <tr><td><code>width</code> at both levels</td>
+                <td>The value from <code>window</code> wins.</td></tr>
+        </table>
+        <warning>
+            <p>In the last case, the top-level value is lost. Rename one of the two fields before you flatten if both
+                matter.</p>
+        </warning>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p><a href="rename-a-field.topic" anchor="check-the-result">Print the migrated data</a> for a file with all
+            fields and for one with only some of them. Compare the field names at both levels with what the new
+            version of your application reads. A field that is still at its old level points to a wrong name in the
+            rule.</p>
+        <p><a href="test-a-single-fix.topic">A test of the fix</a> keeps both files as examples.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="split-and-merge-fields.topic">Split and merge fields</a>
+            <a href="change-nested-data.topic">Change nested data</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>

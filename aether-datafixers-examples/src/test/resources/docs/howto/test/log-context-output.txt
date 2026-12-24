@@ -1,0 +1,1 @@
+[main] WARN editor.settings - Unknown theme, kept as it is: solarized

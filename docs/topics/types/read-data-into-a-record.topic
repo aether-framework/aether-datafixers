@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="read-data-into-a-record" title="Read migrated data into a record">
+    <link-summary id="summary">Turn migrated settings into a Java record with a codec, write them back, and see which fields are lost and how to keep them.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Migrate the data first, then read it with a <tooltip term="codec">codec</tooltip> of your record. The codec finds
+        the fields by name, checks their types, and also writes the record back.</p>
+    <compare type="top-bottom" first-title="Old file, version 1" second-title="Record">
+        <code-block lang="json" src="samples/howto/typed/old.json"/>
+        <code-block lang="plain text" src="samples/howto/typed/loaded.txt"/>
+    </compare>
+    <chapter title="Describe the record" id="describe-the-record">
+        <p>Name every field once, with the type of its value and the getter that reads it from the record. The fields
+            stand in the same order as the parameters of the constructor. The class behind it is
+            <a href="%api%/de/splatgames/aether/datafixers/api/codec/RecordCodecBuilder.html"><code>RecordCodecBuilder</code></a>.</p>
+        <code-block lang="java" src="regions/howto-record-codec.java"/>
+        <p>The parameter <code>settings</code> of the lambda is the builder, not your data. <code>apply</code> names the
+            constructor.</p>
+        <p>Use the field names of the current data version. Older names, such as <code>colorScheme</code>, are the job of
+            your fixes. <code>language</code> can be missing in the data, then the record gets <code>en</code>.</p>
+    </chapter>
+    <chapter title="Update, then parse" id="update-then-parse">
+        <p>The following method takes the fixer of your application, the data as Gson reads it, and
+            <a href="where-the-version-lives.topic">the version stored with the data</a>. A <code>TaggedDynamic</code> is
+            the data together with its type name. After the update, <code>value()</code> returns the data without the
+            name.</p>
+        <code-block lang="java" src="regions/howto-typed-load.java"/>
+        <p>Print the record to check the result. For the old file from the start, it shows <code>theme=dark</code>, so the
+            rename ran before the codec looked for the field.</p>
+        <p>A missing version or a file from a newer program is a matter for the code that reads the file. The tutorial
+            shows it in <a href="tutorial-store-the-version.topic">the class <code>SettingsFile</code></a>.</p>
+        <p>The codec does not need a schema. If you want the fixer to know which codec belongs to which data,
+            <a href="schemas-and-types.topic" anchor="record-in-the-schema">put the record into the schema</a>.</p>
+    </chapter>
+    <chapter title="Know which files are rejected" id="rejected-files">
+        <p>A codec is stricter than a fix. One field that does not fit stops the whole record, and the message names the
+            first problem. Without a theme, the method ends with this message:</p>
+        <code-block lang="plain text" src="samples/howto/typed/missing-output.txt"/>
+        <p>The other cases of the same record:</p>
+        <table>
+            <tr><td>In the data</td><td>Result</td></tr>
+            <tr><td>No <code>language</code></td><td><code>en</code></td></tr>
+            <tr><td><code>"language": null</code></td><td>Error, null is not a missing field</td></tr>
+            <tr><td><code>"language": 7</code></td><td>Error, the default does not apply</td></tr>
+            <tr><td><code>"fontSize": "14"</code></td><td>Error, text is not a number</td></tr>
+            <tr><td>An unknown field</td><td>Ignored</td></tr>
+        </table>
+        <p>If old files hold such values, correct them in a fix. To go on without an exception, see
+            <a href="results-and-errors.topic">results and errors</a>.</p>
+    </chapter>
+    <chapter title="Write the record back" id="write-the-record">
+        <p>The same codec writes the record as data. It knows nothing of the data version, so the following method adds it.
+            Without the version, the next load treats the new file as an old one.</p>
+        <code-block lang="java" src="regions/howto-typed-save.java"/>
+        <warning><p>Fields that the record does not know are gone after saving. The old file had
+            <code>pluginData</code>, the new one does not.</p></warning>
+        <p>The record from the start is written like this:</p>
+        <code-block lang="json" src="samples/howto/typed/saved.json"/>
+        <p>An optional field that holds its default is not written either. If a later release changes the default, these
+            files get the new one.</p>
+    </chapter>
+    <chapter title="Keep data the record does not describe" id="keep-other-data">
+        <p>Plugins often store data that you cannot describe. Give the record a <code>Dynamic</code> for that field, which
+            holds the data as it is. <code>Type.PASSTHROUGH.codec()</code> is the codec for data of any shape.</p>
+        <p>The following record is shortened to two fields. In yours, name the others as well, because they are lost
+            otherwise.</p>
+        <code-block lang="java" src="regions/howto-typed-keep-part.java"/>
+        <p>These settings are the same after reading and writing:</p>
+        <code-block lang="json" src="samples/howto/typed/plugins.json"/>
+        <p>This works for a field whose name you know. To keep every unknown field, do not save the record. Change the
+            migrated data itself with <a href="dynamic-operations.topic">the methods of <code>Dynamic</code></a>.</p>
+    </chapter>
+    <chapter title="Read more than eight fields" id="more-than-eight-fields">
+        <p><code>group</code> takes at most eight fields. Split a larger record into smaller ones, and build their codecs
+            with <code>mapCodec</code>. The stored data stays flat:</p>
+        <compare type="top-bottom" first-title="Data" second-title="Record">
+            <code-block lang="json" src="samples/howto/typed/flat.json"/>
+            <code-block lang="plain text" src="samples/howto/typed/flat-output.txt"/>
+        </compare>
+        <p>The outer record uses the two smaller codecs without a field name. The sample has only four fields to stay short:</p>
+        <code-block lang="java" src="regions/howto-typed-many-fields.java"/>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="write-a-codec.topic">Write a codec for your own type</a>
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a>
+        </category>
+        <category ref="reference">
+            <a href="built-in-codecs.topic">Built-in codecs</a>
+        </category>
+    </seealso>
+</topic>

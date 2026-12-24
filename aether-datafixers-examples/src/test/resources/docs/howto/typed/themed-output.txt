@@ -1,0 +1,1 @@
+ThemedSettings[theme=DARK, saveInterval=PT1M30S]

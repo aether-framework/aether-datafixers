@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="convert-between-formats" title="Convert data between formats">
+    <link-summary id="summary">Move an application from YAML to JSON: convert old files when they are read, then migrate them with one set of fixes.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Call <code>convert(GsonOps.INSTANCE)</code> on the <code>Dynamic</code> directly after reading, before the first
+        fix runs. It returns the data in the format you name, so one set of fixes serves both formats.</p>
+    <p>Here, an editor moves its settings from YAML to JSON and renames <code>colorScheme</code> to
+        <code>theme</code>:</p>
+    <compare type="top-bottom" first-title="Before: settings.yml" second-title="After: settings.json">
+        <code-block lang="yaml" src="samples/howto/formats/switch-before.yml"/>
+        <code-block lang="json" src="samples/howto/formats/switch-after.json"/>
+    </compare>
+    <chapter title="Read the old or the new file" id="read-both">
+        <p>The method <code>read</code> looks for the new file first. Only if there is none, it reads the YAML file and
+            converts the data. The method <code>load</code> then migrates from the version stored in the data and sets the
+            new number:</p>
+        <code-block lang="java" src="regions/howto-formats-switch.java"/>
+        <p>All rules use <code>GsonOps</code>, also those for versions that existed only as YAML. If your existing rules
+            still use the ops of the old format, change them to the new one in the same release. Leave the rest of the
+            fixes as it is.</p>
+        <p>Save the result as <path>settings.json</path>, and <a href="migrate-on-load.topic" anchor="replace-the-file">write
+            the file in one step</a>. From then on, the YAML file is not read again. The JSON file carries the current
+            version, so no fix runs on it a second time. Keep the YAML file as a backup until you are sure.</p>
+        <p>The sample expects a <code>version</code> in both files, and a file that is not newer than the program. <a
+            href="where-the-version-lives.topic" anchor="outcomes">What to do with each stored version</a> covers the
+            other cases.</p>
+    </chapter>
+    <chapter title="Know what a conversion cannot carry over" id="losses">
+        <p>Text, numbers, booleans, lists, objects, and the order of fields arrive as your library read them. The rest depends
+            on the two formats.</p>
+        <table>
+            <tr><td>Conversion</td><td>What changes</td></tr>
+            <tr><td>From any format</td><td>Comments, quotes, and layout are lost.</td></tr>
+            <tr><td>From XML</td><td>Numbers and booleans stay text, and a list with one entry becomes a single value.</td></tr>
+            <tr><td>To TOML</td><td>Fields with <code>null</code> are left out.</td></tr>
+            <tr><td>To XML</td><td>After saving and reading, every value is text, empty lists are missing, and a single entry is no list.</td></tr>
+            <tr><td>From SnakeYAML</td><td>Dates and binary values become text, and sets become lists.</td></tr>
+        </table>
+        <warning><p>SnakeYAML reads <code>12:30</code> without quotes as the number 750, <code>01234</code> as
+            668, and <code>1.10</code> as 1.1. Put such text in quotes before you convert.</p></warning>
+        <p>A <code>null</code> inside a list is an error when you convert to TOML. Dates start with year, month, and
+            day, such as <code>2024-01-02</code>, and a time can follow. Binary values are Base64 text. In
+            XML, lists inside a list come back as one list.</p>
+        <p>For data from XML, add a fix that turns the text into numbers and booleans, and single entries into lists.
+            Otherwise your application reads <code>"14"</code> where it expects <code>14</code>. Before you convert to
+            XML, rename fields whose names have a space or start with a digit. XML does not allow such names.</p>
+    </chapter>
+    <chapter title="Convert SnakeYAML data" id="snakeyaml">
+        <p>Data from SnakeYAML needs <code>SnakeYamlOps.wrap</code> before the conversion, as in the example. In the other
+            direction, call <code>SnakeYamlOps.unwrap</code> before SnakeYAML writes the result. <a href="migrate-yaml-with-snakeyaml.topic">Migrate YAML with SnakeYAML</a>
+            shows them in place.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Load the same old file twice: once as YAML, and once after saving, as JSON. Both must give the same settings.
+            Check a whole number in the saved text as well: <code>14</code> must not have become <code>"14"</code>
+            or <code>14.0</code>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-many-files.topic"/>
+        </category>
+    </seealso>
+</topic>

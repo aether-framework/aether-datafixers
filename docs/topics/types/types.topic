@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="types" title="Types, codecs, and optics">
+    <link-summary id="summary">Read migrated data into Java records, describe types for the schema tools, and write your own codecs, rules, and format adapters.</link-summary>
+    <web-summary rel="summary"/>
+    <section-starting-page>
+        <title>Types, codecs, and optics</title>
+        <description>Go beyond changing fields: get Java objects from your data, describe its types, and extend the library.</description>
+        <spotlight>
+            <a href="read-data-into-a-record.topic" type="start" summary="From an old file to a Java record and back, and which fields get lost on the way.">Read migrated data into a record</a>
+            <a href="how-codecs-work.topic" type="learn" summary="Which values a codec accepts, and what it leaves out when it writes.">How codecs work</a>
+        </spotlight>
+        <primary>
+            <title>Java objects</title>
+            <a href="write-a-codec.topic" summary="Store an enum, a duration, or a limited number.">Write a codec for your own type</a>
+            <a href="results-and-errors.topic" summary="Take a value out without hiding the reason for an error.">Results and errors with DataResult</a>
+        </primary>
+        <secondary>
+            <title>Types in a schema</title>
+            <a href="schemas-and-types.topic" summary="What a schema is used for, and what it never checks.">Schemas and types</a>
+            <a href="describe-a-type.topic" summary="Declare fields so that tools can compare two versions.">Describe a type with the DSL</a>
+            <a href="reuse-types-of-the-previous-version.topic" summary="Register only what is new or changed.">Reuse types of the previous version</a>
+        </secondary>
+        <misc>
+            <links narrow="true">
+                <group>
+                    <title>Nested values</title>
+                    <a href="reach-nested-values.topic" summary="One reusable path into the data.">Reach nested values with a finder</a>
+                    <a href="optics-in-short.topic" summary="What the optics are for, and when you can ignore them.">Optics in short</a>
+                    <a href="optics-and-composition.topic" summary="All optics, and what two of them give together.">Optics and how they compose</a>
+                </group>
+                <group>
+                    <title>Extend the library</title>
+                    <a href="write-your-own-rule.topic" summary="Give a change you repeat a name of its own.">Write your own rule</a>
+                    <a href="support-another-format.topic" summary="Migrate data of a library that has no adapter yet.">Support another data format</a>
+                </group>
+            </links>
+        </misc>
+    </section-starting-page>
+</topic>

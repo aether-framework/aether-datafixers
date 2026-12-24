@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="test" title="Test and check">
+    <link-summary id="summary">Prove with JUnit that old files still load, see what a migration did, and find data changes that have no fix.</link-summary>
+    <web-summary rel="summary"/>
+    <section-starting-page>
+        <title>Test and check</title>
+        <description>Prove that files from every old release still load with the right values, and find out why one does
+            not.</description>
+        <spotlight>
+            <a href="test-old-files.topic" type="start" summary="Load a saved file of every released version in one JUnit test.">Test with real old files</a>
+            <a href="what-to-test.topic" type="learn" summary="Which files to keep, and which mistakes each kind of test finds.">Decide what to test</a>
+        </spotlight>
+        <primary>
+            <title>Test your fixes</title>
+            <a href="test-a-single-fix.topic" summary="Old data in, expected data out, missing fields included.">Test one fix while you write it</a>
+            <a href="build-test-data.topic" summary="Small old data from JSON text or a builder, and many values for one field.">Make up old data</a>
+            <a href="testkit-assertions.topic" summary="All checks on fields, lists, results, and messages.">Look up an assertion</a>
+            <a href="test-problems-and-fixes.topic" summary="Failed tests by their message, and tests that pass too easily.">Understand a failed test</a>
+        </primary>
+        <secondary>
+            <title>Look inside a migration</title>
+            <a href="see-what-a-migration-did.topic" summary="The fixes that ran, with the data before and after each.">Find out why data did not change</a>
+            <a href="log-a-migration.topic" summary="Messages of your fixes and one line per migration in your log.">Write migrations to your log</a>
+        </secondary>
+        <misc>
+            <links narrow="true">
+                <group>
+                    <title>Check schemas</title>
+                    <a href="compare-two-schemas.topic" summary="New, removed, and changed fields between two versions."/>
+                    <a href="find-changes-without-a-fix.topic" summary="Changed types that nobody wrote a fix for."/>
+                    <a href="check-schemas-in-the-build.topic" summary="A test for empty schemas, wrong parents, and names."/>
+                    <a href="schema-check-codes.topic" summary="Every issue code with its meaning and correction."/>
+                </group>
+            </links>
+        </misc>
+    </section-starting-page>
+</topic>

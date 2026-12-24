@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="when-to-use-datafixers" title="When to use Datafixers">
+    <link-summary id="summary">Decide whether a chain of fixes is worth it for your data, which simpler answers exist, and where the limits of the library are.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Datafixers is worth it if files or documents outlive the release that wrote them, and their format keeps changing.
+        For a single small change, there is often a shorter way.</p>
+    <table>
+        <tr><td>Your situation</td><td>What fits</td></tr>
+        <tr><td>Settings, projects, or documents of many releases</td><td>Datafixers</td></tr>
+        <tr><td>JSON documents in a database column</td><td>Datafixers</td></tr>
+        <tr><td>A new field that can be missing</td><td>A default in your reading code</td></tr>
+        <tr><td>One renamed field, nothing else planned</td><td>An alias in the JSON mapping</td></tr>
+        <tr><td>Tables and columns of a database</td><td>A SQL migration tool</td></tr>
+        <tr><td>Data you can create again, such as a cache</td><td>Delete it</td></tr>
+    </table>
+    <chapter title="When a chain of fixes pays off" id="pays-off">
+        <p>Suppose your editor is at its fourth format. One person opens a project from the first release, another one from
+            last month. Without a chain, the code that reads a project has to know all four forms. Every new feature has to
+            deal with them, too.</p>
+        <p>With fixes, the reading code knows one form. The knowledge about old forms sits in small classes that nobody has
+            to touch again, and each can be tested with an old file. That gain is larger the more of the following is
+            true:</p>
+        <list>
+            <li><p>You cannot reach the data, because it is on other computers.</p></li>
+            <li><p>People skip releases and arrive with files of any age.</p></li>
+            <li><p>Changes go beyond names: values change their type, fields move, lists get a new structure.</p></li>
+            <li><p>Losing a value is worse than writing a class.</p></li>
+        </list>
+        <p>The price is that a fix stays in your code for as long as files of its version exist. You also need a place for
+            the version number in your data.</p>
+    </chapter>
+    <chapter title="When something simpler is enough" id="simpler">
+        <p>A new field needs no migration if its absence has a clear meaning. Read the missing <code>language</code> as
+            English, and old files work.</p>
+        <p>A renamed field needs none either if your JSON mapper accepts both names. Gson has
+            <code>@SerializedName</code> with <code>alternate</code>, Jackson has <code>@JsonAlias</code>. This stops
+            working when the meaning changes along with the name, for example from percent to a factor.</p>
+        <p>If all the data is in your hands, a script that you run once and throw away does the job. A chain of fixes is for
+            data that arrives late.</p>
+    </chapter>
+    <chapter title="What the library does not do" id="limits">
+        <p>These limits belong to the design. Check them before you decide.</p>
+        <deflist type="full">
+            <def title="It does not go back" id="forward-only">
+                <p>Fixes lead from an older version to a newer one. After a migration, an older release of your application
+                    cannot read the file. Keep <a href="back-up-and-go-back.topic">a copy of the old data</a> if people must
+                    be able to return.</p>
+            </def>
+            <def title="It does not store the version" id="version-is-yours">
+                <p>Your code passes the version to the library and saves the new one. The command-line tool is the
+                    exception: it reads and writes a version field in files. A wrong number leads to wrong data. The
+                    library only notices a number higher than the current version, and rejects it.</p>
+            </def>
+            <def title="It does not check your data" id="no-validation">
+                <p>A fix that finds nothing to change is not an error, and neither is a value of an odd type. Tests with real
+                    old files are the way to find out.</p>
+            </def>
+            <def title="Rules belong to one format" id="one-format">
+                <p>A fix can be put together from ready-made steps, called <tooltip term="rule">rules</tooltip>. Each
+                    rule is created for one library, such as Gson, and returns Gson data whatever you pass to it. For
+                    JSON and YAML with the same fixes, <a href="choose-a-data-format.topic" anchor="two-formats">pass
+                    the adapter to them</a>. You can also <a href="convert-between-formats.topic">convert the
+                    data</a>.</p>
+            </def>
+            <def title="A fix sees one document" id="one-document">
+                <p>The document is in memory as a whole while it is changed. A fix cannot take a value from a second file,
+                    and files too large for memory do not fit.</p>
+            </def>
+        </deflist>
+    </chapter>
+    <chapter title="Where the idea comes from" id="origin">
+        <p>The design is inspired by DataFixerUpper, a Java library by Mojang: numbered data versions and a chain of fixes
+            between them. You need no knowledge of it to use Datafixers.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="what-datafixers-does.topic">What Datafixers does</a>
+        </category>
+        <category ref="tasks">
+            <a href="load-your-first-old-file.topic">Load your first old settings file</a>
+            <a href="start-with-existing-data.topic">Start with data that has no version</a>
+        </category>
+    </seealso>
+</topic>

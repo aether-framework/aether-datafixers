@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="schema-check-codes" title="Schema check codes and settings">
+    <link-summary id="summary">Every issue code of the schema validator with its severity and correction, the ready-made name rules, and all settings.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The schema tools report each problem as an issue with a severity, a code, a message, and a location. A code stays
+        the same when the text of its message changes, so filter by the code in a test.</p>
+    <code-block lang="plain text" src="samples/checks/issues-output.txt"/>
+    <chapter title="Issue codes" id="issue-codes">
+        <p><code>SchemaValidator</code> creates these issues. A location such as <code>Schema@2/settings</code> names the data
+            version and the type.</p>
+        <table>
+            <tr><td>Code</td><td>Severity</td><td>Meaning</td><td>Correction</td></tr>
+            <tr><td><code>STRUCTURE_EMPTY_SCHEMA</code></td><td>Warning</td><td>The schema has no types, own or inherited.</td>
+                <td>Register its types in <code>registerTypes</code>.</td></tr>
+            <tr><td><code>STRUCTURE_MISSING_PARENT</code></td><td>Error</td><td>The parent is not registered.</td>
+                <td>Register the parent as well.</td></tr>
+            <tr><td><code>STRUCTURE_VERSION_ORDER</code></td><td>Error</td><td>The parent is not older than its child.</td>
+                <td>Correct the version or the parent.</td></tr>
+            <tr><td><code>STRUCTURE_CYCLE</code></td><td>Error</td><td>The chain of parents leads back to the schema.</td>
+                <td>Pass the next older schema as the parent.</td></tr>
+            <tr><td><code>STRUCTURE_NO_ROOT</code></td><td>Error</td><td>Every schema has a parent.</td>
+                <td>Register the oldest schema with the parent <code>null</code>.</td></tr>
+            <tr><td><code>CONVENTION_TYPE_NAME</code></td><td>Set by your rules</td><td>A type name breaks the rules.</td>
+                <td>Adjust the rule if files with the name exist.</td></tr>
+            <tr><td><code>CONVENTION_FIELD_NAME</code></td><td>Set by your rules</td><td>A declared field name breaks the rules.</td>
+                <td>Adjust the rule if files with the name exist.</td></tr>
+            <tr><td><code>CONVENTION_SCHEMA_CLASS</code></td><td>Set by your rules</td><td>The class name of a schema breaks the rules.</td>
+                <td>Rename the class.</td></tr>
+            <tr><td><code>COVERAGE_MISSING_FIX</code></td><td>Warning</td><td>A type changed and has no fix.</td>
+                <td>Write the fix, or ignore the issue for a new type.</td></tr>
+        </table>
+        <p>Issues about missing fixes have the step as their location, such as <code>v1 -&gt; v2</code>. Your rules set the
+            severity of a wrong name. The default is a warning.</p>
+        <p><code>ValidationResult.isValid()</code> is <code>false</code> only for errors. <code>issues()</code> returns all
+            entries, <code>byCode(code)</code> and <code>atLocation(location)</code> filter them.</p>
+        <p>One more code, <code>CONVENTION_FIX_CLASS</code>, comes only from
+            <code>ConventionChecker.checkFix(fix, rules)</code>. The validator does not check the class names of fixes.</p>
+    </chapter>
+    <chapter title="Checks of the validator" id="validator-checks">
+        <p>The way you create the validator decides which checks are possible. No check runs unless you switch it on.</p>
+        <table>
+            <tr><td>Created with</td><td>Structure</td><td>Names</td><td>Fixes</td></tr>
+            <tr><td><code>forBootstrap(bootstrap)</code></td><td>All schemas</td><td>All schemas</td><td>Yes</td></tr>
+            <tr><td><code>forRegistry(registry)</code></td><td>All schemas</td><td>All schemas</td><td>No</td></tr>
+            <tr><td><code>forSchema(schema)</code></td><td>One schema and its parents</td><td>One schema</td><td>No</td></tr>
+        </table>
+        <p>Without a bootstrap, <code>validateAll()</code> leaves out the check of the fixes, and
+            <code>validateFixCoverage()</code> throws an <code>IllegalStateException</code>. A single schema is never reported
+            for an unregistered parent.</p>
+    </chapter>
+    <chapter title="Ready-made name rules" id="name-rules">
+        <p>Pass one of these to <code>withConventions</code>. <code>RELAXED</code> applies if you pass nothing.</p>
+        <table>
+            <tr><td>Rule</td><td><code>STRICT</code></td><td><code>RELAXED</code></td><td><code>NONE</code></td></tr>
+            <tr><td>Type name</td><td>Lowercase letters, digits, underscores</td><td>Letters, digits, underscores</td>
+                <td>Any</td></tr>
+            <tr><td>Field name</td><td>As for types</td><td>As for types</td><td>Any</td></tr>
+            <tr><td>First character</td><td>A letter or an underscore</td><td>A letter, for fields also an underscore</td>
+                <td>Any</td></tr>
+            <tr><td>Schema class</td><td>Starts with <code>Schema</code></td><td>Any</td><td>Any</td></tr>
+            <tr><td>Fix class</td><td>Ends with <code>Fix</code></td><td>Any</td><td>Any</td></tr>
+            <tr><td>Severity</td><td>Error</td><td>Warning</td><td>No issues</td></tr>
+        </table>
+        <p>Both sets reject a dash and a colon, as in <code>recent-files</code> and <code>editor:settings</code>.
+            <code>STRICT</code> also rejects <code>colorScheme</code> because of the capital letter.</p>
+    </chapter>
+    <chapter title="Settings for your own name rules" id="own-rules">
+        <p><code>ConventionRules.builder()</code> starts without any rule and reports warnings. Every rule you leave out accepts
+            all names.</p>
+        <table>
+            <tr><td>Setting</td><td>Accepts a name if</td></tr>
+            <tr><td><code>typeNamePattern(pattern)</code></td><td>The whole type name matches the pattern.</td></tr>
+            <tr><td><code>requireTypePrefix(text)</code></td><td>The type name starts with the text.</td></tr>
+            <tr><td><code>customTypeValidator(test)</code></td><td>Your own test returns <code>true</code>.</td></tr>
+            <tr><td><code>fieldNamePattern(pattern)</code></td><td>The whole field name matches the pattern.</td></tr>
+            <tr><td><code>customFieldValidator(test)</code></td><td>Your own test returns <code>true</code>.</td></tr>
+            <tr><td><code>schemaClassPrefix(text)</code>, <code>schemaClassSuffix(text)</code></td>
+                <td>The class name of the schema starts or ends with the text.</td></tr>
+            <tr><td><code>fixClassPrefix(text)</code>, <code>fixClassSuffix(text)</code></td>
+                <td>The class name of the fix starts or ends with the text.</td></tr>
+        </table>
+        <p>If several rules exist for a type or a field, the name must pass all of them.
+            <code>treatViolationsAsErrors(true)</code> makes every violation an error. <code>enabled(false)</code> switches the
+            whole set off.</p>
+    </chapter>
+    <chapter title="Reasons for a missing fix" id="gap-reasons">
+        <p><code>MigrationAnalyzer</code> gives each gap a reason. <code>gap.reason().description()</code> returns the text, which
+            is also part of the validator message.</p>
+        <table>
+            <tr><td>Reason</td><td>Text</td><td>Fix needed</td></tr>
+            <tr><td><code>TYPE_ADDED</code></td><td>Type was added without initialization fix</td><td>No, old data does not have
+                the type</td></tr>
+            <tr><td><code>TYPE_REMOVED</code></td><td>Type was removed without cleanup fix</td><td>Only if you still read the
+                data</td></tr>
+            <tr><td><code>TYPE_MODIFIED</code></td><td>Type structure changed without transformation fix</td><td>Usually</td></tr>
+        </table>
+        <p>One fix for the type closes the gap, whichever fields it changes. A type is modified if a declared field is new,
+            gone, has another type, or switched between required and optional.</p>
+        <p>Three more reasons exist, and their names start with <code>FIELD_</code>. The analyzer does not report them.</p>
+    </chapter>
+    <chapter title="Defaults of the comparison" id="comparison">
+        <p>Two classes compare schemas. They differ in what they cover without further settings.</p>
+        <table>
+            <tr><td>Setting</td><td><code>SchemaDiffer</code></td><td><code>MigrationAnalyzer</code></td></tr>
+            <tr><td>Range</td><td>Two schemas</td><td><code>from</code> and <code>to</code>, both required and
+                included</td></tr>
+            <tr><td>Fields</td><td>Only with <code>includeFieldLevel(true)</code></td><td>Always for
+                <code>analyzeCoverage()</code></td></tr>
+            <tr><td>Leave out types</td><td><code>ignoreTypes(types)</code></td><td>Filter the result with
+                <code>gapsForType(type)</code></td></tr>
+        </table>
+        <p>With fewer than two schemas in the range, the analyzer reports no gap. A type declared with
+            <code>DSL.remainder()</code> alone has no declared fields, so neither class finds a change inside it.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="check-schemas-in-the-build.topic">Check schemas in the build</a>
+            <a href="find-changes-without-a-fix.topic">Find changes without a fix</a>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,2 @@
+# Phrases exempt from a matching wording rule.
+just-in-time

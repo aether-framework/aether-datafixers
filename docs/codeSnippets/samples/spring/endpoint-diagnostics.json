@@ -1,0 +1,21 @@
+{
+  "domain": "default",
+  "currentVersion": 2,
+  "status": "UP",
+  "error": null,
+  "lastDiagnostics": {
+    "fromVersion": 1,
+    "toVersion": 2,
+    "durationMs": 3,
+    "fixCount": 1,
+    "fieldOperationCount": 1,
+    "fieldOperations": [
+      {
+        "type": "RENAME",
+        "field": "colorScheme",
+        "target": "theme",
+        "description": null
+      }
+    ]
+  }
+}

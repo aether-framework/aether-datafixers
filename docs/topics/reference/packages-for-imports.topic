@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="packages-for-imports" title="Packages for imports">
+    <link-summary id="summary">Find the package of every class in the code samples, for the library itself and for Gson, Jackson, SnakeYAML, and others.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Many samples leave out their imports. Search the tables for the class and take the package from its row.
+        Classes of the Java platform are not listed.</p>
+    <chapter title="Classes of the library" id="library">
+        <p>Put <code>de.splatgames.aether.datafixers.</code> in front of every package:</p>
+        <table>
+            <tr><td>Package</td><td>Classes</td></tr>
+            <tr><td><code>api</code></td>
+                <td><code>DataVersion</code>, <code>TypeReference</code></td></tr>
+            <tr><td><code>api.bootstrap</code></td>
+                <td><code>DataFixerBootstrap</code></td></tr>
+            <tr><td><code>api.codec</code></td>
+                <td><code>Codec</code>, <code>Codecs</code>, <code>MapCodec</code>,
+                    <code>RecordCodecBuilder</code></td></tr>
+            <tr><td><code>api.diagnostic</code></td>
+                <td><code>DiagnosticContext</code>, <code>DiagnosticOptions</code>,
+                    <code>FixExecution</code>, <code>MigrationReport</code></td></tr>
+            <tr><td><code>api.dsl</code></td>
+                <td><code>DSL</code></td></tr>
+            <tr><td><code>api.dynamic</code></td>
+                <td><code>Dynamic</code>, <code>DynamicOps</code>, <code>TaggedDynamic</code></td></tr>
+            <tr><td><code>api.exception</code></td>
+                <td><code>FixException</code></td></tr>
+            <tr><td><code>api.fix</code></td>
+                <td><code>DataFix</code>, <code>DataFixer</code>, <code>DataFixerContext</code>,
+                    <code>FixRegistrar</code></td></tr>
+            <tr><td><code>api.optic</code></td>
+                <td><code>Affine</code>, <code>Finder</code>, <code>Getter</code>, <code>Iso</code>,
+                    <code>Lens</code>, <code>Prism</code>, <code>Traversal</code></td></tr>
+            <tr><td><code>api.result</code></td>
+                <td><code>DataResult</code></td></tr>
+            <tr><td><code>api.rewrite</code></td>
+                <td><code>Rules</code>, <code>TypeRewriteRule</code></td></tr>
+            <tr><td><code>api.schema</code></td>
+                <td><code>Schema</code>, <code>SchemaRegistry</code></td></tr>
+            <tr><td><code>api.type</code></td>
+                <td><code>SimpleType</code>, <code>Type</code>, <code>TypeRegistry</code>,
+                    <code>Typed</code></td></tr>
+            <tr><td><code>api.type.template</code></td>
+                <td><code>TypeFamily</code>, <code>TypeTemplate</code></td></tr>
+            <tr><td><code>api.util</code></td>
+                <td><code>Either</code>, <code>Pair</code></td></tr>
+            <tr><td><code>codec.json.gson</code></td>
+                <td><code>GsonOps</code></td></tr>
+            <tr><td><code>codec.json.jackson</code></td>
+                <td><code>JacksonJsonOps</code></td></tr>
+            <tr><td><code>codec.toml.jackson</code></td>
+                <td><code>JacksonTomlOps</code></td></tr>
+            <tr><td><code>codec.xml.jackson</code></td>
+                <td><code>JacksonXmlOps</code></td></tr>
+            <tr><td><code>codec.yaml.jackson</code></td>
+                <td><code>JacksonYamlOps</code></td></tr>
+            <tr><td><code>codec.yaml.snakeyaml</code></td>
+                <td><code>SnakeYamlOps</code></td></tr>
+            <tr><td><code>core</code></td>
+                <td><code>AetherDataFixer</code></td></tr>
+            <tr><td><code>core.bootstrap</code></td>
+                <td><code>DataFixerRuntimeFactory</code></td></tr>
+            <tr><td><code>core.fix</code></td>
+                <td><code>DataFixerBuilder</code>, <code>SchemaDataFix</code>,
+                    <code>Slf4jDataFixerContext</code></td></tr>
+            <tr><td><code>core.schema</code></td>
+                <td><code>SimpleSchemaRegistry</code></td></tr>
+            <tr><td><code>core.type</code></td>
+                <td><code>SimpleTypeRegistry</code></td></tr>
+            <tr><td><code>schematools.analysis</code></td>
+                <td><code>CoverageGap</code>, <code>FixCoverage</code>,
+                    <code>MigrationAnalyzer</code></td></tr>
+            <tr><td><code>schematools.diff</code></td>
+                <td><code>SchemaDiff</code>, <code>SchemaDiffer</code>, <code>TypeDiff</code></td></tr>
+            <tr><td><code>schematools.validation</code></td>
+                <td><code>ConventionRules</code>, <code>SchemaValidator</code>,
+                    <code>ValidationResult</code></td></tr>
+            <tr><td><code>spring</code></td>
+                <td><code>AetherDataFixersProperties</code></td></tr>
+            <tr><td><code>spring.autoconfigure</code></td>
+                <td><code>DataFixerAutoConfiguration</code>, <code>DataFixerRegistry</code></td></tr>
+            <tr><td><code>spring.service</code></td>
+                <td><code>MigrationResult</code>, <code>MigrationService</code></td></tr>
+            <tr><td><code>testkit</code></td>
+                <td><code>TestData</code></td></tr>
+            <tr><td><code>testkit.assertion</code></td>
+                <td><code>AetherAssertions</code></td></tr>
+            <tr><td><code>testkit.context</code></td>
+                <td><code>RecordingContext</code></td></tr>
+            <tr><td><code>testkit.harness</code></td>
+                <td><code>DataFixTester</code>, <code>MigrationTester</code></td></tr>
+        </table>
+        <p>So <code>Rules</code> is imported as <code>de.splatgames.aether.datafixers.api.rewrite.Rules</code>. The first word of
+            the row, such as <code>api</code> or <code>codec</code>, stands for the
+            <a href="modules-and-versions.topic">module</a>.</p>
+        <p>In tests, <code>assertThat</code> for migrated data is a static method of <code>AetherAssertions</code>.</p>
+    </chapter>
+    <chapter title="Classes of other libraries" id="other-libraries">
+        <p>These packages are complete:</p>
+        <table>
+            <tr><td>Package</td><td>Classes</td></tr>
+            <tr><td><code>com.fasterxml.jackson.core</code></td>
+                <td><code>JsonFactory</code>, <code>StreamReadConstraints</code></td></tr>
+            <tr><td><code>com.fasterxml.jackson.databind</code></td>
+                <td><code>DeserializationFeature</code>, <code>JsonNode</code>,
+                    <code>ObjectMapper</code></td></tr>
+            <tr><td><code>com.fasterxml.jackson.databind.cfg</code></td>
+                <td><code>JsonNodeFeature</code></td></tr>
+            <tr><td><code>com.fasterxml.jackson.databind.json</code></td>
+                <td><code>JsonMapper</code></td></tr>
+            <tr><td><code>com.fasterxml.jackson.databind.node</code></td>
+                <td><code>ObjectNode</code></td></tr>
+            <tr><td><code>com.fasterxml.jackson.dataformat.yaml</code></td>
+                <td><code>YAMLGenerator</code>, <code>YAMLMapper</code></td></tr>
+            <tr><td><code>com.google.gson</code></td>
+                <td><code>Gson</code>, <code>GsonBuilder</code>, <code>JsonElement</code>,
+                    <code>JsonNull</code>, <code>JsonObject</code>, <code>JsonParser</code>,
+                    <code>JsonPrimitive</code></td></tr>
+            <tr><td><code>com.google.gson.stream</code></td>
+                <td><code>JsonReader</code>, <code>JsonToken</code></td></tr>
+            <tr><td><code>org.assertj.core.api</code></td>
+                <td><code>Assertions</code></td></tr>
+            <tr><td><code>org.junit.jupiter.api</code></td>
+                <td><code>Assertions</code>, <code>Test</code></td></tr>
+            <tr><td><code>org.junit.jupiter.api.io</code></td>
+                <td><code>TempDir</code></td></tr>
+            <tr><td><code>org.junit.jupiter.params</code></td>
+                <td><code>ParameterizedTest</code></td></tr>
+            <tr><td><code>org.junit.jupiter.params.provider</code></td>
+                <td><code>CsvSource</code>, <code>MethodSource</code>, <code>ValueSource</code></td></tr>
+            <tr><td><code>org.slf4j</code></td>
+                <td><code>Logger</code>, <code>LoggerFactory</code></td></tr>
+            <tr><td><code>org.springframework.beans.factory.annotation</code></td>
+                <td><code>Autowired</code></td></tr>
+            <tr><td><code>org.springframework.boot.test.context</code></td>
+                <td><code>SpringBootTest</code></td></tr>
+            <tr><td><code>org.springframework.context.annotation</code></td>
+                <td><code>Bean</code>, <code>Configuration</code></td></tr>
+            <tr><td><code>org.springframework.stereotype</code></td>
+                <td><code>Component</code>, <code>Service</code></td></tr>
+            <tr><td><code>org.yaml.snakeyaml</code></td>
+                <td><code>DumperOptions</code>, <code>LoaderOptions</code>, <code>Yaml</code></td></tr>
+            <tr><td><code>org.yaml.snakeyaml.constructor</code></td>
+                <td><code>SafeConstructor</code></td></tr>
+            <tr><td><code>org.yaml.snakeyaml.events</code></td>
+                <td><code>AliasEvent</code>, <code>Event</code></td></tr>
+            <tr><td><code>org.yaml.snakeyaml.nodes</code></td>
+                <td><code>Tag</code></td></tr>
+            <tr><td><code>org.yaml.snakeyaml.representer</code></td>
+                <td><code>Representer</code></td></tr>
+            <tr><td><code>org.yaml.snakeyaml.resolver</code></td>
+                <td><code>Resolver</code></td></tr>
+        </table>
+        <p><code>Assertions</code> exists twice. <code>assertEquals</code> and <code>assertTrue</code> come from JUnit,
+            <code>assertThat</code> for ordinary values comes from AssertJ.</p>
+    </chapter>
+</topic>

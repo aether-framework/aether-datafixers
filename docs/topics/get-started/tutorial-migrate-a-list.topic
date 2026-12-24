@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="tutorial-migrate-a-list" title="Migrate a list of entries">
+    <link-summary id="summary">Tutorial, part 4: change every entry of a list depending on its kind, and keep the entries that your code does not know.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Release 3 of the editor remembers what you opened last, in a list called <code>recent</code>. Files store their
+        location as <code>file</code> and projects as <code>folder</code>. In version 4, both call it
+        <code>path</code>.</p>
+    <compare type="top-bottom" first-title="Version 3" second-title="Version 4">
+        <code-block lang="json" src="samples/tutorial/part4/settings-v3.json"/>
+        <code-block lang="json" src="samples/tutorial/part4/settings-v4.json"/>
+    </compare>
+    <p>The third entry is a link, perhaps written by a plugin. The editor does not know that kind, so the fix must leave
+        it as it is.</p>
+    <chapter title="Change each entry by its kind" id="change-each-entry">
+        <p>The outer step is a rule that you know: <code>transformField</code> passes the whole list to your method. The
+            method goes through the entries. Create <path>SettingsV3ToV4.java</path>, imports first:</p>
+        <code-block lang="java" src="regions/tutorial-4-fix-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsV3ToV4.java"/>
+        <p>Three small methods do the work, from the list to a single field:</p>
+        <code-block lang="java" src="regions/tutorial-4-fix.java"/>
+        <p><code>migrateAll</code> opens the list, changes every entry, and builds a new list in the same order.
+            <code>migrateEntry</code> reads <code>kind</code> and decides which field to rename. <code>rename</code> is the
+            code from part 1 with names as parameters.</p>
+        <p>The <code>&lt;T&gt;</code> says that the list and its entries have the same format, here Gson.
+            <code>createList</code> requires that.</p>
+    </chapter>
+    <chapter title="Know what the fix leaves alone" id="what-stays">
+        <p>Every method has a way out that returns its input. None of these cases loses data or stops the
+            migration.</p>
+        <table>
+            <tr><td>In the file</td><td>Result</td></tr>
+            <tr><td>No <code>recent</code></td><td>Nothing changes.</td></tr>
+            <tr><td><code>recent</code> is not a list</td><td>The value stays.</td></tr>
+            <tr><td>An entry of another kind</td><td>The entry stays.</td></tr>
+            <tr><td>An entry without <code>kind</code></td><td>The entry stays.</td></tr>
+            <tr><td>A file entry without <code>file</code></td><td>The entry stays.</td></tr>
+        </table>
+        <p>The first row matters most here. Files of version 1 and 2 have no such list, and they run through this fix
+            too.</p>
+        <p>One value could get lost: if an entry has <code>file</code> and <code>path</code>, the value of
+            <code>file</code> replaces the other one. No release of the editor wrote <code>path</code> before version 4, so
+            the fix does not handle that case.</p>
+    </chapter>
+    <chapter title="Register version 4" id="register-version-4">
+        <p>The steps are the same as for version 3: raise <code>CURRENT</code>, add a schema, add the fix. The imports in
+            <path>SettingsMigrations.java</path> stay the same. Replace the class:</p>
+        <code-block lang="java" src="regions/tutorial-4-migrations.java"/>
+        <p>Nothing else in the editor changes. <code>SettingsFile</code> asks the fixer for the current version, so it
+            migrates to version 4 from here on.</p>
+    </chapter>
+    <chapter title="Run it" id="run-it">
+        <p>Copy the version 3 settings from the start into <path>settings.json</path> and run <code>Editor</code>. Compare the file
+            with version 4. Both known entries have a <code>path</code>, the link still has its <code>address</code>, and the
+            order is the same.</p>
+        <p>If an entry kept its old name, check the spelling in the <code>switch</code>. A wrong <code>kind</code> is not
+            an error, it is an unknown kind.</p>
+    </chapter>
+    <seealso>
+        <category ref="next">
+            <a href="tutorial-test-old-files.topic">Test against old files</a>
+        </category>
+        <category ref="tasks">
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>
+            <a href="migrate-entries-by-kind.topic">Migrate entries by kind</a>
+        </category>
+    </seealso>
+</topic>

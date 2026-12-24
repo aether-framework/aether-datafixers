@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="set-up-the-command-line-tool" title="Set up the command-line tool">
+    <link-summary id="summary">Download the command-line tool, put the JAR with your fixes on its class path, and check that it can load them.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The command-line tool migrates files with the fixes of your application, without a program of your own. It is one
+        JAR file. You start it together with the JAR that holds your <tooltip term="bootstrap">bootstrap</tooltip>
+        class.</p>
+    <procedure title="Download and start the tool" id="download-and-start">
+        <step>
+            <p>Create an empty folder and download the tool from Maven Central into it. You need Java %java% or later.</p>
+            <code-block lang="shell" ignore-vars="false">base=https://repo1.maven.org/maven2/de/splatgames/aether/datafixers
+curl -fO $base/%cli%/%version%/%cli%-%version%-fat.jar</code-block>
+        </step>
+        <step>
+            <p>Build your application and copy its JAR into the same folder. The commands here call it
+                <path>editor.jar</path>.</p>
+        </step>
+        <step>
+            <p>Save the following script as <path>aether-cli</path> in the folder. It finds both JAR
+                files next to itself, so you can start it from the folder with your data.</p>
+            <code-block lang="shell" ignore-vars="false">#!/bin/sh
+dir=$(dirname "$0")
+tool=$dir/%cli%-%version%-fat.jar
+fixes=$dir/editor.jar
+exec java -cp "$tool:$fixes" \
+    de.splatgames.aether.datafixers.cli.AetherCli "$@"</code-block>
+        </step>
+        <step>
+            <p>Make the script executable and load your bootstrap class. Replace the class name with yours, package
+                included, and the 4 with your current
+                <tooltip term="data version">data version</tooltip>.</p>
+            <code-block lang="shell">chmod +x aether-cli
+./aether-cli info --bootstrap com.example.editor.SettingsMigrations --to 4</code-block>
+        </step>
+    </procedure>
+    <p>If the tool finds the class, it prints these lines after its own version:</p>
+    <code-block lang="plain text">Bootstrap Information:
+  Class: com.example.editor.SettingsMigrations
+  Target Version: 4</code-block>
+    <p>The number is only repeated. Whether your fixes reach that version shows
+        <a href="set-up-the-command-line-tool.topic" anchor="options-file">a check with a real file</a>.</p>
+    <p>The tool also logs a warning that it loads a class by its name. The class runs with your permissions, so use only
+        JAR files that you trust.</p>
+    <chapter title="Start the tool on Windows" id="windows">
+        <p>The command prompt cannot run the script. Open the prompt in the folder with the two JAR files and write this
+            in place of <code>./aether-cli</code>:</p>
+        <code-block lang="plain text">java -cp "*" de.splatgames.aether.datafixers.cli.AetherCli</code-block>
+        <p>The <code>*</code> stands for every JAR file in the current folder. If you name the files one by one instead,
+            separate them with a semicolon.</p>
+    </chapter>
+    <chapter title="What the JAR with your fixes must contain" id="your-jar">
+        <p>The bootstrap class must be public, implement
+            <a href="%api%/de/splatgames/aether/datafixers/api/bootstrap/DataFixerBootstrap.html"><code>DataFixerBootstrap</code></a>,
+            and have a public constructor without parameters. The class from
+            <a href="tutorial-migrate-a-list.topic" anchor="register-version-4">part 4 of the tutorial</a> fits. It
+            has no package, so its name is <code>SettingsMigrations</code> alone.</p>
+        <p>The tool brings the library, Gson, Jackson, and SnakeYAML. If your fixes use anything else, add those JAR files
+            to the class path as well. A folder with compiled classes, such as <path>target/classes</path>, works in
+            place of a JAR.</p>
+        <p>An executable Spring Boot JAR does not work, because it keeps your classes in an inner folder. Use the
+            folder with the compiled classes instead.</p>
+    </chapter>
+    <chapter title="Why java -jar is not enough" id="java-jar">
+        <p>With <code>java -jar</code>, Java ignores every other class path entry, so the tool cannot find your fixes. This
+            form works only for commands that do not need them:</p>
+        <code-block lang="shell" ignore-vars="false">java -jar %cli%-%version%-fat.jar info --formats</code-block>
+    </chapter>
+    <chapter title="Keep the options in a file" id="options-file">
+        <p>The commands for files need the same four options each time. Write them into a text file, for example
+            <path>settings.args</path>:</p>
+        <code-block lang="plain text">--bootstrap com.example.editor.SettingsMigrations
+--type settings
+--version-field version
+--to 4</code-block>
+        <p>Pass the file with an <code>@</code> in front of its name. The following command checks which data version a
+            settings file has:</p>
+        <code-block lang="shell">./aether-cli validate @settings.args anna.json</code-block>
+        <p>For a file at version 2, it prints <code>MIGRATE: anna.json (v2 -> v4)</code>.</p>
+        <p>The type is the name under which you registered the fixes. The version field is the place in your files that
+            holds the data version. Raise <code>--to</code> when your format gets a
+            new version.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-files-from-the-command-line.topic">Migrate files from the command line</a>
+            <a href="find-files-with-old-data.topic">Find files with old data</a>
+        </category>
+        <category ref="reference">
+            <a href="command-line-options.topic">Command-line options</a>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="measure-migrations" title="Measure migrations with Micrometer">
+    <link-summary id="summary">Count successful and failed migrations of a Spring Boot application, measure their duration, and raise an alarm on failures.</link-summary>
+    <web-summary rel="summary"/>
+    <p>With Spring Boot Actuator on the class path, every migration through
+        <code>MigrationService</code> is counted and timed. Watch the failures: a document that fails stays as it was and
+        is counted again at every read. After two successes and one failure, Prometheus sees:</p>
+    <code-block lang="plain text">aether_datafixers_migrations_success_total{domain="default"} 2.0
+aether_datafixers_migrations_failure_total{domain="default",error_type="unknown_error"} 1.0</code-block>
+    <chapter title="Export the meters" id="export-the-meters">
+        <p>Add <code>spring-boot-starter-actuator</code> and the registry of your monitoring system. For Prometheus, that is
+            <code>micrometer-registry-prometheus</code> from the group <code>io.micrometer</code>. Then expose its
+            endpoint:</p>
+        <code-block lang="properties">management.endpoints.web.exposure.include=health,datafixers,prometheus</code-block>
+        <p>The property holds the complete list, so keep the endpoints that you already have there.</p>
+        <p>A meter appears with the first migration that it counts. Before that, it is missing, not zero.</p>
+    </chapter>
+    <chapter title="Raise an alarm on failures" id="alarm-on-failures">
+        <p>A failed migration does not repair itself. The document fails again at the next read until you correct the fix or
+            the data. This Prometheus expression is true once a migration has failed since the start:</p>
+        <code-block lang="plain text">sum by (domain, error_type) (
+    aether_datafixers_migrations_failure_total) > 0</code-block>
+        <p>The alarm stays on until the application restarts, which happens when you deploy a corrected fix. If you correct
+            the data instead, restart the application or silence the alarm.</p>
+        <p>Do not rely on <code>increase()</code> alone. The counter first appears with the value 1, and Prometheus does not
+            see that first step as an increase.</p>
+        <p>The tag <code>error_type</code> gives the first hint. <code>fix_error</code> points to a fix that threw an
+            exception, <code>unknown_error</code> often to a wrong version, such as data from a newer release. The log has
+            the exception itself.</p>
+    </chapter>
+    <chapter title="Know how many old documents are left" id="old-documents">
+        <p>No meter tells you that. <code>success</code> only rises, starts again at zero after a restart, and knows nothing
+            about documents that nobody reads. Count the stored versions instead, here in a table with a column for the
+            version:</p>
+        <code-block lang="plain text">select data_version, count(*)
+from user_settings
+group by data_version;</code-block>
+        <p>Look at this result, and at your backups, before you <a href="retire-old-versions.topic">retire an old
+            version</a>. A quiet counter is no proof that the old documents are gone.</p>
+        <p>The counter still shows a trend if your service migrates only documents with an old version. This expression gives
+            the number of old documents that were read in one day, and it gets smaller as they become rare:</p>
+        <code-block lang="plain text">sum by (domain) (
+    increase(aether_datafixers_migrations_success_total[1d]))</code-block>
+    </chapter>
+    <chapter title="Measure the duration" id="measure-the-duration">
+        <p>The timer <code>aether.datafixers.migrations.duration</code> gives you the count, the total time, and the
+            maximum. Percentiles need a histogram, which you switch on:</p>
+        <code-block lang="properties">management.metrics.distribution.percentiles-histogram.aether.datafixers.migrations.duration=true</code-block>
+        <p>Then this expression shows the time in which 95 percent of the migrations end:</p>
+        <code-block lang="plain text">histogram_quantile(0.95, sum by (le) (
+    rate(aether_datafixers_migrations_duration_seconds_bucket[5m])))</code-block>
+        <p>If migrations are rare, use a longer range such as <code>[1h]</code>. Without a migration in the range, there is
+            no result.</p>
+        <p>The histogram adds dozens of time series per domain. The timer covers the fixes, not the time to
+            read and save the document.</p>
+    </chapter>
+    <chapter title="Check that migrations are counted" id="check-the-count">
+        <p>Read one old document through your service, then ask the Prometheus endpoint:</p>
+        <code-block lang="shell">curl -s localhost:8080/actuator/prometheus | grep aether_datafixers</code-block>
+        <p>If nothing appears, no migration ran, or the code calls the fixer directly. Only calls through
+            <code>MigrationService</code> are counted.</p>
+    </chapter>
+    <seealso>
+        <category ref="reference">
+            <a href="actuator-and-metrics-output.topic"/>
+        </category>
+        <category ref="tasks">
+            <a href="spring-boot-problems-and-fixes.topic"/>
+        </category>
+    </seealso>
+</topic>

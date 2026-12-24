@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="built-in-codecs" title="Built-in codecs">
+    <link-summary id="summary">All ready-made codecs with the values they accept and reject, how fields treat a missing value, and the methods that adapt a codec.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The ready-made codecs are constants and methods of the class <code>Codecs</code>. None of them converts between
+        types: a text such as <code>"14"</code> is no number, and <code>null</code> is an error unless the table says
+        otherwise.</p>
+    <chapter title="Single values" id="single-values">
+        <p>Each codec reads and writes one Java type.</p>
+        <table>
+            <tr><td>Codec</td>
+                <td>Accepts</td>
+                <td>Rejects</td></tr>
+            <tr><td><code>STRING</code></td>
+                <td>Text, also empty text</td>
+                <td>Numbers, booleans</td></tr>
+            <tr><td><code>BOOL</code></td>
+                <td><code>true</code>, <code>false</code></td>
+                <td><code>"true"</code>, <code>1</code></td></tr>
+            <tr><td><code>INT</code>, <code>LONG</code>, <code>SHORT</code>, <code>BYTE</code></td>
+                <td>Whole numbers in the range of the type, <code>3.0</code></td>
+                <td><code>3.9</code>, numbers out of range</td></tr>
+            <tr><td><code>DOUBLE</code>, <code>FLOAT</code></td>
+                <td>Every number, rounded to the type, too large becomes infinity</td>
+                <td>Text</td></tr>
+            <tr><td><code>intRange(6, 72)</code></td>
+                <td>Whole numbers from 6 to 72</td>
+                <td>5, 73</td></tr>
+            <tr><td><code>doubleRange(min, max)</code>, <code>floatRange(min, max)</code></td>
+                <td>Numbers from <code>min</code> to <code>max</code></td>
+                <td>Numbers outside, <code>NaN</code></td></tr>
+            <tr><td><code>nonEmptyString()</code></td>
+                <td>Text, also a single space</td>
+                <td><code>""</code></td></tr>
+        </table>
+        <p>Both ends belong to a range. The range codecs and <code>nonEmptyString()</code> also check when they write, so a
+            wrong value in your program is an error before it reaches the file.</p>
+        <p>There is no codec for an enum, a date, or a duration.
+            <a href="write-a-codec.topic">Build one from a text or a number</a>.</p>
+    </chapter>
+    <chapter title="Fields of an object" id="fields">
+        <p>Call these methods on the codec of the value. The result is a <code>MapCodec</code>, the part that
+            <a href="read-data-into-a-record.topic">a record codec</a> is made of.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Field missing</td>
+                <td><code>null</code> or wrong type</td>
+                <td>When it writes</td></tr>
+            <tr><td><code>fieldOf(name)</code></td>
+                <td>Error</td>
+                <td>Error</td>
+                <td>Always writes the field</td></tr>
+            <tr><td><code>optionalFieldOf(name)</code></td>
+                <td>Empty <code>Optional</code></td>
+                <td>Error</td>
+                <td>Leaves out an empty one</td></tr>
+            <tr><td><code>optionalFieldOf(name, value)</code></td>
+                <td>The default</td>
+                <td>Error</td>
+                <td>Leaves out the default</td></tr>
+        </table>
+        <p>The message for a missing field is <code>Missing field: fontSize</code>. A default that is left out is not in the
+            file. If a later release changes the default,
+            <a href="how-codecs-work.topic" anchor="what-is-lost">old files get the new one</a>.</p>
+        <p>To accept <code>null</code> as well as a missing field, write
+            <code>INT.optionalOf().optionalFieldOf("fontSize", Optional.empty())</code>. It also
+            reads a wrong value such as <code>"14"</code> as empty, and the next save removes that value.</p>
+        <warning>
+            <p>If every field of a record is optional, check with <code>isMap()</code> that the data is an object before you
+                parse it. Then a text or a list is never read as empty settings and replaced by the next save.</p>
+        </warning>
+        <p><code>codec()</code> turns a single <code>MapCodec</code> into a codec for an object with this one field.</p>
+    </chapter>
+    <chapter title="Codecs made of other codecs" id="combined-codecs">
+        <p>These codecs take the codec of the value inside.</p>
+        <table>
+            <tr><td>Codec</td>
+                <td>Reads</td>
+                <td>Error if</td></tr>
+            <tr><td><code>list(codec)</code>, <code>codec.listOf()</code></td>
+                <td>A list, also an empty one</td>
+                <td>Any entry fails</td></tr>
+            <tr><td><code>either(left, right)</code></td>
+                <td>An <code>Either</code> with the first that fits</td>
+                <td>Both fail</td></tr>
+            <tr><td><code>pair(first, second)</code></td>
+                <td>Two values from one object</td>
+                <td>One of them fails</td></tr>
+            <tr><td><code>optional(codec)</code>, <code>codec.optionalOf()</code></td>
+                <td>A value, or empty for anything else</td>
+                <td>Never</td></tr>
+            <tr><td><code>Codec.unit(value)</code></td>
+                <td>Always the same value, for a type without data</td>
+                <td>Never</td></tr>
+        </table>
+        <warning>
+            <p><code>optionalOf()</code> also reads a wrong value as empty. If you then save, the original value is
+                lost.</p>
+        </warning>
+        <p>A list with a bad entry is an error, but it carries the good entries as
+            <a href="results-and-errors.topic" anchor="partial-results">a partial result</a>. The message lists all bad
+            entries.</p>
+        <p>In <code>either</code>, the order matters if both codecs accept a value. <code>either(INT, DOUBLE)</code> reads
+            <code>1</code> as a whole number. With <code>DOUBLE</code> first, the second codec is never used.</p>
+        <p>Both codecs of a <code>pair</code> must write fields, for example <code>STRING.fieldOf("name").codec()</code>. Two
+            plain values do not fit into one place. <code>Codec.unit</code> writes nothing of its own.</p>
+    </chapter>
+    <chapter title="Methods that adapt a codec" id="adapting-methods">
+        <p>Four methods change the Java type. Each takes two functions, first the one for reading, then the one for writing.
+            They differ in which of the two can reject a value.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Rejects when reading</td>
+                <td>Rejects when writing</td></tr>
+            <tr><td><code>xmap</code></td>
+                <td>No</td>
+                <td>No</td></tr>
+            <tr><td><code>comapFlatMap</code></td>
+                <td>Yes</td>
+                <td>No</td></tr>
+            <tr><td><code>flatComapMap</code></td>
+                <td>No</td>
+                <td>Yes</td></tr>
+            <tr><td><code>flatXmap</code></td>
+                <td>Yes</td>
+                <td>Yes</td></tr>
+        </table>
+        <p>A function that can reject returns a <code>DataResult</code>. Most text formats need
+            <code>comapFlatMap</code>: not every text is valid, but every value has a text.</p>
+        <p>Two more methods keep the type. <code>orElse(other)</code> tries a second codec if the first one fails, for reading
+            and for writing. <code>withErrorContext("fontSize")</code> puts <code>fontSize: </code> in front of every error
+            message.</p>
+    </chapter>
+    <chapter title="Records" id="records">
+        <p><code>RecordCodecBuilder</code> combines up to eight fields. For a larger record, build the codecs of its parts
+            with <code>mapCodec</code>, so that
+            <a href="read-data-into-a-record.topic" anchor="more-than-eight-fields">the stored data stays flat</a>.</p>
+        <p>The API documentation of
+            <a href="%api%/de/splatgames/aether/datafixers/api/codec/Codec.html"><code>Codec</code></a> and
+            <code>Codecs</code> has the signatures.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="how-codecs-work.topic">How codecs work</a>
+        </category>
+        <category ref="reference">
+            <a href="exceptions-and-messages.topic">Exceptions and messages</a>
+        </category>
+    </seealso>
+</topic>

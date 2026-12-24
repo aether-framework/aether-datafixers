@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="write-your-own-rule" title="Write your own rule">
+    <link-summary id="summary">Put a change that several fixes repeat into a rule of your own, test it without a fixer, and stop a sequence if the data does not fit.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Write a method that returns a <code>TypeRewriteRule</code> and build it from the rules you already know. In the
+        following settings, several colors need the same change: a <code>#</code> in front of the digits. A name such
+        as <code>black</code> must stay.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/rule/colors-before.json"/>
+        <code-block lang="json" src="samples/howto/rule/colors-after.json"/>
+    </compare>
+    <p>If only one fix needs the change for one field, <a href="transform-a-value.topic">a method in the fix</a> is enough. A
+        rule of your own pays off when the change repeats.</p>
+    <chapter title="Write the rule" id="write-the-rule">
+        <p>The method takes the format first, like the built-in rules, and then everything that differs between two uses.
+            Put it into a class of your own, here <code>ColorRules</code>.</p>
+        <code-block lang="java" src="regions/own-rule-color.java"/>
+        <p><code>Rules.transformField</code> finds the field and skips a missing one. Your part is only the function for
+            the value. The type parameter <code>T</code> stands for the format, so the rule works for every
+            ops you pass in.</p>
+    </chapter>
+    <chapter title="Use the rule in a fix" id="use-the-rule">
+        <p>Your rule stands in a fix like any other one, alone or in a sequence:</p>
+        <code-block lang="java" src="regions/own-rule-fix.java"/>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> as usual, with a schema for both versions.
+            Then <a href="rename-a-field.topic" anchor="check-the-result">print the migrated data</a> of an old file and look at
+            each color.</p>
+        <p>The rule belongs to every released fix that uses it. If you change it later, old files migrate differently than
+            before. Write a second method for a new behavior, as <a href="rules-for-released-fixes.topic">the rules for
+            released fixes</a> explain.</p>
+    </chapter>
+    <chapter title="Decide what happens to other data" id="other-data">
+        <p>The built-in rules never throw because a field is missing or has another type. Your rule must
+            do the same. This one leaves everything alone that is no color in the old form:</p>
+        <table>
+            <tr><td>The old file has</td>
+                <td>Result</td></tr>
+            <tr><td>No <code>background</code></td>
+                <td>Nothing changes, and no field appears.</td></tr>
+            <tr><td>The name <code>"black"</code></td>
+                <td>The name stays.</td></tr>
+            <tr><td><code>"#1e1e1e"</code>, already in the new form</td>
+                <td>The value stays, no second <code>#</code>.</td></tr>
+            <tr><td><code>null</code>, a number, or an object</td>
+                <td>The value stays.</td></tr>
+        </table>
+        <p>The check with <code>matches</code> does this. Without it, <code>black</code> becomes <code>#black</code>, and the
+            old value is lost. Your program must be able to read the values that stay.</p>
+    </chapter>
+    <chapter title="Test the rule without a fixer" id="test-the-rule">
+        <p>Call <code>applyOrThrow</code> on the rule. It takes a <code>Typed</code>, which is data together with its type.
+            <code>Type.PASSTHROUGH</code> stands for data of any shape. You need neither a schema nor a fix, so each case is
+            one short test.</p>
+        <code-block lang="java" src="regions/own-rule-test.java"/>
+        <p>Write at least one test in which the data must change. A rule that does nothing passes all the others.</p>
+        <p><code>applyOrThrow</code> throws an <code>IllegalStateException</code> if the rule returns no result. The method
+            <code>apply</code> returns the old data in that case, which can hide a mistake.</p>
+    </chapter>
+    <chapter title="Stop a sequence if the data does not fit" id="stop-a-sequence">
+        <p>Sometimes several changes belong together and only make sense for a certain shape. Then return an empty
+            <code>Optional</code>. It means "no match", and <code>Rules.seq</code> drops the whole sequence.</p>
+        <p><code>TypeRewriteRule</code> has a single method, so a lambda is enough. This rule changes nothing. It only asks
+            whether a field holds a text. The lambda receives the type of the data and the data itself, and
+            <code>encode</code> takes the data out as a <code>Dynamic</code>:</p>
+        <code-block lang="java" src="regions/own-rule-condition.java"/>
+        <p>To accept the data, the rule returns its input. Add the method to <code>ColorRules</code> and put it first in a
+            sequence. Here, the field gets a new name only if it holds a text:</p>
+        <code-block lang="java" src="regions/own-rule-condition-use.java"/>
+        <p>If <code>background</code> is missing or an object such as a color gradient, nothing changes. The file still counts
+            as migrated, so your program must be able to read a gradient under the old name. Choose a new name that no old
+            file uses, or two values compete for one field.</p>
+        <p>Inside a longer sequence, wrap this one in <code>Rules.tryOnce</code>. Otherwise, the other rules have no effect
+            either. <a href="how-rules-work.topic">How rules work</a> explains match and "no match". For a condition that
+            must not stop anything, use <a href="apply-a-rule-conditionally.topic">the condition rules</a>.</p>
+    </chapter>
+    <chapter title="Change the whole object" id="whole-object">
+        <p>If no built-in rule comes close, pass a function for the whole data to
+            <code>Rules.dynamicTransform</code>. You then handle missing fields yourself. A migration report lists
+            the field operations of the built-in rules, but it cannot look into such a function. That is one more reason to
+            start from <code>transformField</code> where you can.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+            <a href="dynamic-operations.topic">Dynamic operations</a>
+        </category>
+    </seealso>
+</topic>

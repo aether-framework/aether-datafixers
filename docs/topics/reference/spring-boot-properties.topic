@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="spring-boot-properties" title="Spring Boot properties and beans">
+    <link-summary id="summary">All properties of the Spring Boot starter, the beans it creates and when, and the options and results of a migration.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The starter has three properties of its own. All of them are optional, because the current version normally comes from
+        the constant <code>CURRENT_VERSION</code> in your bootstrap.</p>
+    <table>
+        <tr><td>Property, prefix <code>aether.datafixers</code></td><td>Default</td><td>Effect</td></tr>
+        <tr><td><code>enabled</code></td><td><code>true</code></td>
+            <td>With <code>false</code>, the starter creates no beans, and a class that injects
+                <code>MigrationService</code> stops the start.</td></tr>
+        <tr><td><code>default-current-version</code></td><td>None</td>
+            <td>Current version for every domain that has no other.</td></tr>
+        <tr><td><code>domains.NAME.current-version</code></td><td>None</td>
+            <td>Current version of one domain, stronger than the constant.</td></tr>
+    </table>
+    <p>An application with a single bootstrap has one domain, and its name is <code>default</code>.</p>
+    <chapter title="Current version" id="current-version">
+        <p>For each domain, the starter takes the first version it finds in this order:</p>
+        <list type="decimal">
+            <li><p>The property <code>aether.datafixers.domains.NAME.current-version</code>.</p></li>
+            <li><p>The field <code>public static final DataVersion CURRENT_VERSION</code> of the bootstrap.</p></li>
+            <li><p>The property <code>aether.datafixers.default-current-version</code>.</p></li>
+        </list>
+        <p>Without any of them, the application does not start. A field of another type, such as <code>int</code>, does not
+            count, and a warning says so. The version must not be negative.</p>
+        <p>Prefer the constant, because it changes together with the fixes. A property with a lower number wins silently.
+            With the following lines, profiles stay at version 4 although a fix leads to version 5:</p>
+        <code-block lang="yaml">aether:
+  datafixers:
+    domains:
+      profile:
+        current-version: 4</code-block>
+    </chapter>
+    <chapter title="Properties of Spring Boot that matter here" id="related-properties">
+        <p>These properties belong to Spring Boot. They need Actuator on the class path.</p>
+        <table>
+            <tr><td>Property</td><td>Effect on the starter</td></tr>
+            <tr><td><code>management.endpoints.web.exposure.include</code></td>
+                <td>Must contain <code>datafixers</code> to show the endpoint, because the default is only
+                    <code>health</code>.</td></tr>
+            <tr><td><code>management.endpoint.health.show-details</code></td>
+                <td><code>always</code> or <code>when-authorized</code> shows domains and versions, otherwise
+                    <code>/actuator/health/dataFixer</code> answers with 404.</td></tr>
+            <tr><td><code>management.health.datafixer.enabled</code></td>
+                <td><code>false</code> removes the health component <code>dataFixer</code>.</td></tr>
+            <tr><td><code>management.info.datafixer.enabled</code></td>
+                <td><code>false</code> removes the entry from <code>/actuator/info</code>.</td></tr>
+            <tr><td><code>management.metrics.enable.aether.datafixers</code></td>
+                <td><code>false</code> switches all meters of the starter off.</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Beans" id="beans">
+        <p>All beans need <code>aether.datafixers.enabled</code> to be unset or <code>true</code>. Your own bean
+            of the same type replaces the one in the table. For the health indicator, the info contributor, and the ops, your
+            bean replaces it if it has the same name.</p>
+        <table>
+            <tr><td>Bean</td><td>Type</td><td>Created if</td></tr>
+            <tr><td><code>dataFixerRegistry</code></td><td><a href="%api%/de/splatgames/aether/datafixers/spring/autoconfigure/DataFixerRegistry.html"><code>DataFixerRegistry</code></a></td>
+                <td>At least one bootstrap bean exists.</td></tr>
+            <tr><td><code>aetherDataFixer</code></td><td><code>AetherDataFixer</code></td>
+                <td>One bootstrap bean exists or is <code>@Primary</code>, and no fixer bean of yours exists.</td></tr>
+            <tr><td><code>migrationService</code></td><td><a href="%api%/de/splatgames/aether/datafixers/spring/service/MigrationService.html"><code>MigrationService</code></a></td>
+                <td>A bootstrap bean and a fixer bean exist.</td></tr>
+            <tr><td><code>dataFixerEndpoint</code></td><td><code>DataFixerEndpoint</code></td>
+                <td>Actuator and a fixer bean exist, and the endpoint is exposed.</td></tr>
+            <tr><td><code>dataFixerHealthIndicator</code></td><td><code>DataFixerHealthIndicator</code></td>
+                <td>Actuator and a fixer bean exist.</td></tr>
+            <tr><td><code>dataFixerInfoContributor</code></td><td><code>DataFixerInfoContributor</code></td>
+                <td>Actuator and a fixer bean exist.</td></tr>
+            <tr><td><code>migrationMetrics</code></td><td><code>MigrationMetrics</code></td>
+                <td>Actuator, a fixer bean, and a <code>MeterRegistry</code> bean exist.</td></tr>
+        </table>
+        <p>If you declare a fixer bean of your own, declare its bootstrap as a bean too. The fixer must also be in the
+            registry, where <code>MigrationService</code> finds it.
+            <code>DataFixerAutoConfiguration.createQualifiedFixer</code> creates and registers it, see
+            <a href="use-several-domains.topic">how to use several domains</a>.</p>
+    </chapter>
+    <chapter title="Beans for the data formats" id="ops-beans">
+        <p>For each format library on the class path, the starter creates one ops bean. Inject the concrete type and not
+            <code>DynamicOps&lt;?&gt;</code>, because an application often has several of them.</p>
+        <table>
+            <tr><td>Bean</td><td>Type</td><td>Library</td><td>Uses your mapper bean</td></tr>
+            <tr><td><code>gsonOps</code></td><td><code>GsonOps</code></td><td>Gson</td><td>No</td></tr>
+            <tr><td><code>jacksonOps</code></td><td><code>JacksonJsonOps</code></td><td>Jackson</td><td><code>ObjectMapper</code></td></tr>
+            <tr><td><code>jacksonYamlOps</code></td><td><code>JacksonYamlOps</code></td><td>Jackson YAML</td><td><code>YAMLMapper</code></td></tr>
+            <tr><td><code>snakeYamlOps</code></td><td><code>SnakeYamlOps</code></td><td>SnakeYAML</td><td>No</td></tr>
+            <tr><td><code>jacksonTomlOps</code></td><td><code>JacksonTomlOps</code></td><td>Jackson TOML</td><td><code>TomlMapper</code></td></tr>
+            <tr><td><code>jacksonXmlOps</code></td><td><code>JacksonXmlOps</code></td><td>Jackson XML</td><td><code>XmlMapper</code></td></tr>
+        </table>
+    </chapter>
+    <chapter title="Options of a migration" id="migration-request">
+        <p>A migration starts with <code>migrate(data)</code> and ends with <code>execute()</code>. The calls between them set
+            the options.</p>
+        <table>
+            <tr><td>Call</td><td>What to know</td></tr>
+            <tr><td><code>from(version)</code></td><td>Required, otherwise <code>execute()</code> throws an <code>IllegalStateException</code>.</td></tr>
+            <tr><td><code>to(version)</code>, <code>toLatest()</code></td><td>One of them is required, and the last call wins.</td></tr>
+            <tr><td><code>usingDomain(name)</code></td><td>Without it, the domain is <code>default</code>, and an unknown name throws an <code>IllegalArgumentException</code>.</td></tr>
+            <tr><td><code>withDiagnostics()</code></td><td>Records fixes, rules, and field operations, without copies of the
+                data.</td></tr>
+            <tr><td><code>withOps(ops)</code></td><td>Converts the input before the first fix, but the fixes still decide the format of the result.</td></tr>
+            <tr><td><code>execute()</code></td><td>Runs in the calling thread, and if a fix fails, the result says <code>isFailure()</code>.</td></tr>
+            <tr><td><code>executeAsync()</code></td><td>Runs in the common pool of Java, and wrong options end the future with an exception.</td></tr>
+        </table>
+        <p>To use another thread pool, declare a <code>MigrationService</code> bean that returns
+            <code>new DefaultMigrationService(registry, metrics, executor)</code>. Pass <code>null</code> for the metrics if
+            you do not need them.</p>
+    </chapter>
+    <chapter title="Result and versions" id="migration-result">
+        <p>After <code>execute()</code>, ask the result first whether it failed. The last two calls belong to
+            <code>MigrationService</code>.</p>
+        <table>
+            <tr><td>Call</td><td>What to know</td></tr>
+            <tr><td><code>isFailure()</code></td><td><code>true</code> if a fix threw an exception or the versions do not fit.</td></tr>
+            <tr><td><code>getData()</code></td><td>Throws an <code>IllegalStateException</code> on a failed result.</td></tr>
+            <tr><td><code>getError()</code></td><td>The exception, empty on success.</td></tr>
+            <tr><td><code>getDiagnosticReport()</code></td><td>Empty without <code>withDiagnostics()</code> and on a failed result.</td></tr>
+            <tr><td><code>getCurrentVersion()</code></td><td>Version of the domain <code>default</code>, or of the one you name.</td></tr>
+            <tr><td><code>getAvailableDomains()</code></td><td>The names of all domains.</td></tr>
+        </table>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="set-up-spring-boot.topic"/>
+            <a href="spring-boot-problems-and-fixes.topic"/>
+        </category>
+    </seealso>
+</topic>

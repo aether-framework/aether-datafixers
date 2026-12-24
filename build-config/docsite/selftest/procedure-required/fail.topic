@@ -1,0 +1,2 @@
+<?xml version="1.0"?>
+<topic id="fail" title="Build sample"><link-summary>Find each sample entry.</link-summary><p>Build the sample with two checked steps.</p><p>Use these prerequisites.</p><list><li>Use a JDK.</li><li>Use Maven.</li></list><p>Follow these steps.</p><procedure title="Build sample" id="build"><step><p>Add the position statements.</p><code-block lang="shell">mvn compile</code-block></step></procedure><seealso><category ref="reference"><a href="https://one.example/">First entry</a><a href="https://two.example/">Second entry</a></category></seealso></topic>

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="tutorial-test-old-files" title="Test against old files">
+    <link-summary id="summary">Tutorial, part 5: keep one settings file per version, load each one in a JUnit test, and see the test fail when a fix breaks.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Keep one old file of every version in your project and load all of them in a test. The build then tells you when a
+        change breaks one of them. For a version 1 file, which runs through all three fixes, the test expects this:</p>
+    <compare type="top-bottom" first-title="Saved by version 1" second-title="Loaded by version 4">
+        <code-block lang="json" src="samples/tutorial/part5/settings-v1.json"/>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v1-loaded.json"/>
+    </compare>
+    <chapter title="Add JUnit to the build" id="add-junit">
+        <p>The testkit brings JUnit with it. If your project has the dependency <code>junit-jupiter</code> already, you can
+            skip this step. If it has only <code>junit-jupiter-api</code>, add the testkit or
+            <code>junit-jupiter-params</code>, because the test uses parameters.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>%group%</groupId>
+    <artifactId>%testkit%</artifactId>
+    <version>%version%</version>
+    <scope>test</scope>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
+    testImplementation(
+        "%group%:%testkit%:%version%"
+    )
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.test {
+    useJUnitPlatform()
+}]]></code-block>
+            </tab>
+        </tabs>
+    </chapter>
+    <chapter title="Load every file in a test" id="load-every-file">
+        <p>The test reads two files for each version: the settings as they were saved, and the settings you expect after
+            loading. Create <path>OldSettingsTest.java</path> in <path>src/test/java</path>, imports first:</p>
+        <code-block lang="java" src="regions/tutorial-5-test-imports.java" collapsible="true"
+                    collapsed-title="Imports of OldSettingsTest.java"/>
+        <p>The first test runs four times, once for each version:</p>
+        <code-block lang="java" src="regions/tutorial-5-test.java"/>
+        <p>It calls <code>SettingsFile.load</code>, the method that the editor uses. So it also covers the version check
+            and the missing version field of the first release. The order of the fields does not matter when Gson compares
+            two objects.</p>
+        <p>The test finds its files with a small helper. Add it, and then the closing brace of the class. The test cannot
+            pass yet, because the files are still missing:</p>
+        <code-block lang="java" src="regions/tutorial-5-resource.java"/>
+    </chapter>
+    <chapter title="Collect one file per version" id="collect-the-files">
+        <p>Create the folder <path>src/test/resources/old-settings</path> for the files that the test reads:</p>
+        <table>
+            <tr><td>File</td><td>Content</td></tr>
+            <tr><td><code>settings-v1.json</code></td><td>Saved by version 1</td></tr>
+            <tr><td><code>settings-v2.json</code></td><td>Saved by version 2</td></tr>
+            <tr><td><code>settings-v3.json</code></td><td>Saved by version 3</td></tr>
+            <tr><td><code>settings-v4.json</code></td><td>Saved by version 4</td></tr>
+            <tr><td><code>settings-v1-loaded.json</code></td><td>Expected for version 1</td></tr>
+            <tr><td><code>settings-v2-loaded.json</code></td><td>Copy of <code>settings-v1-loaded.json</code></td></tr>
+            <tr><td><code>settings-v3-loaded.json</code></td><td>Copy of <code>settings-v4.json</code></td></tr>
+            <tr><td><code>settings-v4-loaded.json</code></td><td>Copy of <code>settings-v4.json</code></td></tr>
+        </table>
+        <p>You create five files and copy three. The two for version 1 are the ones from the start. The next three are
+            files of the earlier parts, beginning with what the editor saved in part 2:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v2.json" collapsible="true"
+                    collapsed-title="settings-v2.json"/>
+        <p>Version 3 has the list of recent entries, before its migration in part 4:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v3.json" collapsible="true"
+                    collapsed-title="settings-v3.json"/>
+        <p>Version 4 is the same file after that migration:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-v4.json" collapsible="true"
+                    collapsed-title="settings-v4.json"/>
+        <p>Run the test with <code>mvn test</code>, <code>gradle test</code>, or your IDE. It must pass four times. A
+            <code>NullPointerException</code> in <code>resource</code> means that a file is missing or has another name.</p>
+        <p>In your own project, take files that a released version saved. A file that you write from memory contains what you
+            think the old format was.</p>
+    </chapter>
+    <chapter title="Test a value nobody expected" id="unexpected-value">
+        <p>In part 3, you decided that an <code>autoSave</code> that is neither <code>on</code> nor <code>off</code> stays
+            in the file. Save the following version 2 settings as <path>settings-unexpected.json</path> in the same
+            folder:</p>
+        <code-block lang="json" src="samples/tutorial/part5/settings-unexpected.json"/>
+        <p>A second test holds on to the decision. Add it before the closing brace of the class:</p>
+        <code-block lang="java" src="regions/tutorial-5-unexpected.java"/>
+        <p>Run the tests again. Five must pass: four for the old files and this one.</p>
+    </chapter>
+    <chapter title="See the test fail" id="see-it-fail">
+        <p>A test that has never failed proves little. Change <code>"colorScheme"</code> in
+            <code>SettingsV1ToV2</code> to <code>"colorscheme"</code> in both places and run the tests again. Only the test
+            for version 1 fails: its settings have no <code>theme</code>, and <code>colorScheme</code> is still there. Undo
+            the change.</p>
+        <p>Without the test, this typing error would pass unnoticed. The fix finds no such field and returns the settings as
+            they are, without an exception.</p>
+    </chapter>
+    <chapter title="Keep the files when version 5 comes" id="next-version">
+        <p>With the next format change, add a <path>settings-v5.json</path> and update the expected files, because every
+            old file ends at version 5 then. Never change the files that were saved by an old version. They stand for the
+            files on other computers, and those do not change either.</p>
+        <p>The editor is complete. It loads the settings of four releases. Each further change needs a fix, its
+            registration, and one more file in the test.</p>
+    </chapter>
+    <seealso>
+        <category ref="next">
+            <a href="choose-your-path.topic">Choose your path</a>
+        </category>
+        <category ref="tasks">
+            <a href="test-old-files.topic">Test the whole chain with old files</a>
+            <a href="rules-for-released-fixes.topic">Rules for released fixes</a>
+        </category>
+        <category ref="reference">
+            <a href="settings-example.topic">The settings example</a>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-untrusted-data" title="Migrate data you do not trust">
+    <link-summary id="summary">Limit size, nesting, and version of uploaded data before you migrate it, and check the values afterwards.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Limit the size before you parse, check the version before you migrate, and check the values afterwards. The
+        library itself has no limits. This method accepts a settings file that a stranger uploaded:</p>
+    <code-block lang="java" src="regions/operate-import.java"/>
+    <p>The returned settings are not checked yet. Do not store or use them before you have
+        <a href="migrate-untrusted-data.topic" anchor="check-the-result">checked the values</a>.
+        <code>StoredVersion.migrate</code> runs the fixer and sets the new number, see
+        <a href="where-the-version-lives.topic" anchor="read-and-write">Read before, write after</a>.</p>
+    <p>Every rejected file ends in an <code>IOException</code>, whether it is too large, no JSON, no object, without a
+        version, or fails in a fix. The caller handles one kind of error and shows no internal details to the
+        stranger.</p>
+    <chapter title="Limit what the parser accepts" id="parser-limits">
+        <p>Always set limits of your own for uploads. A real settings file has a few kilobytes and a few levels, so
+            100,000 bytes and 20 levels leave plenty of room. The defaults of the parsers are made for any kind of data,
+            not for settings. These are the ones of Gson %gson%, Jackson %jackson%, and SnakeYAML %snakeyaml%:</p>
+        <table>
+            <tr><td>Parser</td><td>Nesting</td><td>Size of the document</td></tr>
+            <tr><td>Gson</td><td>255 levels</td><td>No limit</td></tr>
+            <tr><td>Jackson for JSON, TOML, and XML</td><td>1,000 levels</td><td>No limit</td></tr>
+            <tr><td>Jackson for YAML</td><td>1,000 levels</td><td>3,145,728 characters</td></tr>
+            <tr><td>SnakeYAML</td><td>50 levels</td><td>3,145,728 characters</td></tr>
+        </table>
+        <p>Check the size yourself, as the method does with the bytes of the upload. Do it before you turn them into
+            text. A length that the sender declares proves nothing.</p>
+        <p>In TOML, Jackson does not count names with dots as levels, so its limit does not hold there. Do not accept TOML
+            from strangers.</p>
+        <p>The next two chapters show the same limits for other parsers. Read the upload with the object that has the limits, then
+            pass the result to the fixer. The default mapper does not know your limits.</p>
+        <chapter title="Stricter limits for Jackson" id="jackson-limits">
+            <p>Create a mapper of its own for uploads:</p>
+            <code-block lang="java" src="regions/operate-jackson-limits.java"/>
+            <p>Text that exceeds a limit ends in a <code>StreamConstraintsException</code>, which is an
+                <code>IOException</code>. Jackson counts the length in blocks, so check the size of the upload as well.</p>
+        </chapter>
+        <chapter title="Stricter limits for SnakeYAML" id="snakeyaml-limits">
+            <p>In YAML, an alias repeats a value from another place in the file. Uploaded settings do not need that, so
+                this method refuses it like everything else that you do not use:</p>
+            <code-block lang="java" src="regions/operate-snakeyaml-limits.java"/>
+            <p><code>SafeConstructor</code> creates only plain values such as text, numbers, lists, and maps, never your
+                classes. A broken limit ends in a <code>YAMLException</code>, which is a <code>RuntimeException</code>. The
+                method creates new <code>Yaml</code> objects for each upload, because threads cannot share one.</p>
+        </chapter>
+        <chapter title="External content in XML" id="xml">
+            <p>An XML file can ask the parser to load other files. The default <code>XmlMapper</code> never loads
+                them. A reference to an external entity ends in an exception. If you give the mapper
+                a factory of your own, keep external entities switched off.</p>
+        </chapter>
+    </chapter>
+    <chapter title="Limit how many imports run at once" id="imports-at-once">
+        <p>Let only a few imports run at the same time, for example with a small thread pool or a <code>Semaphore</code>.
+            Each one needs memory and computing time, and strangers decide how many arrive. If too many wait, refuse
+            new ones.</p>
+    </chapter>
+    <chapter title="Check the version" id="check-the-version">
+        <p>The version decides which fixes run, and in an upload the stranger chooses it. Accept only numbers between the
+            oldest version that you support and the current one.</p>
+        <p>A false number within that range cannot harm other data. It leads to wrong values in this one
+            document, and the check of the result has to catch them. Do not guess a missing version for uploads: the
+            stranger could then choose the fixes by leaving it out.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>A successful <tooltip term="migration">migration</tooltip> does not mean that the values are valid. A fix
+            keeps fields that it does not know, and a rename moves any value, whatever its
+            type. For example, <code>{"version": 1, "colorScheme": [1, 2]}</code> becomes a file whose
+            <code>theme</code> is a list.</p>
+        <p><a href="read-data-into-a-record.topic">Read the result into a record</a> and check ranges and allowed
+            values there. That also removes every field that you do not know. Store what you write from the
+            record together with the current version, not the uploaded text.</p>
+        <p>Then try the method with bad files. Take an empty one, one that is too large, and one that holds a list. Add
+            the versions <code>-1</code> and <code>999</code>, and a hundred thousand opening brackets. Each one must
+            end in your error message.</p>
+    </chapter>
+    <chapter title="Write fixes that expect anything" id="fixes-for-anything">
+        <p>Your fixes see the data before you check it. Three habits keep them safe:</p>
+        <list>
+            <li><p>Expect every type for every value, and
+                <a href="missing-and-unexpected-values.topic">decide what to do with an unexpected one</a>.</p></li>
+            <li><p>Never build the path of a rule from names in the data. The library keeps every path it has seen in
+                memory.</p></li>
+            <li><p>Do not log whole documents. A diagnostic report contains the data before and after each fix, unless you
+                switch the snapshots off.</p></li>
+        </list>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="when-a-fix-fails.topic">What happens when a fix fails</a>
+        </category>
+        <category ref="tasks">
+            <a href="retire-old-versions.topic">Retire old data versions</a>
+        </category>
+    </seealso>
+</topic>

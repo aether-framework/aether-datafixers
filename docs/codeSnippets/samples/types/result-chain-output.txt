@@ -1,0 +1,2 @@
+Settings: fontSize is missing
+Settings: fontSize 400 is not between 6 and 72

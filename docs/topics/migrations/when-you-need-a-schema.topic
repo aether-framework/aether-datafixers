@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="when-you-need-a-schema" title="When you need a schema">
+    <link-summary id="summary">Fixes with rules need a schema that names the type, plain fixes need none, and no schema checks your files.</link-summary>
+    <web-summary rel="summary"/>
+    <p>You need a schema, the list of types at one data version, for every fix that uses
+        rules. A fix that you write as a plain method needs none.</p>
+    <p>Other parts of the library ask for a schema too:</p>
+    <table>
+        <tr><td>You want to</td><td>Schema</td><td>What it must contain</td></tr>
+        <tr><td>Write a fix with <code>DataFix</code></td><td>None</td><td>Nothing</td></tr>
+        <tr><td>Write a fix with <code>SchemaDataFix</code></td><td>For both versions of the fix</td>
+            <td>The name of the type</td></tr>
+        <tr><td>Call <code>decode</code> or <code>encode</code> on the fixer</td><td>For the version you read or write</td>
+            <td>A <tooltip term="codec">codec</tooltip> for your Java class</td></tr>
+        <tr><td>Let a tool find missing fixes</td><td>For every version</td><td>The fields and their types</td></tr>
+    </table>
+    <p>Most projects stop at the second row. Migrating a file from one version to another never needs more than that.</p>
+    <chapter title="One class is enough for rules" id="one-class">
+        <p>The smallest useful schema names the type and leaves its content open. <code>DSL.remainder()</code> stands for
+            data of any shape:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p><code>createTypeRegistry</code> looks the same in every schema class. The class has no version of its own, so one
+            class serves all of them.</p>
+        <p>Create one object per data version and register them all, also for a version that changed nothing in a type.
+            The checks in the build compare version by version. <a href="register-schemas-and-fixes.topic">Register schemas and fixes</a> shows the code.</p>
+        <p>Add a line to <code>registerTypes</code> for each further type, for example for the shortcuts. If a fix runs
+            for a type that its schema does not name, the migration ends with a <code>FixException</code>.</p>
+    </chapter>
+    <chapter title="A schema does not check your files" id="no-check">
+        <p>The word suggests a validator like JSON Schema, but the fixer never compares data with a schema. Assume that
+            a schema lists <code>fontSize</code> as a number, and an old file has <code>"large"</code> there.
+            The migration runs, and the value reaches your fix as it is.</p>
+        <p>The same holds for the result. A fix can return data that does not match the schema of its target version,
+            and no exception follows. So a schema does not replace <a href="test-old-files.topic">tests with old files</a>. Each fix still has to deal with <a href="missing-and-unexpected-values.topic">unexpected values</a> itself.</p>
+        <p>A schema changes nothing either. If you add a field to it, old files do not get that field. A fix has to
+            write it.</p>
+    </chapter>
+    <chapter title="When it pays to describe fields" id="describe-fields">
+        <p>Fields in a schema are extra work, and two uses pay it back. The first one is a check in your build. It
+            compares two schemas and reports a changed field that no fix covers. The guide to
+            <a href="find-changes-without-a-fix.topic">finding changes without a fix</a> shows it.</p>
+        <p>The second one is reading into Java objects through the fixer. For that, the schema of the current version
+            gets a codec. You can also call the codec yourself, without any schema, see
+            <a href="read-data-into-a-record.topic">how to read data into a record</a>.</p>
+        <p>Start with <code>DSL.remainder()</code>, and describe fields once you want one of the two. Your fixes stay the
+            same. <a href="describe-a-type.topic">Describe a type</a> shows the syntax.</p>
+    </chapter>
+    <chapter title="The warning at startup" id="startup-warning">
+        <p>A project with only plain fixes registers no schema. When the fixer is created, the log then has this
+            warning:</p>
+        <code-block lang="plain text">Bootstrap registered no schemas — DataFixer may not function correctly</code-block>
+        <p>Plain fixes run correctly without a schema, so you can ignore the message for them. If one of your fixes
+            extends <code>SchemaDataFix</code>, the warning names the reason why that fix fails.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="schemas-and-types.topic"/>
+        </category>
+        <category ref="tasks">
+            <a href="write-a-fix-without-rules.topic"/>
+        </category>
+    </seealso>
+</topic>

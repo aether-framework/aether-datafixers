@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="format-adapters-compared" title="Format adapters compared">
+    <link-summary id="summary">Tree types, dependencies, and what reading and writing changes for the adapters for JSON, YAML, TOML, and XML.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The six adapters behave the same for objects, lists, text, and booleans built in memory. They differ in what
+        the format library makes of a file and in what it writes back.</p>
+    <chapter title="Classes and dependencies" id="classes">
+        <p>Each adapter has a shared <code>INSTANCE</code>. Its data type is the type of the tree that you put into a
+            <code>Dynamic</code>.</p>
+        <table>
+            <tr><td>Adapter</td><td>Data type</td><td>Library to add</td><td>Mapper class</td></tr>
+            <tr><td><code>GsonOps</code></td><td><code>JsonElement</code></td><td><code>gson</code></td><td>none</td></tr>
+            <tr><td><code>JacksonJsonOps</code></td><td><code>JsonNode</code></td><td><code>jackson-databind</code></td><td><code>ObjectMapper</code></td></tr>
+            <tr><td><code>JacksonYamlOps</code></td><td><code>JsonNode</code></td><td><code>jackson-dataformat-yaml</code></td><td><code>YAMLMapper</code></td></tr>
+            <tr><td><code>JacksonTomlOps</code></td><td><code>JsonNode</code></td><td><code>jackson-dataformat-toml</code></td><td><code>TomlMapper</code></td></tr>
+            <tr><td><code>JacksonXmlOps</code></td><td><code>JsonNode</code></td><td><code>jackson-dataformat-xml</code></td><td><code>XmlMapper</code></td></tr>
+            <tr><td><code>SnakeYamlOps</code></td><td><code>Object</code></td><td><code>snakeyaml</code></td><td>none</td></tr>
+        </table>
+        <p>Pass your own mapper to the constructor, for example <code>new JacksonYamlOps(mapper)</code>, and get it back
+            with <code>mapper()</code>. It matters only where you read and write text. The four Jackson adapters share
+            one data type, so the compiler does not notice if you mix them.</p>
+    </chapter>
+    <chapter title="What reading a file changes" id="reading">
+        <p>The table shows what a fix sees with the default settings of each library.</p>
+        <table>
+            <tr><td>Adapter</td><td><code>14</code></td><td><code>1.10</code></td><td>A date</td><td><code>null</code></td></tr>
+            <tr><td><code>GsonOps</code></td><td>number</td><td>number, digits kept</td><td>text</td><td>kept</td></tr>
+            <tr><td><code>JacksonJsonOps</code></td><td>number</td><td>1.1 as <code>double</code></td><td>text</td><td>kept</td></tr>
+            <tr><td><code>JacksonYamlOps</code></td><td>number</td><td>1.1 as <code>double</code></td><td>text</td><td>kept</td></tr>
+            <tr><td><code>JacksonTomlOps</code></td><td>number</td><td>decimal, all digits</td><td>text</td><td>not in TOML</td></tr>
+            <tr><td><code>JacksonXmlOps</code></td><td>text</td><td>text</td><td>text</td><td>empty text</td></tr>
+            <tr><td><code>SnakeYamlOps</code></td><td>number</td><td>1.1 as <code>double</code></td><td>date value</td><td>kept after <code>wrap</code></td></tr>
+        </table>
+        <p>For JSON, dates are always text. For YAML and TOML, the column is about a date without quotes. SnakeYAML
+            turns it into a Java <code>Date</code>, so it can come back in another form.</p>
+    </chapter>
+    <chapter title="What the parser does with unusual files" id="unusual-files">
+        <p>These cases do not depend on your fixes. They decide whether a file reaches them at all.</p>
+        <table>
+            <tr><td>Adapter</td><td>Same name twice</td><td>Empty file</td><td>Comments</td></tr>
+            <tr><td><code>GsonOps</code></td><td>last value</td><td>JSON <code>null</code></td><td>accepted</td></tr>
+            <tr><td><code>JacksonJsonOps</code></td><td>last value</td><td>missing node</td><td>exception</td></tr>
+            <tr><td><code>JacksonYamlOps</code></td><td>last value</td><td>missing node</td><td>accepted</td></tr>
+            <tr><td><code>JacksonTomlOps</code></td><td>exception</td><td>empty object</td><td>accepted</td></tr>
+            <tr><td><code>JacksonXmlOps</code></td><td>a list</td><td>exception</td><td>accepted</td></tr>
+            <tr><td><code>SnakeYamlOps</code></td><td>last value</td><td>Java <code>null</code></td><td>accepted</td></tr>
+        </table>
+        <p>If a YAML file holds several documents, SnakeYAML throws an exception, and Jackson reads the first one only. How
+            large or deep a file can be is part of <a href="migrate-untrusted-data.topic">migrating data you do not
+            trust</a>.</p>
+    </chapter>
+    <chapter title="What is lost when you save" id="saving">
+        <p>Comments, blank lines, and the original quoting are lost in every format. The following losses come on top.</p>
+        <table>
+            <tr><td>Adapter</td><td>Lost or changed</td><td>How to avoid it</td></tr>
+            <tr><td><code>GsonOps</code></td><td>Fields with <code>null</code></td><td><code>serializeNulls</code></td></tr>
+            <tr><td><code>JacksonJsonOps</code></td><td>Digits of long decimals</td><td>mapper with <code>BigDecimal</code></td></tr>
+            <tr><td><code>JacksonYamlOps</code></td><td>Values behind aliases, further documents, spelling such as <code>yes</code></td><td>aliases: use SnakeYAML</td></tr>
+            <tr><td><code>JacksonTomlOps</code></td><td>Date type, table layout, <code>null</code></td><td>not possible</td></tr>
+            <tr><td><code>JacksonXmlOps</code></td><td>Attributes, root name, namespaces, empty lists, order</td><td>root name: <code>withRootName</code></td></tr>
+            <tr><td><code>SnakeYamlOps</code></td><td>Spelling such as <code>yes</code>, <code>12:30</code>, or a date</td><td>quotes in the file</td></tr>
+        </table>
+        <p>Both YAML adapters shorten long decimals as well. For Jackson, <a href="migrate-json-with-jackson.topic"
+            anchor="own-mapper">a mapper with exact decimals</a> prevents it; with SnakeYAML, only quotes do. SnakeYAML writes an alias as a copy of its value, so the value itself
+            is safe.</p>
+        <p>XML elements with text beside an attribute or a child element are not supported. <a
+            href="migrate-xml.topic">Search your XML files for them</a> before the first migration.</p>
+    </chapter>
+    <chapter title="What tests notice" id="tests">
+        <p>Two pieces of data are equal if their trees are equal. Gson compares numbers from a file as
+            <code>double</code>. Jackson and
+            SnakeYAML also compare the Java type of the number.</p>
+        <p>With Jackson, an expected <code>int</code> 5 is therefore not equal to a <code>long</code> 5, although both
+            print as <code>5</code>. Create the expected value with the same method as the fix, for example
+            <code>createInt</code>. With Gson, a test does not notice that <code>1</code> became <code>1.0</code>,
+            or that a long ID from a file lost its last digit. Compare the text if that matters.</p>
+    </chapter>
+    <chapter title="Methods all adapters share" id="shared">
+        <p>All adapters implement <a
+            href="%api%/de/splatgames/aether/datafixers/api/dynamic/DynamicOps.html"><code>DynamicOps</code></a>. A
+            change returns a new tree. <a href="dynamic-operations.topic">Dynamic operations</a> lists what each method
+            does with a missing field or a value of another type.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="support-another-format.topic"/>
+        </category>
+    </seealso>
+</topic>

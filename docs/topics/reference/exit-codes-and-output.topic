@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="exit-codes-and-output" title="Exit codes and output">
+    <link-summary id="summary">Exit codes of the command-line tool, what goes to standard output and standard error, and the shape of its reports.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Scripts can rely on three exit codes. They mean the same for every command.</p>
+    <table>
+        <tr><td>Code</td><td>Meaning</td></tr>
+        <tr><td>0</td><td>Success; for <code>validate</code>, no file needs a migration</td></tr>
+        <tr><td>1</td><td>At least one error: an unreadable file, a failed fix, an unknown name, or a wrong command
+            line</td></tr>
+        <tr><td>2</td><td>Only <code>validate</code>: no errors, but at least one file needs a migration</td></tr>
+    </table>
+    <p>With several files, <code>migrate</code> goes on after an error and still ends with 1. The files without an error
+        are migrated.</p>
+    <chapter title="Output streams" id="streams">
+        <p>Migrated data and check results go to standard output, everything about the run goes to standard error. You can
+            redirect one without the other.</p>
+        <table>
+            <tr><td>Output</td><td>Stream</td></tr>
+            <tr><td>Data of a single file without <code>-o</code></td><td>Standard output</td></tr>
+            <tr><td>Lines and summary of <code>validate</code></td><td>Standard output</td></tr>
+            <tr><td>Text of <code>info</code> and <code>help</code></td><td>Standard output</td></tr>
+            <tr><td>Reports of <code>migrate</code></td><td>Standard error, or the file from
+                <code>--report-file</code></td></tr>
+            <tr><td>Errors and summary of <code>migrate</code></td><td>Standard error</td></tr>
+            <tr><td>Log messages</td><td>Standard error</td></tr>
+        </table>
+        <p>Each command that loads a <tooltip term="bootstrap">bootstrap</tooltip> class logs one warning about it. To see
+            only errors in the log, add this option between <code>java</code> and <code>-cp</code>, in the start script or in
+            your own command:</p>
+        <code-block lang="plain text">-Dorg.slf4j.simpleLogger.defaultLogLevel=error</code-block>
+    </chapter>
+    <chapter title="Lines of validate" id="validate-lines">
+        <p>The result of each file starts a new line, in the order of the command line. After an empty line follows the
+            summary:</p>
+        <code-block lang="plain text">MIGRATE: anna.json (v2 -> v4)
+OK: dora.json (v4)
+ERROR: ben.json - Version field not found: version
+
+Summary: 1 up-to-date, 1 need migration, 1 errors</code-block>
+        <p>The message of a parser can continue on further lines. A script that filters the output must look for
+            <code>OK:</code>, <code>MIGRATE:</code>, and <code>ERROR:</code> at the start of a line.</p>
+    </chapter>
+    <chapter title="Summary of migrate" id="migrate-summary">
+        <p>The summary appears for two or more files, and for a single one with <code>-v</code>:</p>
+        <code-block lang="plain text">Error processing users/ben.json: Version field not found: version
+Completed: 2 migrated, 1 skipped, 1 errors</code-block>
+        <p>A skipped file already has the target version or a later one. In place, it is not touched. Otherwise, its
+            content goes unchanged to the output.</p>
+    </chapter>
+    <chapter title="Names of backups" id="backup-names">
+        <p>A backup stands next to the file. Its name is the file name, <code>.bak.</code>, and the time in coordinated universal time (UTC), for example
+            <path>anna.json.bak.20261224T193126Z</path>. The tool never deletes backups.</p>
+    </chapter>
+    <chapter title="Reports" id="reports">
+        <p>With <code>--report</code>, the text form has one line per migrated file. Skipped files and files with an error have
+            none.</p>
+        <code-block lang="plain text">Migration: anna.json [settings] v2 -> v4 (182ms)</code-block>
+        <p>With <code>--report-format json</code>, each file gives one object:</p>
+        <code-block lang="json" src="samples/cli/report.json"/>
+        <p>With <code>--diagnostics</code>, the object also holds the fixes, their rules, and the fields that the rules work on:</p>
+        <code-block lang="json" collapsible="true" collapsed-title="Diagnostics of one file"
+                    src="samples/cli/diagnostics.json"/>
+        <p>A field operation is what the rule is made to do, even if the file does not have the field. For the same reason,
+            <code>matched</code> can be true although no field changed. The <code>type</code> is <code>RENAME</code>,
+            <code>REMOVE</code>, <code>ADD</code>, <code>TRANSFORM</code>, <code>SET</code>, <code>MOVE</code>,
+            <code>COPY</code>, <code>GROUP</code>, <code>FLATTEN</code>, or <code>CONDITIONAL</code>.</p>
+        <p>The keys <code>target</code> and <code>description</code> of a field operation are left out if they have no value. <code>warnings</code> lists
+            the messages that a fix passed to <code>context.warn</code>.
+            Several files give several objects in a row, not an array. With both options, all reports come first
+            and all diagnostics after them.</p>
+        <p>The file from <code>--report-file</code> is replaced if you use <code>--report</code>. With
+            <code>--diagnostics</code> alone, new output is added at its end. If no file was migrated, the file is not written, and an older one
+            stays.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="check-files-in-a-pipeline.topic">Check data files in a build pipeline</a>
+            <a href="command-line-problems-and-fixes.topic">Command-line problems and fixes</a>
+        </category>
+        <category ref="reference">
+            <a href="command-line-options.topic">Command-line options</a>
+        </category>
+    </seealso>
+</topic>

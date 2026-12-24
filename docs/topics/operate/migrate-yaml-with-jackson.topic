@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-yaml-with-jackson" title="Migrate YAML with Jackson">
+    <link-summary id="summary">Migrate YAML files with the Jackson YAML mapper, keep decimals exact, and find files that Jackson cannot keep.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Read the file with a <code>YAMLMapper</code>, wrap the node with <code>JacksonYamlOps</code>, and write it with the
+        same mapper. Do not use it for files with aliases or several documents: Jackson loses that content.</p>
+    <p>The default mapper writes a <code>---</code> line, puts text in quotes, and drops comments:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="yaml" src="samples/formats/jackson-yaml-before.yml"/>
+        <code-block lang="yaml" src="samples/formats/jackson-yaml-after.yml"/>
+    </compare>
+    <chapter title="Add the YAML module of Jackson" id="add-the-module">
+        <p>The module brings <code>jackson-databind</code> with it. Use one version for all Jackson modules.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>com.fasterxml.jackson.dataformat</groupId>
+    <artifactId>jackson-dataformat-yaml</artifactId>
+    <version>%jackson%</version>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false">implementation(
+    "com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:%jackson%"
+)</code-block>
+            </tab>
+        </tabs>
+    </chapter>
+    <chapter title="Read, migrate, and write" id="read-migrate-write">
+        <p>The mapper of <code>JacksonYamlOps.INSTANCE</code> reads and writes the text. Your
+            <a href="register-schemas-and-fixes.topic">registered fixes</a> are in the fixer:</p>
+        <code-block lang="java" src="regions/howto-format-jackson-yaml.java"/>
+        <p>Rules need the same adapter, as in
+            <code>Rules.renameField(JacksonYamlOps.INSTANCE, "colorScheme", "theme")</code>. A rule made with
+            <code>GsonOps</code> returns Gson data, and the mapper fails when it writes that.</p>
+        <p>The type name and both versions are examples. If the name is not the one of your registration, the data
+            comes back unchanged. The first version is the one of the file, the second the current one.</p>
+        <p>A value of <code>null</code> needs no special care here. Jackson has its own node for it.</p>
+    </chapter>
+    <chapter title="Read and store the version" id="version">
+        <p>Without the new number in the file, the next start migrates the data again. Keep
+            <a href="where-the-version-lives.topic">a version field in the file</a>, and update it after the fixes:</p>
+        <code-block lang="java" src="regions/howto-formats-jackson-yaml-version.java"/>
+        <p>The method expects the field. If it is missing, <code>parseInt</code> throws a
+            <code>NumberFormatException</code>, and you need <a href="start-with-existing-data.topic">a rule for files without a version</a>.</p>
+    </chapter>
+    <chapter title="Quote values that must stay text" id="unquoted-values">
+        <p>Values without quotes are saved as Jackson understood them, also in fields that no fix touches:</p>
+        <table>
+            <tr><td>In the file</td><td>After saving</td><td>Reason</td></tr>
+            <tr><td><code>yes</code></td><td><code>true</code></td><td>It is a boolean.</td></tr>
+            <tr><td><code>1.10</code></td><td><code>1.1</code></td><td>It is a decimal, and long ones lose digits.</td></tr>
+            <tr><td><code>01234</code></td><td><code>668</code></td><td>A leading zero means base 8.</td></tr>
+        </table>
+        <p>Put version numbers, IDs, and other such text in quotes before the first migration. Text in quotes comes
+            back unchanged.</p>
+    </chapter>
+    <chapter title="Keep decimals and drop the marker" id="exact-decimals">
+        <p>If the digits of decimals matter, or the <code>---</code> line disturbs, create your own mapper and build the
+            ops from it:</p>
+        <code-block lang="java" src="regions/howto-formats-jackson-yaml-mapper.java"/>
+        <p>In <code>migrate</code>, use <code>OPS</code> in place of <code>JacksonYamlOps.INSTANCE</code>, and
+            <code>MAPPER</code> in place of its mapper. The number <code>1.10</code> then keeps its zero:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="yaml" src="samples/howto/formats/plain-yaml-before.yml"/>
+        <code-block lang="yaml" src="samples/howto/formats/plain-yaml-after.yml"/>
+    </compare>
+        <p>Leave the quotes around text as they are. They protect the commit <code>12e4567</code>, and also text such as
+            <code>0x1F</code> or <code>1_000</code>, from being read as a number. SnakeYAML reads the quoted values as text
+            too.</p>
+    </chapter>
+    <chapter title="Find files that Jackson cannot keep" id="aliases">
+        <p>An anchor gives a value a name, and an alias repeats the value. In a Jackson tree, the alias is the name as
+            text. After saving, the font settings of <code>printFont</code> are gone:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="yaml" src="samples/howto/formats/jackson-yaml-alias-before.yml"/>
+        <code-block lang="yaml" src="samples/howto/formats/jackson-yaml-alias-after.yml"/>
+    </compare>
+        <warning><p>Jackson reports no error for an alias, and saving destroys the value. Migrate files that people write
+            by hand with <a href="migrate-yaml-with-snakeyaml.topic">SnakeYAML</a>.</p></warning>
+        <p>Search your files for <code>&amp;</code> and <code>*</code> at the start of a value before you decide. Files that
+            your application wrote with Jackson from a tree have none.</p>
+        <p>Search for a second <code>---</code> line as well. Jackson reads only the first document of a file, and the
+            others are missing after saving.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Read the new text with your application and compare it with the old data.</p>
+        <p>For an empty file, Jackson returns a node for which <code>isMissingNode()</code> is <code>true</code>. Check
+            that before you migrate, and <a href="migrate-on-load.topic" anchor="when-loading-fails">leave such a file
+            as it is</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-on-load.topic"/>
+            <a href="test-old-files.topic"/>
+        </category>
+    </seealso>
+</topic>

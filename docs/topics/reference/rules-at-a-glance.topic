@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="rules-at-a-glance" title="Rules at a glance">
+    <link-summary id="summary">What every rule does to a field that is missing, to a target that already exists, and to a value of another type.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Look up what a <tooltip term="rule">rule</tooltip> does with data that is not as you expect. A call names the
+        <tooltip term="ops">ops</tooltip> of your data first, then the fields:
+        <code>Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme")</code>.</p>
+    <chapter title="Top-level fields" id="top-level-fields">
+        <p>These methods of
+            <a href="%api%/de/splatgames/aether/datafixers/api/rewrite/Rules.html"><code>Rules</code></a> take field names.
+            They look only at the top level of the data.</p>
+        <table>
+            <tr><td>Rule</td><td>Result</td>
+                <td>Field is missing</td><td>Target exists</td></tr>
+            <tr><td><a href="rename-a-field.topic"><code>renameField</code></a></td><td>The value moves to the new name</td>
+                <td>No change</td><td>One value is lost</td></tr>
+            <tr><td><a href="rename-many-fields.topic"><code>renameFields</code></a></td><td>Several renames, in the order of the map</td>
+                <td>That rename is skipped</td><td>One value is lost</td></tr>
+            <tr><td><a href="remove-a-field.topic"><code>removeField</code></a></td><td>The field is gone</td>
+                <td>No change</td><td>-</td></tr>
+            <tr><td><code>removeFields</code></td><td>All named fields are gone</td>
+                <td>That field is skipped</td><td>-</td></tr>
+            <tr><td><a href="add-a-field.topic"><code>addField</code></a></td><td>The field with your value</td>
+                <td>Added</td><td>Existing value stays, <code>null</code> too</td></tr>
+            <tr><td><code>setField</code></td><td>The field with your value</td>
+                <td>Added</td><td>Overwritten</td></tr>
+            <tr><td><a href="transform-a-value.topic"><code>transformField</code></a></td><td>What your function returns</td>
+                <td>No change, function not called</td><td>-</td></tr>
+            <tr><td><a href="group-and-flatten-fields.topic"><code>groupFields</code></a></td><td>The fields sit in a new object</td>
+                <td>That field is left out</td><td>One value is lost</td></tr>
+            <tr><td><code>flattenField</code></td><td>The fields of the object move to the top level</td>
+                <td>No change</td><td>Overwritten by the nested value</td></tr>
+        </table>
+        <p>The type of the value does not matter. <code>transformField</code> hands your function whatever it finds, also a
+            text where you expect a number. Only <code>flattenField</code> looks at the type: it changes nothing if the value
+            is no object.</p>
+        <p>A field with the value <code>null</code> counts as present in every rule. If none of the fields for
+            <code>groupFields</code> exists, nothing changes.</p>
+        <p>A renamed, moved, or grouped field stands at the end of its object, unless it replaces a field. In <code>renameFields</code>, a later
+            rename sees the result of an earlier one, so pass a <code>LinkedHashMap</code> if the order matters.</p>
+    </chapter>
+    <chapter title="Fields inside objects" id="nested-fields">
+        <p>These rules take a path with dots, such as <code>window.width</code>.</p>
+        <table>
+            <tr><td>Rule</td><td>Result</td><td>Field or parent is missing</td><td>Target exists</td></tr>
+            <tr><td><a href="change-nested-data.topic"><code>renameFieldAt</code></a></td><td>New name inside the same object</td><td>No change</td>
+                <td>One value is lost</td></tr>
+            <tr><td><code>removeFieldAt</code></td><td>The field is gone, its object stays</td><td>No change</td>
+                <td>-</td></tr>
+            <tr><td><code>addFieldAt</code></td><td>The field with your value</td>
+                <td>Added, parents are created</td><td>Existing value stays</td></tr>
+            <tr><td><code>transformFieldAt</code></td><td>What your function returns</td>
+                <td>No change, function not called</td><td>-</td></tr>
+            <tr><td><a href="move-a-field.topic"><code>moveField</code></a></td><td>The value at the new path</td>
+                <td>No change; missing parents of the target are created</td><td>Overwritten</td></tr>
+            <tr><td><code>copyField</code></td><td>The value at both paths</td>
+                <td>No change; missing parents of the target are created</td><td>Overwritten</td></tr>
+            <tr><td><code>updateAt</code></td><td>What your function returns, at a <tooltip term="finder">finder</tooltip></td>
+                <td>No change, function not called</td><td>-</td></tr>
+        </table>
+        <p>The last name in <code>renameFieldAt</code> is a name, not a path. <code>moveField</code> and
+            <code>copyField</code> take a path at both ends.</p>
+        <p>A number in a path is an index if the data has a list there, and a field name if it has an object.
+            <code>recent.0.file</code> means the first entry. No path reaches all entries of a list. For that, see how to
+            <a href="change-every-list-entry.topic">change every entry of a list</a>.</p>
+        <p>If a parent is a text, a number, or a list, it is never replaced by an object. A field name with a dot in it
+            cannot be reached by a path.</p>
+    </chapter>
+    <chapter title="When the target exists" id="target-exists">
+        <p>In these tables, "overwritten" means that the value that arrives takes the place, and the value stored there
+            is lost. With "one value is lost", you cannot count on either of the two. A name that no old file uses is
+            always safe.</p>
+        <p>If old files can have both names, decide in the fix
+            <a href="rename-a-field.topic" anchor="both-names">which of the two values wins</a>. For a path into an object,
+            see how to <a href="move-a-field.topic" anchor="keep-existing">keep the value at the new path</a>.</p>
+    </chapter>
+    <chapter title="Whole data and several changes" id="whole-data">
+        <p><code>dynamicTransform</code> hands the whole data to your function and takes what it returns.
+            <code>batch</code> collects several small changes in one rule. They run in the order in which you write them, and
+            a later one sees the result of an earlier one.</p>
+        <table>
+            <tr><td>Change in <code>batch</code></td><td>Field is missing</td><td>Field or target exists</td></tr>
+            <tr><td><code>rename</code></td><td>No change</td><td>One value is lost</td></tr>
+            <tr><td><code>remove</code></td><td>No change</td><td>Removed</td></tr>
+            <tr><td><code>transform</code></td><td>No change</td><td>What your function returns</td></tr>
+            <tr><td><code>set</code>, <code>setStatic</code></td><td>Added</td><td>Overwritten</td></tr>
+            <tr><td><code>addIfMissing</code>, <code>addIfMissingStatic</code></td><td>Added</td>
+                <td>Existing value stays</td></tr>
+        </table>
+        <p>The functions of <code>set</code> and <code>addIfMissing</code> receive the whole object. The two methods with
+            <code>Static</code> in the name take a fixed value.</p>
+        <p>No function that you pass to a rule can return <code>null</code>: the fix then fails. <code>get</code> returns
+            <code>null</code> for a missing field, so check its result before you return it.</p>
+    </chapter>
+    <chapter title="Conditions" id="conditions">
+        <p>If the condition is false, the data stays unchanged, and other rules in the same <code>seq</code> still
+            apply. The first three rules exist with an inner rule and with a function.</p>
+        <table>
+            <tr><td>Rule</td><td>Applies if</td><td>Field is missing</td></tr>
+            <tr><td><code>ifFieldExists</code></td><td>The field is there, <code>null</code> too</td>
+                <td>No change</td></tr>
+            <tr><td><code>ifFieldMissing</code></td><td>The field is not there</td><td>Applies</td></tr>
+            <tr><td><code>ifFieldEquals</code></td><td>The field has this text, number, or boolean</td>
+                <td>No change</td></tr>
+            <tr><td><code>conditionalTransform</code></td><td>Your predicate accepts the data</td>
+                <td>Your predicate decides</td></tr>
+        </table>
+        <p>The first three look at top-level fields only. <code>ifFieldEquals</code> compares numbers by value:
+            <code>5</code> equals <code>5.0</code>. The text <code>"5"</code> is not the number <code>5</code>.
+            XML data holds only texts, so compare with <code>"5"</code> there.</p>
+    </chapter>
+    <chapter title="Combinations" id="combinations">
+        <p>Every rule either matches or does not. A field rule matches even if its field is missing. A rule for one type
+            does not match any other type.</p>
+        <table>
+            <tr><td>Rule</td><td>Result</td><td>An inner rule does not match</td></tr>
+            <tr><td><code>seq</code></td><td>All rules, one after another</td>
+                <td>All changes are dropped, no match</td></tr>
+            <tr><td><code>seqAll</code></td><td>All rules that match</td><td>That rule is skipped</td></tr>
+            <tr><td><code>choice</code></td><td>The first rule that matches</td>
+                <td>The next one is tried; no match if none is left</td></tr>
+            <tr><td><code>tryOnce</code></td><td>The inner rule</td><td>No change, counts as a match</td></tr>
+            <tr><td><code>checkOnce</code></td><td>The inner rule</td><td>No match</td></tr>
+            <tr><td><code>log</code></td><td>Prints a message, then the inner rule</td><td>No match</td></tr>
+            <tr><td><code>noop</code></td><td>No change</td><td>-</td></tr>
+        </table>
+        <p>If the outermost rule of a fix does not match, the data passes unchanged and no exception is thrown.
+            <code>choice</code> between field rules always takes the first one, because a missing field is a match.
+            <a href="how-rules-work.topic">How rules work</a> explains the reason.</p>
+        <p><code>log</code> prints to the standard output unless you pass your own function for the message.</p>
+    </chapter>
+    <chapter title="Rules for one type" id="rules-for-one-type">
+        <p>These rules apply only to data of the type you pass. For any other type they do not match, so
+            <code>seq</code> drops all its changes. Most of them belong to
+            <a href="%api%/de/splatgames/aether/datafixers/api/fix/Fixes.html"><code>Fixes</code></a>.</p>
+        <table>
+            <tr><td>Rule</td><td>Result</td></tr>
+            <tr><td><code>Rules.ifType</code></td><td>The inner rule</td></tr>
+            <tr><td><code>Rules.transformType</code></td><td>What your function returns for the value</td></tr>
+            <tr><td><code>Fixes.renameField</code>, <code>removeField</code>, <code>transformField</code></td>
+                <td>As in <code>Rules</code></td></tr>
+            <tr><td><code>Fixes.addField</code></td>
+                <td>Adds a missing field; the default is a Java value with its type</td></tr>
+            <tr><td><code>Fixes.fixTypeEverywhere</code></td><td>What your function returns for the whole data</td></tr>
+            <tr><td><code>Fixes.fixChoice</code></td>
+                <td>Runs the function for the value of a tag field, such as <code>kind</code></td></tr>
+            <tr><td><code>Fixes.renameChoice</code></td><td>Replaces one value of the tag field</td></tr>
+        </table>
+        <p>If the tag field is missing or has a value you did not name, <code>fixChoice</code> and
+            <code>renameChoice</code> change nothing and still match. If the tag is no text, they do not match.</p>
+        <p>Two more methods of <code>Fixes</code> work for every type. <code>composite</code> is <code>seqAll</code> with a
+            name. <code>conditional</code> does not match if its condition is false, unlike the conditions in
+            <code>Rules</code>. <code>fixTypeEverywhereTyped</code> and <code>walkRecursive</code> work on typed Java
+            values and are left out here.</p>
+    </chapter>
+    <chapter title="Rules that sound as if they visit everything" id="traversals">
+        <p><code>all</code>, <code>one</code>, <code>everywhere</code>, <code>topDown</code>, and <code>bottomUp</code>
+            follow types, not the objects in the data. A fix hands its rule the whole data as one value, whatever the schema
+            declares. So none of them reaches a nested field:</p>
+        <table>
+            <tr><td>Rule</td><td>Effect in a fix</td></tr>
+            <tr><td><code>everywhere</code>, <code>topDown</code>, <code>bottomUp</code></td>
+                <td>The inner rule runs once, for the whole data</td></tr>
+            <tr><td><code>all</code></td><td>No change, counts as a match</td></tr>
+            <tr><td><code>one</code></td><td>No match</td></tr>
+        </table>
+        <p>To reach a nested field, name its path with <code>renameFieldAt</code> or another rule that ends in
+            <code>At</code>. For all entries of a list or all values of an object, give <code>transformField</code> a
+            function that visits them. <a href="how-rules-work.topic" anchor="depth">A rule looks at one level</a> shows an
+            example.</p>
+        <p>These rules also take the ops as the first argument. The forms without it are deprecated.</p>
+    </chapter>
+    <chapter title="The ops decide the format of the result" id="format">
+        <p>With <code>GsonOps.INSTANCE</code>, a rule returns Gson data, whatever it receives. Use the ops of the data you
+            load, as explained in <a href="choose-a-data-format.topic">Choose a data format</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="combine-rules.topic">Combine several rules</a>
+            <a href="write-your-own-rule.topic">Write your own rule</a>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,14 @@
+term	type
+bootstrap	api.bootstrap.DataFixerBootstrap
+codec	api.codec.Codec
+data version	api.DataVersion
+dynamic	api.dynamic.Dynamic
+finder	api.optic.Finder
+fix	api.fix.DataFix
+fixer	api.fix.DataFixer
+migration	api.fix.DataFixer
+ops	api.dynamic.DynamicOps
+optic	api.optic.Optic
+rule	api.rewrite.TypeRewriteRule
+schema	api.schema.Schema
+type reference	api.TypeReference
