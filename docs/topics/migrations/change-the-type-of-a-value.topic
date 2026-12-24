@@ -19,14 +19,14 @@
         <code>large</code> would stop the migration with an exception.</p>
     <p>To use the fix, <a href="register-schemas-and-fixes.topic">add it to your bootstrap</a>, together with a schema for
         versions 1 and 2, and make 2 the current version.</p>
-    <chapter title="Read one type, create the other" id="read-and-create">
+    <chapter title="From string to number and other directions" id="read-and-create">
         <p>Each direction needs a method that reads and a method that creates. The reading method returns the value or an
             error. <code>result()</code> turns that into an <code>Optional</code>, which is empty for an error.</p>
         <table>
             <tr><td>Change</td><td>Read with</td><td>Create with</td></tr>
-            <tr><td>Text to number</td><td><code>asString</code></td><td><code>createInt</code></td></tr>
-            <tr><td>Text to boolean</td><td><code>asString</code></td><td><code>createBoolean</code></td></tr>
-            <tr><td>Number to text</td><td><code>asNumber</code></td><td><code>createString</code></td></tr>
+            <tr><td>String to number</td><td><code>asString</code></td><td><code>createInt</code></td></tr>
+            <tr><td>String to boolean</td><td><code>asString</code></td><td><code>createBoolean</code></td></tr>
+            <tr><td>Number to string</td><td><code>asNumber</code></td><td><code>createString</code></td></tr>
             <tr><td>Number to boolean</td><td><code>asInt</code></td><td><code>createBoolean</code></td></tr>
         </table>
         <p>These methods do not convert text. For example, <code>asInt</code> on the text <code>"14"</code> gives
