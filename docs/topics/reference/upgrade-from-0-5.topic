@@ -9,34 +9,53 @@
         rest, for most projects a single import. Your data files and data versions stay as they are.</p>
     <procedure title="Upgrade a project" id="upgrade-a-project">
         <step><p>With 0.5, migrate one old file of every data version and save the results.</p></step>
-        <step><p>Read the tables of silent changes, and mark the rows that your fixes, scripts, or dashboards use.</p></step>
+        <step><p>In the tables of silent changes, mark the rows that concern you.</p></step>
         <step><p>Change the imports of the moved classes. The new names work in 0.5 too.</p></step>
-        <step><p>Set the version of all Datafixers modules to %version%, and compile.</p></step>
+        <step><p>Set all Datafixers modules to version %version%, and compile.</p></step>
         <step><p>Correct the remaining errors. They come from <code>fixTypeEverywhere</code> or from your own
             extensions.</p></step>
         <step><p>With Spring Boot, delete the properties that are gone.</p></step>
         <step><p>If scripts call the command-line tool, adapt them.</p></step>
-        <step><p>Migrate the saved files again and compare. Look up every difference in the tables. If it is not there, treat
-            it as a mistake.</p></step>
+        <step><p>Migrate the same old files again and compare. A difference is a mistake if it is in no table and
+            does not come from <code>fixTypeEverywhere</code>.</p></step>
     </procedure>
     <chapter title="Migrated data that changed silently" id="behavior">
         <p>Your code still compiles, but the same old file can give another result:</p>
         <table>
             <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
-            <tr><td><code>INT</code>, <code>LONG</code>, <code>SHORT</code>, <code>BYTE</code> codecs</td>
-                <td>3.9 became 3, a number too large became another one</td><td>Both are an error</td></tr>
             <tr><td>Rules that write a field</td><td>Replaced a list or a text by an object</td>
                 <td>Never replace it</td></tr>
             <tr><td>Rules that write to an index in a path</td><td>Replaced the list by an object</td>
                 <td>Change that entry</td></tr>
-            <tr><td><code>removeFieldAt</code>, index at the end</td><td>Changed nothing</td>
-                <td>Removes the entry</td></tr>
+            <tr><td><code>removeFieldAt</code>, <code>moveField</code> on a list entry</td><td>Left the entry in the list</td>
+                <td>Take it out</td></tr>
+            <tr><td>Field name of digits in a path</td><td>Was not found</td><td>Is found</td></tr>
             <tr><td><code>groupFields</code> without any of the fields</td><td>Wrote an empty object</td>
                 <td>Changes nothing</td></tr>
             <tr><td><code>ifFieldEquals</code> with <code>5</code></td><td>Accepted 5.7</td><td>Accepts 5 and 5.0</td></tr>
-            <tr><td>Gson data converted to another format</td><td>5 became 5.0</td><td>5 stays 5</td></tr>
-            <tr><td>Dates and binary values, converted</td><td>Became <code>null</code></td><td>Become texts</td></tr>
+            <tr><td>Gson data converted to another format</td><td>5 became 5.0, long numbers lost digits</td>
+                <td>Numbers keep their value</td></tr>
+            <tr><td>YAML dates and binary values, converted</td><td>Became <code>null</code></td><td>Become texts</td></tr>
+            <tr><td>YAML sets, converted</td><td>Became <code>null</code></td><td>Become lists</td></tr>
             <tr><td><code>null</code> in TOML</td><td>Became an empty text</td><td>The field is left out</td></tr>
+            <tr><td>2.0 in TOML</td><td>Became 2</td><td>Stays 2.0</td></tr>
+        </table>
+        <p>If you read or write data with codecs, types, or finders, compare these as well:</p>
+        <table>
+            <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td><code>INT</code>, <code>LONG</code>, <code>SHORT</code>, <code>BYTE</code> codecs</td>
+                <td>3.9 became 3, a number too large became another one</td><td>Both are an error</td></tr>
+            <tr><td><code>floatRange</code>, <code>doubleRange</code></td><td>Accepted NaN</td><td>NaN is an error</td></tr>
+            <tr><td>Record with only optional fields</td><td>Read a text as a record of defaults</td>
+                <td>That is an error</td></tr>
+            <tr><td><code>Codecs.pair</code> of two single values</td><td>Lost the first one</td>
+                <td>Writing is an error</td></tr>
+            <tr><td>Fields joined with <code>DSL.and</code></td><td>Only the last one was written</td>
+                <td>All are written</td></tr>
+            <tr><td>Tagged choice with a changed tag</td><td>Wrote the old tag</td><td>Writes the new one</td></tr>
+            <tr><td><code>everywhere</code> on a <code>Type.named</code></td><td>Ran the rule twice</td>
+                <td>Runs it once</td></tr>
+            <tr><td><code>Finder.set</code></td><td>Replaced a text by an object</td><td>Never replaces it</td></tr>
         </table>
         <p>Files that 0.5 already migrated and saved stay as they are. To correct them, write
             <a href="rules-for-released-fixes.topic">a new fix with a new version</a>.</p>
@@ -52,6 +71,8 @@
                 <td>Standard error output</td></tr>
             <tr><td>Record whose constructor throws</td><td><code>decode</code> passed that exception on</td>
                 <td><code>DecodeException</code></td></tr>
+            <tr><td>Chained errors of <code>DataResult</code></td><td>In one line, after a semicolon</td>
+                <td>In a new line, after <code>caused by:</code></td></tr>
             <tr><td>Printed exceptions</td><td>Started with the package</td>
                 <td>Start with <code>FixException</code></td></tr>
             <tr><td>Fixes that do not cover the whole way</td><td>No message</td><td>A warning</td></tr>
@@ -130,13 +151,15 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
             <code>default-current-version</code>, and <code>domains.NAME.current-version</code>. The groups
             <code>actuator</code> and <code>metrics</code>, <code>default-format</code>, and the entries <code>primary</code>
             and <code>description</code> of a domain are gone. They had no effect in 0.5.</p>
-        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code> and the
-            beans of the type <code>DynamicOps</code> without a concrete class no longer exist.</p>
-        <p>Two values in dashboards and alerts changed:</p>
+        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code>
+            no longer exists.</p>
+        <p>Dashboards and alerts can show other values:</p>
         <table>
             <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
             <tr><td>Meter tag <code>error_type</code></td><td><code>FixException</code></td>
                 <td><code>fix_error</code></td></tr>
+            <tr><td>Meter <code>.version.span</code></td><td>Only successful migrations</td>
+                <td>Failed ones too</td></tr>
             <tr><td>Endpoint, <code>status</code> of a failing domain</td><td><code>DOWN: MESSAGE</code></td>
                 <td><code>DOWN</code>, message in <code>error</code></td></tr>
         </table>
@@ -144,7 +167,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
             <a href="actuator-and-metrics-output.topic">Actuator and metrics output</a>.</p>
     </chapter>
     <chapter title="Scripts that call the command-line tool" id="scripts">
-        <p>If a script adds the version to the file after <code>migrate</code>, remove that step. Then check the rest:</p>
+        <p>If a script changes the version in the file after <code>migrate</code>, remove that step. Keep it for files without
+            a version field, because the tool never adds one. Then check the rest:</p>
         <table>
             <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
             <tr><td>Version in a migrated file</td><td>Stayed old</td><td>Is the new one</td></tr>
@@ -156,6 +180,22 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
                 <td>Switch it off</td></tr>
             <tr><td>Exit code 2</td><td>Files to migrate, or a wrong command line</td>
                 <td>Only files to migrate</td></tr>
+            <tr><td>Unknown type, or a <code>--format</code> that does not fit the fixes</td><td>Exit code 0</td>
+                <td>Exit code 1, nothing written</td></tr>
+            <tr><td>Single file that already has the target version</td><td>No output</td><td>Its unchanged content</td></tr>
+            <tr><td>Summary of several files</td><td><code>2 migrated, 0 errors</code></td>
+                <td><code>2 migrated, 0 skipped, 0 errors</code></td></tr>
+            <tr><td>Standard error output</td><td>No message about the bootstrap</td><td>One warning about it</td></tr>
+        </table>
+        <p>The content of the migrated files differs in four cases:</p>
+        <table>
+            <tr><td>Data</td><td>In 0.5</td><td>In 1.0</td></tr>
+            <tr><td>JSON field with <code>null</code></td><td>Was removed</td><td>Stays</td></tr>
+            <tr><td><code>&lt;</code>, <code>&amp;</code>, <code>=</code> in JSON texts</td><td>Written as <code>\u003c</code> and so on</td>
+                <td>Stay as they are</td></tr>
+            <tr><td>YAML field with <code>null</code>, renamed by a fix</td><td>The file was broken</td>
+                <td>Stays <code>null</code></td></tr>
+            <tr><td>Root element in XML</td><td>Became <code>ObjectNode</code></td><td>Keeps its name</td></tr>
         </table>
         <p>Backups add up. <a href="exit-codes-and-output.topic">Exit codes and output</a> has
             the complete list for scripts.</p>

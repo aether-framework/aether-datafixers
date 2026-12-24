@@ -58,7 +58,8 @@
     </chapter>
     <chapter title="The check prints: its rule did not match" id="did-not-match">
         <p>The rule is made for another type than the data. Look at the type you pass to <code>Rules.ifType</code> or to
-            a method of <code>Fixes</code>, and compare it with the type name of the data.</p>
+            a method of <code>Fixes</code>, and compare it with the type name of the data. <code>Rules.one</code>
+            never matches in a fix, because the data in a fix has no nested types.</p>
         <p>In <code>Rules.seq</code>, one such rule is enough: the data stays as it was, and the changes of the other rules
             are gone too. Wrap that rule in <code>Rules.tryOnce</code>, or use <code>Rules.seqAll</code>. Both are shown in
             <a href="combine-rules.topic">Combine several rules</a>.</p>
