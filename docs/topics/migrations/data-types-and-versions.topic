@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="data-types-and-versions" title="Data, type names, and versions">
+    <link-summary id="summary">The three things every migration needs, how to choose type names, and why a fix does not reach data of another type inside.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Every call to the <tooltip term="fixer">fixer</tooltip> takes the data, the name of its kind, and its
+        version. The name and the version decide which fixes run, and the fixer never guesses them from the
+        data.</p>
+    <p>The following method puts the three together for the settings of a text editor:</p>
+    <code-block lang="java" src="regions/howto-concepts-three-parts.java"/>
+    <p>Each part has its own class, and each one answers a different question.</p>
+    <table>
+        <tr><td>Class</td><td>Holds</td><td>If it is wrong</td></tr>
+        <tr><td><code>Dynamic</code></td><td>The data and the adapter for its format</td>
+            <td>The result has another format or an exception ends the run.</td></tr>
+        <tr><td><code>TypeReference</code></td><td>The name of the kind of data, here <code>settings</code></td>
+            <td>No fix runs, and the data comes back unchanged.</td></tr>
+        <tr><td><code>DataVersion</code></td><td>A whole number from 0 up</td>
+            <td>Fixes are skipped or run twice.</td></tr>
+    </table>
+    <p><code>TaggedDynamic</code> is the data with its name attached. Neither the name nor the version is taken from
+        the file or written to it.</p>
+    <chapter title="Data is a tree, not your Java object" id="data">
+        <p>A fix works on the parsed file, made of objects, lists, text, and numbers. It never needs the class that your
+            application loads the settings into. You can rename that class, or delete it, and a five year old fix still
+            compiles.</p>
+        <p>The adapter, called <tooltip term="ops">ops</tooltip>, connects the tree to the library that parsed it.
+            <code>GsonOps.INSTANCE</code> belongs to a tree from Gson. The fixes must be written for the same format,
+            see <a href="choose-a-data-format.topic">how to choose a data format</a>.</p>
+        <p>The result is again a tree of that library. You save it as it is, or
+            <a href="read-data-into-a-record.topic">read it into a record</a>.</p>
+    </chapter>
+    <chapter title="One type name for each kind of file" id="type-names">
+        <p>Give a name to every kind of data that you load and save as one piece. An editor that stores its settings and
+            its shortcuts in two files has two names. Two settings files of two people share one.</p>
+        <table>
+            <tr><td>You load</td><td>Type names</td></tr>
+            <tr><td>One <path>settings.json</path></td><td><code>settings</code></td></tr>
+            <tr><td><path>settings.json</path> and <path>keymap.json</path></td>
+                <td><code>settings</code>, <code>keymap</code></td></tr>
+            <tr><td>A folder with one file per project</td><td><code>project</code></td></tr>
+            <tr><td>One file with the shortcuts inside the settings</td><td><code>settings</code></td></tr>
+        </table>
+        <p>Keep the name in one constant that the fixes and the loading code share. The comparison is exact, so
+            <code>Settings</code> is another type than <code>settings</code>. The name lives only in your code. You can
+            change it at any time, as long as you change it in all places.</p>
+    </chapter>
+    <chapter title="Nested data belongs to the outer type" id="nested-data">
+        <p>The last row of the table surprises people. Suppose the shortcut <code>savefile</code> becomes
+            <code>save</code>, and a fix for the type <code>keymap</code> renames it. For data that you pass as
+            <code>keymap</code>, the fix does its work:</p>
+        <compare type="top-bottom" first-title="Passed as keymap" second-title="Result">
+            <code-block lang="json" src="samples/howto/concepts/keymap-before.json"/>
+            <code-block lang="json" src="samples/howto/concepts/keymap-after.json"/>
+        </compare>
+        <p>The same shortcuts inside the settings are not found. This file is passed as <code>settings</code> and
+            comes back exactly as it is:</p>
+        <code-block lang="json" src="samples/howto/concepts/nested-before.json"/>
+        <p>The fixer does not search the data for other types. Register a fix for the type of the whole file and
+            let it <a href="change-nested-data.topic">change the nested data</a>.</p>
+    </chapter>
+    <chapter title="One version line for all types" id="versions">
+        <p>A fixer has one current version, and every type counts along that line. If only the settings change in
+            version 4, the shortcuts move to version 4 as well. They need no fix for that, because nothing changed in
+            them.</p>
+        <p>Store the version with each file. After an update, some files are saved again and others are not, so
+            <path>settings.json</path> can be at version 4 while <path>keymap.json</path> is still at 3. Kinds of data
+            that are released on their own schedule are better off with a fixer each.</p>
+        <p>Which numbers to use is a separate decision, see <a href="version-numbers.topic">how to number data
+            versions</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="which-fixes-run.topic">Which fixes run</a>
+        </category>
+        <category ref="api">
+            <a href="%api%/de/splatgames/aether/datafixers/api/dynamic/TaggedDynamic.html">TaggedDynamic</a>
+            <a href="%api%/de/splatgames/aether/datafixers/api/TypeReference.html">TypeReference</a>
+        </category>
+    </seealso>
+</topic>

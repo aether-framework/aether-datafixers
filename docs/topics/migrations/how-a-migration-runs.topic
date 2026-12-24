@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="how-a-migration-runs" title="How a migration runs">
+    <link-summary id="summary">Follow one settings file through two fixes, and see which steps the library does and which ones stay with your application.</link-summary>
+    <web-summary rel="summary"/>
+    <p>You hand the <tooltip term="fixer">fixer</tooltip> old data, its version, and the version you want. It runs
+        the needed fixes in order and returns new data.</p>
+    <p>These settings go from version 1 to 3, and the first fix renames <code>colorScheme</code>:</p>
+    <compare type="top-bottom" first-title="Your data" second-title="After the fix from 1 to 2">
+        <code-block lang="json" src="samples/howto/concepts/steps-before.json"/>
+        <code-block lang="json" src="samples/howto/concepts/steps-middle.json"/>
+    </compare>
+    <p>The second fix starts from that result. It groups the window size and turns <code>autoSave</code> into a
+        boolean. This is what your application gets back:</p>
+    <code-block lang="json" src="samples/howto/concepts/steps-after.json"/>
+    <p>Look at the <code>version</code> field: it still says 1. To the library, it is a field like any other, and no fix
+        names it.</p>
+    <chapter title="What the library does and what you do" id="who-does-what">
+        <p>The loading code of the editor shows three steps that no library call takes over. It finds the stored
+            version, refuses files that are too new, and writes the new version into the result.</p>
+        <code-block lang="java" src="regions/tutorial-2-load.java"/>
+        <p>The call to <code>update</code> returns data in memory. Reading and saving the file is up to you.</p>
+        <warning><p>Set the new version in the result before you save it. Otherwise the next start runs the same fixes
+            again, on data that already has the new shape.</p></warning>
+        <p>A second run is harmless for a rename, because the old name is gone. A fix that divides a zoom value by 100
+            divides it once more. <a href="where-the-version-lives.topic">Where the version lives</a> covers the
+            places to store the number.</p>
+    </chapter>
+    <chapter title="What a fix gets to see" id="what-a-fix-sees">
+        <p>A fix receives the whole piece of data, in the shape that the fix before it left. The fix from 2 to 3 always
+            sees version 2 data, whether the file started at version 1 or at version 2.</p>
+        <p>Write each fix against that shape and forget the later ones. In the example, the fix from 1 to 2 can use the
+            name <code>theme</code>, but it must look for <code>width</code> at the top level. The <code>window</code>
+            object does not exist yet at that point.</p>
+        <p>The same idea keeps old fixes valid. When version 4 arrives, you add a fix from 3 to 4 and leave the others
+            alone. Version 1 files then take three steps instead of two. <a href="which-fixes-run.topic">Which fixes
+            run</a> has the exact rules for the selection.</p>
+    </chapter>
+    <chapter title="What happens inside a fix" id="inside-a-fix">
+        <p>There are two ways to write a fix, and one chain can mix them. Both take data and return data.</p>
+        <table>
+            <tr><td>The fix</td><td>What runs</td><td>What it needs</td></tr>
+            <tr><td>Implements <code>DataFix</code></td><td>Your method, with the data as its argument</td>
+                <td>Nothing else</td></tr>
+            <tr><td>Extends <code>SchemaDataFix</code></td><td>The rules that you return from <code>makeRule</code></td><td>A schema for its versions</td></tr>
+        </table>
+        <p>A <tooltip term="rule">rule</tooltip> is a ready-made step, such as renaming a field. Rules save you
+            the checks for missing fields. A method of your own is the better choice if the change needs
+            logic that no rule offers. See <a href="write-a-fix-without-rules.topic">how to write a fix without
+            rules</a>.</p>
+    </chapter>
+    <chapter title="What the fixer does not check" id="not-checked">
+        <p>The fixer does not compare the data with the versions you pass, neither before the first fix nor after the
+            last one. A migration that ends without an exception has run the fixes it found. That does not prove that
+            the result has the shape your code expects.</p>
+        <p>Three mistakes end without an exception: a stored version that is too high, a wrong type name, and a
+            wrong field name in a rule. Each time, the old fields stay in the data. So check the result of a
+            migration, for example in <a href="test-old-files.topic">a test with old
+            files</a>.</p>
+    </chapter>
+    <chapter title="What happens to the old data" id="old-data">
+        <p>The rules and the methods of <code>Dynamic</code> return new data. The object you passed in keeps its
+            fields, so you still have the old settings if a later step goes wrong. If a fix throws an exception, you get no
+            half-migrated result either. <a href="when-a-fix-fails.topic">What happens when a fix fails</a> shows how to
+            react.</p>
+        <p>If the data is already at the version you ask for, no fix runs and it comes back unchanged. Your loading
+            code needs no special case for current files.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="data-types-and-versions.topic">Data, type names, and versions</a>
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>
+        </category>
+        <category ref="tasks">
+            <a href="register-schemas-and-fixes.topic">Register schemas and fixes</a>
+        </category>
+    </seealso>
+</topic>

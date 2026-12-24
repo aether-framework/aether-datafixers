@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="missing-and-unexpected-values" title="Missing, unknown, and unexpected values">
+    <link-summary id="summary">What a fix does with a missing field, null, an unknown field, and a value of the wrong type, and which fallback deletes data.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <tooltip term="fix">fix</tooltip> keeps every field it does not name. Data gets lost where a fix meets a value
+        it did not expect and writes a fallback over it.</p>
+    <p>Compare two fixes that turn <code>autoSave</code> from <code>"on"</code> or <code>"off"</code> into a boolean:</p>
+    <table>
+        <tr><td><code>autoSave</code> in the old file</td><td><code>"on".equals(text)</code></td><td>Careful fix</td></tr>
+        <tr><td><code>"on"</code></td><td><code>true</code></td><td><code>true</code></td></tr>
+        <tr><td><code>"off"</code></td><td><code>false</code></td><td><code>false</code></td></tr>
+        <tr><td><code>true</code></td><td><code>false</code>, wrong</td><td><code>true</code></td></tr>
+        <tr><td><code>"sometimes"</code></td><td><code>false</code>, value lost</td>
+            <td><code>"sometimes"</code></td></tr>
+        <tr><td><code>null</code></td><td><code>false</code>, value lost</td><td><code>null</code></td></tr>
+        <tr><td>Field missing</td><td>Still missing</td><td>Still missing</td></tr>
+    </table>
+    <p>The first fix writes the result of <code>"on".equals(text)</code>, where <code>text</code> is empty for
+        everything that is not text. So whatever it does not know becomes <code>false</code>. The careful fix converts
+        the two known values and keeps the rest.</p>
+    <p>The third row does the most harm. Perhaps a test build already wrote a boolean, and the first fix switches the
+        setting off for those people. No exception tells you, and after the next save the old value is gone.</p>
+    <chapter title="A fallback can decide, but not overwrite" id="fallbacks">
+        <p>The careful fix uses a fallback too. The empty text only leads it to the last branch, and that branch returns
+            the old value:</p>
+        <code-block lang="java" src="regions/howto-concepts-keep-unexpected.java"/>
+        <p>Pass the method to <code>Rules.transformField</code>. Look through your own fixes for an <code>orElse</code>
+            whose value ends up in the result. These are the usual ones:</p>
+        <table>
+            <tr><td>In the fix</td><td>Deletes</td></tr>
+            <tr><td><code>asInt().result().orElse(0)</code></td><td>Text such as <code>"14"</code></td></tr>
+            <tr><td><code>asString().result().orElse("")</code></td><td>Numbers, booleans, objects</td></tr>
+            <tr><td><code>orElse(Stream.empty())</code> for a list</td>
+                <td>Every value that is not a list</td></tr>
+        </table>
+        <p>Each of them is fine as long as the result is only read. It becomes a loss when you put it back with
+            <code>set</code>, <code>createInt</code>, or <code>createList</code>.</p>
+    </chapter>
+    <chapter title="Missing and null are different" id="missing-and-null">
+        <p>A missing field gives you no value at all. A field that holds <code>null</code> gives you a value, and it is
+            neither text nor a number. For the field <code>theme</code>, the calls return:</p>
+        <table>
+            <tr><td>Old data</td><td><code>has</code></td><td><code>get</code></td>
+                <td><code>asString</code> on the value</td></tr>
+            <tr><td><code>{}</code></td><td><code>false</code></td><td>Java <code>null</code></td><td>Not possible</td></tr>
+            <tr><td><code>{"theme": null}</code></td><td><code>true</code></td><td>A value</td><td>Error result</td></tr>
+            <tr><td><code>{"theme": 7}</code></td><td><code>true</code></td><td>A value</td><td>Error result</td></tr>
+            <tr><td><code>["theme"]</code></td><td><code>false</code></td><td>Java <code>null</code></td>
+                <td>Not possible</td></tr>
+        </table>
+        <p>Two consequences matter for your fixes. <code>get("theme").asString()</code> ends with a
+            <code>NullPointerException</code> for the first file without a theme, so use <code>getOptional</code> or
+            <code>update</code>. And <code>Rules.addField</code> gives a default only to a missing field. It does not
+            replace a <code>null</code>.</p>
+        <p>A <code>null</code> can also get lost after the migration. Gson leaves such fields out when it writes, unless you
+            build it with <code>serializeNulls()</code>.</p>
+        <p>The rules that work on an existing field skip a missing one. <code>renameField</code>,
+            <code>removeField</code>, and <code>transformField</code> then leave the data as it is.
+            <a href="rules-at-a-glance.topic">Rules at a glance</a> lists this for every rule.</p>
+    </chapter>
+    <chapter title="Unknown fields survive until you write a record" id="unknown-fields">
+        <p>Plugins and test builds add fields that your fixes know nothing about. They pass through the whole
+            migration. The usual place to lose them comes later, when the application reads the data into a Java
+            record and writes the record back.</p>
+        <p>The following file has a field <code>pluginData</code>, and the record has none:</p>
+        <compare type="top-bottom" first-title="Read into the record" second-title="Written from the record">
+            <code-block lang="json" src="samples/howto/record.json"/>
+            <code-block lang="json" src="samples/howto/record-written.json"/>
+        </compare>
+        <p>If other programs write to your files, keep the migrated tree. Change single fields in it instead
+            of writing the whole record. <a href="read-data-into-a-record.topic">Read data into a record</a> shows the
+            record.</p>
+    </chapter>
+    <chapter title="Numbers can change without an error" id="numbers">
+        <p><code>asInt</code> succeeds for every number, also for one that does not fit. It cuts off fractions and wraps
+            around large values:</p>
+        <table>
+            <tr><td>Stored number</td><td><code>asInt</code></td><td>Reads it as it is</td></tr>
+            <tr><td><code>14.7</code></td><td><code>14</code></td><td><code>asDouble</code></td></tr>
+            <tr><td><code>5000000000</code></td><td><code>705032704</code></td><td><code>asLong</code></td></tr>
+        </table>
+        <p>Use <code>asInt</code> only for values that your old code wrote as <code>int</code>. If a fix only moves or
+            renames a number, do not convert it at all. The value then stays exactly as it was stored.</p>
+    </chapter>
+    <chapter title="Keep, stop, or replace" id="keep-stop-or-replace">
+        <p>For every value a fix converts, decide what happens to the ones it does not understand. There are three
+            answers, and the first is the right default.</p>
+        <table>
+            <tr><td>Answer</td><td>Choose it if</td><td>Price</td></tr>
+            <tr><td>Keep the value</td><td>The application can cope with a strange value</td>
+                <td>Later fixes and your code meet it again.</td></tr>
+            <tr><td>Stop the migration</td><td>Wrong data is worse than none</td>
+                <td>The whole file does not load.</td></tr>
+            <tr><td>Replace it</td><td>The old value has no use to anyone</td><td>It is gone after the next save.</td></tr>
+        </table>
+        <p>To stop, let the conversion throw. This fix writes theme names in lower case and refuses a theme that is not
+            text:</p>
+        <code-block lang="java" src="regions/howto-strict-value.java"/>
+        <p>For <code>{"theme": 7}</code>, the migration ends with a <code>FixException</code>, and
+            <a href="when-a-fix-fails.topic">the old data stays untouched</a>. If you replace a value, at least
+            <a href="log-a-migration.topic">log the old one</a>.</p>
+    </chapter>
+    <chapter title="Values that already exist at the target" id="existing-target">
+        <p>Unexpected data can also sit where you want to write. <code>set</code> on a <code>Dynamic</code> and
+            <code>Rules.setField</code> replace what is there. <code>Rules.addField</code> keeps it.</p>
+        <p>Choose field names that no older version used, and the question does not come up. For files that have the old and
+            the new name, see <a href="rename-a-field.topic" anchor="both-names">how to handle both names</a>.</p>
+    </chapter>
+    <chapter title="A test file with all of these cases" id="test-it">
+        <p>A clean example file never shows these cases. Write one old file that has all of them:</p>
+        <list>
+            <li><p>a field is missing</p></li>
+            <li><p>a field is <code>null</code></p></li>
+            <li><p>a number stands where you expect text</p></li>
+            <li><p>a field appears that no fix knows</p></li>
+        </list>
+        <p>Migrate the file and compare every value with the original. <a href="test-old-files.topic">Test the whole chain
+            with old files</a> has the test class for it.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-the-type-of-a-value.topic"/>
+            <a href="add-a-field.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="dynamic-operations.topic"/>
+        </category>
+    </seealso>
+</topic>

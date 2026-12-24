@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="register-schemas-and-fixes" title="Register schemas and fixes">
+    <link-summary id="summary">Keep all schemas and fixes in one bootstrap class, add the next data version in three steps, and check that every fix runs.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Register everything in one class, the <tooltip term="bootstrap">bootstrap</tooltip>. It implements
+        <code>DataFixerBootstrap</code>. For settings with four data versions, it looks like this:</p>
+    <code-block lang="java" src="regions/tutorial-4-migrations.java"/>
+    <p>The library calls <code>registerSchemas</code> first and <code>registerFixes</code> second. Fixes with rules need
+        the schemas, so the class keeps the registry in a field and passes it to them. <code>SettingsV1ToV2</code> is a
+        plain fix and does without.</p>
+    <chapter title="Provide the schema class" id="schema-class">
+        <p>All four versions share one schema class. It names the type <code>settings</code> and leaves the fields
+            open:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p><a href="when-you-need-a-schema.topic">When you need a schema</a> explains why it needs no fields. If you
+            have no fixes with rules, leave <code>registerSchemas</code> empty.</p>
+    </chapter>
+    <chapter title="Add the next version" id="add-a-version">
+        <p>The format changes again, and version 5 is due. Only the bootstrap and a new fix class change. The old
+            fixes stay as they are.</p>
+        <procedure title="Add version 5" id="add-version-5">
+            <step><p>Write the fix from version 4 to version 5.</p></step>
+            <step><p>Set <code>CURRENT</code> to 5.</p></step>
+            <step><p>Create a <code>SettingsSchema</code> for version 5 with <code>version4</code> as its parent, and
+                register it.</p></step>
+            <step><p>Register the fix for <code>SETTINGS</code>. The order of the lines does not matter, because the
+                fixer sorts the fixes by their start version.</p></step>
+        </procedure>
+        <p>For a second kind of file, add a second type name to the same bootstrap. The schema class gets one more line
+            in <code>registerTypes</code>, and its fixes are registered under the new name.</p>
+    </chapter>
+    <chapter title="Check that every fix runs" id="check">
+        <p>Create the fixer, migrate a file of version 1, and print the fixes that ran together with the result:</p>
+        <code-block lang="java" src="regions/howto-concepts-check-registration.java"/>
+        <p>A small file is enough, as long as every fix finds something to change in it:</p>
+        <code-block lang="json" src="samples/howto/concepts/check-before.json"/>
+        <p>The method prints one line for each fix and then the data in its current shape:</p>
+        <code-block lang="plain text" src="samples/howto/concepts/check-output.txt"/>
+        <p>Read the last line too. A fix can run and still change nothing. Here, <code>theme</code>,
+            <code>window</code>, and <code>path</code> prove that all three did their work.</p>
+        <p>In your application, create the fixer once and keep it. All later migrations can
+            <a href="share-a-fixer-between-threads.topic">use the same fixer</a>.</p>
+    </chapter>
+    <chapter title="Recognize a forgotten step" id="forgotten-step">
+        <p>Some mistakes stop the program at once, others leave old data behind without an exception. Compare what you
+            see with this table:</p>
+        <table>
+            <tr><td>Mistake</td><td>What you see</td></tr>
+            <tr><td><code>CURRENT</code> not raised</td><td>The new fix never runs, and no exception tells you.</td></tr>
+            <tr><td>Fix not registered</td><td>The old field stays in the data.</td></tr>
+            <tr><td>Fix registered for another type name</td><td>The old field stays in the data.</td></tr>
+            <tr><td>Two schemas with the same version</td><td>The second one replaces the first.</td></tr>
+            <tr><td>Registry not kept in the field</td>
+                <td><code>NullPointerException: schemas must not be null</code></td></tr>
+            <tr><td>Fix that leads backward</td><td><code>IllegalArgumentException</code> on creation</td></tr>
+            <tr><td>Fix registered after creation</td><td><code>IllegalStateException</code></td></tr>
+            <tr><td>Type missing in the schema</td><td><code>FixException</code> at the first migration</td></tr>
+        </table>
+        <p>The last row shows why creating the fixer is not a sufficient check. The types of a schema are built when a
+            fix asks for them. Turn the check into <a href="test-old-files.topic">a test with one old file per
+            version</a>, and it runs with every build.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="which-fixes-run.topic"/>
+            <a href="rules-for-released-fixes.topic"/>
+        </category>
+        <category ref="api">
+            <a href="%api%/de/splatgames/aether/datafixers/api/bootstrap/DataFixerBootstrap.html">DataFixerBootstrap</a>
+        </category>
+    </seealso>
+</topic>
