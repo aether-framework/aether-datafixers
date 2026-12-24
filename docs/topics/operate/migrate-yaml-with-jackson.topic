@@ -37,10 +37,15 @@
             <code>Rules.renameField(JacksonYamlOps.INSTANCE, "colorScheme", "theme")</code>. A rule made with
             <code>GsonOps</code> returns Gson data, and the mapper fails when it writes that.</p>
         <p>The type name and both versions are examples. If the name is not the one of your registration, the data
-            comes back unchanged. The first version is the one of the file, the second the current one. <a
-            href="where-the-version-lives.topic">Write the current one into the data</a> before you save, or the next start
-            migrates it again.</p>
+            comes back unchanged. The first version is the one of the file, the second the current one.</p>
         <p>A value of <code>null</code> needs no special care here. Jackson has its own node for it.</p>
+    </chapter>
+    <chapter title="Read and store the version" id="version">
+        <p>Without the new number in the file, the next start migrates the data again. Keep
+            <a href="where-the-version-lives.topic">a version field in the file</a>, and update it after the fixes:</p>
+        <code-block lang="java" src="regions/howto-formats-jackson-yaml-version.java"/>
+        <p>The method expects the field. If it is missing, <code>parseInt</code> throws a
+            <code>NumberFormatException</code>, and you need <a href="start-with-existing-data.topic">a rule for files without a version</a>.</p>
     </chapter>
     <chapter title="Quote values that must stay text" id="unquoted-values">
         <p>Values without quotes are saved as Jackson understood them, also in fields that no fix touches:</p>

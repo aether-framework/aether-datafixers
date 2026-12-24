@@ -36,7 +36,8 @@
             the version you asked for. In the examples, it belongs to a class called <code>StoredVersion</code>.</p>
         <code-block lang="java" src="regions/operate-store-version.java"/>
         <p>The method expects that the field exists and that the file is not newer than the program.
-            <a href="migrate-on-load.topic">Migrate data when it is loaded</a> has the version with both checks.</p>
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a> has the version with both checks. For Jackson, YAML, TOML, and XML, the page of each
+            <a href="choose-a-data-format.topic">data format</a> has this method with its own adapter.</p>
         <p>Set the number in this one place and not in the fixes. If a fix throws an exception, the method ends before
             the number changes, and the caller still holds the old data.</p>
         <p>Three more moments decide whether the number is right:</p>
