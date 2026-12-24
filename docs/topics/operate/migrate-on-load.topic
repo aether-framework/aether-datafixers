@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-on-load" title="Migrate data when it is loaded">
+    <link-summary id="summary">Load a settings file, migrate it if it is old, keep a copy, and replace the file in one step so that a crash cannot destroy it.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Put the <tooltip term="migration">migration</tooltip> into the method that loads the file. The rest of your
+        program then only ever sees the current format, however old the file was.</p>
+    <compare type="top-bottom" first-title="File before loading" second-title="File after loading">
+        <code-block lang="json" src="samples/howto/load-before.json"/>
+        <code-block lang="json" src="samples/howto/load-after.json"/>
+    </compare>
+    <chapter title="Load, migrate, save" id="load-migrate-save">
+        <p>The method assumes that you create the <tooltip term="fixer">fixer</tooltip> once at the start and pass it in.
+            <code>SETTINGS</code> is the type name under which your fixes are registered.</p>
+        <code-block lang="java" src="regions/howto-migrate-on-load.java"/>
+        <p>The order of the last steps protects the data. The copy is written before the original is touched. The
+            number is set after all fixes have run.</p>
+        <p>The file in the example stores no version, so <code>storedVersion</code> has to work it out:</p>
+        <code-block lang="java" src="regions/howto-detect-version.java"/>
+        <p>If all of your files have the field, the first two lines are enough.
+            <a href="start-with-existing-data.topic">Start with data that has no version</a> explains the guess.</p>
+    </chapter>
+    <chapter title="Replace the file in one step" id="replace-the-file">
+        <p>If the program stops while it writes, half a file remains. So write a second file and move it over the first
+            one:</p>
+        <code-block lang="java" src="regions/howto-safe-save.java"/>
+        <p>Use the same method for every save, not only after a migration. The two files must be in the same
+            folder, because a move between drives is not one step. The call then throws an exception instead of
+            replacing the file halfway.</p>
+        <p>Gson leaves out fields that are <code>null</code> unless you ask for them. The option in the code keeps
+            them.</p>
+    </chapter>
+    <chapter title="What happens when loading fails" id="when-loading-fails">
+        <p>In each of these cases, the method ends with an exception and the file stays as it was:</p>
+        <table>
+            <tr><td>Situation</td><td>Exception</td></tr>
+            <tr><td>The file is newer than the program</td><td><code>IOException</code> with your message</td></tr>
+            <tr><td>The file is no valid JSON</td><td><code>JsonParseException</code> from Gson</td></tr>
+            <tr><td>A fix fails</td><td><code>FixException</code> with the name of the fix</td></tr>
+        </table>
+        <p>Do not start with default settings after such an error. The next save would replace the file with
+            the defaults, and the old settings would be gone. Show the message and stop, or work with defaults and
+            switch saving off.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Load an old file, then look into the folder. It holds the new <path>settings.json</path> and the old content in
+            <path>settings.json.v1</path>. Load the file again: neither of the two changes, because the stored
+            version is current.</p>
+        <p>If the second start creates another copy, the version was not saved.
+            <a href="where-the-version-lives.topic" anchor="second-run">A wrong number damages the data</a> shows what
+            follows from that.</p>
+    </chapter>
+    <chapter title="When to migrate everything at once" id="load-or-batch">
+        <p>Migration on load fits data that one program owns and opens regularly. Old files that nobody opens stay
+            old, and that is fine as long as you keep the fixes for them.</p>
+        <table>
+            <tr><td>Your situation</td><td>Better choice</td></tr>
+            <tr><td>Files on the computers of other people</td><td>On load, because you cannot reach them</td></tr>
+            <tr><td>A database query must use the new field</td><td>All at once</td></tr>
+            <tr><td>Other programs read the same data</td><td>All at once</td></tr>
+            <tr><td>You want to delete old fixes</td><td>All at once, then delete</td></tr>
+        </table>
+        <p>Both can work together: migrate on load from the first day, and
+            <a href="migrate-many-files.topic">migrate the remaining files in one run</a> later.</p>
+        <p>If you cannot write to the source, leave out the copy and the save. The fixes then run on every load, always
+            starting from the unchanged file.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="back-up-and-go-back.topic">Back up data and go back</a>
+            <a href="when-a-fix-fails.topic">When a fix fails</a>
+        </category>
+    </seealso>
+</topic>

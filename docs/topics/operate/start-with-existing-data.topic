@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="start-with-existing-data" title="Start with data that has no version">
+    <link-summary id="summary">Find out which data version unmarked files have, give each one its number once, and avoid a wrong guess that damages values.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Decide once per file which <tooltip term="data version">data version</tooltip> its content matches, migrate from
+        there, and store the number. From then on the file has a version like any other.</p>
+    <p>These settings come from the first release of an editor, which stored no version:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/load-before.json"/>
+        <code-block lang="json" src="samples/howto/load-after.json"/>
+    </compare>
+    <chapter title="Count the formats that are out there" id="count-the-formats">
+        <p>List the releases that wrote files, and give each different format a number. The oldest one is 1. Releases that
+            stored the same format share a number.</p>
+        <p>If only one format exists so far, the rest is short. A missing version means 1, and the next release
+            starts to store the number. Do that before the format changes for the first time, because every later release
+            can then trust the field.</p>
+    </chapter>
+    <chapter title="Tell several formats apart" id="tell-formats-apart">
+        <p>Sometimes the format already changed without a version. Then look for a trace that only the newer format
+            leaves. Here, only version 2 has the name <code>theme</code>:</p>
+        <code-block lang="java" src="regions/howto-detect-version.java"/>
+        <p>A stored number always wins over the guess. A version 2 file without a number keeps its content and only gets
+            the number:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/operate/adopt-newer-before.json"/>
+            <code-block lang="json" src="samples/howto/operate/adopt-newer-after.json"/>
+        </compare>
+        <p>Freeze this method when the first release that stores the version is out. All later formats have a number, so
+            the guess never needs another case.</p>
+    </chapter>
+    <chapter title="Check whether the guess is safe" id="is-the-guess-safe">
+        <p>Some files have no trace at all, for example those of people who never chose a theme. Both answers are
+            possible for them, so look at what the first <tooltip term="fix">fix</tooltip> does to each.</p>
+        <table>
+            <tr><td>The fix</td><td>File without a trace</td></tr>
+            <tr><td>Renames, removes, or moves a field</td>
+                <td>Take the lower version, because the fix finds nothing to change.</td></tr>
+            <tr><td>Converts a value, such as 125 to 1.25</td>
+                <td>Look at the value itself, not at other fields.</td></tr>
+        </table>
+        <warning><p>A wrong guess can change values without an error. If a file already stores the zoom as 1.25, a fix
+            that divides by 100 turns it into 0.0125.</p></warning>
+        <p>For a converted value, use a limit that both formats respect. Suppose the editor allowed 25 to 400 percent.
+            Then every zoom of 25 or more is a percentage, and every zoom up to 4 is a factor.</p>
+        <p>If the ranges overlap, the
+            data alone cannot answer the question. Use the date of the file or the release that wrote it, or ask the
+            person who owns it.</p>
+    </chapter>
+    <chapter title="Use a release number that is already there" id="use-the-release">
+        <p>Some files store the release of the application instead of a format. Translate it with a fixed list:</p>
+        <code-block lang="java" src="regions/operate-version-from-release.java"/>
+        <p>The list ends with the last release that had no data version. An unknown release is an error, not version 1,
+            because a wrong answer costs data. Store the data version in a field of its own. If the name
+            <code>version</code> is taken, use <code>dataVersion</code>.</p>
+    </chapter>
+    <chapter title="Check it with real files" id="check-with-real-files">
+        <p>Collect at least one file from every release, and one that a person barely changed. Load each of them and
+            compare two things: the values you care about, and the version that is stored afterwards.</p>
+        <p>Then load the results again. Nothing must change the second time. If something does, a file was saved without
+            its number. <a href="test-old-files.topic">Test old files</a> turns this check into a test.</p>
+        <p>Keep the original files until people have worked with the new release for a while.
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a> shows a method that saves a copy
+            first.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="where-the-version-lives.topic">Where the version lives</a>
+            <a href="version-numbers.topic">How to number data versions</a>
+        </category>
+    </seealso>
+</topic>

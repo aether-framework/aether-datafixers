@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="where-the-version-lives" title="Where the version lives">
+    <link-summary id="summary">Your application stores the data version, writes it after each migration, and protects the data from a damaging second run.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Store the <tooltip term="data version">data version</tooltip> together with the data, and write the new number
+        after every <tooltip term="migration">migration</tooltip>. The library does neither. In the following
+        settings, version 2 stores the zoom as a factor instead of percent:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/operate/zoom-stored.json"/>
+        <code-block lang="json" src="samples/howto/operate/zoom-migrated.json"/>
+    </compare>
+    <p>The value and the number change together. The library changes the value. It receives the version as an argument
+        and never touches a version field, so the number is your part.</p>
+    <p>On the next start, the stored version equals the current one. No fix runs, and the data comes back as it is.</p>
+    <chapter title="A wrong number damages the data" id="second-run">
+        <p>Suppose the application saves the migrated zoom but forgets the number. The file still says version 1. The
+            next start believes it and divides by 100 again:</p>
+        <compare type="top-bottom" first-title="Saved with the old number" second-title="After the second run">
+            <code-block lang="json" src="samples/howto/operate/zoom-wrong-label.json"/>
+            <code-block lang="json" src="samples/howto/operate/zoom-damaged.json"/>
+        </compare>
+        <warning><p>There is no exception and no warning, because 1.25 is a valid percentage. Every further start divides
+            the value again.</p></warning>
+        <p>The <tooltip term="fixer">fixer</tooltip> has no memory of earlier runs, and it cannot recognize the new format. Some fixes survive a second
+            run, for example a rename that no longer finds the old name. Do not rely on that. The stored number is the
+            only protection that works for all of them.</p>
+        <p>A number that is too high does harm as well. The fixer skips fixes that the data still needs, and the
+            old fields stay. <a href="which-fixes-run.topic" anchor="your-input">Which fixes run</a> shows that
+            case.</p>
+    </chapter>
+    <chapter title="Read before, write after" id="read-and-write">
+        <p>One method does all of it: read the number, run the fixer, set the number to
+            the version you asked for.</p>
+        <code-block lang="java" src="regions/operate-store-version.java"/>
+        <p>Set the number in this one place and not in the fixes. If a fix throws an exception, the method ends before
+            the number changes, and the caller still holds the old data.</p>
+        <p>Three more moments decide whether the number is right:</p>
+        <list>
+            <li><p>New data gets the current version when you first save it. Otherwise it looks like data from before
+                you had versions.</p></li>
+            <li><p>Data and number are saved in one step. If they live in two places, use one transaction.</p></li>
+            <li><p>Data that passes through a Java record keeps only the fields of that record. Give the record a version
+                field, or set the number again before you save.</p></li>
+        </list>
+    </chapter>
+    <chapter title="Places for the number" id="places">
+        <p>Choose a place that travels with the data. Someone copies a file, restores a row, or mails a document, and the
+            number has to come along.</p>
+        <table>
+            <tr><td>Place</td><td>Fits</td><td>Watch out for</td></tr>
+            <tr><td>A field at the top of the data</td><td>Files and documents that are objects</td>
+                <td>The name must be free in every old format.</td></tr>
+            <tr><td>A wrapper with version and content</td><td>Lists, and content that must stay as it is</td>
+                <td>Pass only the content to the fixer.</td></tr>
+            <tr><td>A column beside the data</td><td>Documents in a database</td>
+                <td>Exports lose it unless you add it.</td></tr>
+            <tr><td>The file name</td><td>Files that only your program names</td>
+                <td>A renamed file loses its version.</td></tr>
+        </table>
+        <p>For your own files, take the field. A fix leaves it alone like every other field that its rules do not
+            name. The examples call it <code>version</code>, and you can use any name. The command-line tool looks for
+            <code>dataVersion</code> unless you tell it otherwise.</p>
+        <p>A column has one more advantage: a query finds all old rows without parsing a document.</p>
+    </chapter>
+    <chapter title="One number for each piece of data" id="one-number-each">
+        <p>Each file, row, or document has its own version, because each one is migrated at its own time. A single
+            number for a whole folder is right only if you always migrate the folder as a whole. If such a run
+            stops halfway, half of the files no longer match the number.</p>
+        <p>The same holds for parts of a file that have a type of their own. Settings and key bindings can share a file
+            and still go to the fixer separately. Then migrate both in the same step, or give each part its own
+            number.</p>
+    </chapter>
+    <chapter title="What to do with each stored version" id="outcomes">
+        <p>Compare the stored version with the current version of the fixer before you call it. Four cases can
+            occur:</p>
+        <table>
+            <tr><td>Stored version</td><td>What to do</td></tr>
+            <tr><td>Lower</td><td>Migrate, then store the new number.</td></tr>
+            <tr><td>Equal</td><td>Use the data, nothing has to be saved.</td></tr>
+            <tr><td>Higher</td><td>Refuse the data, because fixes only lead forward.</td></tr>
+            <tr><td>Missing</td><td>Find out the version once, then store it.</td></tr>
+        </table>
+        <p>A higher version means that a newer program wrote the data. Without your own check, the call ends in an
+            <code>IllegalArgumentException</code>. Do not pass the current version instead to get past it. The data
+            stays in the newer format, and the next save puts the old number on it.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a>
+            <a href="start-with-existing-data.topic">Start with data that has no version</a>
+        </category>
+        <category ref="concepts">
+            <a href="version-numbers.topic">How to number data versions</a>
+        </category>
+    </seealso>
+</topic>
