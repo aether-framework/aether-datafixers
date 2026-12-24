@@ -1,0 +1,5 @@
+DataFix 'rename-theme' output did not match expected.
+Expected:
+  {"theme":"light"}
+Actual:
+  {"theme":"dark"}

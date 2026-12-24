@@ -1,0 +1,4 @@
+[ERROR] CONVENTION_TYPE_NAME: Type name 'Recent_Files' violates naming convention (expected pattern: [a-z]+) at Schema@2/Recent_Files
+[WARNING] COVERAGE_MISSING_FIX: Missing DataFix for type 'Recent_Files': Type was added without initialization fix at v1 -> v2
+[WARNING] COVERAGE_MISSING_FIX: Missing DataFix for type 'keymap': Type was added without initialization fix at v1 -> v2
+[WARNING] COVERAGE_MISSING_FIX: Missing DataFix for type 'settings': Type structure changed without transformation fix at v1 -> v2
