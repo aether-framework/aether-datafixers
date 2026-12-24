@@ -1,0 +1,8 @@
+{
+  "status": "UP",
+  "details": {
+    "totalDomains": 1,
+    "default.status": "UP",
+    "default.currentVersion": 2
+  }
+}
