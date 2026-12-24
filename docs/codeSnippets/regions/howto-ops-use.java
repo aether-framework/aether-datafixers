@@ -8,5 +8,6 @@ void migratesPlainJavaData() {
             .forType("settings")
             .apply();
 
-    assertThat(current.value()).isEqualTo(Map.of("theme", "dark", "fontSize", 14));
+    assertThat(current.value())
+            .isEqualTo(Map.of("theme", "dark", "fontSize", 14));
 }

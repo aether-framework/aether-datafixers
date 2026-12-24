@@ -55,11 +55,11 @@ public final class JavaOps implements DynamicOps<Object> {
     // @end
 
     // @start region="howto-ops-read"
-    @Override public boolean isString(Object value) { return value instanceof String; }
-    @Override public boolean isNumber(Object value) { return value instanceof Number; }
-    @Override public boolean isBoolean(Object value) { return value instanceof Boolean; }
-    @Override public boolean isList(Object value) { return value instanceof List; }
-    @Override public boolean isMap(Object value) { return value instanceof Map; }
+    @Override public boolean isString(Object v) { return v instanceof String; }
+    @Override public boolean isNumber(Object v) { return v instanceof Number; }
+    @Override public boolean isBoolean(Object v) { return v instanceof Boolean; }
+    @Override public boolean isList(Object v) { return v instanceof List; }
+    @Override public boolean isMap(Object v) { return v instanceof Map; }
 
     @Override
     public DataResult<String> getStringValue(Object input) {
@@ -76,7 +76,8 @@ public final class JavaOps implements DynamicOps<Object> {
         return cast(Boolean.class, input, "boolean");
     }
 
-    private static <A> DataResult<A> cast(Class<A> type, Object input, String expected) {
+    private static <A> DataResult<A> cast(
+            Class<A> type, Object input, String expected) {
         return type.isInstance(input)
                 ? DataResult.success(type.cast(input))
                 : DataResult.error("Not a " + expected + ": " + input);
@@ -97,23 +98,23 @@ public final class JavaOps implements DynamicOps<Object> {
     @Override
     @SuppressWarnings("unchecked")
     public DataResult<Stream<Object>> getList(Object input) {
-        return cast(List.class, input, "list").map(list -> ((List<Object>) list).stream());
+        return cast(List.class, input, "list")
+                .map(list -> ((List<Object>) list).stream());
     }
 
     @Override
     public DataResult<Object> mergeToList(Object list, Object value) {
-        return getList(list).map(values -> Stream.concat(values, Stream.of(value)).toList());
+        return getList(list == EMPTY ? emptyList() : list)
+                .map(values -> Stream.concat(values, Stream.of(value)).toList());
     }
     // @end
 
     // @start region="howto-ops-fields"
-    @Override
-    public Object get(Object value, String key) {
+    @Override public Object get(Object value, String key) {
         return fields(value).get(key);
     }
 
-    @Override
-    public boolean has(Object value, String key) {
+    @Override public boolean has(Object value, String key) {
         return fields(value).containsKey(key);
     }
 
@@ -126,8 +127,8 @@ public final class JavaOps implements DynamicOps<Object> {
 
     @Override
     public Object remove(Object value, String key) {
-        if (!has(value, key)) {
-            return value;
+        if (!isMap(value)) {
+            return value; // no fields: keep it
         }
         Map<String, Object> copy = new LinkedHashMap<>(fields(value));
         copy.remove(key);
@@ -149,25 +150,27 @@ public final class JavaOps implements DynamicOps<Object> {
     @Override
     public Object createMap(Stream<Pair<Object, Object>> entries) {
         Map<String, Object> map = new LinkedHashMap<>();
-        entries.forEach(entry -> map.put(String.valueOf(entry.first()), entry.second()));
+        entries.forEach(e -> map.put(String.valueOf(e.first()), e.second()));
         return map;
     }
 
     @Override
     public DataResult<Stream<Pair<Object, Object>>> getMapEntries(Object input) {
-        return cast(Map.class, input, "map").map(map -> fields(map).entrySet().stream()
-                .map(entry -> Pair.of(entry.getKey(), entry.getValue())));
+        return cast(Map.class, input, "map")
+                .map(map -> fields(map).entrySet().stream()
+                        .map(entry -> Pair.of(entry.getKey(), entry.getValue())));
     }
 
     @Override
     public DataResult<Object> mergeToMap(Object map, Object key, Object value) {
-        return cast(Map.class, map, "map").map(fields -> set(fields, String.valueOf(key), value));
+        return mergeToMap(map, createMap(Stream.of(Pair.of(key, value))));
     }
 
     @Override
     public DataResult<Object> mergeToMap(Object map, Object other) {
-        return getMapEntries(map).flatMap(first -> getMapEntries(other)
-                .map(second -> createMap(Stream.concat(first, second))));
+        return getMapEntries(map == EMPTY ? emptyMap() : map)
+                .flatMap(first -> getMapEntries(other == EMPTY ? emptyMap() : other)
+                        .map(second -> createMap(Stream.concat(first, second))));
     }
     // @end
 
@@ -177,21 +180,23 @@ public final class JavaOps implements DynamicOps<Object> {
         if (ops.isMap(input)) {
             return createMap(ops.getMapEntries(input).orElse(Stream.empty())
                     .map(entry -> Pair.of(
-                            convertTo(ops, entry.first()), convertTo(ops, entry.second()))));
+                            convertTo(ops, entry.first()),
+                            convertTo(ops, entry.second()))));
         }
         if (ops.isList(input)) {
             return createList(ops.getList(input).orElse(Stream.empty())
                     .map(value -> convertTo(ops, value)));
         }
         if (ops.isString(input)) {
-            return ops.getStringValue(input).getOrThrow(IllegalArgumentException::new);
+            return ops.getStringValue(input).orElse(null);
         }
         if (ops.isNumber(input)) {
-            return ops.getNumberValue(input).getOrThrow(IllegalArgumentException::new);
+            return ops.getNumberValue(input).orElse(null);
         }
-        return ops.isBoolean(input)
-                ? ops.getBooleanValue(input).getOrThrow(IllegalArgumentException::new)
-                : EMPTY; // null in the source format
+        if (ops.isBoolean(input)) {
+            return ops.getBooleanValue(input).orElse(null);
+        }
+        return EMPTY; // null in the source format
     }
 }
 // @end

@@ -19,6 +19,8 @@
         <code-block lang="java" src="regions/howto-finder.java"/>
         <p>The function receives the value at the end of the path, never the whole settings. It returns a width that is
             large enough, or no number at all, as it is.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> like any other fix with rules, together with a
+            schema for both versions.</p>
     </chapter>
     <chapter title="Decide between a path and a finder" id="path-or-finder">
         <p>You do not need a finder to change nested data. For a single place,
@@ -76,7 +78,8 @@
     </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>A mistyped name is not an error. The finder then finds nothing, and the data stays as it was. Test the fix with
-            a file in which the value must change, and compare the value itself.</p>
+            a file in which the value must change, and compare the value itself.
+            <a href="rename-a-field.topic" anchor="check-the-result">Print the migrated data</a> to see it.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

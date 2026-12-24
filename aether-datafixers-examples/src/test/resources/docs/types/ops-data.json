@@ -1,5 +1,6 @@
 {
   "theme": "dark",
+  "author": null,
   "zoom": 1.25,
   "autoSave": true,
   "window": {"width": 1280, "height": 800},

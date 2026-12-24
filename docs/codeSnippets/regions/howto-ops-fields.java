@@ -1,10 +1,8 @@
-@Override
-public Object get(Object value, String key) {
+@Override public Object get(Object value, String key) {
     return fields(value).get(key);
 }
 
-@Override
-public boolean has(Object value, String key) {
+@Override public boolean has(Object value, String key) {
     return fields(value).containsKey(key);
 }
 
@@ -17,8 +15,8 @@ public Object set(Object value, String key, Object newValue) {
 
 @Override
 public Object remove(Object value, String key) {
-    if (!has(value, key)) {
-        return value;
+    if (!isMap(value)) {
+        return value; // no fields: keep it
     }
     Map<String, Object> copy = new LinkedHashMap<>(fields(value));
     copy.remove(key);

@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="support-another-format" title="Support another data format">
+    <link-summary id="summary">Write a DynamicOps for a data tree that has no adapter, part by part, and prove with a round trip that no value gets lost.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Implement <code>DynamicOps</code> for the tree that your parser returns, and fixes work on it. The following
+        adapter treats plain Java maps, lists, texts, and numbers as data. Many parsers and drivers return such
+        values.</p>
+    <code-block lang="java" src="regions/howto-ops-use.java"/>
+    <p>The test runs a fix without any file format. The map goes in with <code>colorScheme</code> and comes out with
+        <code>theme</code>. The class <code>JavaOps</code> behind it consists of the following six parts.</p>
+    <p>Check first whether you need an adapter. <a href="choose-a-data-format.topic">Ready-made ones</a> exist for JSON,
+        YAML, TOML, and XML. If your library can write JSON, you can also read that text with Gson and migrate it
+        there.</p>
+    <chapter title="Create values" id="create-values">
+        <p>The type parameter is the common type of all nodes in your tree, here <code>Object</code>. Every
+            <code>create</code> method returns such a node.</p>
+        <code-block lang="java" src="regions/howto-ops-values.java"/>
+        <p><code>empty()</code> is the <code>null</code> of the format. It must be a real object, because Java
+            <code>null</code> means "field is missing" to the library. One shared instance is enough, as adapters have no
+            state.</p>
+    </chapter>
+    <chapter title="Read values" id="read-values">
+        <p>Each <code>is</code> method and its <code>get</code> method must agree. For another type, return an error result
+            and do not throw.</p>
+        <code-block lang="java" src="regions/howto-ops-read.java"/>
+        <p>Do not convert here. If <code>"14"</code> counted as a number, fixes and codecs could no longer tell the two
+            apart. The message contains the value, so keep that in mind if your data is private and you log it.</p>
+    </chapter>
+    <chapter title="Handle lists" id="handle-lists">
+        <p>A list keeps the order of the stream. <code>mergeToList</code> adds one value and starts a new list if it
+            gets <code>empty()</code>.</p>
+        <code-block lang="java" src="regions/howto-ops-lists.java"/>
+        <p>The result is a new list each time. No method of an adapter changes a value it receives, because the caller
+            still uses the old data after a failed migration.</p>
+    </chapter>
+    <chapter title="Handle single fields" id="handle-fields">
+        <p>These four methods do most of the work in a migration. <code>get</code> returns Java <code>null</code> for a
+            missing field and for a value that has no fields.</p>
+        <code-block lang="java" src="regions/howto-ops-fields.java"/>
+        <p>The <code>LinkedHashMap</code> keeps the fields in their order. A <code>HashMap</code> would shuffle the file
+            with every save. <code>remove</code> must return a text or a list as it is.</p>
+    </chapter>
+    <chapter title="Handle whole objects" id="handle-objects">
+        <p>Codecs and conversions build objects from pairs. A value in the second object replaces the one with the same
+            name in the first.</p>
+        <code-block lang="java" src="regions/howto-ops-maps.java"/>
+        <p>Keys arrive as nodes of your format. This adapter turns every key into text.</p>
+    </chapter>
+    <chapter title="Convert from another format" id="convert-values">
+        <p><code>convertTo</code> receives a node of another format together with the adapter of that format. It rebuilds
+            the tree in yours, from the outside in.</p>
+        <code-block lang="java" src="regions/howto-ops-convert.java"/>
+        <p>Everything that is neither an object, a list, a text, a number, nor a boolean ends as <code>empty()</code>. If
+            your format has more types, such as dates, decide in the <code>is</code> and <code>get</code> methods what
+            they look like to others.</p>
+    </chapter>
+    <chapter title="Prove that nothing gets lost" id="round-trip">
+        <p>Convert a file that has every kind of value to your format and back, then compare. Include a nested object, a
+            list with mixed entries, a fraction, and a <code>null</code>.</p>
+        <code-block lang="java" src="regions/howto-ops-round-trip.java"/>
+        <p>Then run one of your fixes on data in the new format, as in the first test.
+            <a href="dynamic-operations.topic">Dynamic operations</a> lists what every method returns for a missing field and
+            for a value of another type. Your adapter must do the same.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="convert-between-formats.topic">Convert data between formats</a>
+        </category>
+        <category ref="reference">
+            <a href="format-adapters-compared.topic">Format adapters compared</a>
+        </category>
+    </seealso>
+</topic>

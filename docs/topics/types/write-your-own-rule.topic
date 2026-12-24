@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="write-your-own-rule" title="Write your own rule">
+    <link-summary id="summary">Put a change that several fixes repeat into a rule of your own, test it without a fixer, and stop a sequence if the data does not fit.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Write a method that returns a <code>TypeRewriteRule</code> and build it from the rules you already know. In the
+        following file, two lists need the same change: <code>mail</code> becomes <code>email</code> in every
+        entry.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/rule/mail-before.json"/>
+        <code-block lang="json" src="samples/howto/rule/mail-after.json"/>
+    </compare>
+    <chapter title="Write the rule" id="write-the-rule">
+        <p>The method takes the format first, like the built-in rules, and then everything that differs between two uses.
+            Put it into a class of your own, here <code>ListRules</code>.</p>
+        <code-block lang="java" src="regions/own-rule-list.java"/>
+        <p><code>Rules.transformField</code> finds the field and skips a missing one. Your part is only the function for
+            the value. The type parameter <code>T</code> stands for the format and lets the helper methods create and set
+            values.</p>
+    </chapter>
+    <chapter title="Use the rule in a fix" id="use-the-rule">
+        <p>Your rule stands in a fix like any other one, alone or in a sequence:</p>
+        <code-block lang="java" src="regions/own-rule-fix.java"/>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> as usual, with a schema for both versions.</p>
+        <p>The rule belongs to every released fix that uses it. If you change it later, old files migrate differently than
+            before. Write a second method for a new behavior, as <a href="rules-for-released-fixes.topic">the rules for
+            released fixes</a> explain.</p>
+    </chapter>
+    <chapter title="Decide what happens to other data" id="other-data">
+        <p>The built-in rules never throw because a field is missing or has another type. Give your rule the same
+            manners. This one leaves the following cases alone:</p>
+        <table>
+            <tr><td>The old file has</td>
+                <td>Result</td></tr>
+            <tr><td>No <code>accounts</code></td>
+                <td>Nothing changes.</td></tr>
+            <tr><td>A text instead of the list</td>
+                <td>The text stays.</td></tr>
+            <tr><td>An entry without <code>mail</code></td>
+                <td>The entry stays.</td></tr>
+            <tr><td>An entry with <code>mail</code> and <code>email</code></td>
+                <td>Both fields stay.</td></tr>
+        </table>
+        <p>The last case needs the check with <code>has</code>. Without it, <code>set</code> replaces the newer address
+            with the old one.</p>
+    </chapter>
+    <chapter title="Test the rule without a fixer" id="test-the-rule">
+        <p>Wrap the data in a <code>Typed</code> and call <code>applyOrThrow</code>. You need neither a schema nor a
+            fix, so each special case is one short test.</p>
+        <code-block lang="java" src="regions/own-rule-test.java"/>
+        <p><code>applyOrThrow</code> throws an <code>IllegalStateException</code> if the rule does not match. The method
+            <code>apply</code> returns the old data in that case, which can hide a mistake.</p>
+    </chapter>
+    <chapter title="Stop a sequence if the data does not fit" id="stop-a-sequence">
+        <p>Sometimes several changes belong together and only make sense for a certain shape. Then return an empty
+            <code>Optional</code>. It means "no match", and <code>Rules.seq</code> drops the whole sequence.</p>
+        <p><code>TypeRewriteRule</code> has a single method, so a lambda is enough. This rule changes nothing. It only asks
+            whether a field holds a list:</p>
+        <code-block lang="java" src="regions/own-rule-condition.java"/>
+        <p>Put it first in the sequence. If <code>accounts</code> is no list, the count keeps its old name too:</p>
+        <code-block lang="java" src="regions/own-rule-condition-use.java"/>
+        <p>Inside a longer sequence, wrap this one in <code>Rules.tryOnce</code>, or it takes the other rules down with
+            it. <a href="how-rules-work.topic">How rules work</a> explains match and "no match". For a condition that
+            must not stop anything, use <a href="apply-a-rule-conditionally.topic">the condition rules</a>.</p>
+    </chapter>
+    <chapter title="Change the whole object" id="whole-object">
+        <p>If no built-in rule comes close, pass a function for the whole data to
+            <code>Rules.dynamicTransform</code>. You then handle missing fields yourself. A migration report lists
+            the field operations of the built-in rules, but it cannot look into such a function. That is one more reason to
+            start from <code>transformField</code> where you can.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+            <a href="dynamic-operations.topic">Dynamic operations</a>
+        </category>
+    </seealso>
+</topic>

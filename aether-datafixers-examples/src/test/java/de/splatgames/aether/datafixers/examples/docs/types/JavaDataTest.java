@@ -50,18 +50,21 @@ class JavaDataTest {
                 .forType("settings")
                 .apply();
 
-        assertThat(current.value()).isEqualTo(Map.of("theme", "dark", "fontSize", 14));
+        assertThat(current.value())
+                .isEqualTo(Map.of("theme", "dark", "fontSize", 14));
     }
     // @end
 
     // @start region="howto-ops-round-trip"
     @Test
     void convertsToJsonAndBackWithoutLoss() {
-        JsonElement json = JsonParser.parseString(DocsFiles.text("types/ops-data.json"));
+        JsonElement json = JsonParser.parseString(
+                DocsFiles.text("types/ops-data.json"));
 
         Object data = JavaOps.INSTANCE.convertTo(GsonOps.INSTANCE, json);
 
-        assertThat(GsonOps.INSTANCE.convertTo(JavaOps.INSTANCE, data)).isEqualTo(json);
+        assertThat(GsonOps.INSTANCE.convertTo(JavaOps.INSTANCE, data))
+                .isEqualTo(json);
     }
     // @end
 
@@ -77,6 +80,35 @@ class JavaDataTest {
         assertThat(ops.getNumberValue("x").error()).contains("Not a number: x");
         assertThat(ops.remove(map, "a")).isEqualTo(Map.of());
         assertThat(ops.get("x", "a")).isNull();
+    }
+
+    @Test
+    void emptyStartsANewListOrMap() {
+        JavaOps ops = JavaOps.INSTANCE;
+        Map<String, Object> map = Map.of("a", 1);
+
+        assertThat(ops.mergeToList(ops.empty(), 1).result()).contains(List.of(1));
+        assertThat(ops.mergeToMap(ops.empty(), "a", 1).result()).contains(map);
+        assertThat(ops.mergeToMap(ops.empty(), map).result()).contains(map);
+        assertThat(ops.mergeToMap(map, ops.empty()).result()).contains(map);
+    }
+
+    @Test
+    void anOldValueStaysUnchanged() {
+        Map<String, Object> old = Map.of("theme", "dark");
+
+        assertThat(JavaOps.INSTANCE.set(old, "zoom", 2)).isEqualTo(Map.of("theme", "dark", "zoom", 2));
+        assertThat(old).isEqualTo(Map.of("theme", "dark"));
+    }
+
+    @Test
+    void nullKeepsItsPlace() {
+        JsonElement json = JsonParser.parseString("{\"author\":null}");
+
+        Object data = JavaOps.INSTANCE.convertTo(GsonOps.INSTANCE, json);
+
+        assertThat(JavaOps.INSTANCE.get(data, "author")).isEqualTo(JavaOps.INSTANCE.empty());
+        assertThat(GsonOps.INSTANCE.convertTo(JavaOps.INSTANCE, data)).isEqualTo(json);
     }
 
     @Test

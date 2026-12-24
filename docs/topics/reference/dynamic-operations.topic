@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="dynamic-operations" title="Dynamic operations">
+    <link-summary id="summary">What each method of Dynamic returns for a missing field, for null, and for a value of another type, with the methods of DynamicOps.</link-summary>
+    <web-summary rel="summary"/>
+    <p>No method of <code>Dynamic</code> changes the data it is called on. Methods that write return a new
+        <code>Dynamic</code>, so <code>settings.set(...)</code> without using the result has no effect.</p>
+    <chapter title="Methods that take a field name" id="field-methods">
+        <p>A name is taken literally and only at the top level: a dot is part of it. The last column is about a text, a
+            number, a list, or <code>null</code>.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Field missing</td>
+                <td>Field is <code>null</code></td>
+                <td>Not an object</td></tr>
+            <tr><td><code>get</code></td>
+                <td>Java <code>null</code></td>
+                <td>A <code>Dynamic</code></td>
+                <td>Java <code>null</code></td></tr>
+            <tr><td><code>getOptional</code></td>
+                <td>Empty</td>
+                <td>Present</td>
+                <td>Empty</td></tr>
+            <tr><td><code>getOrEmpty</code></td>
+                <td>Empty object</td>
+                <td>The <code>null</code> value</td>
+                <td>Empty object</td></tr>
+            <tr><td><code>has</code></td>
+                <td><code>false</code></td>
+                <td><code>true</code></td>
+                <td><code>false</code></td></tr>
+            <tr><td><code>update</code></td>
+                <td>No change, no call</td>
+                <td>Calls your function</td>
+                <td>No change, no call</td></tr>
+            <tr><td><code>remove</code></td>
+                <td>No change</td>
+                <td>Field is gone</td>
+                <td>No change</td></tr>
+            <tr><td><code>set</code></td>
+                <td>Added at the end</td>
+                <td>Replaced in place</td>
+                <td>New object, value lost</td></tr>
+        </table>
+        <warning>
+            <p><code>set</code> on a text, a number, or a list returns an object with only the new field. Ask
+                <code>isMap()</code> first if the data can have another shape.</p>
+        </warning>
+        <p>A chain such as <code>get("theme").asString()</code> ends with a <code>NullPointerException</code> if the field is
+            missing. <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a> shows safe
+            ways to read.</p>
+        <p>The value you pass to <code>set</code> must have the same ops as the data. Otherwise, the call throws an
+            <code>IllegalArgumentException</code> with the message <code>DynamicOps mismatch</code>.</p>
+    </chapter>
+    <chapter title="Methods that read a value" id="reading-methods">
+        <p>These methods return a <a href="results-and-errors.topic"><code>DataResult</code></a>. For <code>null</code> and for
+            a value of another type, it is an error with a message, never an exception.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Success for</td>
+                <td>Error, although similar</td></tr>
+            <tr><td><code>asString</code></td>
+                <td>Text, also empty text</td>
+                <td><code>14</code>, <code>true</code></td></tr>
+            <tr><td><code>asBoolean</code></td>
+                <td><code>true</code>, <code>false</code></td>
+                <td><code>"true"</code>, <code>1</code></td></tr>
+            <tr><td><code>asNumber</code></td>
+                <td>Every number, as it is stored</td>
+                <td><code>"14"</code>, <code>true</code></td></tr>
+            <tr><td><code>asInt</code>, <code>asLong</code>, <code>asShort</code>, <code>asByte</code></td>
+                <td>Every number, cut to the type</td>
+                <td><code>"14"</code>, <code>true</code></td></tr>
+            <tr><td><code>asDouble</code>, <code>asFloat</code></td>
+                <td>Every number, rounded to the type</td>
+                <td><code>"1.5"</code></td></tr>
+            <tr><td><code>asListStream</code></td>
+                <td>List, also an empty one</td>
+                <td>A single value</td></tr>
+            <tr><td><code>asMapStream</code></td>
+                <td>Object, as pairs of name and value</td>
+                <td>List</td></tr>
+        </table>
+        <p>A number that does not fit is no error. <code>asInt</code> turns 3.7 into 3 and 3000000000 into -1294967296. If
+            such values can occur, read with <code>asNumber</code> or <code>asLong</code> and check the range
+            yourself.</p>
+        <p>The message contains the value it rejects, and its wording depends on the format. Do not compare messages in
+            your code, and do not log them if the data is private.</p>
+        <p><code>isString</code>, <code>isNumber</code>, <code>isBoolean</code>, <code>isList</code>, and
+            <code>isMap</code> answer the same question without reading. All five are <code>false</code> for
+            <code>null</code>.</p>
+    </chapter>
+    <chapter title="Methods that create a value" id="creating-methods">
+        <p>These methods use only the format of the <code>Dynamic</code>. Its own value plays no role and is not in the
+            result.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Result</td></tr>
+            <tr><td><code>createString</code>, <code>createBoolean</code></td>
+                <td>A text, a boolean</td></tr>
+            <tr><td><code>createInt</code>, <code>createLong</code>, <code>createShort</code>, <code>createByte</code></td>
+                <td>A whole number</td></tr>
+            <tr><td><code>createDouble</code>, <code>createFloat</code></td>
+                <td>A decimal number</td></tr>
+            <tr><td><code>createList(stream)</code></td>
+                <td>A list in the order of the stream</td></tr>
+            <tr><td><code>emptyList</code>, <code>emptyMap</code></td>
+                <td>A list, an object without content</td></tr>
+            <tr><td><code>empty</code></td>
+                <td>The <code>null</code> of the format</td></tr>
+        </table>
+        <p>To build an object, start with <code>emptyMap()</code> and call <code>set</code> for each field. A list read with
+            <code>asListStream</code> can be used once only, like every Java stream.</p>
+    </chapter>
+    <chapter title="Methods for the whole value" id="whole-value">
+        <p>The remaining methods give you the tree of your format library or replace it.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Result</td></tr>
+            <tr><td><code>value()</code></td>
+                <td>The tree itself, not a copy</td></tr>
+            <tr><td><code>ops()</code></td>
+                <td>The adapter of the format</td></tr>
+            <tr><td><code>map(function)</code></td>
+                <td>What your function makes of the tree</td></tr>
+            <tr><td><code>convert(ops)</code></td>
+                <td>The same data in another format</td></tr>
+        </table>
+        <p>A Gson or Jackson tree can be changed from outside. If you change what <code>value()</code> returns, the
+            <code>Dynamic</code> changes with it. What a conversion keeps is part of
+            <a href="convert-between-formats.topic">Convert data between formats</a>.</p>
+        <p>A <code>TaggedDynamic</code> adds the type name to the data. Its methods <code>type()</code> and
+            <code>value()</code> return the two parts, and the data is a <code>Dynamic</code> again.</p>
+    </chapter>
+    <chapter title="Methods that only the ops have" id="ops-methods">
+        <p><code>DynamicOps</code> has a counterpart for each method that reads, writes, or creates a value. The following methods exist
+            only there. You need them for your own codec or adapter, not in a fix.</p>
+        <table>
+            <tr><td>Method</td>
+                <td>Success</td>
+                <td>Error</td></tr>
+            <tr><td><code>mergeToList(list, value)</code></td>
+                <td>The value is added at the end.</td>
+                <td>The first value is no list.</td></tr>
+            <tr><td><code>mergeToMap(map, key, value)</code></td>
+                <td>The field is added or replaced.</td>
+                <td>The first value is no object.</td></tr>
+            <tr><td><code>mergeToMap(map, other)</code></td>
+                <td>Fields of <code>other</code> win.</td>
+                <td>One of the two is no object.</td></tr>
+            <tr><td><code>createMap(pairs)</code></td>
+                <td>An object from pairs of name and value</td>
+                <td>-</td></tr>
+            <tr><td><code>createNumeric(number)</code></td>
+                <td>Any Java <code>Number</code> as a value</td>
+                <td>-</td></tr>
+        </table>
+        <p>The value of <code>empty()</code> counts as an empty list or object in the three merge methods. Unlike
+            <code>set</code>, they never replace a text or a list with an object.</p>
+        <p>To write an adapter for your own tree, see <a href="support-another-format.topic">Support another data
+            format</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="transform-a-value.topic">Transform a value</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+            <a href="format-adapters-compared.topic">Format adapters compared</a>
+        </category>
+    </seealso>
+</topic>

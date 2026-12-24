@@ -11,10 +11,12 @@ public Object createList(Stream<Object> values) {
 @Override
 @SuppressWarnings("unchecked")
 public DataResult<Stream<Object>> getList(Object input) {
-    return cast(List.class, input, "list").map(list -> ((List<Object>) list).stream());
+    return cast(List.class, input, "list")
+            .map(list -> ((List<Object>) list).stream());
 }
 
 @Override
 public DataResult<Object> mergeToList(Object list, Object value) {
-    return getList(list).map(values -> Stream.concat(values, Stream.of(value)).toList());
+    return getList(list == EMPTY ? emptyList() : list)
+            .map(values -> Stream.concat(values, Stream.of(value)).toList());
 }

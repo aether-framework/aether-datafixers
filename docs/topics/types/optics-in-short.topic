@@ -6,11 +6,10 @@
     <link-summary id="summary">What a lens, an affine, a prism, and a traversal reach in a Java record, what they leave alone, and when you need none of them.</link-summary>
     <web-summary rel="summary"/>
     <p>An optic is a value that knows how to read one part of a Java object and how to put a changed part back. You need
-        no optics to migrate a file. They help when your own code changes nested records.</p>
-    <p>The settings of a text editor show why there are several kinds. Each part sits in the record in a different
-        way:</p>
+        no optics to migrate a file. They help when your own code changes nested records, such as these settings of a text
+        editor:</p>
     <code-block lang="java" src="regions/optics-record.java"/>
-    <p>This difference decides which optic fits. The last column shows what a change does if the part is not there.</p>
+    <p>Each part sits in the record in a different way, and that decides which optic fits. The last column shows what a change does if the part is not there.</p>
     <table>
         <tr><td>Part</td>
             <td>Optic</td>

@@ -1,0 +1,13 @@
+{
+  "accounts": [
+    {
+      "mail": "old@example.com",
+      "email": "new@example.com"
+    },
+    {
+      "name": "Lin"
+    },
+    "guest"
+  ],
+  "contacts": "none"
+}

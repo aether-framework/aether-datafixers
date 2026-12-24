@@ -1,0 +1,13 @@
+{
+  "accounts": [
+    {
+      "name": "Ada",
+      "email": "ada@example.com"
+    }
+  ],
+  "contacts": [
+    {
+      "email": "lin@example.com"
+    }
+  ]
+}
