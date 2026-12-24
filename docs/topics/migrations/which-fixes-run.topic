@@ -95,7 +95,10 @@ v3 --> v4 : add-language
         <p>A wrong type name, a wrong field name in a rule, and a stored version that is too high have the same
             effect.</p>
         <p>To repair such files, raise the current version to 5 and write a fix from 4 to 5. It does the missed work where
-            the old field is still there, and changes nothing in all other files.</p>
+            the old field is still there, and changes nothing in all other files.
+            If your program already wrote a default under the new name,
+            <a href="rename-a-field.topic" anchor="both-names">decide which of the two values wins</a>. If it saved the
+            settings from a Java record, the old field is gone, and only a backup has the value.</p>
     </chapter>
     <chapter title="The fixes that ran for your data" id="see-the-fixes">
         <p>A <code>DiagnosticContext</code> records what a <tooltip term="migration">migration</tooltip> did. The

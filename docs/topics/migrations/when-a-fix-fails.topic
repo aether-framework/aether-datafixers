@@ -21,7 +21,6 @@
             it, and the same file loads. If the settings fail, the shortcuts in another file are not affected.</p>
         <p>The old data stays unchanged as long as your fixes use the rules and the methods of <code>Dynamic</code>. A fix that changes the
             object from <code>value()</code> directly also changes your old data.</p>
-        
     </chapter>
     <chapter title="Keep the file and say what happened" id="react">
         <p>The worst reaction is to catch the exception, start with default settings, and save them on exit. That

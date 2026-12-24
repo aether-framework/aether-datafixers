@@ -188,14 +188,12 @@ class ConceptSamplesTest {
 
     @Test
     void theCheckForAnObjectKeepsAValueOfAnotherShape() {
-        UnaryOperator<Dynamic<JsonElement>> change = window -> window.isMap()
-                ? window.set("maximized", window.createBoolean(false))
-                : window;
-        for (String other : new String[]{"\"1280x800\"", "7", "null", "[1]"}) {
+        for (String other : new String[]{"\"1280x800\"", "7", "null", "[1]", "{\"maximized\":true}"}) {
             JsonElement old = json("{\"window\":" + other + "}");
-            assertThat(dynamic(old.toString()).update("window", change::apply).value()).isEqualTo(old);
+            assertThat(dynamic(old.toString()).update("window", WindowValues::addMaximized).value()).isEqualTo(old);
         }
-        assertThat(dynamic("{\"window\":{}}").update("window", change::apply).value())
+        assertThat(dynamic("{}").update("window", WindowValues::addMaximized).value()).isEqualTo(json("{}"));
+        assertThat(dynamic("{\"window\":{}}").update("window", WindowValues::addMaximized).value())
                 .isEqualTo(json("{\"window\":{\"maximized\":false}}"));
     }
 
