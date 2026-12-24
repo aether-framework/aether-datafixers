@@ -48,9 +48,10 @@ java -cp "$tool:target/classes" \
         <p>The check compares the files with the number in <path>settings.args</path>, not with your newest fix. If you
             add a fix to version 5 and forget the number, the check stays green for files at version 4.</p>
         <p>Change three things in one commit: the fix, the number after <code>--to</code>, and the migrated files.</p>
-        <p>To migrate them, write <code>migrate --no-backup</code> in place of <code>validate</code> in the script, run it
-            once, and undo the edit. It replaces the files, and Git still has the old content. With a single data file, use
-            <code>migrate -o data</code> instead, because <a href="migrate-files-from-the-command-line.topic"
+        <p>To migrate them, commit the old data files first and compile the new fix. Then write
+            <code>migrate --no-backup</code> in place of <code>validate</code> in the script, run it
+            once, and undo the edit. It replaces the files, and Git still has the committed content. With a single data file,
+            use <code>migrate -o</code> with the folder of that file instead, such as <code>migrate -o data</code>, because <a href="migrate-files-from-the-command-line.topic"
             anchor="in-place">one file alone is only printed</a>.</p>
     </chapter>
     <chapter title="React to old and broken files differently" id="react-differently">
@@ -68,8 +69,8 @@ exit "$code"</code-block>
     </chapter>
     <chapter title="Include files in subfolders" id="subfolders">
         <p>The tool takes files, not folders. The pattern <code>data/*.json</code> finds only the files directly in
-            <path>data</path>. In Bash, <code>**</code> stands for all levels once you turn it on. Replace the last command of
-            the script by these lines:</p>
+            <path>data</path>. In Bash 4 or later, <code>**</code> stands for all levels once you turn it on. Replace the
+            <code>java</code> command of the script by these lines:</p>
         <code-block lang="shell">shopt -s globstar
 java -cp "$tool:target/classes" \
     de.splatgames.aether.datafixers.cli.AetherCli \

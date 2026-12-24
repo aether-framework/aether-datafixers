@@ -29,13 +29,14 @@
     </chapter>
     <chapter title="Migrate a folder" id="a-folder">
         <p>Write the results into a second folder. The originals stay as they are, and the command behaves the same for one
-            file and for many. The folder must exist:</p>
+            file and for many. The folder must exist and be empty, so that no result of an earlier run is left in it:</p>
         <code-block lang="shell">mkdir -p migrated
 ./aether-cli migrate @settings.args -o migrated users/*.json</code-block>
         <p>The results keep their file names. If two inputs have the same name, the tool stops before it writes
             anything.</p>
-        <p>A file with an error is missing in the new folder. Do not replace the old folder before the summary shows
-            <code>0 errors</code>.</p>
+        <p>Some files can be missing in the new folder: a file with an error, and every file that the pattern does not
+            match. <code>users/*.json</code> leaves out subfolders and files with another ending. Do not replace the old
+            folder before the summary shows <code>0 errors</code> and both folders hold the same files.</p>
         <chapter title="Replace the files in place" id="in-place">
             <p>Without <code>-o</code>, two or more files are replaced in place. A single file is printed instead and stays
                 unchanged, also if a pattern matches only one.</p>
@@ -45,7 +46,7 @@
                 option <code>--no-backup</code> turns this off.</p>
         </chapter>
         <chapter title="Read the summary" id="summary-line">
-            <p>For several files, the last line counts what happened:</p>
+            <p>For several files, or with <code>-v</code> also for a single one, the last line counts what happened:</p>
             <code-block lang="plain text">Completed: 2 migrated, 1 skipped, 0 errors</code-block>
             <p>A skipped file already had version 4 or a later one. An error concerns one file only: the original stays as
                 it was, and the others are still migrated. The option <code>--fail-fast</code> stops at the first error
