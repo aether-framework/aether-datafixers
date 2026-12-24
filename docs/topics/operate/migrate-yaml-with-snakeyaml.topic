@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-yaml-with-snakeyaml" title="Migrate YAML with SnakeYAML">
+    <link-summary id="summary">Load YAML with SnakeYAML, wrap and unwrap null values around the migration, and see which values change on saving.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Call <code>SnakeYamlOps.wrap</code> after loading and <code>SnakeYamlOps.unwrap</code> before writing. SnakeYAML
+        returns ordinary Java maps and lists, and a plain Java <code>null</code> inside them looks like a missing field to a
+        fix.</p>
+    <p>The empty <code>lastFile</code> survives the migration, and <code>colorScheme</code> becomes
+        <code>theme</code>:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="yaml" src="samples/formats/snakeyaml-before.yml"/>
+        <code-block lang="yaml" src="samples/formats/snakeyaml-after.yml"/>
+    </compare>
+    <chapter title="Add SnakeYAML" id="add-snakeyaml">
+        <p>Skip this if your project already uses SnakeYAML 2, for example through another framework.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>org.yaml</groupId>
+    <artifactId>snakeyaml</artifactId>
+    <version>%snakeyaml%</version>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false">implementation(
+    "org.yaml:snakeyaml:%snakeyaml%"
+)</code-block>
+            </tab>
+        </tabs>
+    </chapter>
+    <chapter title="Load, migrate, and dump" id="load-migrate-dump">
+        <p>The rules of your fixes use <code>SnakeYamlOps.INSTANCE</code>. The method <code>yaml</code> sets the block
+            style, one field per line. Without it, SnakeYAML writes lists and small objects on one line.</p>
+        <code-block lang="java" src="regions/howto-format-snakeyaml.java"/>
+        <p><code>SafeConstructor</code> creates only maps, lists, and simple values, never a class named in the file.
+            Create a new <code>Yaml</code> for each thread, because it is not thread-safe.</p>
+        <p>If you forget <code>wrap</code>, a rename skips fields whose value is <code>null</code>. If you forget
+            <code>unwrap</code>, the file contains a <code>!!</code> tag with a class name instead of
+            <code>null</code>.</p>
+    </chapter>
+    <chapter title="Know what changes on saving" id="what-changes">
+        <p>SnakeYAML gives the fix the meaning of a value, not its spelling. Saving writes a new spelling, also for fields
+            that no fix touched:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-before.yml"/>
+        <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-after.yml"/>
+    </compare>
+        <p>The comment is gone, and the alias <code>*font</code> became a copy of the font settings. Three values look
+            different because of the rules of YAML 1.1:</p>
+        <list>
+            <li><p><code>yes</code>, <code>no</code>, <code>on</code>, and <code>off</code> are booleans.</p></li>
+            <li><p><code>1.10</code> is the number 1.1.</p></li>
+            <li><p><code>12:30</code> is a number in base 60, here 750.</p></li>
+        </list>
+        <warning><p>A time such as <code>12:30</code> without quotes is saved as <code>750</code>. If your application read
+            it as text so far, put such values in quotes before the first migration.</p></warning>
+        <p>SnakeYAML also interprets a date without quotes, so its spelling can change. Quote dates, times, and version
+            numbers that your application treats as text.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Dump the migrated data and load it again with the code of your application. Compare the values, not the text,
+            because quotes and comments differ in any case.</p>
+        <p>Test two special files. An empty file makes <code>load</code> return <code>null</code>: start with default
+            settings then. A file with several documents, separated by <code>---</code>, ends with an exception.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-yaml-with-jackson.topic"/>
+            <a href="migrate-untrusted-data.topic"/>
+        </category>
+    </seealso>
+</topic>

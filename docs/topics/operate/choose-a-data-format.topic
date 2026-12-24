@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="choose-a-data-format" title="Choose a data format">
+    <link-summary id="summary">Which format library to use for JSON, YAML, TOML, or XML data, and why a fix is tied to the one it was written for.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Use the library that already reads your files, and write your fixes for the adapter of that library. The adapter,
+        called <tooltip term="ops">ops</tooltip>, matters more than the file type: a rule returns its result in the
+        format of its ops, whatever came in.</p>
+    <table>
+        <tr><td>Your files</td><td>Your library</td><td>Ops for the fixes</td></tr>
+        <tr><td>JSON</td><td>Gson</td><td><code>GsonOps</code></td></tr>
+        <tr><td>JSON, read with Jackson</td><td>Jackson</td><td><code>JacksonJsonOps</code></td></tr>
+        <tr><td>YAML</td><td>SnakeYAML</td><td><code>SnakeYamlOps</code></td></tr>
+        <tr><td>YAML, read with Jackson</td><td>Jackson</td><td><code>JacksonYamlOps</code></td></tr>
+        <tr><td>TOML</td><td>Jackson</td><td><code>JacksonTomlOps</code></td></tr>
+        <tr><td>XML</td><td>Jackson</td><td><code>JacksonXmlOps</code></td></tr>
+    </table>
+    <p>All six come with <code>%codec%</code>. The format library itself does not: your build has to name it.</p>
+    <chapter title="Why a fix is tied to one format" id="one-format">
+        <p>Datafixers does not read or write text. Your library parses the file into its own tree, for example a
+            <code>JsonElement</code>. The ops tell a rule how to look into that tree and how to build new parts of it.</p>
+        <p>A rule gets its ops when you create it. Take the rule
+            <code>Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme")</code> and settings that Jackson read from
+            a YAML file. The rename works, but the result is a Gson <code>JsonObject</code>. Jackson fails when it
+            has to write that object.</p>
+        <p>A fix without rules has no ops of its own. It uses the methods of the data it receives, so the data stays in
+            its format. The following results are for the same Jackson YAML settings:</p>
+        <table>
+            <tr><td>The fix uses</td><td>Result</td><td>Jackson can write it</td></tr>
+            <tr><td>a rule with <code>JacksonYamlOps</code></td><td><code>JsonNode</code></td><td>yes</td></tr>
+            <tr><td>a rule with <code>GsonOps</code></td><td><code>JsonObject</code></td><td>no</td></tr>
+            <tr><td>only methods of <code>Dynamic</code></td><td><code>JsonNode</code></td><td>yes</td></tr>
+        </table>
+        <p>The compiler does not warn about the second case. Use the same ops in the fixes and in the code that reads
+            the file, and test with a file on disk.</p>
+    </chapter>
+    <chapter title="One set of fixes for two formats" id="two-formats">
+        <p>Perhaps one product stores its settings as JSON and another one as YAML. Do not write the fixes twice. Pass
+            the ops to the fix as a parameter:</p>
+        <code-block lang="java" src="regions/howto-rule-any-format.java"/>
+        <p>The class that registers the fixes takes the same parameter and passes it on:</p>
+        <code-block lang="java" src="regions/howto-formats-migrations.java"/>
+        <p>Then create one fixer per format, for example with <code>new SettingsMigrations(GsonOps.INSTANCE)</code> and
+            <code>new SettingsMigrations(JacksonYamlOps.INSTANCE)</code>. <a href="write-a-fix-without-rules.topic">A
+            fix without rules</a> needs no parameter.</p>
+        <p>If the files are only an old format that you want to leave behind, <a
+            href="convert-between-formats.topic">convert the data when you read it</a> instead. Then all fixes work on the
+            new format.</p>
+    </chapter>
+    <chapter title="Two YAML libraries" id="yaml">
+        <p>Both YAML adapters read ordinary settings files. They differ on files that people write by hand.</p>
+        <p>Use SnakeYAML if a file might contain anchors and aliases, the <code>&amp;font</code> and <code>*font</code> of
+            YAML. SnakeYAML replaces an alias by the value it stands for. Jackson does not do that in a tree: the
+            alias arrives as the text <code>font</code>, and the value is lost when you save.</p>
+        <p>Use Jackson if your application reads the same files into Java classes with it, and the files contain no
+            aliases. Then one mapper serves both.</p>
+    </chapter>
+    <chapter title="A format for a new file" id="new-file">
+        <p>A format decides which values a fix can tell apart. This matters only if you are still free to choose.</p>
+        <p>JSON has the fewest surprises: numbers, booleans, text, and <code>null</code> each arrive as what they are.
+            TOML has no <code>null</code>, and dates come back as text. In XML every value is text, so a
+            fix has to turn <code>"14"</code> into a number itself.</p>
+        <p>No adapter keeps comments, blank lines, or quoting. If people edit the file and expect their comments to
+            survive an update, no choice in the table helps. <a href="format-adapters-compared.topic">Format
+            adapters compared</a> lists what each format keeps.</p>
+    </chapter>
+</topic>

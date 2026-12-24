@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-xml" title="Migrate XML">
+    <link-summary id="summary">Migrate XML with Jackson: name the root element, turn text into numbers, and handle lists that have one entry.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Read the file with the mapper of <code>JacksonXmlOps</code>, run the fixes, and name the root element when you
+        write. Every value reaches your fix as text.</p>
+    <p>Saving also turns attributes into elements and drops the comment:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="xml" src="samples/howto/formats/xml-layout-before.xml"/>
+        <code-block lang="xml" src="samples/howto/formats/xml-layout-after.xml"/>
+    </compare>
+    <warning><p>A program that expects <code>version</code> or <code>width</code> as an attribute cannot read the saved file.
+        Migrate only XML files whose readers accept elements.</p></warning>
+    <chapter title="Add the XML module of Jackson" id="add-the-module">
+        <p>The module brings <code>jackson-databind</code> and an XML parser with it.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>com.fasterxml.jackson.dataformat</groupId>
+    <artifactId>jackson-dataformat-xml</artifactId>
+    <version>%jackson%</version>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false">implementation(
+    "com.fasterxml.jackson.dataformat:jackson-dataformat-xml:%jackson%"
+)</code-block>
+            </tab>
+        </tabs>
+    </chapter>
+    <chapter title="Read, migrate, and write" id="read-migrate-write">
+        <p>The tree does not contain the name of the root element. Pass it to <code>withRootName</code>. Without it, the
+            file starts with <code>&lt;ObjectNode&gt;</code>.</p>
+        <code-block lang="java" src="regions/howto-format-xml.java"/>
+        <p>If the file stores its version, that number is text too. Read it with
+            <code>Integer.parseInt</code>.</p>
+    </chapter>
+    <chapter title="Turn text into a number" id="numbers">
+        <p><code>asInt</code> and <code>asBoolean</code> return an error for data that was read from XML. Read the value
+            with <code>asString</code> and parse it. This part of a fix changes a zoom of 125 percent into the
+            factor 1.25:</p>
+        <code-block lang="java" src="regions/howto-formats-xml-number.java"/>
+        <p>The new number is written like any other text:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="xml" src="samples/howto/formats/xml-zoom-before.xml"/>
+        <code-block lang="xml" src="samples/howto/formats/xml-zoom-after.xml"/>
+    </compare>
+        <p>A zoom such as <code>wide</code> stays as it is. A fix that uses <code>asInt().orElse(100)</code> would replace
+            every zoom in every file by the default.</p>
+    </chapter>
+    <chapter title="Handle a list with one entry" id="lists">
+        <p>Repeated elements with the same name arrive as a list. If the file contains the element only once, it arrives as
+            a single value. Real files have both, so a fix must handle both.</p>
+        <p>The following methods rename <code>path</code> in every <code>file</code> element:</p>
+        <code-block lang="java" src="regions/howto-formats-xml-list.java"/>
+        <p>With two <code>file</code> elements, both change:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="xml" src="samples/howto/formats/xml-files-before.xml"/>
+        <code-block lang="xml" src="samples/howto/formats/xml-files-after.xml"/>
+    </compare>
+        <p>An empty list cannot be written at all: the element is missing from the file.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Test each fix with a file that has no entry, one entry, and two entries. Then read the new file with the program
+            that uses it. Look at former attributes and namespace prefixes, because Jackson drops the prefixes. An
+            empty file ends with an exception while reading.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-every-list-entry.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="format-adapters-compared.topic"/>
+        </category>
+    </seealso>
+</topic>

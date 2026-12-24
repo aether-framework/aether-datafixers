@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-toml" title="Migrate TOML">
+    <link-summary id="summary">Migrate a TOML file with Jackson and learn how saving changes tables, dates, comments, and null values.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Read the file with the <code>TomlMapper</code> of <code>JacksonTomlOps</code>, run the fixes, and write it with the
+        same mapper. The fix here only renames <code>colorScheme</code>.</p>
+    <p>Every other difference comes from saving:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="toml" src="samples/howto/formats/toml-layout-before.toml"/>
+        <code-block lang="toml" src="samples/howto/formats/toml-layout-after.toml"/>
+    </compare>
+    <chapter title="Add the TOML module of Jackson" id="add-the-module">
+        <p>The module brings <code>jackson-databind</code> with it.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>com.fasterxml.jackson.dataformat</groupId>
+    <artifactId>jackson-dataformat-toml</artifactId>
+    <version>%jackson%</version>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false">implementation(
+    "com.fasterxml.jackson.dataformat:jackson-dataformat-toml:%jackson%"
+)</code-block>
+            </tab>
+        </tabs>
+    </chapter>
+    <chapter title="Read, migrate, and write" id="read-migrate-write">
+        <p>The rules of your fixes use <code>JacksonTomlOps.INSTANCE</code>. The method gets the text of the file and
+            returns the new text:</p>
+        <code-block lang="java" src="regions/howto-format-toml.java"/>
+        <p>Inside a fix, a table such as <code>[window]</code> is an object, and <code>[[recent]]</code> is a list of
+            objects. A rule for <code>window.width</code> works the same way as for JSON.</p>
+    </chapter>
+    <chapter title="Decide whether the new layout is acceptable" id="layout">
+        <p>For a TOML parser, <code>window.width = 1280</code> means the same as <code>width</code> in the table
+            <code>[window]</code>. For a person who edits the file, it is a different file without the
+            explanations.</p>
+        <p>If people write the file by hand, keep the original next to the new one and tell them about it. <a
+            href="back-up-and-go-back.topic">Back up data and go back</a> shows how.</p>
+    </chapter>
+    <chapter title="Handle dates and null" id="dates-and-null">
+        <p>TOML has a type for dates, but the tree of Jackson does not. <code>lastOpened = 2024-01-02</code> is
+            saved as <code>'2024-01-02'</code>, which is text.</p>
+        <warning><p>A program that expects a TOML date can reject the saved file. Let it accept text as well before you
+            migrate the first file.</p></warning>
+        <p>TOML has no <code>null</code>. A field that a fix sets to <code>null</code> is left out of the data. To say
+            "no value", remove the field, and let the application treat a missing field as empty.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Load the new text with the code that reads the settings in your application, and look at every date and
+            every table. A file with the same name twice does not get that far: Jackson rejects it while reading. An
+            empty file is read as an empty object.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-on-load.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="format-adapters-compared.topic"/>
+        </category>
+    </seealso>
+</topic>

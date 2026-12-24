@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-json-with-gson" title="Migrate JSON with Gson">
+    <link-summary id="summary">Read a JSON file with Gson, run the fixes, and write it back without losing null values or changing characters.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Parse the text with <code>JsonParser</code>, wrap the tree with <code>GsonOps</code>, and write the result with a
+        <code>Gson</code> that keeps <code>null</code>. The default <code>new Gson()</code> drops every field whose value is
+        <code>null</code>.</p>
+    <p>The example renames <code>colorScheme</code> and leaves the other fields alone, including the empty
+        <code>lastFile</code>:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/formats/gson-before.json"/>
+        <code-block lang="json" src="samples/howto/formats/gson-after.json"/>
+    </compare>
+    <chapter title="Read, migrate, and write" id="read-migrate-write">
+        <p>The method takes the text of the file and returns the new text. The fixer is the one you created from your
+            <a href="register-schemas-and-fixes.topic">registered fixes</a>. Its rules use <code>GsonOps</code> too.</p>
+        <code-block lang="java" src="regions/howto-formats-gson.java"/>
+        <p>The versions 1 and 2 are fixed here to keep the example short. In your application, the first one comes
+            <a href="where-the-version-lives.topic">from the file</a>.</p>
+        <p>To get a Java object instead of text, pass the migrated tree to <code>GSON.fromJson</code>. Fields that your
+            class does not have are missing when you save that object again.</p>
+    </chapter>
+    <chapter title="Keep values when you write" id="keep-values">
+        <p>Two settings of the <code>GsonBuilder</code> in the example protect the content of the file.</p>
+        <deflist type="full">
+            <def id="serialize-nulls"><title><code>serializeNulls</code></title>
+                <p>Without it, <code>"lastFile": null</code> disappears from the file. A later fix cannot tell an
+                    empty field from a missing one.</p>
+            </def>
+            <def id="disable-html-escaping"><title><code>disableHtmlEscaping</code></title>
+                <p>Without it, Gson writes <code>Tom's notes</code> as <code>Tom\u0027s notes</code>. The value is the
+                    same for a JSON reader, but not for a person who edits the file.</p>
+            </def>
+        </deflist>
+        <p>Numbers need no setting. Gson keeps the digits as they are in the file, so <code>1.10</code> stays
+            <code>1.10</code> and a long ID keeps its last digit.</p>
+    </chapter>
+    <chapter title="Know what Gson accepts" id="what-gson-accepts">
+        <p><code>JsonParser</code> also reads text that is not strict JSON. That helps with files edited by hand, but the
+            saved file looks different.</p>
+        <table>
+            <tr><td>The file has</td><td>Result</td></tr>
+            <tr><td>A comment</td><td>It is read without an error and is gone after saving.</td></tr>
+            <tr><td>A name without quotes</td><td>It is read and gets quotes after saving.</td></tr>
+            <tr><td>The same name twice</td><td>The last value wins.</td></tr>
+            <tr><td>No content</td><td>The result is a JSON <code>null</code>, not an object.</td></tr>
+            <tr><td>Broken JSON</td><td><code>JsonSyntaxException</code></td></tr>
+        </table>
+        <p>An empty file is common after a crash. Check <code>old.isJsonObject()</code> before you migrate, and start with
+            default settings if it is <code>false</code>.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Migrate a real old file and compare it with the original. Only the fields that a fix names should differ. A
+            renamed field stands at the end of its object. All other fields keep their order.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-on-load.topic"/>
+            <a href="test-old-files.topic"/>
+        </category>
+    </seealso>
+</topic>

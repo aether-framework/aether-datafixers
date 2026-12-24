@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-json-with-jackson" title="Migrate JSON with Jackson">
+    <link-summary id="summary">Migrate JSON with a Jackson mapper, read the result into a class, and keep decimals exactly as they are in the file.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Read the text into a <code>JsonNode</code>, wrap it with <code>JacksonJsonOps</code>, and write the migrated node
+        with your mapper.</p>
+    <p>The settings lose their old field name and keep everything else:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/formats/jackson-before.json"/>
+        <code-block lang="json" src="samples/formats/jackson-after.json"/>
+    </compare>
+    <chapter title="Add Jackson" id="add-jackson">
+        <p>The library works with Jackson 2, whose packages start with <code>com.fasterxml.jackson</code>. If
+            your project does not have it yet, add <code>jackson-databind</code>:</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>com.fasterxml.jackson.core</groupId>
+    <artifactId>jackson-databind</artifactId>
+    <version>%jackson%</version>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false">implementation(
+    "com.fasterxml.jackson.core:jackson-databind:%jackson%"
+)</code-block>
+            </tab>
+        </tabs>
+    </chapter>
+    <chapter title="Read, migrate, and write" id="read-migrate-write">
+        <p>The mapper decides how text is read and written; the ops only change the tree. The rules of your fixes use
+            <code>JacksonJsonOps.INSTANCE</code>. The same object offers a ready mapper with
+            the default settings of Jackson:</p>
+        <code-block lang="java" src="regions/howto-format-jackson.java"/>
+        <p>Replace the fixed version 1 with <a href="where-the-version-lives.topic">the version stored in the
+            file</a>.</p>
+    </chapter>
+    <chapter title="Use the mapper of your application" id="own-mapper">
+        <p>The default mapper reads decimals as <code>double</code>. If the file is saved again, a decimal can look
+            different or lose digits, although no fix touched it:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After, with the default mapper">
+            <code-block lang="json" src="samples/howto/formats/jackson-decimals-before.json"/>
+            <code-block lang="json" src="samples/howto/formats/jackson-decimals-after.json"/>
+        </compare>
+        <p>Whole numbers are not affected. For prices, measurements, or other exact decimals, create a mapper that keeps
+            them, and build the ops from it:</p>
+        <code-block lang="java" src="regions/howto-formats-jackson-mapper.java"/>
+        <p>With this mapper, <code>1.10</code> and all digits of <code>gamma</code> survive. The last setting rejects a
+            file with more text after the JSON object. By default, Jackson ignores that text, and it is gone after
+            saving.</p>
+        <p>Read and write with the same mapper. Rules that use <code>JacksonJsonOps.INSTANCE</code> still fit, because both
+            work on <code>JsonNode</code>.</p>
+    </chapter>
+    <chapter title="Continue with a Java class" id="java-class">
+        <p>Many applications do not want text but their settings class. Migrate the tree first, and let Jackson fill the
+            class afterwards. Then the class needs only the current field names:</p>
+        <code-block lang="java" src="regions/howto-formats-jackson-class.java"/>
+        <p>Do not read the old file into the class first. A field that the class does not know never reaches the fix.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Migrate an old file and compare it with the original: only the fields named by a fix should differ. Try an
+            empty file as well. Jackson returns a node for which <code>isMissingNode()</code> is <code>true</code>, and
+            throws no exception. A file with comments ends with a <code>JsonParseException</code>, unless you
+            allow them in the mapper.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-on-load.topic"/>
+            <a href="read-data-into-a-record.topic"/>
+        </category>
+    </seealso>
+</topic>

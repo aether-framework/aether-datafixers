@@ -29,12 +29,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
 import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 import de.splatgames.aether.datafixers.examples.docs.howto.MigrateJacksonJson;
@@ -212,5 +214,48 @@ class FormatDetailsTest {
 
         Files.writeString(folder.resolve("settings.json"), "{\"colorScheme\":\"light\"}");
         assertThat(SettingsLoader.load(gson, folder)).hasToString("{\"theme\":\"light\"}");
+    }
+
+    @Test
+    void unusualFiles() throws Exception {
+        assertThat(JsonParser.parseString("{\"a\":1,\"a\":2}")).hasToString("{\"a\":2}");
+        assertThat(JacksonJsonOps.INSTANCE.mapper().readTree("{\"a\":1,\"a\":2}")).hasToString("{\"a\":2}");
+        assertThat(JacksonYamlOps.INSTANCE.mapper().readTree("a: 1\na: 2")).hasToString("{\"a\":2}");
+        assertThat((Object) new Yaml().load("a: 1\na: 2")).hasToString("{a=2}");
+        assertThat(JacksonYamlOps.INSTANCE.mapper().readTree("").isMissingNode()).isTrue();
+        assertThat(JacksonXmlOps.INSTANCE.mapper().readTree(
+                "<s xmlns:e=\"urn:e\"><e:a>1</e:a><a>2</a><b/></s>"))
+                .hasToString("{\"a\":[\"1\",\"2\"],\"b\":\"\"}");
+    }
+
+    @Test
+    void onlyGsonComparesNumbersByValue() {
+        assertThat(GsonOps.INSTANCE.createInt(5)).isEqualTo(GsonOps.INSTANCE.createLong(5));
+        assertThat(JacksonJsonOps.INSTANCE.createInt(5)).isNotEqualTo(JacksonJsonOps.INSTANCE.createLong(5));
+        assertThat(SnakeYamlOps.INSTANCE.createInt(5)).isNotEqualTo(SnakeYamlOps.INSTANCE.createLong(5));
+        assertThat(JsonParser.parseString("1")).isEqualTo(JsonParser.parseString("1.0"));
+    }
+
+    @Test
+    void rulesKeepTheOtherValues() throws Exception {
+        assertThat(GsonSettings.migrate(ruleFor(GsonOps.INSTANCE),
+                DocsFiles.text("howto/formats/gson-before.json")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/gson-after.json"));
+        assertThat(JacksonSettings.rewrite(ruleFor(JacksonJsonOps.INSTANCE),
+                DocsFiles.text("howto/formats/jackson-decimals-before.json")))
+                .contains("\"zoom\" : 1.10").contains("0.12345678901234567890");
+        assertThat(MigrateSnakeYaml.migrate(ruleFor(SnakeYamlOps.INSTANCE),
+                DocsFiles.text("formats/snakeyaml-before.yml")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("formats/snakeyaml-after.yml"));
+        assertThat(MigrateToml.migrate(ruleFor(JacksonTomlOps.INSTANCE),
+                DocsFiles.text("howto/formats/toml-layout-before.toml")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/toml-layout-after.toml"));
+        assertThat(MigrateXml.migrate(ruleFor(JacksonXmlOps.INSTANCE),
+                DocsFiles.text("howto/formats/xml-layout-before.xml")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/xml-layout-after.xml"));
+    }
+
+    private static AetherDataFixer ruleFor(DynamicOps<?> ops) {
+        return DocsMigrations.fixer(schemas -> new RenameThemeRule(schemas, ops));
     }
 }
