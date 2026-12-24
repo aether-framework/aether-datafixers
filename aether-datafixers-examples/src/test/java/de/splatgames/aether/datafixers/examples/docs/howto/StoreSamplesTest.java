@@ -75,7 +75,7 @@ class StoreSamplesTest {
 
         assertThat(failures).containsOnlyKeys(broken);
         assertThat(Files.readString(broken)).isEqualTo("{\"colorScheme\":");
-        assertThat(Files.readString(good)).contains("\"version\":2");
+        assertThat(Files.readString(good)).contains("\"version\": 2");
     }
 
     private static DataVersion version(String json) {

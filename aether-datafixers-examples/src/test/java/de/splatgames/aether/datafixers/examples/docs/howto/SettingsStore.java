@@ -22,6 +22,8 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
@@ -36,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
+/** Loads and saves the settings of the editor and migrates them on the way. */
 public final class SettingsStore {
 
     private static final TypeReference SETTINGS = new TypeReference("settings");
@@ -44,21 +47,28 @@ public final class SettingsStore {
     }
 
     // @start region="howto-migrate-on-load"
-    public static JsonObject load(AetherDataFixer fixer, Path file) throws IOException {
+    public static JsonObject load(AetherDataFixer fixer, Path file)
+            throws IOException {
         JsonObject settings = JsonParser.parseString(Files.readString(file))
                 .getAsJsonObject();
         DataVersion stored = storedVersion(settings);
-        if (stored.equals(fixer.currentVersion())) {
-            return settings;
+        DataVersion current = fixer.currentVersion();
+        if (stored.compareTo(current) > 0) {
+            throw new IOException("Settings of version " + stored.getVersion()
+                    + " need a newer release of the editor.");
+        }
+        if (settings.has("version") && stored.equals(current)) {
+            return settings; // nothing to do, nothing to write
         }
 
         TaggedDynamic old = new TaggedDynamic(
                 SETTINGS, new Dynamic<>(GsonOps.INSTANCE, settings));
-        TaggedDynamic current = fixer.update(old, stored, fixer.currentVersion());
-        JsonObject migrated = (JsonObject) current.value().value();
-        migrated.addProperty("version", fixer.currentVersion().getVersion());
+        TaggedDynamic updated = fixer.update(old, stored, current);
+        JsonObject migrated = (JsonObject) updated.value().value();
+        migrated.addProperty("version", current.getVersion());
 
-        Files.copy(file, file.resolveSibling(file.getFileName() + ".v" + stored.getVersion()),
+        String copy = file.getFileName() + ".v" + stored.getVersion();
+        Files.copy(file, file.resolveSibling(copy),
                 StandardCopyOption.REPLACE_EXISTING);
         save(file, migrated);
         return migrated;
@@ -70,16 +80,20 @@ public final class SettingsStore {
         if (settings.has("version")) {
             return new DataVersion(settings.get("version").getAsInt());
         }
-        // Files without a version: only version 1 had the field "colorScheme".
-        return new DataVersion(settings.has("colorScheme") ? 1 : 2);
+        // No version stored: only version 2 uses the name "theme".
+        return new DataVersion(settings.has("theme") ? 2 : 1);
     }
     // @end
 
     // @start region="howto-safe-save"
+    private static final Gson GSON = new GsonBuilder()
+            .setPrettyPrinting()
+            .serializeNulls() // otherwise Gson leaves out fields that are null
+            .create();
+
     static void save(Path file, JsonObject settings) throws IOException {
-        Path directory = file.toAbsolutePath().getParent();
-        Path temporary = Files.createTempFile(directory, "settings", ".tmp");
-        Files.writeString(temporary, settings.toString());
+        Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+        Files.writeString(temporary, GSON.toJson(settings));
         Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE);
     }
     // @end
