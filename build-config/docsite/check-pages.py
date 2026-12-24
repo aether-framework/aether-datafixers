@@ -2315,8 +2315,9 @@ def self_test() -> int:
         )
         stub.chmod(0o755)
         result = run_site_build(
-            root, 1.0,
-            [sys.executable, str(root / "build-config/docsite/build-site.py"), "--builder", str(stub)],
+            # A temporary directory of its own keeps the stub away from the lock of a real build.
+            root, 5.0,
+            ["env", f"TMPDIR={temporary_root}", sys.executable, str(root / "build-config/docsite/build-site.py"), "--builder", str(stub)],
         )
         if result != 1 or marker.read_text(encoding="utf-8") != "cleaned":
             raise AssertionError("build wrapper did not give a stub builder its SIGTERM cleanup path")

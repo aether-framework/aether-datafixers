@@ -1,0 +1,38 @@
+name: Documentation
+
+on:
+  pull_request:
+    branches: [ main, develop ]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check documentation pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Test the documentation scripts
+        run: |
+          python3 build-config/docsite/check-pages.py --self-test
+          python3 build-config/docsite/extract-snippets.py --self-test
+          python3 build-config/docsite/gen-tree.py --self-test
+          python3 build-config/docsite/gen-glossary.py --self-test
+          python3 build-config/docsite/build-site.py --self-test
+          node build-config/docsite/search-test.js
+
+      - name: Check pages, inventory, and samples
+        run: python3 build-config/docsite/check-pages.py --complete
