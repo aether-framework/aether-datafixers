@@ -1,9 +1,28 @@
-# Aether Datafixers
+<div align="center">
 
-[![Maven Central](https://img.shields.io/maven-central/v/de.splatgames.aether.datafixers/aether-datafixers-core)](https://central.sonatype.com/artifact/de.splatgames.aether.datafixers/aether-datafixers-core)
-[![CI](https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml/badge.svg)](https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml)
-[![Java 17+](https://img.shields.io/badge/Java-17%2B-orange)](https://openjdk.org/projects/jdk/17/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<img src="docs/images/logo.svg" width="96" alt="Aether Datafixers">
+
+<h1>Aether Datafixers</h1>
+
+<p><strong>New format. Old data comes along.<br>
+A Java library that brings data written by an older release into the current format.</strong></p>
+
+<p>
+  <a href="https://central.sonatype.com/artifact/de.splatgames.aether.datafixers/aether-datafixers-core"><img src="https://img.shields.io/maven-central/v/de.splatgames.aether.datafixers/aether-datafixers-core?label=Maven%20Central&color=A45F00" alt="Maven Central"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://openjdk.org/projects/jdk/17/"><img src="https://img.shields.io/badge/Java-17%2B-orange" alt="Java 17+"></a>
+  <a href="https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml"><img src="https://github.com/aether-framework/aether-datafixers/actions/workflows/ci-push.yml/badge.svg" alt="Build"></a>
+  <a href="https://docs.splatgames.de/user/aether/datafixers"><img src="https://img.shields.io/badge/docs-docs.splatgames.de-A45F00" alt="Documentation"></a>
+</p>
+
+<p>
+  <a href="#install">Quick start</a> ·
+  <a href="https://docs.splatgames.de/user/aether/datafixers">Documentation</a> ·
+  <a href="https://docs.splatgames.de/java/aether/datafixers">JavaDoc</a> ·
+  <a href="https://github.com/aether-framework/aether-datafixers/releases">Releases</a>
+</p>
+
+</div>
 
 Aether Datafixers is a Java library that brings data written by an older release of your application into the current
 format. You write one small fix for each change of the format. The library runs the fixes that a file still needs.
