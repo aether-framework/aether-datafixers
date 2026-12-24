@@ -59,8 +59,10 @@ class ChecksSamplesTest {
     void printsTheIssues() throws Exception {
         DataFixerBootstrap migrations = VisibleFields.of(new UnfinishedMigrations());
 
-        assertThat(DocsFiles.output(() -> PrintIssues.print(migrations)))
-                .isEqualTo(DocsFiles.text("checks/issues-output.txt"));
+        // The order of the warnings is not defined.
+        assertThat(DocsFiles.output(() -> PrintIssues.print(migrations)).lines())
+                .containsExactlyInAnyOrderElementsOf(
+                        DocsFiles.text("checks/issues-output.txt").lines().toList());
     }
 
     /** The bootstrap of the page with one more type, whose name breaks the rule. */
