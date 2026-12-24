@@ -39,10 +39,13 @@
     function isWordAt(text, at, length) {
         var before = at === 0 ? ' ' : text.charAt(at - 1);
         var after = at + length >= text.length ? ' ' : text.charAt(at + length);
-        if (after === 's') {
-            // A plural counts as the word: "graph" matches "graphs".
-            after = at + length + 1 >= text.length ? ' ' : text.charAt(at + length + 1);
-        }
+        // A plural counts as the word: "graph" matches "graphs", and "fix" matches "fixes".
+        ['s', 'es'].forEach(function (ending) {
+            if (text.substr(at + length, ending.length) === ending) {
+                var next = text.charAt(at + length + ending.length) || ' ';
+                after = /[a-z0-9_]/.test(next) ? after : next;
+            }
+        });
         return !/[a-z0-9_]/.test(before) && !/[a-z0-9_]/.test(after);
     }
 
@@ -84,9 +87,10 @@
 
     function score(record, queryTerms) {
         // A record must contain at least half of the query terms; each matched term counts before any field weight,
-        // so a page that has more of the words always ranks first.
+        // and a term in the title counts twice.
         var total = 0;
         var matched = 0;
+        var inTitle = 0;
         for (var i = 0; i < queryTerms.length; i++) {
             var term = queryTerms[i];
             var best = termScore(record, term);
@@ -98,13 +102,15 @@
             }
             if (best > 0) {
                 matched++;
+                // Below 90, the word (or its synonym) does not stand in the title as a whole word.
+                inTitle += best >= 90 ? 1 : 0;
                 total += best;
             }
         }
         if (matched === 0 || matched * 2 < queryTerms.length) {
             return 0;
         }
-        return matched * 10000 + total;
+        return (matched + inTitle) * 10000 + total;
     }
 
     function highlight(text, queryTerms) {
