@@ -1,0 +1,2 @@
+[main] INFO editor.settings - Settings migrated from version 1 to 2 by [check-theme]
+[main] WARN editor.settings - Settings: Unknown theme, kept as it is: solarized

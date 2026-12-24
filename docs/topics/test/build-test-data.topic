@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="build-test-data" title="Build test data">
+    <link-summary id="summary">Build small pieces of old data for a test with the testkit builder or from JSON text, and try many values for one field.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Write old data as JSON text if you want to see it as it is stored. Use the builder of the testkit if values vary from
+        test to test. Take a saved file if the question is whether real data loads.</p>
+    <chapter title="Write the data as text" id="data-as-text">
+        <p>A text block shows exactly what an old file holds, mistakes included. In the following test, <code>recent</code>
+            should be a list, but the file has a single name. The fix must leave it alone.</p>
+        <code-block lang="java" src="regions/howto-test-data-text.java"/>
+        <p>The test calls a helper that runs the <tooltip term="fixer">fixer</tooltip> from the stored version to the current
+            one. <code>fixer</code> is a field of the test class, created with your own bootstrap as in your
+            application.</p>
+        <code-block lang="java" src="regions/howto-test-data-migrate.java"/>
+        <p>The cast is safe here, because the data and all fixes use <code>GsonOps</code>. The result of the fixer then holds
+            Gson data as well.</p>
+    </chapter>
+    <chapter title="Build the data in Java" id="data-in-java">
+        <p><code>TestData.gson()</code> starts a builder for Gson data. Call <code>object()</code> first, then add the
+            fields. Objects and lists get a lambda expression for their content.</p>
+        <code-block lang="java" src="regions/howto-test-data-build.java"/>
+        <p>The method returns the data that Gson reads from this text:</p>
+        <code-block lang="json" src="samples/howto/test/built.json"/>
+        <p>The builder has no method for <code>null</code>. Pass the null value of your format library in a
+            <code>Dynamic</code>, as the sample does for <code>theme</code>. The last entry of <code>recent</code> is a
+            plain text on purpose: old lists are not always uniform.</p>
+    </chapter>
+    <chapter title="Try many values for one field" id="many-values">
+        <p>The interesting inputs are the ones that the fix does not expect. A fix that turns <code>on</code> and
+            <code>off</code> into a boolean must keep everything else. One test covers all of these values:</p>
+        <code-block lang="java" src="regions/howto-test-data-values.java"/>
+        <p>Pick values that people and old programs write: another case, another word for the same thing, or an empty
+            text. Add a number where the fix expects a text.</p>
+    </chapter>
+    <chapter title="Use the format of your application" id="other-formats">
+        <p>Build the data with the same <tooltip term="ops">ops</tooltip> as your application. A fix made for
+            <code>GsonOps</code> returns Gson data, whatever it was given.</p>
+        <table>
+            <tr><td>Your ops</td><td>Start of the builder</td></tr>
+            <tr><td><code>GsonOps</code></td><td><code>TestData.gson()</code></td></tr>
+            <tr><td><code>JacksonJsonOps</code></td><td><code>TestData.jacksonJson()</code></td></tr>
+            <tr><td><code>JacksonYamlOps</code></td><td><code>TestData.jacksonYaml()</code></td></tr>
+            <tr><td><code>SnakeYamlOps</code></td><td><code>TestData.snakeYaml()</code></td></tr>
+            <tr><td><code>JacksonTomlOps</code></td><td><code>TestData.jacksonToml()</code></td></tr>
+            <tr><td><code>JacksonXmlOps</code></td><td><code>TestData.jacksonXml()</code></td></tr>
+            <tr><td>Your own</td><td><code>TestData.using(ops)</code></td></tr>
+        </table>
+        <p>With Jackson and SnakeYAML, <code>14</code> and <code>14L</code> are different values in a comparison, although
+            both print as 14. A parsed small number is an <code>int</code>, so build it with <code>put("fontSize", 14)</code>.
+            Gson compares the numbers themselves.</p>
+    </chapter>
+    <chapter title="Know what built data cannot show" id="limits">
+        <p>You build the data from what you believe the old format was. If you are wrong, the fix and its test are wrong in
+            the same way, and the test passes. For that reason, add at least one saved file per version and
+            <a href="test-old-files.topic">test the whole chain with it</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+        </category>
+        <category ref="reference">
+            <a href="testkit-assertions.topic">Testkit assertions</a>
+        </category>
+    </seealso>
+</topic>

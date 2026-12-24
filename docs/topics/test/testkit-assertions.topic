@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="testkit-assertions" title="Testkit assertions">
+    <link-summary id="summary">Every assertion and helper of the testkit in tables: data, results, messages of a fix, schemas, and what each one overlooks.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Import <code>AetherAssertions.assertThat</code> statically to check migrated data. Checks can be chained, and each failure
+        names the field and the actual value.</p>
+    <chapter title="Checks on data" id="data">
+        <p><code>assertThat</code> takes a <code>Dynamic</code>. The checks go through the fields of one object:</p>
+        <code-block lang="java" src="regions/howto-assert-data.java"/>
+        <p>The following table lists all of them. A value of another type fails the check, it is not converted.</p>
+        <table>
+            <tr><td>Check</td><td>Passes if</td></tr>
+            <tr><td><code>isEqualTo(data)</code></td><td>The complete data is equal, in any order of fields.</td></tr>
+            <tr><td><code>isMap()</code>, <code>isList()</code>, <code>isString()</code>, <code>isNumber()</code>,
+                <code>isBoolean()</code></td><td>The value has this type.</td></tr>
+            <tr><td><code>hasField(key)</code>, <code>hasFields(keys)</code></td><td>The fields exist, even if their value is
+                <code>null</code>.</td></tr>
+            <tr><td><code>hasOnlyFields(keys)</code></td><td>Exactly these fields exist, in any order.</td></tr>
+            <tr><td><code>doesNotHaveField(key)</code></td><td>The field is missing.</td></tr>
+            <tr><td><code>hasStringField(key, value)</code></td><td>The field holds this text.</td></tr>
+            <tr><td><code>hasIntField(key, value)</code>, <code>hasLongField(key, value)</code></td><td>The field holds this
+                number.</td></tr>
+            <tr><td><code>hasDoubleField(key, value, epsilon)</code></td><td>The number differs by at most
+                <code>epsilon</code>.</td></tr>
+            <tr><td><code>hasBooleanField(key, value)</code></td><td>The field holds this boolean.</td></tr>
+            <tr><td><code>satisfies(consumer)</code></td><td>Your own checks on the <code>Dynamic</code> pass.</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Nested data and lists" id="nested">
+        <p>Three methods move to a value inside the data. The checks after them apply to that value.</p>
+        <code-block lang="java" src="regions/howto-assert-nested.java"/>
+        <p>After such a move, use the checks whose names end in <code>Value</code>, such as <code>hasIntValue</code>.</p>
+        <table>
+            <tr><td>Method</td><td>Does</td></tr>
+            <tr><td><code>field(key)</code></td><td>Moves to a field, and fails if it is missing.</td></tr>
+            <tr><td><code>atPath("window.width")</code></td><td>Moves through objects, but not into a list or
+                to a name that contains a dot.</td></tr>
+            <tr><td><code>atIndex(0)</code></td><td>Moves to an entry of a list, counted from 0.</td></tr>
+            <tr><td><code>hasSize(n)</code>, <code>isEmpty()</code>, <code>isNotEmpty()</code></td><td>Check the number of
+                list entries, and fail on an object.</td></tr>
+            <tr><td><code>containsStringValues(values)</code>, <code>containsIntValues(values)</code></td><td>The list holds
+                these values, among others of the same type and in any order.</td></tr>
+        </table>
+        <p>Every move starts at the value you have. To check a second branch, start again with
+            <code>assertThat</code>.</p>
+    </chapter>
+    <chapter title="Checks on results" id="results">
+        <p>Reading a value or running a codec returns a <code>DataResult</code>. It holds a value or an error message.</p>
+        <code-block lang="java" src="regions/howto-assert-result.java"/>
+        <p>An error can carry a partial value, which has checks of its own.</p>
+        <table>
+            <tr><td>Check</td><td>Passes if</td></tr>
+            <tr><td><code>isSuccess()</code>, <code>isError()</code></td><td>The result is of this kind.</td></tr>
+            <tr><td><code>hasValue(value)</code>, <code>hasValueSatisfying(consumer)</code></td><td>The result is a success
+                with this value.</td></tr>
+            <tr><td><code>hasErrorMessage(text)</code></td><td>The message is equal.</td></tr>
+            <tr><td><code>hasErrorMessageContaining</code>, <code>StartingWith</code>, <code>EndingWith</code>,
+                <code>Matching</code></td><td>A part of the message, or a regular expression, matches.</td></tr>
+            <tr><td><code>hasPartialResult()</code>, <code>hasPartialValue(value)</code>,
+                <code>hasNoPartialResult()</code></td><td>The error has a partial value, this one, or none.</td></tr>
+            <tr><td><code>extractingValue()</code>, <code>extractingError()</code>, <code>extractingPartial()</code></td>
+                <td>Continues with an AssertJ assertion on that part.</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Runners for fixes" id="runners">
+        <p>Two classes run fixes and compare the result. Both check the data only if you call
+            <code>expectOutput</code>.</p>
+        <table>
+            <tr><td>Question</td><td><code>MigrationTester</code></td><td><code>DataFixTester</code></td></tr>
+            <tr><td>Runs</td><td>A <code>DataFixer</code> from one version to another</td><td>One <code>DataFix</code>,
+                whatever its versions are</td></tr>
+            <tr><td>Start</td><td><code>forFixer(fixer)</code></td><td><code>forFix(fix)</code></td></tr>
+            <tr><td>Required</td><td><code>forType</code>, <code>withInput</code>, <code>from</code>,
+                <code>to</code></td><td><code>forType</code>, <code>withInput</code></td></tr>
+            <tr><td>Returns the data</td><td><code>migrate()</code></td><td><code>apply()</code></td></tr>
+            <tr><td>Compares the data</td><td><code>verify()</code></td><td><code>verify()</code></td></tr>
+            <tr><td>Checks messages</td><td>No</td><td><code>failOnWarning()</code>, <code>recordingContext()</code>,
+                <code>withContext(context)</code></td></tr>
+        </table>
+        <p>An <code>AetherDataFixer</code> is not a <code>DataFixer</code>. For the first class, register your fixes in a
+            <a href="test-a-single-fix.topic" anchor="use-the-real-registration"><code>DataFixerBuilder</code></a>.</p>
+    </chapter>
+    <chapter title="Contexts that keep messages" id="contexts">
+        <p>Pass one of these contexts to a runner or to <code>update</code> to check what a fix reports.</p>
+        <table>
+            <tr><td>Context</td><td>On a warning</td><td>Afterwards</td></tr>
+            <tr><td><code>new RecordingContext()</code></td><td>Stores it, info messages too</td>
+                <td><code>hasWarn(text)</code>, <code>hasInfo(text)</code>, <code>warnLogs()</code>,
+                    <code>assertNoWarnings()</code>, <code>assertNoLogs()</code></td></tr>
+            <tr><td><code>AssertingContext.failOnWarn()</code></td><td>Fails the test</td><td>Nothing to check</td></tr>
+            <tr><td><code>AssertingContext.collectingWarns()</code></td><td>Stores it</td>
+                <td><code>warnings()</code>, <code>assertNoWarnings()</code></td></tr>
+            <tr><td><code>AssertingContext.silent()</code></td><td>Drops it</td><td>Nothing to check</td></tr>
+        </table>
+        <p>The texts for <code>hasWarn</code> and <code>hasInfo</code> are parts of the message with its values filled
+            in.</p>
+    </chapter>
+    <chapter title="Schemas and typed values" id="schemas">
+        <p>These helpers are for code that works with schemas, types, and rules directly.</p>
+        <table>
+            <tr><td>Helper</td><td>Use</td></tr>
+            <tr><td><code>SchemaTester.forSchema(schema)</code></td><td>Checks version, types, and parent of a schema</td></tr>
+            <tr><td><code>MockSchemas</code></td><td>Builds small schemas with <code>builder(version)</code> and registries
+                with <code>chain(schemas)</code></td></tr>
+            <tr><td><code>QuickFix</code></td><td>Builds small fixes for a test of your load code, such as
+                <code>renameField</code> or <code>addStringField</code></td></tr>
+            <tr><td><code>assertThat(typed)</code></td><td>Checks type and value of a <code>Typed</code>, or its data
+                after <code>encodedWith(ops)</code></td></tr>
+            <tr><td><code>assertThat(rule)</code>, <code>assertThat(fieldOperation)</code></td><td>Check what a rule declares,
+                such as <code>containsRename("colorScheme", "theme")</code></td></tr>
+        </table>
+        <p>End a <code>SchemaTester</code> chain with <code>verify()</code>. Without it, <code>hasVersion</code>,
+            <code>hasParent</code>, <code>hasNoParent</code>, and <code>inheritsFrom</code> check nothing, and the test
+            passes. The checks on types act at once.</p>
+        <p>The API documentation has the complete signatures of <a
+                href="%api%/de/splatgames/aether/datafixers/testkit/assertion/DynamicAssert.html"><code>DynamicAssert</code></a>
+            and the other classes.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+            <a href="test-problems-and-fixes.topic">Test problems and fixes</a>
+        </category>
+    </seealso>
+</topic>
