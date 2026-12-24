@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="check-files-in-a-pipeline" title="Check data files in a build pipeline">
+    <link-summary id="summary">Fail a build when a data file in the repository still has an old version, and tell old files apart from broken ones.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Run <code>validate</code> in the pipeline after your fixes are compiled. It ends with exit code 2 if a file needs
+        a migration, so the build fails until somebody commits the migrated file.</p>
+    <procedure title="Add the check" id="add-the-check">
+        <step>
+            <p>Write the options into <path>data/settings.args</path> and commit the file. The data files stand in the
+                same folder.</p>
+            <code-block lang="plain text">--bootstrap com.example.editor.SettingsMigrations
+--type settings
+--version-field version
+--to 4</code-block>
+        </step>
+        <step>
+            <p>Save this script as <path>check-data.sh</path> in the root of the repository. It expects the compiled classes
+                where Maven puts them, in <path>target/classes</path>.</p>
+            <code-block lang="shell" ignore-vars="false">#!/bin/sh
+set -e
+tool=%cli%-%version%-fat.jar
+base=https://repo1.maven.org/maven2/de/splatgames/aether/datafixers
+curl -sSfO "$base/%cli%/%version%/$tool"
+java -cp "$tool:target/classes" \
+    de.splatgames.aether.datafixers.cli.AetherCli \
+    validate @data/settings.args data/*.json</code-block>
+        </step>
+        <step>
+            <p>Call the script after the build. In GitHub Actions, these are two steps:</p>
+            <code-block lang="yaml">- name: Build
+  run: mvn --batch-mode verify
+- name: Check the data files
+  run: sh check-data.sh</code-block>
+        </step>
+        <step>
+            <p>Test the check once: set the version in one data file to an earlier number and run the script. It
+                must print a line with <code>MIGRATE</code> for this file and fail. Then undo the change.</p>
+        </step>
+    </procedure>
+    <p>This protects files that live in the repository, such as default settings, templates, or test data.
+        The script needs no test for the result. Its last command is the check, and a pipeline step fails on every exit code
+        except 0.</p>
+    <chapter title="Raise the version together with the fixes" id="raise-the-version">
+        <p>The check compares the files with the number in <path>settings.args</path>, not with your newest fix. If you
+            add a fix to version 5 and forget the number, the check stays green for files at version 4.</p>
+        <p>Change three things in one commit: the fix, the number after <code>--to</code>, and the migrated files. To
+            migrate them, use <a href="migrate-files-from-the-command-line.topic" anchor="a-folder">the
+            <code>migrate</code> command for a folder</a> with the same options file. Do not commit the backups.</p>
+    </chapter>
+    <chapter title="React to old and broken files differently" id="react-differently">
+        <p>Exit code 1 means that something is broken: a file cannot be read, or the command line is wrong. Exit code 2
+            means that all files are readable and at least one is old. If old files deserve only a hint, remove
+            <code>set -e</code> and add this end to the script:</p>
+        <code-block lang="shell">code=$?
+if [ "$code" -eq 2 ]; then
+    echo "Some data files are old. The build continues."
+    exit 0
+fi
+exit "$code"</code-block>
+        <p>Without <code>set -e</code>, a failed download also reaches the last command. Java then does not find the tool
+            and ends with exit code 1, so the build still fails.</p>
+    </chapter>
+    <chapter title="Include files in subfolders" id="subfolders">
+        <p>The tool takes files, not folders. The pattern <code>data/*.json</code> finds only the files directly in
+            <path>data</path>. If you use Bash, turn on the pattern for all levels before the check, and start the script
+            with <code>bash</code>:</p>
+        <code-block lang="shell">shopt -s globstar
+ls data/**/*.json</code-block>
+        <p>The second line shows what the pattern finds. Avoid <code>find</code> with <code>-exec</code> and
+            <code>xargs</code> here: both replace the exit code of the tool with one of their own.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="test-old-files.topic">Test the whole chain with old files</a>
+            <a href="check-schemas-in-the-build.topic">Check schemas in the build</a>
+        </category>
+        <category ref="reference">
+            <a href="exit-codes-and-output.topic">Exit codes and output</a>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="command-line-options" title="Command-line options">
+    <link-summary id="summary">All commands and options of the command-line tool with their defaults, plus the format names and the ops they need.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The commands are <code>migrate</code>, <code>validate</code>, <code>info</code>, and <code>help</code>. A complete call
+        looks like this:</p>
+    <code-block lang="shell" ignore-vars="false">java -cp "%cli%-%version%-fat.jar:editor.jar" \
+    de.splatgames.aether.datafixers.cli.AetherCli \
+    migrate --bootstrap com.example.editor.SettingsMigrations \
+    --type settings --to 4 anna.json</code-block>
+    <p>Options and files can stand in any order after the command. An argument <code>@FILE</code> is replaced by the content of that text
+        file. Every command knows <code>--help</code>. For the version of the tool, use <code>--version</code> without a
+        command.</p>
+    <chapter title="Options of migrate and validate" id="common-options">
+        <p>Both commands need one or more files and the three required options.</p>
+        <table>
+            <tr><td>Option</td><td>Default</td><td>Meaning</td></tr>
+            <tr><td><code>--bootstrap</code></td><td>required</td>
+                <td>Full name of the class that registers your fixes</td></tr>
+            <tr><td><code>--type</code>, <code>-t</code></td><td>required</td>
+                <td>Registered name of the kind of data; case matters</td></tr>
+            <tr><td><code>--to</code></td><td>required</td>
+                <td>Target version, at most the highest registered version</td></tr>
+            <tr><td><code>--version-field</code></td><td><code>dataVersion</code></td>
+                <td>Field that holds the version, nested as in <code>meta.version</code></td></tr>
+            <tr><td><code>--format</code></td><td><code>json-gson</code></td>
+                <td>Format of the files, whatever their names are</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Options of migrate" id="migrate-options">
+        <p>These options decide where the result goes and what the command prints.</p>
+        <table>
+            <tr><td>Option</td><td>Default</td><td>Meaning</td></tr>
+            <tr><td><code>--from</code></td><td>the version field</td>
+                <td>Version of all input files, even if a file stores another one</td></tr>
+            <tr><td><code>--output</code>, <code>-o</code></td><td>see the next table</td>
+                <td>Output file or existing folder; replaces files without a backup</td></tr>
+            <tr><td><code>--backup</code>, <code>--no-backup</code></td><td>on</td>
+                <td>Keep the old file when a file is replaced in place</td></tr>
+            <tr><td><code>--pretty</code>, <code>--no-pretty</code></td><td>on</td>
+                <td>Write line breaks and indentation, or the compact form</td></tr>
+            <tr><td><code>--fail-fast</code></td><td>off</td>
+                <td>Stop at the first file with an error</td></tr>
+            <tr><td><code>--report</code></td><td>off</td><td>Print one entry per migrated file</td></tr>
+            <tr><td><code>--diagnostics</code></td><td>off</td>
+                <td>Print the fixes, rules, and fields of each migrated file</td></tr>
+            <tr><td><code>--report-format</code></td><td><code>text</code></td>
+                <td><code>text</code> or <code>json</code>, for reports and diagnostics</td></tr>
+            <tr><td><code>--report-file</code></td><td>standard error</td>
+                <td>File for reports and diagnostics</td></tr>
+            <tr><td><code>--verbose</code>, <code>-v</code></td><td>off</td>
+                <td>Print one line per file, the summary, and stack traces</td></tr>
+        </table>
+        <p>Where the result goes depends on the number of files and on <code>-o</code>:</p>
+        <table>
+            <tr><td>Input</td><td>Without <code>-o</code></td><td><code>-o</code> is a folder</td>
+                <td><code>-o</code> is a file</td></tr>
+            <tr><td>One file</td><td>Standard output</td><td>File of the same name</td><td>That file</td></tr>
+            <tr><td>Several files</td><td>In place, with backup</td><td>Files of the same names</td><td>Error</td></tr>
+        </table>
+    </chapter>
+    <chapter title="Options of info" id="info-options">
+        <p>Without options, <code>info</code> prints the version of the tool and the formats.</p>
+        <table>
+            <tr><td>Option</td><td>Meaning</td></tr>
+            <tr><td><code>--formats</code></td><td>List the formats, also together with <code>--bootstrap</code></td></tr>
+            <tr><td><code>--bootstrap</code></td>
+                <td>Load the class and register its schemas and fixes</td></tr>
+            <tr><td><code>--to</code></td><td>Target version, required together with <code>--bootstrap</code></td></tr>
+        </table>
+    </chapter>
+    <chapter title="Formats" id="formats">
+        <p>The fixes must be written for the ops in the second column, because the tool does not convert between
+            formats.</p>
+        <table>
+            <tr><td>Name</td><td>Ops of the fixes</td><td>Files</td></tr>
+            <tr><td><code>json-gson</code></td><td><code>GsonOps</code></td><td>JSON</td></tr>
+            <tr><td><code>json-jackson</code></td><td><code>JacksonJsonOps</code></td><td>JSON</td></tr>
+            <tr><td><code>yaml-snakeyaml</code></td><td><code>SnakeYamlOps</code></td><td>YAML</td></tr>
+            <tr><td><code>yaml-jackson</code></td><td><code>JacksonYamlOps</code></td><td>YAML</td></tr>
+            <tr><td><code>toml-jackson</code></td><td><code>JacksonTomlOps</code></td><td>TOML</td></tr>
+            <tr><td><code>xml-jackson</code></td><td><code>JacksonXmlOps</code></td><td>XML</td></tr>
+        </table>
+        <p>For a format of your own, implement
+            <a href="%api%/de/splatgames/aether/datafixers/cli/format/FormatHandler.html"><code>FormatHandler</code></a>
+            and register it as a Java service on the class path. Its name must differ from the six names in the
+            table.</p>
+    </chapter>
+    <chapter title="Limits" id="limits">
+        <p>Input files are read as UTF-8 and can have up to 100 megabytes. A byte order mark at the start is accepted and not
+            written back. Comments and the original line layout are lost.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="set-up-the-command-line-tool.topic">Set up the command-line tool</a>
+            <a href="migrate-files-from-the-command-line.topic">Migrate files from the command line</a>
+        </category>
+        <category ref="reference">
+            <a href="exit-codes-and-output.topic">Exit codes and output</a>
+        </category>
+    </seealso>
+</topic>
