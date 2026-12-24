@@ -41,7 +41,8 @@
             files exist. Go forward to the old shape instead, with one more
             fix:</p>
         <code-block lang="java" src="regions/operate-undo-fix.java"/>
-        <p>Version 3 looks like version 1, and every file gets there, whether it was migrated or not. This is a file that
+        <p><a href="register-schemas-and-fixes.topic">Register it</a> together with a schema for version 3. Version 3 looks
+            like version 1, and every file gets there, whether it was migrated or not. This is a file that
             was at version 2:</p>
         <code-block lang="json" src="samples/howto/operate/undo-after.json"/>
         <p>It works as long as the first change kept all information. What a fix removed or merged is only in the

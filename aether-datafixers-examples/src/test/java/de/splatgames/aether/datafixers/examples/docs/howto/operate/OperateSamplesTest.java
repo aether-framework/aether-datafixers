@@ -289,6 +289,8 @@ class OperateSamplesTest {
         public void registerSchemas(SchemaRegistry schemas) {
             this.schemas = schemas;
             schemas.register(new SettingsSchema(1, null));
+            schemas.register(new SettingsSchema(2, null));
+            schemas.register(new SettingsSchema(3, null));
         }
 
         // @start region="operate-register-correction"
@@ -308,6 +310,8 @@ class OperateSamplesTest {
         public void registerSchemas(SchemaRegistry schemas) {
             this.schemas = schemas;
             schemas.register(new SettingsSchema(1, null));
+            schemas.register(new SettingsSchema(2, null));
+            schemas.register(new SettingsSchema(3, null));
         }
 
         @Override

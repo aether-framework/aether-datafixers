@@ -35,6 +35,8 @@
         <p>One method does all of it: read the number, run the fixer, set the number to
             the version you asked for.</p>
         <code-block lang="java" src="regions/operate-store-version.java"/>
+        <p>The method expects that the field exists and that the file is not newer than the program.
+            <a href="migrate-on-load.topic">Migrate data when it is loaded</a> has the version with both checks.</p>
         <p>Set the number in this one place and not in the fixes. If a fix throws an exception, the method ends before
             the number changes, and the caller still holds the old data.</p>
         <p>Three more moments decide whether the number is right:</p>
@@ -89,7 +91,6 @@
     </chapter>
     <seealso>
         <category ref="tasks">
-            <a href="migrate-on-load.topic">Migrate data when it is loaded</a>
             <a href="start-with-existing-data.topic">Start with data that has no version</a>
         </category>
         <category ref="concepts">

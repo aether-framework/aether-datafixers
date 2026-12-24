@@ -27,7 +27,7 @@
     <chapter title="Correct a mistake with the next fix" id="correct-a-mistake">
         <p>The correcting fix starts at the version that holds the wrong data:</p>
         <code-block lang="java" src="regions/operate-correcting-fix.java"/>
-        <p>Register it behind the old one and raise the current version to 3. A file at version 1 passes through both
+        <p>Register it behind the old one, add a schema for version 3, and raise the current version to 3. A file at version 1 passes through both
             fixes, a file at version 2 only through the new one.</p>
         <code-block lang="java" src="regions/operate-register-correction.java"/>
         <p>Both files end with the same settings:</p>

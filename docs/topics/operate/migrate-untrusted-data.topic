@@ -55,7 +55,7 @@
             <code>theme</code> is a list.</p>
         <p><a href="read-data-into-a-record.topic">Read the result into a record</a> and check ranges and allowed
             values there. That also removes every field that you do not know. Store what you write from the
-            record, not the uploaded text.</p>
+            record together with the current version, not the uploaded text.</p>
         <p>Then try the method with bad files. Take an empty one, one that is too large, and one that holds a list. Add
             the versions <code>-1</code> and <code>999</code>, and a hundred thousand opening brackets. Each one must
             end in your error message.</p>
