@@ -6,10 +6,11 @@ public final class SeqStopsAtProfile extends SchemaDataFix {
 
     @Override
     protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        Type<?> profile = inputSchema.require(DocsMigrations.PROFILE);
+        Type<?> profile = inputSchema.require(new TypeReference("profile"));
         return Rules.seq(
                 Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme"),
-                Rules.ifType(profile, Rules.renameField(GsonOps.INSTANCE, "nick", "displayName")),
+                Rules.ifType(profile,
+                        Rules.renameField(GsonOps.INSTANCE, "nick", "displayName")),
                 Rules.removeField(GsonOps.INSTANCE, "telemetryId"));
     }
 }

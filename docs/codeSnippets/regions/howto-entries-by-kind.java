@@ -6,7 +6,8 @@ public final class UpdatePanels extends SchemaDataFix {
 
     @Override
     protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        return Rules.transformField(GsonOps.INSTANCE, "panels", panels -> updateAll(panels));
+        return Rules.transformField(GsonOps.INSTANCE, "panels",
+                panels -> updateAll(panels));
     }
 
     private static <T> Dynamic<T> updateAll(Dynamic<T> panels) {

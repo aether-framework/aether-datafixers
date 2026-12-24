@@ -1,4 +1,5 @@
-public static TaggedDynamic migrateOrReport(AetherDataFixer fixer, TaggedDynamic settings) {
+public static TaggedDynamic migrateOrReport(AetherDataFixer fixer,
+                                            TaggedDynamic settings) {
     try {
         return fixer.update(settings, new DataVersion(1), fixer.currentVersion());
     } catch (FixException e) {

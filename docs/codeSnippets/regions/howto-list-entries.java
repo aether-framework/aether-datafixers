@@ -12,7 +12,8 @@ public final class RenameAccountMail extends SchemaDataFix {
 
     private static <T> Dynamic<T> renameMail(Dynamic<T> accounts) {
         return accounts.asListStream()
-                .map(entries -> accounts.createList(entries.map(RenameAccountMail::rename)))
+                .map(entries -> accounts.createList(
+                        entries.map(RenameAccountMail::rename)))
                 .result()
                 .orElse(accounts); // not a list: leave it alone
     }

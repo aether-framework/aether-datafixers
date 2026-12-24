@@ -6,7 +6,7 @@ public final class SeqWithTryOnce extends SchemaDataFix {
 
     @Override
     protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
-        Type<?> profile = inputSchema.require(DocsMigrations.PROFILE);
+        Type<?> profile = inputSchema.require(new TypeReference("profile"));
         return Rules.seq(
                 Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme"),
                 Rules.tryOnce(Rules.ifType(profile,

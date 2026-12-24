@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.examples.docs.tutorial.part4;
 
+// @start region="settings-example-file"
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -74,3 +75,4 @@ public final class SettingsFile {
         Files.writeString(file, GSON.toJson(settings) + "\n");
     }
 }
+// @end

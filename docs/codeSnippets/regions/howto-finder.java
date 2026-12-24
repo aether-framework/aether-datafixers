@@ -1,6 +1,7 @@
 public final class WidenWindow extends SchemaDataFix {
 
-    private static final Finder<?> WIDTH = Finder.field("window").then(Finder.field("width"));
+    private static final Finder<?> WIDTH =
+            Finder.field("window").then(Finder.field("width"));
 
     public WidenWindow(SchemaRegistry schemas) {
         super("widen-window", new DataVersion(1), new DataVersion(2), schemas);
@@ -13,6 +14,8 @@ public final class WidenWindow extends SchemaDataFix {
 
     private static Dynamic<?> widen(Dynamic<?> width) {
         Optional<Integer> pixels = width.asInt().result();
-        return pixels.isPresent() && pixels.get() < 800 ? width.createInt(800) : width;
+        return pixels.isPresent() && pixels.get() < 800
+                ? width.createInt(800)
+                : width;
     }
 }

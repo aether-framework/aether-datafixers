@@ -1,5 +1,6 @@
 public static JsonObject load(AetherDataFixer fixer, Path file) throws IOException {
-    JsonObject settings = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+    JsonObject settings = JsonParser.parseString(Files.readString(file))
+            .getAsJsonObject();
     DataVersion stored = storedVersion(settings);
     if (stored.equals(fixer.currentVersion())) {
         return settings;

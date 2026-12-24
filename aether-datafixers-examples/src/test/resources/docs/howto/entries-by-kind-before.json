@@ -1,0 +1,15 @@
+{
+  "panels": [
+    {
+      "kind": "terminal",
+      "shellVersion": 5
+    },
+    {
+      "kind": "preview"
+    },
+    {
+      "kind": "outline",
+      "depth": 2
+    }
+  ]
+}

@@ -1,4 +1,5 @@
-public static void print(AetherDataFixer fixer, TaggedDynamic settings, int storedVersion) {
+public static void print(AetherDataFixer fixer, TaggedDynamic settings,
+                         int storedVersion) {
     DiagnosticContext context = DiagnosticContext.create();
     fixer.update(settings, new DataVersion(storedVersion), fixer.currentVersion(), context);
 

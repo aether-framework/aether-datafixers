@@ -1,0 +1,15 @@
+{
+  "panels": [
+    {
+      "kind": "terminal"
+    },
+    {
+      "kind": "preview",
+      "live": true
+    },
+    {
+      "kind": "outline",
+      "depth": 2
+    }
+  ]
+}
