@@ -44,10 +44,21 @@
         <p>The test compares the file that your save method wrote, not the object in memory. So it also finds a field that
             saving drops, the version included. Without <a href="where-the-version-lives.topic">the version</a>, the next start
             runs old fixes on new data.</p>
-        <p>Your load method can return a <code>JsonObject</code>, a record, or any other object. The test only hands it to the save
-            method.</p>
-        <p>A field that the object does not know is missing in the saved file. If you can do without it, leave it out
-            of the expected file. Otherwise, the failing test is right.</p>
+    </chapter>
+    <chapter title="Test a load method that returns a record" id="record">
+        <p>The test stays as it is, because it only hands the loaded object to the save method. The expected files have to
+            hold what that method writes:</p>
+        <list>
+            <li><p>A field that the record does not know is missing. If you cannot do without it, the failing test is
+                right.</p></li>
+            <li><p>A codec leaves out an optional field that holds its default.</p></li>
+            <li><p>Gson with <code>serializeNulls()</code> writes every empty field of a record as <code>null</code>.</p></li>
+        </list>
+        <p>Choose values for the old files that differ from your defaults. Suppose a fix loses the theme <code>light</code> and
+            <code>light</code> is also the default. The record then looks right, and the test passes.</p>
+        <p><a href="read-data-into-a-record.topic" anchor="rejected-files">A codec rejects values of the wrong type</a>, such as
+            the text <code>sometimes</code> for <code>autoSave</code>. The load method then throws an exception, and the test
+            fails. Correct such values in a fix, or expect the exception in a test of its own.</p>
     </chapter>
     <chapter title="Compare numbers as text where it matters" id="numbers">
         <p>Two changes pass the comparison. Gson treats <code>14</code> and <code>14.0</code> as equal, and it can miss a changed
@@ -67,8 +78,11 @@
         </compare>
         <p>No fix adds a theme here, so the code that reads the settings must have a default for it. The expected file records
             that decision. Whoever changes a fix later sees it in the failing test.</p>
-        <p>An expected file changes when you add a data version. If it has to change without one, somebody changed a released
-            fix. Correct the fix and not the file.</p>
+        <p>When you add a data version, change the expected files first: the version number and the new form of the data. The
+            test then fails until the fix is registered and the constant with the current version is raised. If you forget the
+            constant and leave the expected files alone, the new fix never runs and the test stays green.</p>
+        <p>If an expected file has to change without a new data version, somebody changed a released fix. Correct the fix and
+            not the file.</p>
     </chapter>
     <chapter title="Notice a version without a file" id="every-version">
         <p>A new data version needs a new file in the folder. The test <code>everyVersionHasASavedFile</code> fails if any version
