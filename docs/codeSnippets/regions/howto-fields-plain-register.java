@@ -11,6 +11,6 @@ public final class PlainMigrations implements DataFixerBootstrap {
 
     @Override
     public void registerFixes(FixRegistrar fixes) {
-        fixes.register(SETTINGS, new RenameTheme<JsonElement>());
+        fixes.register(SETTINGS, new MergeRecentFiles<JsonElement>());
     }
 }

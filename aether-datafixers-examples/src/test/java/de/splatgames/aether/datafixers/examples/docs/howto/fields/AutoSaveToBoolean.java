@@ -39,7 +39,7 @@ public final class AutoSaveToBoolean extends SchemaDataFix {
 
     // @start region="howto-fields-text-to-boolean"
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.transformField(GsonOps.INSTANCE, "autoSave",
                 AutoSaveToBoolean::toBoolean);
     }

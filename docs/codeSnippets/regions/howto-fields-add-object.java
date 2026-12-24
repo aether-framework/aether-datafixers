@@ -1,5 +1,5 @@
 @Override
-protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+protected TypeRewriteRule makeRule(Schema input, Schema output) {
     JsonElement window = JsonParser.parseString("""
             { "width": 1280, "height": 800 }
             """);

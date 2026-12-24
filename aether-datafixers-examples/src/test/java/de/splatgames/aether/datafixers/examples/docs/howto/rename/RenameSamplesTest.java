@@ -76,6 +76,15 @@ class RenameSamplesTest {
                 .isEqualTo(JsonParser.parseString(DocsFiles.text("howto/rename-field-after.json")));
     }
 
+    @Test
+    void aNewFieldThatIsNullWinsToo() {
+        TaggedDynamic old = new TaggedDynamic(DocsMigrations.SETTINGS,
+                new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString("{'colorScheme':'dark','theme':null}")));
+        assertThat(DocsMigrations.fixer(RenameUnlessPresent::new)
+                .update(old, new DataVersion(1), new DataVersion(2)).value().value())
+                .isEqualTo(JsonParser.parseString("{'theme':null}"));
+    }
+
     private static Object rename(String json) {
         AetherDataFixer fixer = new DataFixerRuntimeFactory()
                 .create(SettingsMigrations.CURRENT, new SettingsMigrations());

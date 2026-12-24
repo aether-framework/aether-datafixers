@@ -3,7 +3,7 @@
 <topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
        id="load-your-first-old-file" title="Load your first old settings file">
-    <link-summary id="summary">Run one Java class that turns a version 1 settings file into version 2 and keeps the value of a renamed field.</link-summary>
+    <link-summary id="summary">Run one Java class that turns version 1 settings into version 2 and keeps the value of a renamed field.</link-summary>
     <web-summary rel="summary"/>
     <p>Run one Java class that updates the old settings of a text editor. Version 1 of the settings calls the color
         theme <code>colorScheme</code>, version 2 calls it <code>theme</code>. You need a JDK of version %java% or
@@ -20,16 +20,18 @@
         <step>
             <p>Run the class. It prints the settings in the shape of version 2.</p>
             <code-block lang="plain text" src="samples/quickstart/output.txt"/>
+            <p>Lines that start with <code>SLF4J(W)</code> can appear first and are harmless: your project has no logging
+                library.</p>
         </step>
     </procedure>
-    <p>The value <code>dark</code> survived under its new name. The font size is still there too, although the class
-        never mentions it. What your code does not touch stays as it was.</p>
+    <p>The value <code>dark</code> survived under its new name, at the end of the object. The font size is still there
+        too, although the <tooltip term="fix">fix</tooltip> never mentions it. What a fix does not touch stays as it was.</p>
     <chapter title="What the class does" id="what-the-class-does">
-        <p>Three parts of the class come back in every project that uses the library.</p>
+        <p>Every project that uses the library needs these three parts:</p>
         <deflist type="full">
             <def title="RenameThemeField" id="the-fix">
-                <p>This class is a <tooltip term="fix">fix</tooltip>. It has a name, the version it starts from, the
-                    version it leads to, and one method that changes the data.</p>
+                <p>This class is the fix. It has a name, the version it starts from, the
+                    version it leads to, and one method that changes the data. A <code>theme</code> that is already there would be replaced.</p>
             </def>
             <def title="SettingsMigrations" id="the-bootstrap">
                 <p>This class is the <tooltip term="bootstrap">bootstrap</tooltip>. It registers the fix for data of the type <code>settings</code>. This
@@ -42,6 +44,16 @@
         </deflist>
         <p>The data itself does not say that it is version 1. Here, the class knows it and passes it on. A real program
             stores the version number in the file and reads it from there.</p>
+        <p>The JSON text stands in <code>main</code> to keep the example in one file. To read a real file, pass
+            <code>Files.readString(Path.of("settings.json"))</code> to <code>parseString</code>. Import both classes, and
+            add <code>throws java.io.IOException</code> to <code>main</code>.</p>
+    </chapter>
+    <chapter title="Pass the current version" id="pass-the-current-version">
+        <p>Replace <code>new DataVersion(1)</code> in the call of <code>update</code> with
+            <code>new DataVersion(2)</code>, and run the class with the same text. The old name stays:</p>
+        <code-block lang="plain text" src="samples/quickstart/old.json"/>
+        <p>The version you pass decides which fixes run, not the content of the data. For data at version 2, there is
+            nothing left to do. Change the number back to 1 before you go on.</p>
     </chapter>
     <chapter title="Try a file without the field" id="try-a-file-without-the-field">
         <p>Old files are rarely complete. The file of someone who never chose a theme has no

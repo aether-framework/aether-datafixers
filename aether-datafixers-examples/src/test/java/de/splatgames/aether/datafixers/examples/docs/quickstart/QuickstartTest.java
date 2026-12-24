@@ -22,6 +22,14 @@
 
 package de.splatgames.aether.datafixers.examples.docs.quickstart;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.core.AetherDataFixer;
+import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import org.junit.jupiter.api.Test;
 
@@ -39,5 +47,24 @@ class QuickstartTest {
     void theOldDataOnThePageIsTheOldDataInTheProgram() {
         assertThat(DocsFiles.text("quickstart/old.json").trim())
                 .isEqualTo("{\"colorScheme\":\"dark\",\"fontSize\":14}");
+    }
+
+    @Test
+    void dataOfTheCurrentVersionStaysAsItIs() {
+        String old = DocsFiles.text("quickstart/old.json").trim();
+        assertThat(update(old, 2)).isEqualTo(old);
+    }
+
+    @Test
+    void aFileWithoutTheFieldStaysAsItIs() {
+        assertThat(update("{\"fontSize\":14}", 1)).isEqualTo("{\"fontSize\":14}");
+    }
+
+    private static String update(String json, int version) {
+        JsonElement old = JsonParser.parseString(json);
+        AetherDataFixer fixer = new DataFixerRuntimeFactory()
+                .create(new DataVersion(2), new LoadOldSettings.SettingsMigrations());
+        return fixer.update(new TaggedDynamic(LoadOldSettings.SETTINGS, new Dynamic<>(GsonOps.INSTANCE, old)),
+                new DataVersion(version), new DataVersion(2)).value().value().toString();
     }
 }

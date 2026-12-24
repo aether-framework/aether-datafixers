@@ -5,20 +5,22 @@
        id="change-the-type-of-a-value" title="Change the type of a value">
     <link-summary id="summary">Turn text into a number or a boolean in stored data, and keep every value that does not fit instead of guessing.</link-summary>
     <web-summary rel="summary"/>
-    <p>Use <code>Rules.transformField</code> with a function that reads the old type and creates the other one. Return the
-        value unchanged if it does not have the form you expect. The following fix turns a font size from text into a
-        number.</p>
-    <code-block lang="java" src="regions/howto-change-type.java"/>
-    <p>The quotation marks are gone, and the value is a number:</p>
+    <p>Old settings store the font size as the text <code>"14"</code>, new ones as the number <code>14</code>. Convert it
+        with <code>Rules.transformField</code>, and return every value unchanged that does not look like a number.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/change-type-before.json"/>
         <code-block lang="json" src="samples/howto/change-type-after.json"/>
     </compare>
+    <p>The function gets the old value as a <tooltip term="dynamic">dynamic</tooltip> and returns the new one.
+        <code>GsonOps</code> is the adapter for JSON read with Gson.</p>
+    <code-block lang="java" src="regions/howto-change-type.java"/>
     <p>The check with <code>matches</code> comes before <code>parseInt</code>. Without it, a file that holds
         <code>large</code> would stop the migration with an exception.</p>
+    <p>To use the fix, <a href="register-schemas-and-fixes.topic">add it to your bootstrap</a>, together with a schema for
+        versions 1 and 2, and make 2 the current version.</p>
     <chapter title="Read one type, create the other" id="read-and-create">
-        <p>Each direction needs a method that reads and a method that creates. The reading method returns a result that is
-            empty when the value has another type.</p>
+        <p>Each direction needs a method that reads and a method that creates. The reading method returns the value or an
+            error. <code>result()</code> turns that into an <code>Optional</code>, which is empty for an error.</p>
         <table>
             <tr><td>Change</td><td>Read with</td><td>Create with</td></tr>
             <tr><td>Text to number</td><td><code>asString</code></td><td><code>createInt</code></td></tr>
@@ -26,13 +28,14 @@
             <tr><td>Number to text</td><td><code>asNumber</code></td><td><code>createString</code></td></tr>
             <tr><td>Number to boolean</td><td><code>asInt</code></td><td><code>createBoolean</code></td></tr>
         </table>
-        <p>These methods do not convert on their own. For example, <code>asInt</code> on the text <code>"14"</code> gives
+        <p>These methods do not convert text. For example, <code>asInt</code> on the text <code>"14"</code> gives
             no number. On the number 14.7, it gives 14 and drops the rest. The complete list is in
             <a href="dynamic-operations.topic">the reference of Dynamic</a>.</p>
+        <p>From number to boolean, decide what numbers other than 0 and 1 mean.</p>
     </chapter>
     <chapter title="Turn words into a boolean" id="words-to-boolean">
         <p>Text that stands for yes or no usually has more than one spelling in old files. List every spelling that your
-            old versions wrote.</p>
+            old versions wrote. Only <code>makeRule</code> and its function differ from the first fix:</p>
         <code-block lang="java" src="regions/howto-fields-text-to-boolean.java"/>
         <p>The word becomes a JSON boolean:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -49,13 +52,18 @@
             <tr><td>No <code>fontSize</code></td><td>Nothing changes, the function is not called.</td></tr>
             <tr><td><code>14</code>, already a number</td><td>Stays <code>14</code>.</td></tr>
             <tr><td><code>"large"</code></td><td>Stays <code>"large"</code>.</td></tr>
-            <tr><td><code>"14.5"</code> or <code>"14 "</code></td><td>Stays text, the pattern is strict.</td></tr>
+            <tr><td><code>"14.5"</code>, <code>"14 "</code>, or <code>"1000"</code></td><td>Stays text, the pattern allows one
+                to three digits.</td></tr>
             <tr><td><code>null</code></td><td>Stays <code>null</code>.</td></tr>
         </table>
         <p>A value that stays as text reaches your program under the new version. The program must accept it or replace it
             when it reads the settings. If you prefer to notice such files during the migration,
-            <a href="log-a-migration.topic">log a warning in the fix</a>.</p>
-        <p>To check the fix, run it with one good and one bad value. The first must change, the second must not.</p>
+            <a href="log-a-migration.topic">log a warning</a> from a separate fix that implements <code>DataFix</code>.</p>
+        </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Run the fix on <code>"14"</code> and on <code>"large"</code>, and
+            <a href="rename-a-field.topic" anchor="check-the-result">print what comes back</a>. The first must be
+            <code>14</code> without quotation marks, the second must be unchanged.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

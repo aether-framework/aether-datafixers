@@ -9,13 +9,16 @@
         <code>Rules.batch</code>. The batch runs its operations from top to bottom, and each one sees the result of the
         one before.</p>
     <code-block lang="java" src="regions/howto-batch.java"/>
-    <p>One old settings file goes through all four operations:</p>
+    <p>Here, <code>GsonOps</code> says that the settings are JSON read with Gson. One old file goes through all four
+        operations:</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/batch-before.json"/>
         <code-block lang="json" src="samples/howto/batch-after.json"/>
     </compare>
     <p>An operation that finds nothing to do is skipped, and the others still run. A file without
-        <code>colorScheme</code> gets its new font name and its language all the same.</p>
+        <code>colorScheme</code> still gets its new font name and its language.</p>
+    <p>Rename only to names that are free at that point, because two values cannot share one field. If old files can
+        have both names, <a href="rename-a-field.topic" anchor="both-names">decide which value wins</a>.</p>
     <chapter title="Pick the operation" id="pick-the-operation">
         <p>A batch works on the fields at the top level of the data. It has five kinds of operations.</p>
         <table>
@@ -33,12 +36,12 @@
     <chapter title="Rename and nothing else" id="rename-only">
         <p>For a plain list of names, pass a map to <code>Rules.renameFields</code>.</p>
         <code-block lang="java" src="regions/howto-rename-fields.java"/>
-        <p>The names are applied in the order of the map. A <code>LinkedHashMap</code> keeps the order in which you wrote
-            them. To delete several fields, <a href="remove-a-field.topic">remove them in one rule</a>.</p>
+        <p>The names are applied in the order of the map. This matters if one entry frees a name that a later one uses. A
+            <code>LinkedHashMap</code> keeps the order in which you wrote them. To delete several fields, <a href="remove-a-field.topic">remove them in one rule</a>.</p>
     </chapter>
     <chapter title="Swap two names" id="swap-two-names">
         <p>Suppose the editor stored its two colors under each other's name. Two renames in a row do not repair that,
-            because the first one meets a name that is still in use. Park one value under a name that no file has.</p>
+            because the first one meets a name that is still in use. Park one value under a name that no file has. Only <code>makeRule</code> differs from the first fix:</p>
         <code-block lang="java" src="regions/howto-fields-swap.java"/>
         <p>Both colors end up where they belong:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
@@ -47,9 +50,11 @@
         </compare>
     </chapter>
     <chapter title="Check the result" id="check-the-result">
-        <p>Test the fix with two files: one that has all the fields, and one that lacks some of them. The second file
-            shows whether an operation relies on a field that is not always there.
-            <a href="test-a-single-fix.topic">Test a single fix</a> has the code for it.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a>, raise the current version to 2, and migrate a
+            file that has only <code>font</code>. The result must have <code>fontFamily</code> and
+            <code>language</code>, and no exception ends the run.</p>
+        <p>Then <a href="rename-a-field.topic" anchor="check-the-result">migrate and print</a> a complete file, and look for the old names. None of them must be left. Turn both
+            files into <a href="test-a-single-fix.topic">a test of the fix</a>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

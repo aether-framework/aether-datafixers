@@ -28,7 +28,6 @@ import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
-import de.splatgames.aether.datafixers.examples.docs.howto.RenameTheme;
 
 // @start region="howto-fields-plain-register"
 public final class PlainMigrations implements DataFixerBootstrap {
@@ -44,7 +43,7 @@ public final class PlainMigrations implements DataFixerBootstrap {
 
     @Override
     public void registerFixes(FixRegistrar fixes) {
-        fixes.register(SETTINGS, new RenameTheme<JsonElement>());
+        fixes.register(SETTINGS, new MergeRecentFiles<JsonElement>());
     }
 }
 // @end

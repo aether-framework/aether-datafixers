@@ -5,32 +5,35 @@
        id="add-a-field" title="Add a field">
     <link-summary id="summary">Add a field to stored data with a default that keeps old files working as before, and leave existing values alone.</link-summary>
     <web-summary rel="summary"/>
-    <p>Use <code>Rules.addField</code> in a fix. It adds the field to data that does not have it and keeps the value of
-        data that does. The following fix gives old editor settings a language.</p>
-    <code-block lang="java" src="regions/howto-add-field.java"/>
-    <p>The <tooltip term="rule">rule</tooltip> needs the default as data, so the text <code>en</code> is wrapped as a Gson
-        value. The field is added at the end of the object:</p>
+    <p>Old settings have no <code>language</code>, and the new version of your program expects one.
+        <code>Rules.addField</code> adds it where it is missing and keeps the value where it exists.</p>
     <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="json" src="samples/howto/add-field-before.json"/>
         <code-block lang="json" src="samples/howto/add-field-after.json"/>
     </compare>
+    <p>The field is added at the end of the object. In the fix, the <tooltip term="rule">rule</tooltip> gets the default as
+        data, a <tooltip term="dynamic">dynamic</tooltip>. So the text <code>en</code> is wrapped as a Gson value:</p>
+    <code-block lang="java" src="regions/howto-add-field.java"/>
+    <p>The fix runs once it is part of your <a href="register-schemas-and-fixes.topic">registered schemas and
+        fixes</a> and the current version is 2.</p>
     <chapter title="Choose the default for old files" id="choose-the-default">
         <p>The default of a fix answers one question: how did the program behave before the field existed? If the old
             editor was always in English, the right value for old files is <code>en</code>. That stays true even if a
             fresh installation starts in the language of the system.</p>
-        <p>So do not take the value from a constant that your program uses for fresh files. Such a constant changes one
-            day, and the fix would then change with it. Write the value into the fix.</p>
+        <p>So write the value into the fix. A constant that your program uses for fresh files changes one day, and the fix
+            would change with it.</p>
     </chapter>
     <chapter title="Add an object or a list" id="add-an-object">
-        <p>A default can be any JSON value. For more than a single value, parsing a short text is the most readable
-            way.</p>
+        <p>A default can be any JSON value. For an object or a list, write it as JSON
+            text and parse it. Only <code>makeRule</code> differs from the first fix:</p>
         <code-block lang="java" src="regions/howto-fields-add-object.java"/>
         <p>Every file gets its own copy of the object:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
             <code-block lang="json" src="samples/howto/fields/add-object-before.json"/>
             <code-block lang="json" src="samples/howto/fields/add-object-after.json"/>
         </compare>
-        <p>To add a field inside an object that already exists, use <code>addFieldAt</code> with a path, as in
+        <p>A file that already has a <code>window</code> keeps it as it is, even if <code>height</code> is missing in it. To
+            add a field inside an object that already exists, use <code>addFieldAt</code> with a path, as in
             <a href="change-nested-data.topic">Change nested data</a>.</p>
     </chapter>
     <chapter title="Know which files stay as they are" id="existing-values">
@@ -44,8 +47,11 @@
         </table>
         <p>To write the value in every case, use <code>Rules.setField</code> with the same arguments. It replaces what
             was there, including a choice that someone made on purpose.</p>
-        <p>To see the effect, <a href="rename-a-field.topic" anchor="check-the-result">run the fix and print the
-            result</a> for one file with the field and one without it.</p>
+        </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Migrate one file without <code>language</code> and one with <code>"language": "de"</code>, and
+            <a href="rename-a-field.topic" anchor="check-the-result">print both results</a>. The first must have
+            <code>en</code>, the second must still have <code>de</code>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

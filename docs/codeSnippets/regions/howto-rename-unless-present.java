@@ -1,6 +1,5 @@
 @Override
-protected TypeRewriteRule makeRule(
-        Schema inputSchema, Schema outputSchema) {
+protected TypeRewriteRule makeRule(Schema input, Schema output) {
     GsonOps ops = GsonOps.INSTANCE;
     return Rules.seqAll(
             Rules.ifFieldMissing(ops, "theme",

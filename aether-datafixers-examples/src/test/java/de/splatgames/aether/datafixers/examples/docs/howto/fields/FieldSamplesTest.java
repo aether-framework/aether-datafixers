@@ -44,6 +44,7 @@ import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.function.Function;
@@ -77,6 +78,7 @@ class FieldSamplesTest {
                 arguments("{'language':null}", "{'language':null}", fix(AddLanguage::new)),
                 arguments("{'language':7}", "{'language':7}", fix(AddLanguage::new)),
                 arguments("{'Language':'de'}", "{'Language':'de','language':'en'}", fix(AddLanguage::new)),
+                arguments("{'window':{'width':900}}", "{'window':{'width':900}}", fix(AddWindow::new)),
                 // Remove a field
                 arguments("{'telemetryId':{'a':1},'x':2}", "{'x':2}", fix(RemoveTelemetryId::new)),
                 arguments("{'telemetryId':null}", "{}", fix(RemoveTelemetryId::new)),
@@ -88,6 +90,7 @@ class FieldSamplesTest {
                 // Change the type of a value
                 arguments("{'fontSize':14}", "{'fontSize':14}", fix(FontSizeToNumber::new)),
                 arguments("{'fontSize':'14.5'}", "{'fontSize':'14.5'}", fix(FontSizeToNumber::new)),
+                arguments("{'fontSize':'1000'}", "{'fontSize':'1000'}", fix(FontSizeToNumber::new)),
                 arguments("{'fontSize':'14 '}", "{'fontSize':'14 '}", fix(FontSizeToNumber::new)),
                 arguments("{'fontSize':''}", "{'fontSize':''}", fix(FontSizeToNumber::new)),
                 arguments("{'fontSize':null}", "{'fontSize':null}", fix(FontSizeToNumber::new)),
@@ -101,11 +104,19 @@ class FieldSamplesTest {
                 arguments("{'theme':'dark'}", "{'theme':'dark'}", fix(ZoomToFactor::new)),
                 arguments("{'theme':'dark'}", "{'theme':'dark'}", fix(SplitContrast::new)),
                 arguments("{'theme':7}", "{'theme':7}", fix(SplitContrast::new)),
+                arguments("{'theme':'high-contrast-dark-contrast'}",
+                        "{'theme':'high-contrast-dark','highContrast':true}", fix(SplitContrast::new)),
+                arguments("{'theme':'dark-contrast','highContrast':false}",
+                        "{'theme':'dark','highContrast':true}", fix(SplitContrast::new)),
                 arguments("{'fontSize':14}", "{'fontSize':14}", fix(SplitContrast::new)),
                 // Compute a field from other fields
                 arguments("{'fontSize':'large'}", "{'fontSize':'large'}", fix(AddLineHeight::new)),
                 arguments("{'fontSize':14,'lineHeight':null}", "{'fontSize':14,'lineHeight':null}",
                         fix(AddLineHeight::new)),
+                arguments("{'fontSize':15}", "{'fontSize':15,'lineHeight':22}", fix(AddLineHeight::new)),
+                arguments("{'fontSize':14.7}", "{'fontSize':14.7,'lineHeight':21}", fix(AddLineHeight::new)),
+                arguments("{'width':800,'height':800}", "{'width':800,'height':800,'layout':'tall'}",
+                        fix(AddLayout::new)),
                 arguments("{'width':1280}", "{'width':1280}", fix(AddLayout::new)),
                 arguments("{'width':1280,'height':'full'}", "{'width':1280,'height':'full'}", fix(AddLayout::new)),
                 // Change many fields: only one of the two colors
@@ -120,10 +131,25 @@ class FieldSamplesTest {
 
     @Test
     void theFixWithoutRulesRunsWithoutSchemas() {
-        AetherDataFixer fixer = new DataFixerRuntimeFactory().create(PlainMigrations.CURRENT, new PlainMigrations());
-        TaggedDynamic old = settings(DocsFiles.text("howto/rename-field-before.json"));
-        assertThat(fixer.update(old, new DataVersion(1), fixer.currentVersion()).value().value())
-                .isEqualTo(JsonParser.parseString(DocsFiles.text("howto/rename-field-after.json")));
+        assertThat(update(plainFixer(), DocsFiles.text("howto/fields/merge-lists-before.json")))
+                .isEqualTo(JsonParser.parseString(DocsFiles.text("howto/fields/merge-lists-after.json")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "{'recent':['a.txt'],'lines':[1,2]} | {'recent':[{'path':'a.txt','line':1}]}",
+            "{'recent':['a.txt']}               | {'recent':[{'path':'a.txt'}]}",
+            "{'recent':['a.txt'],'lines':7}     | {'recent':[{'path':'a.txt'}]}",
+            "{'recent':[],'lines':[]}           | {'recent':[]}",
+            "{'recent':'a.txt','lines':[1]}     | {'recent':'a.txt','lines':[1]}",
+            "{'lines':[1]}                      | {'lines':[1]}"
+    })
+    void theFixWithoutRulesHandlesOtherLists(String before, String after) {
+        assertThat(update(plainFixer(), before)).isEqualTo(JsonParser.parseString(after));
+    }
+
+    private static AetherDataFixer plainFixer() {
+        return new DataFixerRuntimeFactory().create(PlainMigrations.CURRENT, new PlainMigrations());
     }
 
     @Test

@@ -1,5 +1,5 @@
 @Override
-protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+protected TypeRewriteRule makeRule(Schema input, Schema output) {
     return Rules.transformField(GsonOps.INSTANCE, "autoSave",
             AutoSaveToBoolean::toBoolean);
 }

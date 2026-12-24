@@ -38,7 +38,7 @@ public final class SwapColors extends SchemaDataFix {
 
     // @start region="howto-fields-swap"
     @Override
-    protected TypeRewriteRule makeRule(Schema inputSchema, Schema outputSchema) {
+    protected TypeRewriteRule makeRule(Schema input, Schema output) {
         return Rules.batch(GsonOps.INSTANCE, settings -> settings
                 .rename("textColor", "oldTextColor")
                 .rename("backColor", "textColor")
