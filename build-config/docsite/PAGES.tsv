@@ -106,6 +106,6 @@ RF-cli	reference	Tools	90	reference/command-line-options.topic	reference	Command
 RF-cli-exit	reference	Tools	100	reference/exit-codes-and-output.topic	reference	Exit codes and output	A09	todo	-	-	-	-	-	RF-cli
 RF-schema-tools	reference	Tools	110	reference/schema-check-codes.topic	reference	Schema check codes and settings	A07	todo	-	-	-	-	-	TS-validate
 RF-modules	reference	Project	120	reference/modules-and-versions.topic	reference	Modules and supported versions	A11	todo	-	-	-	-	-	GS-install
-RF-upgrade	reference	Project	130	reference/upgrade-from-0-5.topic	howto	Upgrade from 0.5 to 1.0	A11	todo	-	200	900	-	-	-
+RF-upgrade	reference	Project	130	reference/upgrade-from-0-5.topic	upgrade	Upgrade from 0.5 to 1.0	A11	todo	-	200	1400	-	-	-
 RF-example	reference	Project	140	reference/settings-example.topic	example	The settings example	A11	todo	-	400	1000	-	-	-
 RF-glossary	reference	Project	150	reference/glossary.topic	reference	Glossary	A00	generated	-	-	-	-	-	-
