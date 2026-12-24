@@ -1,0 +1,216 @@
+/*
+ * Copyright (c) 2026 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package de.splatgames.aether.datafixers.examples.docs.howto.formats;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
+import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
+import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
+import de.splatgames.aether.datafixers.core.AetherDataFixer;
+import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
+import de.splatgames.aether.datafixers.examples.docs.howto.MigrateJacksonJson;
+import de.splatgames.aether.datafixers.examples.docs.howto.MigrateJacksonYaml;
+import de.splatgames.aether.datafixers.examples.docs.howto.MigrateSnakeYaml;
+import de.splatgames.aether.datafixers.examples.docs.howto.MigrateToml;
+import de.splatgames.aether.datafixers.examples.docs.howto.MigrateXml;
+import de.splatgames.aether.datafixers.examples.docs.howto.RenameTheme;
+import de.splatgames.aether.datafixers.examples.docs.howto.RenameThemeRule;
+import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
+import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.Yaml;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class FormatDetailsTest {
+
+    private final AetherDataFixer fixer = DocsMigrations.fixer(schemas -> new RenameTheme<>());
+
+    @Test
+    void gsonKeepsNullAndPlainText() {
+        assertThat(GsonSettings.migrate(fixer, DocsFiles.text("howto/formats/gson-before.json")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/gson-after.json"));
+
+        JsonElement data = JsonParser.parseString("{\"lastFile\":null,\"title\":\"Tom's notes\"}");
+        assertThat(new Gson().toJson(data)).isEqualTo("{\"title\":\"Tom\\u0027s notes\"}");
+        assertThat(JsonParser.parseString("// note\n{a: 1}").toString()).isEqualTo("{\"a\":1}");
+        assertThat(JsonParser.parseString("").isJsonNull()).isTrue();
+        assertThat(JsonParser.parseString("{\"n\":1.10,\"id\":9007199254740993}").toString())
+                .isEqualTo("{\"n\":1.10,\"id\":9007199254740993}");
+    }
+
+    @Test
+    void jacksonDecimalsDependOnTheMapper() throws Exception {
+        String before = DocsFiles.text("howto/formats/jackson-decimals-before.json");
+
+        assertThat(MigrateJacksonJson.migrate(fixer, before))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/jackson-decimals-after.json"));
+        assertThat(JacksonSettings.rewrite(fixer, before))
+                .contains("\"zoom\" : 1.10").contains("0.12345678901234567890");
+        assertThat(JacksonSettings.load(fixer, "{\"colorScheme\":\"dark\",\"fontSize\":14}"))
+                .isEqualTo(new JacksonSettings.EditorSettings("dark", 14));
+        assertThatThrownBy(() -> JacksonSettings.load(fixer, "{\"fontSize\":14} {}"))
+                .isInstanceOf(IOException.class);
+        assertThat(JacksonJsonOps.INSTANCE.mapper().readTree("{\"a\":1} {}")).hasToString("{\"a\":1}");
+        assertThat(JacksonJsonOps.INSTANCE.mapper().readTree("").isMissingNode()).isTrue();
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.mapper().readTree("// note\n{}"))
+                .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void snakeYamlReadsValuesByYamlRules() {
+        String before = DocsFiles.text("howto/formats/snakeyaml-values-before.yml");
+
+        assertThat(MigrateSnakeYaml.migrate(fixer, before))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/snakeyaml-values-after.yml"));
+        assertThatThrownBy(() -> MigrateSnakeYaml.migrate(fixer, "a: 1\n---\nb: 2"))
+                .hasMessageContaining("expected a single document");
+        assertThat((Object) new Yaml().load("")).isNull();
+    }
+
+    @Test
+    void jacksonYamlDoesNotResolveAliases() throws Exception {
+        String before = DocsFiles.text("howto/formats/jackson-yaml-alias-before.yml");
+
+        assertThat(MigrateJacksonYaml.migrate(fixer, before))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/jackson-yaml-alias-after.yml"));
+        assertThat(JacksonYamlOps.INSTANCE.mapper().readTree("a: 1\n---\nb: 2"))
+                .hasToString("{\"a\":1}");
+        assertThat(JacksonYamlOps.INSTANCE.mapper().readTree("at: 12:30\nday: 2024-01-02"))
+                .hasToString("{\"at\":\"12:30\",\"day\":\"2024-01-02\"}");
+    }
+
+    @Test
+    void jacksonYamlWritesFewQuotes() throws Exception {
+        assertThat(PlainYaml.migrate(fixer, DocsFiles.text("howto/formats/plain-yaml-before.yml")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/plain-yaml-after.yml"));
+    }
+
+    @Test
+    void tomlChangesTheLayout() throws Exception {
+        String before = DocsFiles.text("howto/formats/toml-layout-before.toml");
+
+        assertThat(MigrateToml.migrate(fixer, before))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/toml-layout-after.toml"));
+        assertThatThrownBy(() -> JacksonTomlOps.INSTANCE.mapper().readTree("a = 1\na = 2"))
+                .isInstanceOf(IOException.class);
+        assertThat(JacksonTomlOps.INSTANCE.mapper().readTree("")).hasToString("{}");
+    }
+
+    @Test
+    void xmlTurnsAttributesIntoElements() throws Exception {
+        String before = DocsFiles.text("howto/formats/xml-layout-before.xml");
+
+        assertThat(MigrateXml.migrate(fixer, before))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/xml-layout-after.xml"));
+        assertThat(JacksonXmlOps.INSTANCE.mapper().writer().withRootName("settings")
+                .writeValueAsString(JacksonJsonOps.INSTANCE.mapper().readTree("{\"a\":[],\"b\":null}")))
+                .isEqualTo("<settings><b/></settings>");
+        assertThatThrownBy(() -> JacksonXmlOps.INSTANCE.mapper().readTree(""))
+                .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void xmlNumbersAreText() throws Exception {
+        AetherDataFixer zoom = DocsMigrations.fixer(schemas -> new XmlZoomToFactor<>());
+
+        assertThat(MigrateXml.migrate(zoom, DocsFiles.text("howto/formats/xml-zoom-before.xml")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/xml-zoom-after.xml"));
+        assertThat(MigrateXml.migrate(zoom, "<settings><zoom>wide</zoom></settings>"))
+                .contains("<zoom>wide</zoom>");
+
+        JsonNode tree = JacksonXmlOps.INSTANCE.mapper()
+                .readTree("<settings><zoom>125</zoom><autoSave>true</autoSave></settings>");
+        Dynamic<JsonNode> settings = new Dynamic<>(JacksonXmlOps.INSTANCE, tree);
+        assertThat(settings.get("zoom").asInt().result()).isEmpty();
+        assertThat(settings.get("autoSave").asBoolean().result()).isEmpty();
+    }
+
+    @Test
+    void xmlListsWithOneEntryAreNoLists() throws Exception {
+        AetherDataFixer rename = DocsMigrations.fixer(schemas -> new XmlRenameFilePath<>());
+
+        assertThat(MigrateXml.migrate(rename, DocsFiles.text("howto/formats/xml-files-before.xml")))
+                .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/xml-files-after.xml"));
+        assertThat(MigrateXml.migrate(rename,
+                "<settings><file><path>notes.md</path></file></settings>"))
+                .contains("<location>notes.md</location>");
+        assertThat(MigrateXml.migrate(rename, "<settings><zoom>1</zoom></settings>"))
+                .contains("<zoom>1</zoom>");
+    }
+
+    @Test
+    void oneSetOfMigrationsServesEachFormat() throws Exception {
+        AetherDataFixer yaml = new DataFixerRuntimeFactory().create(
+                SettingsMigrations.CURRENT, new SettingsMigrations(JacksonYamlOps.INSTANCE));
+
+        assertThat(MigrateJacksonYaml.migrate(yaml, DocsFiles.text("formats/jackson-yaml-before.yml")))
+                .isEqualTo(DocsFiles.text("formats/jackson-yaml-after.yml"));
+    }
+
+    @Test
+    void theRuleDecidesTheFormatOfTheResult() throws Exception {
+        JsonNode old = JacksonYamlOps.INSTANCE.mapper().readTree("colorScheme: dark");
+        TaggedDynamic settings = new TaggedDynamic(
+                DocsMigrations.SETTINGS, new Dynamic<>(JacksonYamlOps.INSTANCE, old));
+        AetherDataFixer gson = DocsMigrations.fixer(
+                schemas -> new RenameThemeRule(schemas, GsonOps.INSTANCE));
+
+        TaggedDynamic mixed = gson.update(settings, new DataVersion(1), new DataVersion(2));
+        TaggedDynamic plain = fixer.update(settings, new DataVersion(1), new DataVersion(2));
+
+        assertThat(mixed.value().value()).isInstanceOf(JsonObject.class);
+        assertThat(plain.value().value()).isInstanceOf(JsonNode.class);
+        assertThatThrownBy(() -> JacksonYamlOps.INSTANCE.mapper()
+                .writeValueAsString(mixed.value().value())).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void readsYamlOnceAndJsonFromThenOn(@TempDir Path folder) throws Exception {
+        AetherDataFixer gson = DocsMigrations.fixer(
+                schemas -> new RenameThemeRule(schemas, GsonOps.INSTANCE));
+        JsonElement expected = JsonParser.parseString(DocsFiles.text("howto/formats/switch-after.json"));
+
+        Files.writeString(folder.resolve("settings.yml"), DocsFiles.text("howto/formats/switch-before.yml"));
+        assertThat(SettingsLoader.load(gson, folder)).isEqualTo(expected);
+        assertThat(SettingsLoader.load(gson, folder).toString()).contains("\"fontSize\":14,");
+
+        Files.writeString(folder.resolve("settings.json"), "{\"colorScheme\":\"light\"}");
+        assertThat(SettingsLoader.load(gson, folder)).hasToString("{\"theme\":\"light\"}");
+    }
+}

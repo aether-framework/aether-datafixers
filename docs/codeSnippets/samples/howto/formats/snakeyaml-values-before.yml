@@ -1,0 +1,8 @@
+# settings of the big screen
+colorScheme: dark
+autoSave: yes
+zoom: 1.10
+backupTime: 12:30
+font: &font
+  size: 14
+printFont: *font
