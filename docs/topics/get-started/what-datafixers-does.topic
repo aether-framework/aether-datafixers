@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="what-datafixers-does" title="What Datafixers does">
+    <link-summary id="summary">How a chain of small fixes brings an old file to the current format, what stays untouched, and what your application does itself.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Datafixers brings data that an older release of your application wrote into the current format. You write one
+        <tooltip term="fix">fix</tooltip> for each change of the format. The library runs those that a file still needs,
+        as for these settings of a text editor:</p>
+    <compare type="top-bottom" first-title="Written by release 1" second-title="Written by release 3">
+        <code-block lang="json" src="samples/tutorial/part2/settings-v1.json"/>
+        <code-block lang="json" src="samples/tutorial/part3/settings-v3.json"/>
+    </compare>
+    <p>Release 3 has code for the second form only. It still opens both files.</p>
+    <chapter title="One fix for each change" id="one-fix-per-change">
+        <p>Nobody wrote a conversion from the first form to the third. There are two fixes, written when each change was made:</p>
+        <table>
+            <tr><td>Fix</td><td>Change</td></tr>
+            <tr><td>Version 1 to 2</td><td><code>colorScheme</code> becomes <code>theme</code>.</td></tr>
+            <tr><td>Version 2 to 3</td><td><code>window</code> is created, <code>autoSave</code> becomes a
+                boolean.</td></tr>
+        </table>
+        <p>The first fix knows nothing about <code>window</code>, and the second one never meets
+            <code>colorScheme</code>. When version 4 comes, you add a fix from 3 to 4 and leave the other two as they are.
+            The number of fixes grows with the changes, not with the combinations of old and new versions.</p>
+        <p>A fix is a small Java class. It can call ready-made steps, such as "rename this field", or change the data
+            with your own code.</p>
+    </chapter>
+    <chapter title="What happens to an old file" id="an-old-file">
+        <p>The number that names the form of the data is its <tooltip term="data version">data version</tooltip>. From
+            the stored number and the current one, the <tooltip term="fixer">fixer</tooltip> knows what to do:</p>
+        <table>
+            <tr><td>Stored version</td><td>With current version 3</td></tr>
+            <tr><td>1</td><td>Both fixes run, one after the other.</td></tr>
+            <tr><td>2</td><td>Only the second fix runs.</td></tr>
+            <tr><td>3</td><td>The settings come back unchanged.</td></tr>
+            <tr><td>4</td><td>The call is rejected with an exception.</td></tr>
+        </table>
+        <p>The fixer believes the number. It does not look into the data to see whether the number is right. A version 1
+            file that claims to be version 2 skips the first fix, and its theme stays under the old name.</p>
+        <p>The last row is a file from the future: somebody went back to an older release. Fixes lead forward only, so no
+            fix can help there.</p>
+    </chapter>
+    <chapter title="What stays as it was" id="what-stays">
+        <p>A fix changes the fields it names. Everything else passes through, including fields that no release of your
+            application ever wrote. Neither fix mentions <code>fontSize</code>, and it is the same in both files.</p>
+        <p>This also means that the library does not validate. A file without <code>colorScheme</code> is no error for the
+            first fix, and <code>"fontSize": "large"</code> goes through both unnoticed. What a fix does with a value it does not
+            expect <a href="missing-and-unexpected-values.topic">is your decision</a>.</p>
+    </chapter>
+    <chapter title="What your application does" id="your-application">
+        <p>The library works on data in memory, after a parser such as Gson has read it. It opens no file and stores
+            nothing. Three jobs stay with you: read the file, know its version, and save the result with the new version.
+            In the editor, that looks like this:</p>
+        <code-block lang="java" src="regions/tutorial-2-load.java"/>
+        <p>The call to <code>update</code> in the middle is the migration. The lines around it belong to the application.
+            They are the same for every format change, so you write them once.</p>
+        <p>The data can also be YAML, TOML, or XML, and it can come from a database column instead of a file. The
+            rules in a fix are created for the library that parses your data, for example for Gson.
+            <a href="choose-a-data-format.topic">Choose that library</a> before you write many of them.</p>
+    </chapter>
+    <chapter title="What you write" id="what-you-write">
+        <p>For a first migration you need two small classes and one call. Further parts are there when a change asks for
+            them.</p>
+        <table>
+            <tr><td>Part</td><td>You need it</td></tr>
+            <tr><td>Fix</td><td>For each change of the format.</td></tr>
+            <tr><td>Bootstrap</td><td>Once, to register the fixes.</td></tr>
+            <tr><td>Schema</td><td>For fixes made of rules.</td></tr>
+            <tr><td>Codec</td><td>To read data into Java records.</td></tr>
+        </table>
+        <p>If your application already turns JSON into objects with Gson or Jackson, keep that code. Let the fixer run on the
+            parsed JSON first, and give the result to your mapper.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="when-to-use-datafixers.topic">When to use Datafixers</a>
+            <a href="how-a-migration-runs.topic">How a migration runs</a>
+        </category>
+        <category ref="tasks">
+            <a href="load-your-first-old-file.topic">Load your first old settings file</a>
+        </category>
+    </seealso>
+</topic>

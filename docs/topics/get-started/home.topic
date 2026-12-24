@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="home" title="Aether Datafixers">
+    <link-summary id="summary">Aether Datafixers for Java loads files that an older version of your application wrote and brings them into the current format.</link-summary>
+    <web-summary rel="summary"/>
+    <section-starting-page>
+        <title>New format. Old data comes along.</title>
+        <description>An old settings file says {"colorScheme": "dark"}, your Java application expects {"theme": "dark"}, and one small fix brings every old file into the new form.</description>
+        <spotlight>
+            <a href="load-your-first-old-file.topic" type="start"
+               summary="Run one class that renames a field in an old JSON file and keeps its value.">Load your first old settings file</a>
+            <a href="when-to-use-datafixers.topic" type="learn"
+               summary="See which data it fits, when something simpler is enough, and what it does not do.">When to use Datafixers</a>
+        </spotlight>
+        <primary>
+            <title>Your data has changed</title>
+            <a href="what-datafixers-does.topic"
+               summary="Follow one file from version 1 to version 3.">What Datafixers does</a>
+            <a href="tutorial-rename-a-setting.topic"
+               summary="Build the settings of an editor in five parts, from one fix to a test with old files.">Tutorial</a>
+            <a href="migrations.topic"
+               summary="Rename, move, split, or convert fields that are already stored.">Change your data</a>
+            <a href="operate.topic"
+               summary="Load and save with a version, use YAML or XML, Spring Boot, or the command line.">Run it in your application</a>
+            <a href="migration-problems-and-fixes.topic"
+               summary="Find out why the data came back unchanged or a fix failed.">Migration problems and fixes</a>
+            <a href="choose-your-path.topic"
+               summary="Get a short reading list for your situation.">Choose your path</a>
+        </primary>
+    </section-starting-page>
+</topic>

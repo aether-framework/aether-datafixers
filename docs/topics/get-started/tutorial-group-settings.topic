@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="tutorial-group-settings" title="Group settings into an object">
+    <link-summary id="summary">Tutorial, part 3: write a second fix with ready-made rules that groups two fields and turns text into a boolean.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Version 3 of the settings puts the window size into an object of its own and stores <code>autoSave</code> as a
+        boolean. You write a second fix, this time from ready-made rules. A file from the first release then runs through
+        both fixes.</p>
+    <compare type="top-bottom" first-title="Version 2" second-title="Version 3">
+        <code-block lang="json" src="samples/tutorial/part3/settings-v2.json"/>
+        <code-block lang="json" src="samples/tutorial/part3/settings-v3.json"/>
+    </compare>
+    <chapter title="Say which data exists" id="say-which-data-exists">
+        <p>A <tooltip term="rule">rule</tooltip> is a finished step, such as "move these fields into an object". Rules
+            need to know which kinds of data exist at each version. A <tooltip term="schema">schema</tooltip> says that.
+            Create <path>SettingsSchema.java</path>, imports first:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsSchema.java"/>
+        <p>The class names one kind of data, the settings:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p><code>DSL.remainder()</code> stands for data of any shape. The schema therefore lists no fields and checks none,
+            and the same class serves all versions of the editor.</p>
+    </chapter>
+    <chapter title="Write the fix with rules" id="write-the-fix">
+        <p>A fix with rules extends <code>SchemaDataFix</code> instead of implementing <code>DataFix</code>. Create
+            <path>SettingsV2ToV3.java</path> with these imports:</p>
+        <code-block lang="java" src="regions/tutorial-3-fix-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsV2ToV3.java"/>
+        <p>The name and the versions go to the constructor, and <code>makeRule</code> returns the change:</p>
+        <code-block lang="java" src="regions/tutorial-3-fix.java"/>
+        <p><code>groupFields</code> creates <code>window</code> and moves the two fields into it.
+            <code>transformField</code> hands the value of <code>autoSave</code> to your method and stores what the method
+            returns. <code>Rules.seq</code> runs both, one after the other.</p>
+        <p>Look at the last line of the <code>switch</code>. A user might have written <code>"sometimes"</code> into the
+            file by hand. The method keeps such a value, because a default such as <code>false</code> would delete it
+            without telling anyone.</p>
+    </chapter>
+    <chapter title="Register both fixes" id="register-both-fixes">
+        <p><code>SettingsMigrations</code> gets the schemas, the second fix, and the new current version. Replace the
+            content of the file, imports first:</p>
+        <code-block lang="java" src="regions/tutorial-3-migrations-imports.java" collapsible="true"
+                    collapsed-title="Imports of SettingsMigrations.java"/>
+        <p>In the class, every version gets a schema, and each schema knows the one before it:</p>
+        <code-block lang="java" src="regions/tutorial-3-migrations.java"/>
+        <p>The fix looks up the schemas of version 2 and version 3 when it runs. That is why the class keeps the registry
+            and hands it to the constructor. The library always calls <code>registerSchemas</code> first.</p>
+        <p>The fix from part 1 stays exactly as it is. People still have version 1 files, and that fix is their way to
+            version 2.</p>
+    </chapter>
+    <chapter title="Run it for both old versions" id="run-it">
+        <p>Run <code>Editor</code> with <code>settings.json</code>, which part 2 left at version 2. It prints
+            <code>Theme: dark</code>, and the file has the content of version 3 from the start.</p>
+        <p>Next, put the file from the first release back:</p>
+        <code-block lang="json" src="samples/tutorial/part1/settings-v1.json"/>
+        <p>Run <code>Editor</code> again. This time, both fixes run in a row, and the file holds the same settings as
+            before: <code>theme</code>, the <code>window</code> object, <code>true</code>, and version 3. Only the order of the
+            fields differs.</p>
+        <p>You never wrote a fix from version 1 to version 3, and you never need one. Every fix leads one version further,
+            and the fixer <a href="which-fixes-run.topic">picks the ones a file still needs</a>.</p>
+    </chapter>
+    <chapter title="Try an incomplete file" id="incomplete-file">
+        <p>Copy the version 2 settings into the file again, but leave out <code>width</code> and <code>autoSave</code>. Run
+            <code>Editor</code>. Neither gap is an error.</p>
+        <p><code>groupFields</code> moves the fields that are there, so <code>window</code> contains only
+            <code>height</code>. <code>transformField</code> finds no <code>autoSave</code> and adds none. The editor needs its own defaults for such files, as it did before the migration. If a field must exist after
+            the migration, <a href="add-a-field.topic">add it in the fix</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="next">
+            <a href="tutorial-migrate-a-list.topic">Migrate a list of entries</a>
+        </category>
+        <category ref="concepts">
+            <a href="when-you-need-a-schema.topic">When you need a schema</a>
+        </category>
+        <category ref="tasks">
+            <a href="group-and-flatten-fields.topic">Group and flatten fields</a>
+            <a href="change-the-type-of-a-value.topic">Change the type of a value</a>
+        </category>
+    </seealso>
+</topic>
