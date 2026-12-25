@@ -22,13 +22,17 @@
 
 package de.splatgames.aether.datafixers.cli.util;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.cli.format.YamlSnakeYamlFormatHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -249,16 +253,37 @@ class VersionExtractorTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
 
-        @Test
-        @DisplayName("extracts double value truncated to int")
-        void extractsDoubleValueTruncated() {
-            final JsonObject data = new JsonObject();
-            data.addProperty("dataVersion", 100.9);
+        @ParameterizedTest
+        @ValueSource(strings = {"5000000000", "4294967396", "-5000000000", "100.9", "1e400", "-1",
+                "\"100.0\"", "\" 100 \"", "\"-1\"", "\"\"", "\"5000000000\"", "\"v1\"", "\"\u0661\""})
+        @DisplayName("rejects everything that is not exactly a version")
+        void rejectsInexactVersions(final String value) {
+            final JsonElement data = JsonParser.parseString("{\"dataVersion\":" + value + "}");
 
-            final DataVersion version = VersionExtractor.extract(
-                    data, GsonOps.INSTANCE, "dataVersion");
+            assertThatThrownBy(() -> VersionExtractor.extract(data, GsonOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
 
-            assertThat(version.getVersion()).isEqualTo(100);
+        @ParameterizedTest
+        @ValueSource(strings = {".nan", ".inf", "-.inf"})
+        @DisplayName("rejects the special numbers of YAML with the usual message")
+        void rejectsSpecialNumbers(final String value) {
+            final YamlSnakeYamlFormatHandler yaml = new YamlSnakeYamlFormatHandler();
+            final Object data = yaml.parse("dataVersion: " + value + "\n");
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, yaml.ops(), "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("Version field is not a valid integer: dataVersion (value: ");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"100", "100.0", "1e2", "\"100\""})
+        @DisplayName("accepts whole numbers and strings of digits")
+        void acceptsWholeNumbers(final String value) {
+            final JsonElement data = JsonParser.parseString("{\"dataVersion\":" + value + "}");
+
+            assertThat(VersionExtractor.extract(data, GsonOps.INSTANCE, "dataVersion").getVersion())
+                    .isEqualTo(100);
         }
     }
 }

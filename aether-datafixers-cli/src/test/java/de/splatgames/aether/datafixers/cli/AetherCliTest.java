@@ -22,15 +22,19 @@
 
 package de.splatgames.aether.datafixers.cli;
 
+import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import picocli.CommandLine;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -149,6 +153,58 @@ class AetherCliTest {
 
             assertThat(exitCode).isEqualTo(0);
             assertThat(outContent.toString()).contains("Aether Datafixers CLI");
+        }
+    }
+
+    @Nested
+    @DisplayName("Version of the build")
+    class VersionOfTheBuild {
+
+        @Test
+        @DisplayName("every command prints the same line")
+        void sameLineForEveryCommand() {
+            final CommandLine cmd = new CommandLine(new AetherCli());
+            cmd.execute("--version");
+            final String line = outContent.toString();
+            assertThat(line.strip()).isEqualTo("Aether Datafixers CLI " + CliVersionProvider.version());
+
+            for (final String command : List.of("migrate", "validate", "info")) {
+                outContent.reset();
+                assertThat(cmd.execute(command, "--version")).isZero();
+                assertThat(outContent.toString()).as(command).isEqualTo(line);
+            }
+        }
+
+        @Test
+        @DisplayName("info names the version, which the build has filled in")
+        void infoNamesVersion() {
+            assertThat(CliVersionProvider.version()).matches("\\d+\\.\\d+\\.\\d+.*");
+            new CommandLine(new AetherCli()).execute("info");
+            assertThat(outContent.toString()).startsWith("Aether Datafixers CLI v" + CliVersionProvider.version());
+        }
+    }
+
+    @Nested
+    @DisplayName("Wrong command line")
+    class WrongCommandLine {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"--nope", "nope", "migrate", "migrate --nope", "validate", "validate --nope",
+                "info --nope", "info --to x", "help nope"})
+        @DisplayName("gives exit code 1 for every command")
+        void givesExitCodeOne(final String line) {
+            assertThat(new CommandLine(new AetherCli()).execute(line.split(" "))).isEqualTo(1);
+            assertThat(errContent.toString()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("the help of every command lists the exit codes")
+        void helpListsExitCodes() {
+            for (final String line : List.of("--help", "migrate --help", "validate --help", "info --help")) {
+                outContent.reset();
+                new CommandLine(new AetherCli()).execute(line.split(" "));
+                assertThat(outContent.toString()).as(line).contains("Exit codes:");
+            }
         }
     }
 

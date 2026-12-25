@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Formats migration reports for output.
@@ -91,8 +92,10 @@ public interface ReportFormatter {
     /**
      * Gets a formatter by format name.
      *
-     * @param format the format name ("text" or "json")
+     * @param format the format name ("text" or "json", in any case)
      * @return the appropriate formatter
+     * @throws IllegalArgumentException if there is no formatter with this name
+     * @see #availableFormats()
      */
     @NotNull
     static ReportFormatter forFormat(@NotNull final String format) {
@@ -100,8 +103,20 @@ public interface ReportFormatter {
 
         if (format.equalsIgnoreCase("json")) {
             return new JsonReportFormatter();
-        } else {
+        } else if (format.equalsIgnoreCase("text")) {
             return new TextReportFormatter();
         }
+        throw new IllegalArgumentException("Unknown report format: " + format);
+    }
+
+    /**
+     * Returns the names that {@link #forFormat(String)} accepts.
+     *
+     * @return the format names, never {@code null}
+     * @since 1.0.0
+     */
+    @NotNull
+    static List<String> availableFormats() {
+        return List.of("text", "json");
     }
 }

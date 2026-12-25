@@ -33,6 +33,12 @@ import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import org.jetbrains.annotations.NotNull;
 
 import javax.xml.stream.XMLInputFactory;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
+import javax.xml.stream.XMLStreamReader;
+import java.io.StringReader;
+import java.util.Iterator;
+import java.util.Map;
 
 /**
  * Format handler for XML using the Jackson Dataformat XML library.
@@ -67,7 +73,14 @@ import javax.xml.stream.XMLInputFactory;
  *   <li>XML requires a single root element</li>
  *   <li>Element names must follow XML naming conventions</li>
  *   <li>Array elements may be wrapped in container elements depending on configuration</li>
- *   <li>Attributes vs. elements mapping is handled by Jackson conventions</li>
+ *   <li>Attributes are read as fields and written as child elements</li>
+ *   <li>The data does not hold the name of the root element. {@link #serialize(JsonNode, String, boolean)}
+ *       takes it from the source text; the other two methods write {@code <ObjectNode>}</li>
+ *   <li>Attributes, namespaces, and the prefix of the root element are lost</li>
+ *   <li>An element with both text and attributes or child elements, such as
+ *       {@code <name lang="de">Al</name>}, can be read but not written: Jackson stores its text
+ *       under an empty field name, which is no element name. All serialize methods reject such
+ *       data with an {@link IllegalArgumentException} instead of writing broken XML</li>
  * </ul>
  *
  * @author Erik Pförtner
@@ -76,6 +89,11 @@ import javax.xml.stream.XMLInputFactory;
  * @since 0.5.0
  */
 public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
+
+    /**
+     * Property of the Woodstox writer that checks element names, which is off by default.
+     */
+    private static final String VALIDATE_NAMES = "com.ctc.wstx.outputValidateNames";
 
     /**
      * XmlMapper instance for compact XML serialization.
@@ -104,7 +122,13 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
         inputFactory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
         inputFactory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
 
-        final XmlMapper.Builder builder = XmlMapper.builder(new XmlFactory(inputFactory, null));
+        // Reject field names that are no element names, such as "first name"
+        final XMLOutputFactory outputFactory = XMLOutputFactory.newInstance();
+        if (outputFactory.isPropertySupported(VALIDATE_NAMES)) {
+            outputFactory.setProperty(VALIDATE_NAMES, true);
+        }
+
+        final XmlMapper.Builder builder = XmlMapper.builder(new XmlFactory(inputFactory, outputFactory));
         if (prettyPrint) {
             builder.enable(SerializationFeature.INDENT_OUTPUT);
         }
@@ -197,7 +221,9 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the compact XML string representation
-     * @throws RuntimeException if serialization fails (e.g., due to XML structural constraints)
+     * @throws IllegalArgumentException if the data holds an element with both text and
+     *                                  attributes or child elements
+     * @throws RuntimeException         if serialization fails (e.g., due to XML structural constraints)
      */
     @Override
     @NotNull
@@ -205,9 +231,10 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
+            checkElementNames(data);
             return MAPPER.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize XML", e);
+            throw new RuntimeException("Failed to serialize XML: " + e.getOriginalMessage(), e);
         }
     }
 
@@ -218,7 +245,9 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the formatted XML string representation
-     * @throws RuntimeException if serialization fails (e.g., due to XML structural constraints)
+     * @throws IllegalArgumentException if the data holds an element with both text and
+     *                                  attributes or child elements
+     * @throws RuntimeException         if serialization fails (e.g., due to XML structural constraints)
      */
     @Override
     @NotNull
@@ -226,9 +255,92 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
+            checkElementNames(data);
             return MAPPER_PRETTY.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize XML", e);
+            throw new RuntimeException("Failed to serialize XML: " + e.getOriginalMessage(), e);
+        }
+    }
+
+    /**
+     * Serializes a {@link JsonNode} and keeps the name of the root element of the source.
+     *
+     * <p>Only the local name is kept. Attributes, namespaces, and the prefix of the root
+     * element are not taken over.</p>
+     *
+     * @param data   the JSON node to serialize, must not be {@code null}
+     * @param source the XML text from which the data was parsed, must not be {@code null}
+     * @param pretty whether to indent the output
+     * @return the XML string representation
+     * @throws FormatParseException     if the source has no root element
+     * @throws IllegalArgumentException if the data holds an element with both text and
+     *                                  attributes or child elements
+     * @throws RuntimeException         if serialization fails (e.g., due to XML structural constraints)
+     * @since 1.0.0
+     */
+    @Override
+    @NotNull
+    public String serialize(@NotNull final JsonNode data, @NotNull final String source, final boolean pretty) {
+        Preconditions.checkNotNull(data, "data must not be null");
+        Preconditions.checkNotNull(source, "source must not be null");
+
+        checkElementNames(data);
+        final XmlMapper mapper = pretty ? MAPPER_PRETTY : MAPPER;
+        try {
+            return mapper.writer().withRootName(rootName(source)).writeValueAsString(data);
+        } catch (final JsonProcessingException e) {
+            throw new RuntimeException("Failed to serialize XML: " + e.getOriginalMessage(), e);
+        }
+    }
+
+    /**
+     * Reads the local name of the root element.
+     *
+     * @param source the XML text, must not be {@code null}
+     * @return the name of the first element
+     * @throws FormatParseException if the text has no root element
+     */
+    @NotNull
+    private static String rootName(@NotNull final String source) {
+        try {
+            final XMLStreamReader reader = MAPPER.getFactory().getXMLInputFactory()
+                    .createXMLStreamReader(new StringReader(source));
+            try {
+                while (!reader.isStartElement()) {
+                    reader.next();
+                }
+                return reader.getLocalName();
+            } finally {
+                reader.close();
+            }
+        } catch (final XMLStreamException e) {
+            throw new FormatParseException("Failed to read the XML root element: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Rejects data with an empty field name at any depth.
+     *
+     * <p>Jackson stores the text of an element under the empty name if the element has
+     * attributes or child elements as well, and would write it as an element without a name.</p>
+     *
+     * @param data the data to check, must not be {@code null}
+     * @throws IllegalArgumentException if a field name is empty
+     */
+    private static void checkElementNames(@NotNull final JsonNode data) {
+        final Iterator<Map.Entry<String, JsonNode>> fields = data.fields();
+        while (fields.hasNext()) {
+            final Map.Entry<String, JsonNode> field = fields.next();
+            if (field.getKey().isEmpty()) {
+                throw new IllegalArgumentException("An element with both text and attributes or child elements"
+                        + " cannot be written as XML (text: " + field.getValue() + ")");
+            }
+            checkElementNames(field.getValue());
+        }
+        if (data.isArray()) {
+            for (final JsonNode element : data) {
+                checkElementNames(element);
+            }
         }
     }
 }
