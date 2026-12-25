@@ -29,6 +29,7 @@ import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -166,8 +167,8 @@ public final class Codecs {
      * Codec for {@link Integer} values (32-bit signed integers).
      *
      * <p>Encodes integer values using {@link DynamicOps#createInt(int)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to an int with
-     * {@link Number#intValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to an int. A number that
+     * is out of the range of {@code int} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -216,15 +217,17 @@ public final class Codecs {
                                                        @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.intValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Integer.MIN_VALUE, Integer.MAX_VALUE, "int"))
+                    .map(n -> Pair.of(n.intValue(), ops.empty()));
         }
     };
     /**
      * Codec for {@link Long} values (64-bit signed integers).
      *
      * <p>Encodes long values using {@link DynamicOps#createLong(long)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a long with
-     * {@link Number#longValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a long. A number that
+     * is out of the range of {@code long} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -272,7 +275,9 @@ public final class Codecs {
                                                     @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.longValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Long.MIN_VALUE, Long.MAX_VALUE, "long"))
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -393,8 +398,8 @@ public final class Codecs {
      * Codec for {@link Byte} values (8-bit signed integers).
      *
      * <p>Encodes byte values using {@link DynamicOps#createByte(byte)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a byte with
-     * {@link Number#byteValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a byte. A number that
+     * is out of the range of {@code byte} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -442,15 +447,17 @@ public final class Codecs {
                                                     @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.byteValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Byte.MIN_VALUE, Byte.MAX_VALUE, "byte"))
+                    .map(n -> Pair.of(n.byteValue(), ops.empty()));
         }
     };
     /**
      * Codec for {@link Short} values (16-bit signed integers).
      *
      * <p>Encodes short values using {@link DynamicOps#createShort(short)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a short with
-     * {@link Number#shortValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a short. A number that
+     * is out of the range of {@code short} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -498,7 +505,9 @@ public final class Codecs {
                                                      @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.shortValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Short.MIN_VALUE, Short.MAX_VALUE, "short"))
+                    .map(n -> Pair.of(n.shortValue(), ops.empty()));
         }
     };
     /**
@@ -565,6 +574,45 @@ public final class Codecs {
      */
     private Codecs() {
         // private constructor to prevent instantiation
+    }
+
+    /**
+     * Converts a number to an integer without changing its value.
+     *
+     * @param number the decoded number, must not be {@code null}
+     * @param min    the smallest value of the target type
+     * @param max    the largest value of the target type
+     * @param type   the name of the target type for the error message, must not be {@code null}
+     * @return the value, or an error if the number is out of range or has a fraction, never {@code null}
+     */
+    @NotNull
+    private static DataResult<Long> toInteger(@NotNull final Number number,
+                                              final long min,
+                                              final long max,
+                                              @NotNull final String type) {
+        final BigDecimal value;
+        try {
+            if (number instanceof BigDecimal decimal) {
+                value = decimal;
+            } else if (number instanceof Double || number instanceof Float) {
+                // The exact value: the text of a large double is rounded
+                value = new BigDecimal(number.doubleValue());
+            } else {
+                value = new BigDecimal(number.toString());
+            }
+        } catch (final NumberFormatException e) {
+            // NaN and the infinities
+            return DataResult.error("Number " + number + " is not a valid " + type);
+        }
+        if (value.compareTo(BigDecimal.valueOf(min)) < 0 || value.compareTo(BigDecimal.valueOf(max)) > 0) {
+            return DataResult.error("Number " + number + " is out of range for " + type);
+        }
+        // Compare the magnitude first: expanding a number such as 1e-999999999 would need too much memory
+        final boolean belowOne = value.signum() != 0 && (long) value.precision() - value.scale() <= 0;
+        if (belowOne || value.compareTo(BigDecimal.valueOf(value.longValue())) != 0) {
+            return DataResult.error("Number " + number + " has a fraction and is not a valid " + type);
+        }
+        return DataResult.success(value.longValue());
     }
 
     /**
@@ -1051,8 +1099,8 @@ public final class Codecs {
      * Creates a float codec with bounds checking.
      *
      * <p>The resulting codec validates that float values fall within the
-     * specified range (inclusive on both ends). Values outside the range cause encoding and decoding to fail with an
-     * error message.</p>
+     * specified range (inclusive on both ends). Values outside the range and {@code NaN} cause encoding and decoding to
+     * fail with an error message.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
@@ -1077,13 +1125,13 @@ public final class Codecs {
                                           final float max) {
         return FLOAT.flatXmap(
                 value -> {
-                    if (value < min || value > max) {
+                    if (!(value >= min && value <= max)) {
                         return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
-                    if (value < min || value > max) {
+                    if (!(value >= min && value <= max)) {
                         return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
@@ -1095,8 +1143,8 @@ public final class Codecs {
      * Creates a double codec with bounds checking.
      *
      * <p>The resulting codec validates that double values fall within the
-     * specified range (inclusive on both ends). Values outside the range cause encoding and decoding to fail with an
-     * error message.</p>
+     * specified range (inclusive on both ends). Values outside the range and {@code NaN} cause encoding and decoding to
+     * fail with an error message.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
@@ -1121,13 +1169,13 @@ public final class Codecs {
                                             final double max) {
         return DOUBLE.flatXmap(
                 value -> {
-                    if (value < min || value > max) {
+                    if (!(value >= min && value <= max)) {
                         return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
-                    if (value < min || value > max) {
+                    if (!(value >= min && value <= max)) {
                         return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);

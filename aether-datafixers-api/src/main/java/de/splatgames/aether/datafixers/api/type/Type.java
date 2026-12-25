@@ -114,8 +114,8 @@ public interface Type<A> {
      * Primitive type representing Java {@code long} values (64-bit signed integer).
      *
      * <p>Serializes as a JSON number or the equivalent representation in other
-     * formats. Note that JSON has no distinct integer/long distinction, so precision may be lost for very large values
-     * in formats that use IEEE 754 floating-point numbers.</p>
+     * formats. Values outside the 64-bit range will cause a decode error. Note that precision may be lost for very large
+     * values in formats that use IEEE 754 floating-point numbers.</p>
      *
      * @see Codecs#LONG
      */
