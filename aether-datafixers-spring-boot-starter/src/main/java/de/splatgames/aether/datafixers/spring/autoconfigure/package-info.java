@@ -44,7 +44,7 @@
  *   <tr>
  *     <td>{@link de.splatgames.aether.datafixers.spring.autoconfigure.DynamicOpsAutoConfiguration}</td>
  *     <td>Configures serialization format adapters</td>
- *     <td>GsonOps, JacksonJsonOps, DynamicOps</td>
+ *     <td>GsonOps, JacksonJsonOps, and one bean for each other format library</td>
  *   </tr>
  *   <tr>
  *     <td>{@link de.splatgames.aether.datafixers.spring.autoconfigure.MigrationServiceAutoConfiguration}</td>
@@ -72,7 +72,7 @@
  * <ul>
  *   <li><strong>Property:</strong> {@code aether.datafixers.enabled=true} (default)</li>
  *   <li><strong>Classpath:</strong> Required classes present (e.g., Gson, Jackson, Actuator)</li>
- *   <li><strong>Beans:</strong> Required beans available (e.g., DataFixerBootstrap)</li>
+ *   <li><strong>Beans:</strong> Required beans available (e.g., DataFixerBootstrap or AetherDataFixer)</li>
  * </ul>
  *
  * <h2>Supporting Classes</h2>

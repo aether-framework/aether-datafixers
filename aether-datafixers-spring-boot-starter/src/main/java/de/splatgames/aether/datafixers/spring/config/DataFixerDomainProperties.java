@@ -49,15 +49,10 @@ import org.jetbrains.annotations.Nullable;
  *     domains:
  *       game:
  *         current-version: 200
- *         primary: true
- *         description: "Game save data migrations"
  *       user:
  *         current-version: 150
- *         primary: false
- *         description: "User profile migrations"
  *       world:
  *         current-version: 300
- *         description: "World chunk data migrations"
  * }</pre>
  *
  * <h2>Version Resolution</h2>
@@ -93,24 +88,6 @@ public class DataFixerDomainProperties {
     private Integer currentVersion;
 
     /**
-     * Flag indicating whether this domain should be the primary bean.
-     *
-     * <p>When multiple DataFixer beans exist, Spring requires one to be marked
-     * as primary for unqualified injection. Only one domain should have this
-     * set to {@code true}.</p>
-     */
-    private boolean primary = false;
-
-    /**
-     * Human-readable description of this domain's purpose.
-     *
-     * <p>This description is displayed in actuator endpoints and can be useful
-     * for operational documentation and monitoring dashboards.</p>
-     */
-    @Nullable
-    private String description;
-
-    /**
      * Returns the current data version for this domain.
      *
      * <p>The current version represents the target version for migrations.
@@ -137,69 +114,5 @@ public class DataFixerDomainProperties {
      */
     public void setCurrentVersion(@Nullable final Integer currentVersion) {
         this.currentVersion = currentVersion;
-    }
-
-    /**
-     * Returns whether this domain should be the primary bean.
-     *
-     * <p>The primary bean is used when a {@code DataFixer} is injected without
-     * a {@code @Qualifier} annotation. In multi-domain setups, exactly one
-     * domain should be marked as primary to avoid ambiguity errors.</p>
-     *
-     * @return {@code true} if this domain is the primary bean, {@code false} otherwise
-     */
-    public boolean isPrimary() {
-        return this.primary;
-    }
-
-    /**
-     * Sets whether this domain should be the primary bean.
-     *
-     * <p><strong>Important:</strong> Only one domain should be marked as primary.
-     * If multiple domains are marked as primary, Spring will throw an ambiguity
-     * error during application startup.</p>
-     *
-     * @param primary {@code true} to make this domain the primary bean,
-     *                {@code false} otherwise
-     */
-    public void setPrimary(final boolean primary) {
-        this.primary = primary;
-    }
-
-    /**
-     * Returns the description for this domain.
-     *
-     * <p>The description provides human-readable context about what type of
-     * data this domain handles. It is exposed through actuator endpoints for
-     * operational visibility.</p>
-     *
-     * @return the domain description, or {@code null} if not set
-     */
-    @Nullable
-    public String getDescription() {
-        return this.description;
-    }
-
-    /**
-     * Sets the description for this domain.
-     *
-     * <p>A good description should briefly explain:</p>
-     * <ul>
-     *   <li>What type of data this domain manages</li>
-     *   <li>The purpose of the migrations</li>
-     *   <li>Any relevant context for operators</li>
-     * </ul>
-     *
-     * <p><b>Example Descriptions</b></p>
-     * <ul>
-     *   <li>"Game save data migrations for player progress"</li>
-     *   <li>"User profile schema evolution"</li>
-     *   <li>"Configuration file format migrations"</li>
-     * </ul>
-     *
-     * @param description the description text, or {@code null} to clear it
-     */
-    public void setDescription(@Nullable final String description) {
-        this.description = description;
     }
 }

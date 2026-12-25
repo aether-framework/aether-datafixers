@@ -75,11 +75,13 @@ import java.util.Map;
  *   "domains": {
  *     "default": {
  *       "currentVersion": 200,
- *       "status": "UP"
+ *       "status": "UP",
+ *       "error": null
  *     },
  *     "game": {
  *       "currentVersion": 150,
- *       "status": "UP"
+ *       "status": "UP",
+ *       "error": null
  *     }
  *   }
  * }
@@ -90,9 +92,14 @@ import java.util.Map;
  * {
  *   "domain": "game",
  *   "currentVersion": 150,
- *   "status": "UP"
+ *   "status": "UP",
+ *   "error": null,
+ *   "lastDiagnostics": null
  * }
  * }</pre>
+ * <p>{@code error} and {@code lastDiagnostics} are always there. After a migration with
+ * {@code withDiagnostics()}, {@code lastDiagnostics} describes the last one of this domain, see
+ * {@link FieldDiagnosticsSummary}.</p>
  *
  * <h3>Error Response (Domain Failure)</h3>
  * <pre>{@code
@@ -100,7 +107,8 @@ import java.util.Map;
  *   "domain": "game",
  *   "currentVersion": -1,
  *   "status": "DOWN",
- *   "error": "Schema not initialized"
+ *   "error": "Schema not initialized",
+ *   "lastDiagnostics": null
  * }
  * }</pre>
  *
@@ -220,7 +228,8 @@ public class DataFixerEndpoint {
      * summary contains:</p>
      * <ul>
      *   <li>{@code currentVersion} - The current schema version (or -1 on error)</li>
-     *   <li>{@code status} - "UP" if operational, or "DOWN: {error}" on failure</li>
+     *   <li>{@code status} - "UP" if operational, or "DOWN" on failure</li>
+     *   <li>{@code error} - The message of the failure, or {@code null}</li>
      * </ul>
      *
      * @return the summary response containing all domain information
@@ -268,7 +277,9 @@ public class DataFixerEndpoint {
      * <ul>
      *   <li>{@code domain} - The domain name (echoed back for clarity)</li>
      *   <li>{@code currentVersion} - The current schema version (or -1 on error)</li>
-     *   <li>{@code status} - "UP" if operational, or "DOWN: {error}" on failure</li>
+     *   <li>{@code status} - "UP" if operational, or "DOWN" on failure</li>
+     *   <li>{@code error} - The message of the failure, or {@code null}</li>
+     *   <li>{@code lastDiagnostics} - Summary of the last migration with diagnostics, or {@code null}</li>
      * </ul>
      *
      * @param domain the domain name to retrieve details for
@@ -352,8 +363,8 @@ public class DataFixerEndpoint {
      * <pre>{@code
      * {
      *   "domains": {
-     *     "domain1": { "currentVersion": 100, "status": "UP" },
-     *     "domain2": { "currentVersion": 200, "status": "UP" }
+     *     "domain1": { "currentVersion": 100, "status": "UP", "error": null },
+     *     "domain2": { "currentVersion": 200, "status": "UP", "error": null }
      *   }
      * }
      * }</pre>
@@ -419,13 +430,16 @@ public class DataFixerEndpoint {
      *   "domain": "game",
      *   "currentVersion": 150,
      *   "status": "UP",
+     *   "error": null,
      *   "lastDiagnostics": {
      *     "fromVersion": 100,
      *     "toVersion": 150,
      *     "durationMs": 42,
-     *     "fixCount": 2,
-     *     "fieldOperationCount": 5,
-     *     "fieldOperations": [...]
+     *     "fixCount": 1,
+     *     "fieldOperationCount": 1,
+     *     "fieldOperations": [
+     *       { "type": "RENAME", "field": "playerName", "target": "name", "description": null }
+     *     ]
      *   }
      * }
      * }</pre>

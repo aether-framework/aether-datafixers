@@ -40,11 +40,15 @@ import org.springframework.context.annotation.Import;
  *
  * <h2>Components Configured</h2>
  * <ul>
- *   <li>{@link DynamicOpsAutoConfiguration} - GsonOps and JacksonJsonOps beans</li>
+ *   <li>{@link DynamicOpsAutoConfiguration} - one DynamicOps bean for each format library</li>
  *   <li>{@link DataFixerAutoConfiguration} - AetherDataFixer beans</li>
  *   <li>{@link MigrationServiceAutoConfiguration} - MigrationService with fluent API</li>
  *   <li>{@link ActuatorAutoConfiguration} - Health, Info, Endpoint, and Metrics</li>
  * </ul>
+ *
+ * <h2>Order</h2>
+ * <p>This configuration runs after the one of Spring Boot that creates the
+ * {@code MeterRegistry} bean, because the meters of the starter exist only if there is one.</p>
  *
  * <h2>Quick Start</h2>
  * <pre>{@code
@@ -76,7 +80,9 @@ import org.springframework.context.annotation.Import;
  * @see ActuatorAutoConfiguration
  * @since 0.4.0
  */
-@AutoConfiguration
+@AutoConfiguration(
+        afterName = "org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration"
+)
 @ConditionalOnProperty(
         prefix = "aether.datafixers",
         name = "enabled",
