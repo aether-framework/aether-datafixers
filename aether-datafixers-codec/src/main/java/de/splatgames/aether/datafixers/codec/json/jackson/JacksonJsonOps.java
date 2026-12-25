@@ -42,6 +42,7 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -169,6 +170,10 @@ import java.util.stream.StreamSupport;
  * </ul>
  * <p>This ensures that original data structures are never modified, enabling safe concurrent
  * access and functional programming patterns.</p>
+ *
+ * <p>{@code set}, {@code mergeToMap} and {@code mergeToList} also copy the value they insert.
+ * {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the
+ * given objects.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -436,6 +441,8 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * <p>Determines whether the given JSON node represents a string value.
      * In Jackson, strings are stored as {@link TextNode} instances.</p>
      *
+     * <p>A binary value counts as a string, because it can be read as Base64 text.</p>
+     *
      * @param value the JSON node to check; must not be {@code null}
      * @return {@code true} if the value is a {@link TextNode}, {@code false} otherwise
      *         (including for numeric, boolean, and container nodes)
@@ -443,7 +450,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
     @Override
     public boolean isString(@NotNull final JsonNode value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value.isTextual();
+        return value.isTextual() || value.isBinary();
     }
 
     /**
@@ -657,7 +664,11 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      *   <li>{@link Double} - creates {@link DoubleNode}</li>
      *   <li>{@link Short} - creates {@link ShortNode}</li>
      *   <li>{@link Byte} - creates {@link ShortNode}</li>
-     *   <li>Other types - creates {@link DoubleNode} using {@link Number#doubleValue()}</li>
+     *   <li>{@link BigDecimal} - creates {@link DecimalNode}, {@link BigInteger} - creates
+     *       {@link BigIntegerNode}, both with all digits</li>
+     *   <li>Any other class is read from its text: without a decimal point and exponent it is an
+     *       {@link IntNode}, {@link LongNode} or {@link BigIntegerNode}, whichever fits first,
+     *       otherwise a {@link DoubleNode} or, if that would lose digits, a {@link DecimalNode}</li>
      * </ul>
      *
      * <p>This method preserves the numeric type as closely as possible within Jackson's
@@ -670,31 +681,26 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
     @Override
     public JsonNode createNumeric(@NotNull final Number value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        if (value instanceof Integer) {
-            return IntNode.valueOf(value.intValue());
+        final Number number = Conversions.standardNumber(value);
+        if (number instanceof Integer) {
+            return IntNode.valueOf(number.intValue());
         }
-        if (value instanceof Long) {
-            return LongNode.valueOf(value.longValue());
+        if (number instanceof Long) {
+            return LongNode.valueOf(number.longValue());
         }
-        if (value instanceof Float) {
-            return FloatNode.valueOf(value.floatValue());
+        if (number instanceof Float) {
+            return FloatNode.valueOf(number.floatValue());
         }
-        if (value instanceof Double) {
-            return DoubleNode.valueOf(value.doubleValue());
+        if (number instanceof Short || number instanceof Byte) {
+            return ShortNode.valueOf(number.shortValue());
         }
-        if (value instanceof Short) {
-            return ShortNode.valueOf(value.shortValue());
+        if (number instanceof BigDecimal decimal) {
+            return DecimalNode.valueOf(decimal);
         }
-        if (value instanceof Byte) {
-            return ShortNode.valueOf(value.byteValue());
+        if (number instanceof BigInteger integer) {
+            return BigIntegerNode.valueOf(integer);
         }
-        if (value instanceof BigDecimal bd) {
-            return DecimalNode.valueOf(bd);
-        }
-        if (value instanceof BigInteger bi) {
-            return BigIntegerNode.valueOf(bi);
-        }
-        return DoubleNode.valueOf(value.doubleValue());
+        return DoubleNode.valueOf(number.doubleValue());
     }
 
     /**
@@ -713,6 +719,8 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      *   <li>Input is not a {@link TextNode} (e.g., array, object, null, numeric, boolean)</li>
      * </ul>
      *
+     * <p>A {@link com.fasterxml.jackson.databind.node.BinaryNode} is read as Base64 text.</p>
+     *
      * @param input the JSON node to extract the string from; must not be {@code null}
      * @return a {@link DataResult} containing the string value on success, or an error
      *         message describing why extraction failed; never {@code null}
@@ -721,7 +729,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
     @Override
     public DataResult<String> getStringValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!input.isTextual()) {
+        if (!input.isTextual() && !input.isBinary()) {
             return DataResult.error("Not a string: " + input);
         }
         return DataResult.success(input.asText());
@@ -823,6 +831,9 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * as-is (as {@link NullNode}). Ensure the stream contains valid {@link JsonNode}
      * instances for predictable behavior.</p>
      *
+     * <p>The result holds the given elements themselves, not copies. This is the way to build a
+     * large list without copying it.</p>
+     *
      * @param values a stream of JSON nodes to include in the array; must not be
      *               {@code null}; may be empty
      * @return a new {@link ArrayNode} containing all stream elements in order;
@@ -894,7 +905,8 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link ArrayNode#deepCopy()} before the new element is appended.</p>
+     * is created via {@link ArrayNode#deepCopy()} before the new element is appended. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty array)
@@ -912,7 +924,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
             return DataResult.error("Not an array: " + list);
         }
         final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : ((ArrayNode) list).deepCopy();
-        result.add(value);
+        result.add(value.<JsonNode>deepCopy());
         return DataResult.success(result);
     }
 
@@ -947,7 +959,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * <p><b>Value Handling</b></p>
      * <ul>
      *   <li>{@code null} values are converted to {@link NullNode#getInstance()}</li>
-     *   <li>All other values are added as-is</li>
+     *   <li>All other values are added as-is: the result holds the given objects, not copies</li>
      * </ul>
      *
      * <p>The object is created using the {@link JsonNodeFactory} obtained from the
@@ -1034,7 +1046,8 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link ObjectNode#deepCopy()} before the entry is added.</p>
+     * is created via {@link ObjectNode#deepCopy()} before the entry is added. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty object)
@@ -1058,7 +1071,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
             return DataResult.error("Key is not a string: " + key);
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
-        result.set(key.asText(), value);
+        result.set(key.asText(), value.<JsonNode>deepCopy());
         return DataResult.success(result);
     }
 
@@ -1089,7 +1102,8 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link ObjectNode#deepCopy()} before merging.</p>
+     * of the first map is created via {@link ObjectNode#deepCopy()} before merging. The values of
+     * the second one are copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link NullNode}
      * @param other the object to merge into the base; must not be {@code null}; may be
@@ -1114,7 +1128,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
             final Iterator<Map.Entry<String, JsonNode>> fields = other.fields();
             while (fields.hasNext()) {
                 final Map.Entry<String, JsonNode> entry = fields.next();
-                result.set(entry.getKey(), entry.getValue());
+                result.set(entry.getKey(), entry.getValue().<JsonNode>deepCopy());
             }
         }
         return DataResult.success(result);
@@ -1168,7 +1182,9 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.</p>
+     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.
+     * The new value is copied as well, so a value that is set in several documents is not shared
+     * between them.</p>
      *
      * @param input    the JSON node to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
@@ -1185,11 +1201,11 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         if (!input.isObject()) {
             final ObjectNode result = this.nodeFactory.objectNode();
-            result.set(key, newValue);
+            result.set(key, newValue.<JsonNode>deepCopy());
             return result;
         }
         final ObjectNode result = input.deepCopy();
-        result.set(key, newValue);
+        result.set(key, newValue.<JsonNode>deepCopy());
         return result;
     }
 
@@ -1265,6 +1281,12 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      * This method recursively converts all nested structures, handling primitives, lists,
      * and maps appropriately.</p>
      *
+     * <p>If the source has the same format, the result is an independent copy in which every value
+     * stays as it is.</p>
+     *
+     * <p>A value that is not null never becomes null: if it has no counterpart, the conversion
+     * fails.</p>
+     *
      * <p><b>Conversion Process</b></p>
      * <p>The conversion attempts to identify the input type in the following order:</p>
      * <ol>
@@ -1278,7 +1300,9 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      *       creates an {@link ArrayNode} with recursively converted elements</li>
      *   <li><strong>Map:</strong> If {@link DynamicOps#getMapEntries} succeeds,
      *       creates an {@link ObjectNode} with recursively converted entries</li>
-     *   <li><strong>Fallback:</strong> Returns {@link NullNode#getInstance()} if no type matches</li>
+     *   <li><strong>Null:</strong> The null of the source format becomes {@link NullNode#getInstance()}</li>
+     *   <li><strong>Anything else:</strong> Throws an {@link IllegalArgumentException} that names
+     *       the class of the value</li>
      * </ol>
      *
      * <p><b>Edge Cases</b></p>
@@ -1292,8 +1316,9 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
      * @param <U>       the type parameter of the source format
-     * @return the converted {@link JsonNode}; never {@code null}; returns
-     *         {@link NullNode#getInstance()} if conversion is not possible
+     * @return the converted {@link JsonNode}; never {@code null}; {@link NullNode#getInstance()} if the input
+     *         is the null of its format
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format
      */
     @NotNull
     @Override
@@ -1301,6 +1326,9 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
                                   @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        if (sourceOps instanceof JacksonJsonOps && !Conversions.isNull(sourceOps, input)) {
+            return ((JsonNode) input).<JsonNode>deepCopy(); // Same format: keep every value as it is
+        }
         // Attempt boolean conversion first (before number to avoid int 0/1 ambiguity)
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
         if (boolResult.isSuccess()) {
@@ -1324,7 +1352,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
         if (listResult.isSuccess()) {
             return createList(
                     listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
+                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
             );
         }
 
@@ -1344,8 +1372,10 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
             );
         }
 
-        // Fallback: return JSON null for unknown types
-        return empty();
+        if (Conversions.isNull(sourceOps, input)) {
+            return empty();
+        }
+        throw Conversions.unsupported(sourceOps, input);
     }
 
     /**

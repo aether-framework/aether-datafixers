@@ -22,13 +22,18 @@
 
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
+import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -960,6 +965,138 @@ class SnakeYamlOpsTest {
             @SuppressWarnings("unchecked")
             final Map<String, Object> resultMap = (Map<String, Object>) map;
             assertThat(resultMap.get("key")).isSameAs(SnakeYamlOps.NULL);
+        }
+    }
+
+    @Nested
+    @DisplayName("Keys That Are Not Strings")
+    class KeysThatAreNotStrings {
+
+        private final Object data = new Yaml().load("1: one\ntrue: yes-key\nname: x\nnested: {2: two}\n");
+
+        @Test
+        @DisplayName("wrap() turns keys into strings at every level")
+        void wrapTurnsKeysIntoStrings() {
+            final Object wrapped = SnakeYamlOps.wrap(this.data);
+
+            assertThat(ops.get(wrapped, "1")).isEqualTo("one");
+            assertThat(ops.get(wrapped, "true")).isEqualTo("yes-key");
+            assertThat(ops.get(ops.get(wrapped, "nested"), "2")).isEqualTo("two");
+        }
+
+        @Test
+        @DisplayName("unwrap(), set(), remove() and mergeToMap() convert them in the same way")
+        void otherMethodsConvertThem() {
+            final Object expected = SnakeYamlOps.wrap(this.data);
+
+            assertThat(SnakeYamlOps.unwrap(this.data)).isEqualTo(expected);
+            assertThat(ops.get(ops.set(ops.emptyMap(), "child", this.data), "child")).isEqualTo(expected);
+            assertThat(ops.get(ops.set(this.data, "1", "new"), "1")).isEqualTo("new");
+            assertThat(ops.has(ops.remove(this.data, "1"), "1")).isFalse();
+            assertThat((Map<?, ?>) ops.remove(this.data, "1")).hasSize(3);
+            assertThat(ops.mergeToMap(ops.emptyMap(), this.data).result()).contains(expected);
+            assertThat(ops.mergeToMap(this.data, ops.emptyMap()).result().map(map -> ops.get(map, "1")))
+                    .contains("one");
+            assertThat(GsonOps.INSTANCE.convertTo(ops, this.data)).hasToString(
+                    "{\"1\":\"one\",\"true\":\"yes-key\",\"name\":\"x\",\"nested\":{\"2\":\"two\"}}");
+            assertThat(new Dynamic<>(ops, this.data).asMapStream().result().orElseThrow()
+                    .map(entry -> entry.first().asString().result().orElseThrow()))
+                    .containsExactly("1", "true", "name", "nested");
+        }
+
+        @Test
+        @DisplayName("two keys with the same text are an error that names the key")
+        void sameTextIsAnError() {
+            final Object twice = new Yaml().load("1: a\n'1': b\n");
+
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(twice)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("\"1\"");
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(twice)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> ops.set(ops.emptyMap(), "x", twice)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(ops, twice))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("\"1\"");
+            assertThat(ops.mergeToMap(ops.emptyMap(), twice).isError()).isTrue();
+            assertThat(ops.mergeToMap(twice, ops.emptyMap()).isError()).isTrue();
+            assertThat(ops.mergeToMap(ops.emptyMap(), "x", twice).isError()).isTrue();
+            assertThat(ops.mergeToMap(twice, "x", 1).isError()).isTrue();
+            assertThat(ops.mergeToList(ops.emptyList(), twice).isError()).isTrue();
+            assertThat(ops.getMapEntries(twice).isError()).isTrue();
+        }
+
+        @Test
+        @DisplayName("a null key becomes the text null, a date key the text of the date")
+        void nullAndDateKeys() {
+            final Object wrapped = SnakeYamlOps.wrap(new Yaml().load("~: x\n2024-01-02: y\n"));
+
+            assertThat(wrapped).isEqualTo(Map.of("null", "x", "2024-01-02", "y"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Dates, Binary Values and Sets")
+    class DatesBinaryValuesAndSets {
+
+        private final Object data = SnakeYamlOps.wrap(new Yaml().load("""
+                created: 2024-01-02
+                icon: !!binary aGk=
+                tags: !!set {a, b}
+                nested: {day: 2024-01-02}
+                days: [2024-01-02]
+                """));
+
+        @Test
+        @DisplayName("convertTo() with the same ops keeps them as they are")
+        void sameOpsKeepsThem() {
+            final Object converted = ops.convertTo(ops, this.data);
+
+            assertThat(converted).usingRecursiveComparison().isEqualTo(this.data);
+            assertThat(ops.get(converted, "created")).isInstanceOf(Date.class)
+                    .isNotSameAs(ops.get(this.data, "created"));
+            assertThat(new Yaml().dump(SnakeYamlOps.unwrap(converted)))
+                    .isEqualTo(new Yaml().dump(SnakeYamlOps.unwrap(this.data)))
+                    .contains("!!binary", "!!set");
+        }
+
+        @Test
+        @DisplayName("they can be read as text and as a list")
+        void theyCanBeRead() {
+            final Object tags = ops.get(this.data, "tags");
+
+            assertThat(ops.getStringValue(ops.get(this.data, "created")).result()).contains("2024-01-02");
+            assertThat(ops.getStringValue(ops.get(this.data, "icon")).result()).contains("aGk=");
+            assertThat(ops.isList(tags)).isTrue();
+            assertThat(ops.mergeToList(tags, "c").result()).contains(List.of("a", "b", "c"));
+        }
+
+        @Test
+        @DisplayName("a date has a time only if it is not midnight in UTC")
+        void timeOfADate() {
+            assertThat(text("2024-01-02T03:04:05Z")).isEqualTo("2024-01-02T03:04:05Z");
+            assertThat(text("2024-01-02T03:04:05.25+01:00")).isEqualTo("2024-01-02T02:04:05.250Z");
+            assertThat(text("2024-01-02T00:00:00Z")).isEqualTo("2024-01-02");
+            assertThat(text("1500-03-01")).isEqualTo("1500-03-01");
+            assertThat(ops.getStringValue(new java.sql.Date(0L)).result()).contains("1970-01-01");
+        }
+
+        private String text(final String yaml) {
+            final Object date = new Yaml().load(yaml);
+            assertThat(date).isInstanceOf(Date.class);
+            return ops.getStringValue(date).result().orElseThrow();
+        }
+    }
+
+    @Nested
+    @DisplayName("Numbers of Gson")
+    class NumbersOfGson {
+
+        @Test
+        @DisplayName("are written without a tag")
+        void areWrittenWithoutATag() {
+            final Object converted = ops.convertTo(GsonOps.INSTANCE, JsonParser.parseString("""
+                    [1, 9007199254740993, 123456789012345678901234567890, 1.0, 1.5, 0.1234567890123456789012345,
+                     1e1000000000]"""));
+
+            assertThat(new Yaml().dump(SnakeYamlOps.unwrap(converted))).doesNotContain("!!");
         }
     }
 }
