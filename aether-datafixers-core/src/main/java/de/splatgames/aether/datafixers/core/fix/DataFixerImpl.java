@@ -51,8 +51,15 @@ import java.util.List;
  *   <li>Validates that the version range is valid</li>
  *   <li>Retrieves all fixes applicable to the type and version range</li>
  *   <li>Filters fixes to only those within the specified range</li>
+ *   <li>Warns through the context if these fixes do not cover the whole way (see below)</li>
  *   <li>Applies each fix in sequence, passing results through</li>
  * </ol>
+ *
+ * <h2>Warnings</h2>
+ * <p>The fixes do not have to form an unbroken chain. If no fix runs for a part of the way, the migration goes on and
+ * the context receives a warning. The cause is a missing fix, data at a version inside a fix, or a fix that leads past the
+ * target version. There is no warning if the type has no fixes at all, or if only the fixes of another type cover
+ * the part.</p>
  *
  * <h2>Creation</h2>
  * <p>Instances are typically created via {@link DataFixerBuilder#build()}.</p>
@@ -196,6 +203,8 @@ public final class DataFixerImpl implements DataFixer {
             }
             return input;
         }
+
+        VersionGaps.report(this.registry, type, fromVersion, toVersion, ctx);
 
         final List<DataFix<?>> fixes = this.registry.getFixes(type, fromVersion, toVersion);
 
