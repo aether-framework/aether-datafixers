@@ -66,7 +66,7 @@
  * <p>Both implementations support YAML's rich feature set:</p>
  * <ul>
  *   <li>Multi-line strings (literal and folded block scalars)</li>
- *   <li>Comments (preserved during parsing with some libraries)</li>
+ *   <li>Comments (skipped, so they are lost when a file is written again)</li>
  *   <li>Anchors and aliases (resolved by SnakeYAML only, see
  *       {@link de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps})</li>
  *   <li>Multiple documents in a single file</li>

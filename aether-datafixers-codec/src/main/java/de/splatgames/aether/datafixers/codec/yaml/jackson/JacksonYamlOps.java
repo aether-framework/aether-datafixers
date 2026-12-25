@@ -133,10 +133,10 @@ import java.util.stream.StreamSupport;
  * <h3>Format Conversion</h3>
  * <pre>{@code
  * // Convert from Gson JSON to Jackson YAML
- * JsonNode yamlNode = JacksonYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, gsonElement);
+ * JsonNode fromGson = JacksonYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, gsonElement);
  *
  * // Convert from Jackson JSON to Jackson YAML (different mappers)
- * JsonNode yamlNode = JacksonYamlOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, jsonNode);
+ * JsonNode fromJackson = JacksonYamlOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, jsonNode);
  *
  * // Convert from SnakeYAML to Jackson YAML
  * JsonNode jacksonYaml = JacksonYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, snakeYamlData);
