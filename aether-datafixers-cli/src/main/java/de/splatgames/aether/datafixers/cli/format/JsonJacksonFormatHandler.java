@@ -23,9 +23,12 @@
 package de.splatgames.aether.datafixers.cli.format;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
@@ -48,6 +51,7 @@ import org.jetbrains.annotations.NotNull;
  * <ul>
  *   <li>Compact serialization via {@link #serialize(JsonNode)}</li>
  *   <li>Pretty-printed serialization via {@link #serializePretty(JsonNode)}</li>
+ *   <li>Decimals keep all their digits</li>
  *   <li>Robust error handling with descriptive messages</li>
  *   <li>Full Jackson feature set available for customization</li>
  * </ul>
@@ -74,19 +78,23 @@ import org.jetbrains.annotations.NotNull;
 public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
 
     /**
-     * ObjectMapper instance for compact JSON serialization.
+     * ObjectMapper instance for parsing and compact JSON serialization.
      *
-     * <p>Uses default Jackson configuration without indentation.</p>
+     * <p>Reads decimals as {@link java.math.BigDecimal}, so that they keep all their digits, trailing
+     * zeros included.</p>
      */
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder()
+            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+            .build();
 
     /**
      * ObjectMapper instance for pretty-printed JSON serialization.
      *
-     * <p>Configured with {@link SerializationFeature#INDENT_OUTPUT} to produce
-     * human-readable output with indentation.</p>
+     * <p>A copy of {@link #MAPPER}, configured with {@link SerializationFeature#INDENT_OUTPUT} to
+     * produce human-readable output with indentation.</p>
      */
-    private static final ObjectMapper MAPPER_PRETTY = new ObjectMapper()
+    private static final ObjectMapper MAPPER_PRETTY = MAPPER.copy()
             .enable(SerializationFeature.INDENT_OUTPUT);
 
     /**
