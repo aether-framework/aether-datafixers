@@ -370,9 +370,9 @@ public final class TypeStructure {
      *
      * <p><b>Usage Example:</b></p>
      * <pre>{@code
-     * TypeStructure structure = TypeStructure.builder(TypeReference.of("player"))
+     * TypeStructure structure = TypeStructure.builder(new TypeReference("player"))
      *     .description("Player entity data")
-     *     .kind(TypeKind.FIELD)
+     *     .kind(TypeStructure.TypeKind.FIELD)
      *     .fields(List.of(nameField, healthField))
      *     .build();
      * }</pre>
