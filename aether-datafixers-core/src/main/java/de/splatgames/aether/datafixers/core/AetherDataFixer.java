@@ -32,6 +32,7 @@ import de.splatgames.aether.datafixers.api.exception.DecodeException;
 import de.splatgames.aether.datafixers.api.exception.EncodeException;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
+import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.api.type.Type;
@@ -160,6 +161,8 @@ public final class AetherDataFixer {
      * <p>The value is serialized using the codec from the schema for the
      * specified version, then wrapped with its type reference for later decoding.</p>
      *
+     * <p>A {@link RuntimeException} thrown by the codec becomes the cause of the {@link EncodeException}.</p>
+     *
      * @param targetVersion the version whose schema to use for encoding, must not be {@code null}
      * @param typeRef       the type reference for the value, must not be {@code null}
      * @param value         the value to encode, must not be {@code null}
@@ -184,7 +187,13 @@ public final class AetherDataFixer {
 
         @SuppressWarnings("unchecked") final Type<A> type = (Type<A>) schema.require(typeRef);
 
-        final Dynamic<T> encoded = type.codec().encodeStartDynamic(ops, value)
+        final DataResult<Dynamic<T>> result;
+        try {
+            result = type.codec().encodeStartDynamic(ops, value);
+        } catch (final RuntimeException e) {
+            throw new EncodeException("Failed to encode: " + e, typeRef, value, e);
+        }
+        final Dynamic<T> encoded = result
                 .getOrThrow(msg -> new EncodeException("Failed to encode: " + msg, typeRef, value));
         return new TaggedDynamic(typeRef, encoded);
     }
@@ -263,7 +272,8 @@ public final class AetherDataFixer {
      * Decodes a tagged dynamic to a Java object.
      *
      * <p>The value is deserialized using the codec from the schema for the
-     * specified version.</p>
+     * specified version. A {@link RuntimeException} thrown by the codec becomes the cause of the
+     * {@link DecodeException}.</p>
      *
      * @param sourceVersion the version whose schema to use for decoding, must not be {@code null}
      * @param input         the tagged dynamic to decode, must not be {@code null}
@@ -284,7 +294,12 @@ public final class AetherDataFixer {
 
         @SuppressWarnings("unchecked") final Dynamic<Object> dyn = (Dynamic<Object>) input.value();
 
-        return type.codec().parse(dyn)
-                .getOrThrow(msg -> new DecodeException("Failed to decode: " + msg, input.type()));
+        final DataResult<A> result;
+        try {
+            result = type.codec().parse(dyn);
+        } catch (final RuntimeException e) {
+            throw new DecodeException("Failed to decode: " + e, input.type(), null, e);
+        }
+        return result.getOrThrow(msg -> new DecodeException("Failed to decode: " + msg, input.type()));
     }
 }
