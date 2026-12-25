@@ -22,10 +22,12 @@
 
 package de.splatgames.aether.datafixers.schematools.validation;
 
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.api.type.Type;
+import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import de.splatgames.aether.datafixers.testkit.factory.MockSchemas;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -182,6 +184,56 @@ class StructureValidatorTest {
             final ValidationResult result = StructureValidator.validate(v300, null);
 
             assertThat(result.isValid()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Parent Validation")
+    class ParentValidation {
+
+        @Test
+        @DisplayName("an unregistered parent is reported although an older schema is registered")
+        void reportsUnregisteredParentNextToOlderSchema() {
+            final Schema v50 = MockSchemas.builder(50).withType(PLAYER, Type.STRING).build();
+            final Schema v100 = MockSchemas.builder(100).withType(PLAYER, Type.STRING).build();
+            final Schema v110 = MockSchemas.builder(110).withParent(v100).withType(PLAYER, Type.STRING).build();
+
+            final ValidationResult result = StructureValidator.validateRegistry(MockSchemas.chain(v50, v110));
+
+            assertThat(result.issues()).singleElement().satisfies(issue -> {
+                assertThat(issue.code()).isEqualTo(StructureValidator.STRUCTURE_MISSING_PARENT);
+                assertThat(issue.location()).contains("Schema@110");
+                assertThat(issue.context()).containsEntry("parentVersion", 100);
+            });
+        }
+
+        @Test
+        @DisplayName("a parent with the version of its child is a wrong order and no cycle")
+        void sameVersionIsNoCycle() {
+            final Schema parent = MockSchemas.builder(100).withType(PLAYER, Type.STRING).build();
+            final Schema child = MockSchemas.builder(100).withParent(parent).withType(PLAYER, Type.STRING).build();
+
+            final ValidationResult result = StructureValidator.validate(child, null);
+
+            assertThat(result.issues()).extracting(ValidationIssue::code)
+                    .containsExactly(StructureValidator.STRUCTURE_VERSION_ORDER);
+        }
+
+        @Test
+        @DisplayName("the same schema twice in the parent chain is a cycle")
+        void sameSchemaTwiceIsACycle() {
+            final Schema[] first = new Schema[1];
+            final Schema second = new Schema(new DataVersion(100), new SimpleTypeRegistry()) {
+                @Override
+                public Schema parent() {
+                    return first[0];
+                }
+            };
+            first[0] = MockSchemas.builder(200).withParent(second).withType(PLAYER, Type.STRING).build();
+
+            final ValidationResult result = StructureValidator.validate(first[0], null);
+
+            assertThat(result.byCode(StructureValidator.STRUCTURE_CYCLE)).hasSize(1);
         }
     }
 
