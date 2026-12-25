@@ -680,7 +680,8 @@ public final class Codecs {
      *
      * <p>The resulting codec handles both present and absent values:</p>
      * <ul>
-     *   <li><b>Encoding:</b> An empty Optional encodes to {@link DynamicOps#empty()};
+     *   <li><b>Encoding:</b> An empty Optional writes nothing and returns the prefix unchanged, which is
+     *       {@link DynamicOps#empty()} for {@link Codec#encodeStart(DynamicOps, Object)};
      *       a present Optional encodes its contained value using the base codec</li>
      *   <li><b>Decoding:</b> If the base codec succeeds, wraps the result in
      *       {@code Optional.of()}; if it fails, returns {@code Optional.empty()}</li>
@@ -739,7 +740,7 @@ public final class Codecs {
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
                 return input
                         .<DataResult<T>>map(a -> codec.encode(a, ops, prefix))
-                        .orElseGet(() -> DataResult.success(ops.empty()));
+                        .orElseGet(() -> DataResult.success(prefix));
             }
 
             /**

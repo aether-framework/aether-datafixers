@@ -173,6 +173,9 @@ public interface Type<A> {
      * through unchanged. This is useful for data that should be preserved during migration without being parsed or
      * validated, such as opaque blobs, unknown extensions, or forward-compatible fields.</p>
      *
+     * <p>As a component of a {@link #product(Type, Type)}, the passthrough type reads the whole object, declared fields
+     * included. When the product is written, the declared fields win over their copies in the passthrough value.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Use PASSTHROUGH for fields whose structure is unknown or irrelevant
@@ -221,7 +224,7 @@ public interface Type<A> {
                     Preconditions.checkNotNull(input, "input must not be null");
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(prefix, "prefix must not be null");
-                    return DataResult.success(input.convert(ops).value());
+                    return Type.mergeBelow(ops, input.convert(ops).value(), prefix);
                 }
 
                 /**
@@ -237,7 +240,7 @@ public interface Type<A> {
                                                                   @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    return DataResult.success(Pair.of(new Dynamic<>(ops, input), ops.empty()));
+                    return DataResult.success(Pair.of(new Dynamic<>(ops, input), input));
                 }
             };
         }
@@ -482,19 +485,32 @@ public interface Type<A> {
      * a first component and a second component. They are the algebraic dual of sum types and correspond to tuples or
      * pairs in most languages.</p>
      *
+     * <p>Both components read from and write to the same object, so they have to be field types, products of field
+     * types, or other types that work on objects. Writing two values that do not share an object, such as two
+     * primitives, is an error.</p>
+     *
+     * <p>Undeclared fields are dropped when the value is written, unless the product contains {@link #PASSTHROUGH}. That
+     * component holds the whole object. A value that was changed through a declared field wins over its old copy there,
+     * and an {@link #optionalField(String, Type)} that was set to {@link Optional#empty()} is removed.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Create a pair of name and age
-     * Type<Pair<String, Integer>> personType = Type.product(Type.STRING, Type.INT);
+     * Type<Pair<String, Integer>> personType = Type.product(
+     *     Type.field("name", Type.STRING),
+     *     Type.field("age", Type.INT)
+     * );
      *
-     * // Read from JSON: ["Alice", 30]
+     * // Read from JSON: {"name": "Alice", "age": 30}
      * Pair<String, Integer> person = personType.read(dynamic).result().orElseThrow();
      * String name = person.first();   // "Alice"
      * Integer age = person.second();  // 30
      *
      * // Nested products for multiple fields
-     * Type<Pair<String, Pair<Integer, Boolean>>> triple =
-     *     Type.product(Type.STRING, Type.product(Type.INT, Type.BOOL));
+     * Type<Pair<String, Pair<Integer, Boolean>>> triple = Type.product(
+     *     Type.field("name", Type.STRING),
+     *     Type.product(Type.field("age", Type.INT), Type.field("admin", Type.BOOL))
+     * );
      * }</pre>
      *
      * @param first  the type of the first component, must not be {@code null}
@@ -509,55 +525,7 @@ public interface Type<A> {
                                            @NotNull final Type<B> second) {
         Preconditions.checkNotNull(first, "first must not be null");
         Preconditions.checkNotNull(second, "second must not be null");
-        return new Type<>() {
-            private final TypeReference ref = new TypeReference(
-                    "(" + first.reference().getId() + " × " + second.reference().getId() + ")"
-            );
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public TypeReference reference() {
-                return this.ref;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Codec<Pair<A, B>> codec() {
-                return Codecs.pair(first.codec(), second.codec());
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String describe() {
-                return "(" + first.describe() + " × " + second.describe() + ")";
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public List<Type<?>> children() {
-                return List.of(first, second);
-            }
-        };
+        return new ProductType<>(first, second);
     }
 
     /**
@@ -909,6 +877,28 @@ public interface Type<A> {
         Preconditions.checkNotNull(tagField, "tagField must not be null");
         Preconditions.checkNotNull(choices, "choices must not be null");
         return new TaggedChoiceType(tagField, choices);
+    }
+
+    /**
+     * Puts the fields of an object below the fields that a prefix already contains.
+     *
+     * <p>Fields of the prefix win. A value or prefix that is {@link DynamicOps#empty()} adds nothing. If one of the two
+     * is not an object, there is nothing to merge and the value is returned as it is.</p>
+     *
+     * @param ops    the dynamic operations of both values, must not be {@code null}
+     * @param value  the value to write, must not be {@code null}
+     * @param prefix the prefix that was written before, must not be {@code null}
+     * @param <T>    the underlying data format type
+     * @return a {@link DataResult} containing the merged object or an error, never {@code null}
+     */
+    @NotNull
+    private static <T> DataResult<T> mergeBelow(@NotNull final DynamicOps<T> ops,
+                                                @NotNull final T value,
+                                                @NotNull final T prefix) {
+        if (ops.isMap(value) && ops.isMap(prefix)) {
+            return ops.mergeToMap(value, prefix);
+        }
+        return DataResult.success(value.equals(ops.empty()) ? prefix : value);
     }
 
     /**

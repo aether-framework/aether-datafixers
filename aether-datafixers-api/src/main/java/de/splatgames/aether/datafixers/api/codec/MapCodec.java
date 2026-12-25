@@ -327,13 +327,15 @@ public interface MapCodec<A> {
      * Converts this MapCodec to a regular {@link Codec}.
      *
      * <p>The resulting codec wraps this MapCodec's field-based operations into
-     * a standalone codec. When encoding, it creates a new empty map and encodes into it. When decoding, it passes the
-     * input map directly to this MapCodec and returns the original input as remaining data.</p>
+     * a standalone codec. When encoding, it adds the fields to the prefix, or to a new empty map if the prefix is
+     * empty. When decoding, it passes the input map to this MapCodec and returns the original input as remaining data.
+     * Two such codecs can therefore share one object, for example in {@link Codecs#pair(Codec, Codec)}.</p>
      *
      * <h4>Behavior</h4>
      * <ul>
-     *   <li><b>Encoding:</b> Creates an empty map via {@link DynamicOps#emptyMap()},
-     *       then encodes this field into it</li>
+     *   <li><b>Encoding:</b> If the prefix is a map, encodes this field into it. If the prefix is
+     *       {@link DynamicOps#empty()}, encodes this field into an empty map. Any other prefix is an error, because
+     *       its value would be lost</li>
      *   <li><b>Decoding:</b> Decodes from the input and pairs the result with
      *       the original input (unconsumed)</li>
      * </ul>
@@ -372,7 +374,13 @@ public interface MapCodec<A> {
                 Preconditions.checkNotNull(input, "input must not be null");
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
-                return self.encode(input, ops, ops.emptyMap());
+                if (ops.isMap(prefix)) {
+                    return self.encode(input, ops, prefix);
+                }
+                if (prefix.equals(ops.empty())) {
+                    return self.encode(input, ops, ops.emptyMap());
+                }
+                return DataResult.error("Cannot write fields into a value that is not an object: " + prefix);
             }
 
             /**

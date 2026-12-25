@@ -741,8 +741,8 @@ public final class DSL {
      * defined in the schema. This is essential for forward compatibility - it allows schemas to preserve unknown fields
      * during migrations rather than discarding them.</p>
      *
-     * <p>The remainder is typically placed at the end of a product (AND) type to
-     * capture any extra fields present in the data.</p>
+     * <p>The remainder is typically placed at the end of a product (AND) type. It holds the whole object, the declared
+     * fields included. When the product is written, the declared fields win over their copies in the remainder.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
