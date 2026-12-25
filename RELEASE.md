@@ -96,21 +96,21 @@ dependencies {
 `TypeRewriteRule` instances now carry structured `FieldOperation` metadata, enabling field-aware diagnostics throughout the migration pipeline.
 
 ```java
-MigrationReport report = fixer.update(typeRef, dynamic, fromVersion, toVersion);
+DiagnosticContext context = DiagnosticContext.create();
+fixer.update(typeRef, dynamic, fromVersion, toVersion, context);
 
-for (FixExecution exec : report.executions()) {
-    for (FieldOperation op : exec.fieldOperations()) {
-        System.out.printf("%s on field '%s' (type %s)%n",
-            op.type(),      // FieldOperationType: RENAME, ADD, REMOVE, TRANSFORM, ...
-            op.fieldName(),
-            op.typeReference());
+for (FixExecution exec : context.getReport().fixExecutions()) {
+    for (FieldOperation op : exec.allFieldOperations()) {
+        System.out.printf("%s on field '%s'%n",
+            op.operationType(),      // FieldOperationType: RENAME, ADD, REMOVE, TRANSFORM, ...
+            op.fieldPathString());
     }
 }
 ```
 
 **Features:**
 
-- `FieldAwareRule` marker interface implemented by all field operations and compositions in `Rules`
+- `FieldAwareRule` interface implemented by all field operations and compositions in `Rules`
 - Field operations bubble up through `seq`, `seqAll`, `choice`, `batch`, `topDown`, `bottomUp`
 - CLI exposes field-level details via the `--diagnostics` flag (`aether-datafixers-cli`)
 - Spring Boot Actuator `/actuator/datafixers` endpoint reports field operations per execution
@@ -132,8 +132,9 @@ Every public type in every module received a Javadoc pass focused on the 1.0.0 a
 
 ```java
 // API contracts are now explicit at compile time
-@NotNull DataResult<Typed<T>> apply(@NotNull Typed<T> input,
-                                    @Nullable DiagnosticContext context);
+@NotNull Dynamic<T> apply(@NotNull TypeReference type,
+                          @NotNull Dynamic<T> input,
+                          @NotNull DataFixerContext context);
 ```
 
 ### ⚡ JMH Benchmark Suite
@@ -145,7 +146,7 @@ The new `aether-datafixers-benchmarks` module provides reproducible JMH benchmar
 ./run-benchmarks.sh
 ```
 
-Initial baselines are committed under `benchmark-results/` for regression comparisons.
+The baselines that came with this release have been withdrawn: most of the measured fixes found no field to change.
 
 ### 🧪 Stress & Chaos Testing
 
@@ -194,6 +195,24 @@ The deprecated wrappers announced in v0.5.0 have been **removed** in 1.0.0:
 | `de.splatgames.aether.datafixers.codec.jackson.JacksonOps`        | `codec.json.jackson.JacksonJsonOps` (JSON) or the format-specific classes (`JacksonYamlOps`, `JacksonTomlOps`, `JacksonXmlOps`) |
 | `TestData.jackson()`                                              | `TestData.jacksonJson()`                                                                                             |
 
+These changes need changes in code that uses them:
+
+| Changed | What to do |
+|---------|------------|
+| `Fixes.fixTypeEverywhere(String, Type, Function)` is now `fixTypeEverywhere(String, DynamicOps<T>, Type, Function)` | Pass the ops of your format as the second argument |
+| `new DiagnosticOptions(boolean, boolean, int, boolean)` has the fifth parameter `captureFieldDetails` | Use `DiagnosticOptions.builder()`, or pass the fifth value |
+| `new RuleApplication(...)` has one more parameter, the list of field operations | Use `RuleApplication.of(...)`, or pass the list |
+| `ReportFormatter` (CLI) has the new abstract method `formatDiagnostic(String, String, MigrationReport)` | Implement it in your own report formats |
+| `MigrationService.MigrationRequestBuilder` (Spring) has the new abstract method `withDiagnostics(DiagnosticOptions)` | Implement it in your own builders |
+| `DataFixerEndpoint.DomainSummary` and `DomainDetails` (Spring) have more constructor parameters | Pass the new values; the JSON has the new fields `error` and, for a single domain, `lastDiagnostics` |
+
+Some results change without a compiler error:
+
+- `DataFixerContext.info` and `warn` fill `{}` only. In 0.5.0, `context.info("moved %s", x)` printed the value; now the message has no value. Replace `%s` with `{}`.
+- The metric tag `error_type` holds one of `fix_error`, `decode_error`, `encode_error`, `registry_error`, `datafixer_error`, and `unknown_error` instead of the class name of the exception.
+- The status of a failing domain in the actuator endpoint is `DOWN` instead of `DOWN: <message>`. The message is in the new field `error`.
+- Backup files of the CLI are named `<file>.bak.<time>` instead of `<file>.bak`, so a new backup no longer replaces the old one.
+
 See [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md) for the full migration guide.
 
 ---
@@ -222,8 +241,8 @@ See [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-
 
 - Introduced field-level diagnostics: `FieldOperation`, `FieldOperationType`, and `FieldAwareRule` propagated through every combinator in `Rules`
 - Static field-level coverage analysis added to `MigrationAnalyzer`
-- CLI `--field-diagnostics` flag and Spring Boot Actuator endpoint surface field-level details
-- New `aether-datafixers-benchmarks` module with JMH benchmark suite and baseline results
+- CLI `--diagnostics` flag and Spring Boot Actuator endpoint surface field-level details
+- New `aether-datafixers-benchmarks` module with JMH benchmark suite
 - Stress and chaos integration tests: `HighConcurrencyMigrationStressIT`, `SustainedLoadMigrationStressIT`, `MixedRegistryAccessStressIT`, `MemoryPressureStressIT`, `RandomDelaysChaosIT`, `RandomFailuresChaosIT`
 - Comprehensive Javadoc modernization across all modules
 - Pervasive `@NotNull` / `@Nullable` annotations across the public API and internals
@@ -232,7 +251,7 @@ See [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-
 - Developer Certificate of Origin (DCO) and `CONTRIBUTORS.md` introduced
 - `MigrationResult` now implements `equals` / `hashCode`
 - `Finder.index()` validates non-negative indices at construction
-- `Typed.encodeAndGet` now returns `DataResult` with structured error reporting
+- `Typed.getAt` returns a `DataResult` error for a missing path instead of a success with `null`
 - 100+ targeted bug fixes across API, codec, core, CLI, testkit, schema-tools, and the Spring Boot starter
 - Hardened devcontainer for Java / Python / Claude Code sandboxing
 
@@ -250,14 +269,15 @@ See [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-
 
 ### Breaking Changes
 
-Only the three deprecated wrappers from 0.5.0 are removed (see table above). All other public API is source-compatible with v0.5.0.
+See [Breaking Changes from v0.5.0](#-breaking-changes-from-v050): three removed wrappers, changed signatures, and results that change without a compiler error.
 
 ### Recommended Steps
 
 1. Update Maven / Gradle coordinates to `1.0.0-rc.1`
 2. Replace any remaining imports of the removed wrappers with their replacements
-3. Re-run `mvn verify` against your project; the compiler will catch every removed reference
-4. Optional: opt into field-level diagnostics by inspecting `FixExecution#fieldOperations` on `MigrationReport`
+3. Re-run `mvn verify` against your project; the compiler reports removed and changed API
+4. Go through the results that change without a compiler error, and replace `%s` in the messages of your fixes with `{}`
+5. Optional: pass a `DiagnosticContext` to `update` and read `FixExecution#allFieldOperations` from its `MigrationReport`
 
 Detailed walkthrough in [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md).
 
