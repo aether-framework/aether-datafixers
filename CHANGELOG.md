@@ -22,15 +22,31 @@ The deprecated wrappers announced in v0.5.0 have been **removed**:
 | `de.splatgames.aether.datafixers.codec.jackson.JacksonOps`        | `codec.json.jackson.JacksonJsonOps` (JSON) or the format-specific classes (`JacksonYamlOps`, `JacksonTomlOps`, `JacksonXmlOps`) |
 | `TestData.jackson()`                                              | `TestData.jacksonJson()`                                                                                             |
 
-All other public API is source-compatible with v0.5.0.
+These changes need changes in code that uses them:
+
+| Changed | What to do |
+|---------|------------|
+| `Fixes.fixTypeEverywhere(String, Type, Function)` is now `fixTypeEverywhere(String, DynamicOps<T>, Type, Function)` | Pass the ops of your format as the second argument |
+| `new DiagnosticOptions(boolean, boolean, int, boolean)` has the fifth parameter `captureFieldDetails` | Use `DiagnosticOptions.builder()`, or pass the fifth value |
+| `new RuleApplication(...)` has one more parameter, the list of field operations | Use `RuleApplication.of(...)`, or pass the list |
+| `ReportFormatter` (CLI) has the new abstract method `formatDiagnostic(String, String, MigrationReport)` | Implement it in your own report formats |
+| `MigrationService.MigrationRequestBuilder` (Spring) has the new abstract method `withDiagnostics(DiagnosticOptions)` | Implement it in your own builders |
+| `DataFixerEndpoint.DomainSummary` and `DomainDetails` (Spring) have more constructor parameters | Pass the new values; the JSON has the new fields `error` and, for a single domain, `lastDiagnostics` |
+
+Some results change without a compiler error:
+
+- `DataFixerContext.info` and `warn` fill `{}` only. In 0.5.0, `context.info("moved %s", x)` printed the value; now the message has no value. Replace `%s` with `{}`.
+- The metric tag `error_type` holds one of `fix_error`, `decode_error`, `encode_error`, `registry_error`, `datafixer_error`, and `unknown_error` instead of the class name of the exception.
+- The status of a failing domain in the actuator endpoint is `DOWN` instead of `DOWN: <message>`. The message is in the new field `error`.
+- Backup files of the CLI are named `<file>.bak.<time>` instead of `<file>.bak`, so a new backup no longer replaces the old one.
 
 ### Added
 
 #### Field-Level Diagnostics (`aether-datafixers-api`, `aether-datafixers-core`)
 
-- New `FieldOperation` record capturing structured per-field metadata (type, field name, operation type, type reference)
+- New `FieldOperation` record capturing structured per-field metadata (operation type, field path, target field name, description)
 - New `FieldOperationType` enum (`RENAME`, `ADD`, `REMOVE`, `TRANSFORM`, ...)
-- New `FieldAwareRule` marker interface implemented by every field operation in `Rules`
+- New `FieldAwareRule` interface implemented by every field operation in `Rules`
 - Field metadata propagates through `seq`, `seqAll`, `choice`, `batch`, `topDown`, and `bottomUp` combinators
 - `MigrationReport` and `FixExecution` expose field operations per executed rule
 - CLI `--diagnostics` flag emits field-level details in text and JSON reports
@@ -41,7 +57,7 @@ All other public API is source-compatible with v0.5.0.
 
 - New module with reproducible JMH benchmarks for the core migration paths
 - Shaded benchmark JAR built via `mvn package`; run via `./run-benchmarks.sh`
-- Baseline results committed under `benchmark-results/`
+- Baseline results committed under `benchmark-results/`. They have been withdrawn: most of the measured fixes found no field to change
 
 #### Stress & Chaos Tests (`aether-datafixers-functional-tests`)
 
@@ -76,7 +92,7 @@ All other public API is source-compatible with v0.5.0.
 - Pervasive `@NotNull` / `@Nullable` annotations applied across the public API and internals
 - `MigrationResult` now implements `equals` / `hashCode`
 - `Finder.index()` validates non-negative indices at construction (throws `IllegalArgumentException`)
-- `Typed.encodeAndGet` now returns `DataResult` with structured error reporting for missing paths
+- `Typed.getAt` returns a `DataResult` error for a missing path instead of a success with `null`
 - Stricter state validation in migration and fix handling
 - CLI command descriptions refined; error classification improved
 - `DataFixerRuntimeFactory` now logs schema registration via SLF4J
@@ -155,8 +171,9 @@ MigrationResult result = migrationService
     .withOps(JacksonYamlOps.INSTANCE)
     .execute();
 
-// Result data is now in Jackson YAML format
-Dynamic<JsonNode> yamlResult = (Dynamic<JsonNode>) result.getData();
+// The data was converted to Jackson YAML before the fixes ran. The result has the
+// format of the fixes, so it is Jackson YAML only if they use JacksonYamlOps.
+Dynamic<?> migrated = result.getData().value();
 ```
 
 #### Functional Tests Module (`aether-datafixers-functional-tests`)

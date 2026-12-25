@@ -46,7 +46,7 @@ import java.util.function.Consumer;
  *
  * <h2>Testing with an Existing Fixer</h2>
  * <pre>{@code
- * MigrationTester.forFixer(myFixer)
+ * MigrationTester.<JsonElement>forFixer(myFixer)
  *     .forType(PLAYER)
  *     .withInput(v1PlayerData)
  *     .from(1).to(5)
@@ -56,7 +56,7 @@ import java.util.function.Consumer;
  *
  * <h2>Testing with Quick Setup</h2>
  * <pre>{@code
- * MigrationTester.withFixes(builder -> {
+ * MigrationTester.<JsonElement>withFixes(builder -> {
  *     builder.addFix(PLAYER, fix1);
  *     builder.addFix(PLAYER, fix2);
  *     builder.addFix(PLAYER, fix3);
@@ -70,7 +70,7 @@ import java.util.function.Consumer;
  *
  * <h2>Getting the Result</h2>
  * <pre>{@code
- * Dynamic<?> result = MigrationTester.forFixer(myFixer)
+ * Dynamic<?> result = MigrationTester.<JsonElement>forFixer(myFixer)
  *     .forType(PLAYER)
  *     .withInput(inputData)
  *     .from(1).to(5)
@@ -338,15 +338,14 @@ public final class MigrationTester<T> {
         private final List<Map.Entry<TypeReference, DataFix<?>>> pendingFixes = new ArrayList<>();
         /**
          * The maximum version number among the registered fixes. This is used to determine the target version of the
-         * DataFixer. It starts at 1 and is updated whenever a new fix is added.
+         * DataFixer. It is 0 until a fix is added.
          */
         private int maxVersion;
 
         /**
-         * Private constructor to prevent direct instantiation. Use the withFixes() method of MigrationTester instead.
+         * Creates an empty setup. Tests get one from {@link MigrationTester#withFixes(Consumer)}.
          */
         FixerSetup() {
-            throw new UnsupportedOperationException("This class is not meant to be instantiated directly. Use the withFixes() method of MigrationTester.");
         }
 
         /**

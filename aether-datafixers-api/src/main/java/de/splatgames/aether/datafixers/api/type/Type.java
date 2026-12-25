@@ -685,53 +685,7 @@ public interface Type<A> {
                                                @NotNull final Type<A> fieldType) {
         Preconditions.checkNotNull(name, "name must not be null");
         Preconditions.checkNotNull(fieldType, "fieldType must not be null");
-        return new Type<>() {
-            private final TypeReference ref = new TypeReference("?" + name + ":" + fieldType.reference().getId());
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public TypeReference reference() {
-                return this.ref;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Codec<Optional<A>> codec() {
-                return fieldType.codec().optionalFieldOf(name).codec();
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String describe() {
-                return "?" + name + ": " + fieldType.describe();
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public List<Type<?>> children() {
-                return List.of(fieldType);
-            }
-        };
+        return new OptionalFieldType<>(name, fieldType);
     }
 
     /**
@@ -797,6 +751,19 @@ public interface Type<A> {
             @Override
             public String describe() {
                 return name + "=" + targetType.describe();
+            }
+
+            /**
+             * {@inheritDoc}
+             *
+             * <p>An alias declares nothing itself, so this is the declared type of the target.</p>
+             *
+             * @return {@inheritDoc}
+             */
+            @NotNull
+            @Override
+            public Type<?> declaredType() {
+                return targetType.declaredType();
             }
 
             /**
@@ -1018,6 +985,30 @@ public interface Type<A> {
     @NotNull
     default List<Type<?>> children() {
         return List.of();
+    }
+
+    /**
+     * Returns the type that declares the structure of this type.
+     *
+     * <p>Most types declare their structure themselves and return {@code this}. A type that only gives another type
+     * a different {@link TypeReference}, such as an alias created by {@link #named(String, Type)} or a type registered
+     * with {@link de.splatgames.aether.datafixers.api.schema.Schema}, returns the declared type of that other type.
+     * Tools that inspect the fields of a type start from the declared type, because {@link #children()} describes only
+     * what the traversal combinators visit.</p>
+     *
+     * <h4>Example</h4>
+     * <pre>{@code
+     * Type<?> registered = schema.require(new TypeReference("player"));
+     * registered.reference().getId();  // "player"
+     * registered.declaredType();       // the type built from the template, with its fields
+     * }</pre>
+     *
+     * @return the type that declares the structure, {@code this} by default, never {@code null}
+     * @since 1.0.0
+     */
+    @NotNull
+    default Type<?> declaredType() {
+        return this;
     }
 
     /**
@@ -1314,6 +1305,128 @@ public interface Type<A> {
          * <p>Returns a single-element list containing the field's inner type.</p>
          *
          * @return an immutable list containing the inner type, never {@code null}
+         */
+        @NotNull
+        @Override
+        public List<Type<?>> children() {
+            return List.of(this.fieldType);
+        }
+    }
+
+    /**
+     * Type implementation for a named field that may be missing from a map or object structure.
+     *
+     * <p>Reading a map without the field gives {@link Optional#empty()}. Writing an empty optional leaves the field
+     * out. Instances are created by {@link Type#optionalField(String, Type)}.</p>
+     *
+     * <h4>Example</h4>
+     * <pre>{@code
+     * Type<Optional<String>> field = Type.optionalField("nickname", Type.STRING);
+     *
+     * if (field instanceof Type.OptionalFieldType<?> optionalField) {
+     *     optionalField.name();       // "nickname"
+     *     optionalField.fieldType();  // Type.STRING
+     * }
+     * }</pre>
+     *
+     * @param <A> the Java type of the field's value when present
+     * @see Type#optionalField(String, Type)
+     * @see FieldType
+     * @since 1.0.0
+     */
+    final class OptionalFieldType<A> implements Type<Optional<A>> {
+        /**
+         * The name of the field in the map or object structure.
+         */
+        private final String name;
+
+        /**
+         * The type of the value when the field is present.
+         */
+        private final Type<A> fieldType;
+
+        /**
+         * The type reference of this field type.
+         */
+        private final TypeReference ref;
+
+        /**
+         * Creates a new optional field type.
+         *
+         * @param name      the name of the field, must not be {@code null}
+         * @param fieldType the type of the value when present, must not be {@code null}
+         * @throws NullPointerException if {@code name} or {@code fieldType} is {@code null}
+         */
+        OptionalFieldType(@NotNull final String name,
+                          @NotNull final Type<A> fieldType) {
+            Preconditions.checkNotNull(name, "name must not be null");
+            Preconditions.checkNotNull(fieldType, "fieldType must not be null");
+            this.name = name;
+            this.fieldType = fieldType;
+            this.ref = new TypeReference("?" + name + ":" + fieldType.reference().getId());
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public TypeReference reference() {
+            return this.ref;
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public Codec<Optional<A>> codec() {
+            return this.fieldType.codec().optionalFieldOf(this.name).codec();
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public String describe() {
+            return "?" + this.name + ": " + this.fieldType.describe();
+        }
+
+        /**
+         * Returns the name of the field.
+         *
+         * @return the field name, never {@code null}
+         */
+        @NotNull
+        public String name() {
+            return this.name;
+        }
+
+        /**
+         * Returns the type of the value when the field is present.
+         *
+         * @return the type of the value, never {@code null}
+         */
+        @NotNull
+        @SuppressFBWarnings(
+                value = "EI_EXPOSE_REP",
+                justification = "Type instances are immutable descriptors intended to be shared. Exposing the inner type is part of the API contract."
+        )
+        public Type<A> fieldType() {
+            return this.fieldType;
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
          */
         @NotNull
         @Override

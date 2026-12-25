@@ -97,11 +97,8 @@ class ConventionCheckerTest {
         }
 
         @Test
-        @DisplayName("field names are not validated from MockSchemas")
-        void fieldNamesNotValidatedFromMockSchemas() {
-            // Note: MockSchemas stores types directly without registering them through the
-            // schema's type registry in a way that allows field extraction.
-            // Field name validation requires the schema to properly register FieldTypes.
+        @DisplayName("invalid field names are reported")
+        void invalidFieldNamesAreReported() {
             final Type<?> typeWithField = DSL.field("playerName", DSL.string()).apply(TypeFamily.empty());
             final Schema schema = MockSchemas.builder(100)
                     .withType(new TypeReference("player"), typeWithField)
@@ -109,8 +106,7 @@ class ConventionCheckerTest {
 
             final ValidationResult result = ConventionChecker.checkSchema(schema, ConventionRules.STRICT);
 
-            // Field extraction from MockSchemas types returns empty, so no field violations
-            assertThat(result.byCode(ConventionChecker.CONVENTION_FIELD_NAME)).isEmpty();
+            assertThat(result.byCode(ConventionChecker.CONVENTION_FIELD_NAME)).hasSize(1);
         }
 
         @Test
@@ -177,10 +173,8 @@ class ConventionCheckerTest {
         }
 
         @Test
-        @DisplayName("field name issues would have context if fields were extracted")
-        void fieldNameIssueContextNotAvailableFromMockSchemas() {
-            // Field extraction from MockSchemas doesn't work as expected,
-            // so no field name issues are generated
+        @DisplayName("field name issue has context")
+        void fieldNameIssueHasContext() {
             final Type<?> typeWithField = DSL.field("BadField", DSL.string()).apply(TypeFamily.empty());
             final Schema schema = MockSchemas.builder(100)
                     .withType(new TypeReference("player"), typeWithField)
@@ -189,8 +183,10 @@ class ConventionCheckerTest {
             final ValidationResult result = ConventionChecker.checkSchema(schema, ConventionRules.STRICT);
 
             final var fieldIssues = result.byCode(ConventionChecker.CONVENTION_FIELD_NAME);
-            // MockSchemas field extraction returns empty, so no field issues
-            assertThat(fieldIssues).isEmpty();
+            assertThat(fieldIssues).hasSize(1);
+            assertThat(fieldIssues.get(0).context())
+                    .containsEntry("fieldName", "BadField")
+                    .containsEntry("typeName", "player");
         }
 
         @Test
@@ -226,9 +222,8 @@ class ConventionCheckerTest {
         }
 
         @Test
-        @DisplayName("field violations not reported from MockSchemas compound types")
-        void fieldViolationsNotReportedFromMockSchemas() {
-            // Field extraction from MockSchemas compound types doesn't work as expected
+        @DisplayName("reports multiple field name violations")
+        void reportsMultipleFieldNameViolations() {
             final Type<?> type = DSL.and(
                     DSL.field("BadField1", DSL.string()),
                     DSL.field("BadField2", DSL.intType())
@@ -239,13 +234,12 @@ class ConventionCheckerTest {
 
             final ValidationResult result = ConventionChecker.checkSchema(schema, ConventionRules.STRICT);
 
-            // MockSchemas field extraction returns empty
-            assertThat(result.byCode(ConventionChecker.CONVENTION_FIELD_NAME)).isEmpty();
+            assertThat(result.byCode(ConventionChecker.CONVENTION_FIELD_NAME)).hasSize(2);
         }
 
         @Test
-        @DisplayName("reports type violations but not field violations from MockSchemas")
-        void reportsTypeButNotFieldViolationsFromMockSchemas() {
+        @DisplayName("reports type and field violations")
+        void reportsTypeAndFieldViolations() {
             final Type<?> type = DSL.field("BadField", DSL.string()).apply(TypeFamily.empty());
             final Schema schema = MockSchemas.builder(100)
                     .withType(new TypeReference("BadType"), type)
@@ -253,10 +247,8 @@ class ConventionCheckerTest {
 
             final ValidationResult result = ConventionChecker.checkSchema(schema, ConventionRules.STRICT);
 
-            // Type name violations work
             assertThat(result.byCode(ConventionChecker.CONVENTION_TYPE_NAME)).hasSize(1);
-            // Field name violations don't work with MockSchemas
-            assertThat(result.byCode(ConventionChecker.CONVENTION_FIELD_NAME)).isEmpty();
+            assertThat(result.byCode(ConventionChecker.CONVENTION_FIELD_NAME)).hasSize(1);
         }
     }
 

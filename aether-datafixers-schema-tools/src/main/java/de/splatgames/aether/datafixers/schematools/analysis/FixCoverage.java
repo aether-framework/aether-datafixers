@@ -44,8 +44,10 @@ import java.util.Set;
  * <p>The analyzer checks:</p>
  * <ul>
  *   <li><b>Gaps:</b> Schema changes without fixes (data cannot migrate)</li>
- *   <li><b>Orphan Fixes:</b> Fixes for non-existent type changes</li>
- *   <li><b>Full Coverage:</b> All changes have corresponding fixes</li>
+ *   <li><b>Orphan Fixes:</b> Fixes for a type that is in neither schema of their step</li>
+ *   <li><b>Unchecked Types:</b> Types without a fix whose schemas declare nothing that can be compared, such as
+ *       a type registered with {@code DSL.remainder()} alone</li>
+ *   <li><b>Full Coverage:</b> All types could be checked, and all changes have corresponding fixes</li>
  * </ul>
  *
  * <h2>Usage Example</h2>
@@ -82,7 +84,7 @@ public final class FixCoverage {
      * for fully covered migrations.
      */
     private static final FixCoverage EMPTY = new FixCoverage(
-            new DataVersion(0), new DataVersion(0), List.of(), List.of()
+            new DataVersion(0), new DataVersion(0), List.of(), List.of(), Set.of()
     );
 
     /**
@@ -102,10 +104,15 @@ public final class FixCoverage {
     private final List<CoverageGap> gaps;
 
     /**
-     * The list of orphan fixes (DataFixes without corresponding schema changes). This is an immutable copy of the
-     * provided fixes.
+     * The list of orphan fixes (DataFixes for types that are in neither schema of their step). This is an immutable
+     * copy of the provided fixes.
      */
     private final List<DataFix<?>> orphanFixes;
+
+    /**
+     * The types that could not be checked for changes. This is an immutable copy of the provided types.
+     */
+    private final Set<TypeReference> uncheckedTypes;
 
     /**
      * The set of types that have at least one coverage gap. Pre-computed for efficient
@@ -119,19 +126,23 @@ public final class FixCoverage {
      * <p>This constructor computes the set of uncovered types from the provided
      * gaps for efficient query access.</p>
      *
-     * @param sourceVersion the source version, must not be {@code null}
-     * @param targetVersion the target version, must not be {@code null}
-     * @param gaps          the coverage gaps, must not be {@code null}
-     * @param orphanFixes   the orphan fixes, must not be {@code null}
+     * @param sourceVersion  the source version, must not be {@code null}
+     * @param targetVersion  the target version, must not be {@code null}
+     * @param gaps           the coverage gaps, must not be {@code null}
+     * @param orphanFixes    the orphan fixes, must not be {@code null}
+     * @param uncheckedTypes the types that could not be checked, must not be {@code null}
      */
     private FixCoverage(@NotNull final DataVersion sourceVersion,
                         @NotNull final DataVersion targetVersion,
                         @NotNull final List<CoverageGap> gaps,
-                        @NotNull final List<DataFix<?>> orphanFixes) {
+                        @NotNull final List<DataFix<?>> orphanFixes,
+                        @NotNull final Set<TypeReference> uncheckedTypes) {
         this.sourceVersion = Preconditions.checkNotNull(sourceVersion, "sourceVersion must not be null");
         this.targetVersion = Preconditions.checkNotNull(targetVersion, "targetVersion must not be null");
         this.gaps = List.copyOf(Preconditions.checkNotNull(gaps, "gaps must not be null"));
         this.orphanFixes = List.copyOf(Preconditions.checkNotNull(orphanFixes, "orphanFixes must not be null"));
+        this.uncheckedTypes = Set.copyOf(
+                Preconditions.checkNotNull(uncheckedTypes, "uncheckedTypes must not be null"));
 
         // Compute uncovered types
         final Set<TypeReference> types = new HashSet<>();
@@ -163,7 +174,7 @@ public final class FixCoverage {
                                            @NotNull final DataVersion targetVersion) {
         Preconditions.checkNotNull(sourceVersion, "sourceVersion must not be null");
         Preconditions.checkNotNull(targetVersion, "targetVersion must not be null");
-        return new FixCoverage(sourceVersion, targetVersion, List.of(), List.of());
+        return new FixCoverage(sourceVersion, targetVersion, List.of(), List.of(), Set.of());
     }
 
     /**
@@ -240,7 +251,11 @@ public final class FixCoverage {
     }
 
     /**
-     * Returns all orphan fixes (fixes without corresponding schema changes).
+     * Returns all orphan fixes.
+     *
+     * <p>An orphan fix belongs to a type that is in neither the source nor the target schema of its step, for example
+     * because the name of the type has a typo. A fix for a type without a detected change is not an orphan, since the
+     * schema may not declare the field that the fix changes.</p>
      *
      * @return an unmodifiable list of orphan fixes, never {@code null}
      */
@@ -260,12 +275,40 @@ public final class FixCoverage {
     }
 
     /**
+     * Returns the types that could not be checked for changes.
+     *
+     * <p>A type is listed if one of the steps has no fix for it, and its schemas declare no fields that can be
+     * compared. This is the case for a type registered with {@code DSL.remainder()} alone, or for a type with a codec
+     * of its own. A missing fix for such a type cannot be detected.</p>
+     *
+     * @return an unmodifiable set of unchecked types, never {@code null}
+     * @since 1.0.0
+     */
+    @NotNull
+    public Set<TypeReference> uncheckedTypes() {
+        return this.uncheckedTypes;
+    }
+
+    /**
+     * Checks if there are types that could not be checked for changes.
+     *
+     * @return {@code true} if {@link #uncheckedTypes()} is not empty
+     * @since 1.0.0
+     */
+    public boolean hasUncheckedTypes() {
+        return !this.uncheckedTypes.isEmpty();
+    }
+
+    /**
      * Checks if all schema changes are covered by fixes.
      *
-     * @return {@code true} if there are no gaps
+     * <p>The answer is {@code false} as well if a type could not be checked. Use {@link #hasGaps()} to ask only for
+     * changes that are known to have no fix.</p>
+     *
+     * @return {@code true} if there are no gaps and no unchecked types
      */
     public boolean isFullyCovered() {
-        return this.gaps.isEmpty();
+        return this.gaps.isEmpty() && this.uncheckedTypes.isEmpty();
     }
 
     /**
@@ -290,11 +333,11 @@ public final class FixCoverage {
      * Checks if a specific type is fully covered.
      *
      * @param type the type to check, must not be {@code null}
-     * @return {@code true} if the type has no gaps
+     * @return {@code true} if the type has no gaps and could be checked
      */
     public boolean isCovered(@NotNull final TypeReference type) {
         Preconditions.checkNotNull(type, "type must not be null");
-        return !this.uncoveredTypes.contains(type);
+        return !this.uncoveredTypes.contains(type) && !this.uncheckedTypes.contains(type);
     }
 
     /**
@@ -349,7 +392,10 @@ public final class FixCoverage {
     @Override
     @NotNull
     public String toString() {
-        if (isFullyCovered()) {
+        final String unchecked = this.uncheckedTypes.isEmpty()
+                ? ""
+                : ", " + this.uncheckedTypes.size() + " unchecked types";
+        if (isFullyCovered() && this.orphanFixes.isEmpty()) {
             return String.format(
                     "FixCoverage[v%d -> v%d, fully covered]",
                     this.sourceVersion.getVersion(),
@@ -357,12 +403,13 @@ public final class FixCoverage {
             );
         }
         return String.format(
-                "FixCoverage[v%d -> v%d, %d gaps, %d orphans, %d uncovered types]",
+                "FixCoverage[v%d -> v%d, %d gaps, %d orphans, %d uncovered types%s]",
                 this.sourceVersion.getVersion(),
                 this.targetVersion.getVersion(),
                 this.gaps.size(),
                 this.orphanFixes.size(),
-                this.uncoveredTypes.size()
+                this.uncoveredTypes.size(),
+                unchecked
         );
     }
 
@@ -388,6 +435,10 @@ public final class FixCoverage {
          * The list of orphan fixes to be included in the result.
          */
         private final List<DataFix<?>> orphanFixes = new ArrayList<>();
+        /**
+         * The types to be reported as unchecked in the result.
+         */
+        private final Set<TypeReference> uncheckedTypes = new HashSet<>();
 
         /**
          * Creates a new builder with the specified source and target versions.
@@ -443,6 +494,20 @@ public final class FixCoverage {
         }
 
         /**
+         * Adds a type that could not be checked for changes.
+         *
+         * @param type the type to add, must not be {@code null}
+         * @return this builder for chaining
+         * @since 1.0.0
+         */
+        @NotNull
+        public Builder addUncheckedType(@NotNull final TypeReference type) {
+            Preconditions.checkNotNull(type, "type must not be null");
+            this.uncheckedTypes.add(type);
+            return this;
+        }
+
+        /**
          * Builds the FixCoverage result.
          *
          * @return the constructed result, never {@code null}
@@ -453,7 +518,8 @@ public final class FixCoverage {
                     this.sourceVersion,
                     this.targetVersion,
                     this.gaps,
-                    this.orphanFixes
+                    this.orphanFixes,
+                    this.uncheckedTypes
             );
         }
     }

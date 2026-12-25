@@ -108,15 +108,15 @@ class TypeIntrospectorTest {
         @Test
         @DisplayName("handles optional field type")
         void handlesOptionalFieldType() {
-            // DSL.optionalField creates an optional wrapper, not a direct FieldType
-            // The field extraction only extracts direct FieldType instances
             final TypeTemplate template = DSL.optionalField("health", DSL.intType());
             final Type<?> type = template.apply(TypeFamily.empty());
 
             final List<FieldInfo> fields = TypeIntrospector.extractFields(type);
 
-            // Optional field wrapper doesn't produce direct field info
-            assertThat(fields).isEmpty();
+            assertThat(fields).hasSize(1);
+            assertThat(fields.get(0).name()).isEqualTo("health");
+            assertThat(fields.get(0).isOptional()).isTrue();
+            assertThat(fields.get(0).fieldType()).isSameAs(Type.INT);
         }
 
         @Test

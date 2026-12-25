@@ -28,8 +28,12 @@ import de.splatgames.aether.datafixers.schematools.introspection.TypeStructure.T
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Utility class for extracting structural information from types.
@@ -55,7 +59,7 @@ import java.util.Set;
  * TypeStructure structure = TypeIntrospector.introspect(playerType);
  *
  * // Check the type kind
- * if (structure.kind() == TypeKind.FIELD) {
+ * if (structure.kind() == TypeStructure.TypeKind.FIELD) {
  *     System.out.println("This is a field type");
  * }
  *
@@ -113,18 +117,20 @@ public final class TypeIntrospector {
     @NotNull
     public static TypeStructure introspect(@NotNull final Type<?> type) {
         Preconditions.checkNotNull(type, "type must not be null");
-        return introspectInternal(type, "");
+        return introspectInternal(type, "", newTypeSet());
     }
 
     /**
      * Extracts all fields from a type.
      *
-     * <p>This method recursively searches the type structure for {@link Type.FieldType}
-     * instances and extracts their field information. For non-field types, the
-     * result depends on the type's structure:</p>
+     * <p>This method recursively searches the type structure for {@link Type.FieldType} and
+     * {@link Type.OptionalFieldType} instances and extracts their field information. The search starts at the
+     * {@linkplain Type#declaredType() declared type}, so the fields of a type registered with a schema are found.
+     * The result depends on the type's structure:</p>
      * <ul>
-     *   <li>FieldType: Returns a single-element list with the field</li>
+     *   <li>FieldType, OptionalFieldType: Returns the field, followed by the fields inside it</li>
      *   <li>Product/Sum: Recursively extracts fields from children</li>
+     *   <li>TaggedChoiceType: Extracts the fields of every choice, ordered by tag value</li>
      *   <li>Primitive: Returns an empty list</li>
      * </ul>
      *
@@ -134,6 +140,9 @@ public final class TypeIntrospector {
      * with sub-field "x" produces entries: {@code ["player", "player.position",
      * "player.position.x"]}.</p>
      *
+     * <p><b>Recursive types:</b> A type that contains itself is entered once. Its fields are listed, but not again
+     * for each level of nesting.</p>
+     *
      * @param type the type to extract fields from, must not be {@code null}
      * @return a list of fields found in the type, never {@code null}
      * @throws NullPointerException if {@code type} is {@code null}
@@ -141,14 +150,14 @@ public final class TypeIntrospector {
     @NotNull
     public static List<FieldInfo> extractFields(@NotNull final Type<?> type) {
         Preconditions.checkNotNull(type, "type must not be null");
-        return extractFieldsInternal(type, "");
+        return extractFieldsInternal(type, "", newTypeSet());
     }
 
     /**
      * Checks if a type contains a field with the specified name.
      *
      * <p>This method searches recursively through the type structure to find
-     * a field with the given name. It checks FieldType instances as well as
+     * a field with the given name. It checks required and optional fields as well as
      * TaggedChoiceType variants.</p>
      *
      * @param type      the type to search, must not be {@code null}
@@ -168,6 +177,9 @@ public final class TypeIntrospector {
     /**
      * Determines the kind of a type.
      *
+     * <p>For a type registered with a schema, this is the kind of its
+     * {@linkplain Type#declaredType() declared type}. An alias is of the kind {@link TypeKind#NAMED}.</p>
+     *
      * @param type the type to analyze, must not be {@code null}
      * @return the type kind, never {@code null}
      * @throws NullPointerException if {@code type} is {@code null}
@@ -175,18 +187,24 @@ public final class TypeIntrospector {
     @NotNull
     public static TypeKind determineKind(@NotNull final Type<?> type) {
         Preconditions.checkNotNull(type, "type must not be null");
+        final Type<?> declared = type.declaredType();
+
+        // An alias describes itself as "name=target"
+        if (declared != type && type.describe().startsWith(type.reference().getId() + "=")) {
+            return TypeKind.NAMED;
+        }
 
         // Check for specific type classes
-        if (type instanceof Type.FieldType<?>) {
+        if (declared instanceof Type.FieldType<?> || declared instanceof Type.OptionalFieldType<?>) {
             return TypeKind.FIELD;
         }
-        if (type instanceof Type.TaggedChoiceType) {
+        if (declared instanceof Type.TaggedChoiceType) {
             return TypeKind.TAGGED_CHOICE;
         }
 
         // Check reference ID for other types
-        final String refId = type.reference().getId();
-        final String description = type.describe();
+        final String refId = declared.reference().getId();
+        final String description = declared.describe();
 
         // Primitive types
         if (PRIMITIVE_TYPE_IDS.contains(refId)) {
@@ -246,23 +264,29 @@ public final class TypeIntrospector {
      * @param type       the type to introspect, must not be {@code null}
      * @param pathPrefix the current path prefix (e.g., "player.position"),
      *                   empty string for root level
+     * @param entered    the types that contain this one, compared by identity
      * @return the structural representation of the type, never {@code null}
      */
     @NotNull
     private static TypeStructure introspectInternal(@NotNull final Type<?> type,
-                                                    @NotNull final String pathPrefix) {
+                                                    @NotNull final String pathPrefix,
+                                                    @NotNull final Set<Type<?>> entered) {
+        final Type<?> declared = type.declaredType();
         final TypeKind kind = determineKind(type);
-        final List<FieldInfo> fields = extractFieldsInternal(type, pathPrefix);
+        final List<FieldInfo> fields = extractFieldsInternal(declared, pathPrefix, newTypeSet());
 
         // Recursively introspect children
         final List<TypeStructure> children = new ArrayList<>();
-        for (final Type<?> child : type.children()) {
-            final String childPath = computeChildPath(type, child, pathPrefix);
-            children.add(introspectInternal(child, childPath));
+        if (!leadsBack(declared, entered)) {
+            entered.add(declared);
+            for (final Type<?> child : declared.children()) {
+                children.add(introspectInternal(child, computeChildPath(declared, pathPrefix), entered));
+            }
+            entered.remove(declared);
         }
 
         return TypeStructure.builder(type.reference())
-                .description(type.describe())
+                .description(kind == TypeKind.NAMED ? type.describe() : declared.describe())
                 .kind(kind)
                 .fields(fields)
                 .children(children)
@@ -274,73 +298,96 @@ public final class TypeIntrospector {
      *
      * <p>This method recursively extracts field information from a type, handling:</p>
      * <ul>
-     *   <li>{@link Type.FieldType}: Creates a {@link FieldInfo} and recursively
+     *   <li>{@link Type.FieldType} and {@link Type.OptionalFieldType}: Creates a {@link FieldInfo} and recursively
      *       extracts from the field's inner type</li>
-     *   <li>{@link Type.TaggedChoiceType}: Extracts fields from all choice variants</li>
+     *   <li>{@link Type.TaggedChoiceType}: Extracts fields from all choice variants, ordered by tag value</li>
      *   <li>Other types: Recursively extracts from child types</li>
      * </ul>
      *
      * @param type       the type to extract fields from, must not be {@code null}
      * @param pathPrefix the current path prefix for generating field paths,
      *                   empty string for root level
+     * @param entered    the types that contain this one, compared by identity
      * @return a mutable list of extracted fields, never {@code null}
      */
     @NotNull
     private static List<FieldInfo> extractFieldsInternal(@NotNull final Type<?> type,
-                                                         @NotNull final String pathPrefix) {
+                                                         @NotNull final String pathPrefix,
+                                                         @NotNull final Set<Type<?>> entered) {
+        final Type<?> declared = type.declaredType();
         final List<FieldInfo> result = new ArrayList<>();
-
-        // Direct FieldType
-        if (type instanceof Type.FieldType<?> fieldType) {
-            result.add(FieldInfo.of(fieldType, pathPrefix));
-
-            // Recursively extract from the field's inner type
-            final String fieldPath = pathPrefix.isEmpty()
-                    ? fieldType.name()
-                    : pathPrefix + "." + fieldType.name();
-            result.addAll(extractFieldsInternal(fieldType.fieldType(), fieldPath));
+        if (leadsBack(declared, entered)) {
             return result;
         }
 
-        // TaggedChoiceType - has a tag field
-        if (type instanceof Type.TaggedChoiceType choiceType) {
-            // The tag field itself isn't a FieldType, but we can represent it
-            // Extract fields from each choice
-            for (final Type<?> choiceVariant : choiceType.choices().values()) {
-                result.addAll(extractFieldsInternal(choiceVariant, pathPrefix));
-            }
-            return result;
+        if (declared instanceof Type.FieldType<?> field) {
+            result.add(FieldInfo.of(field, pathPrefix));
+        } else if (declared instanceof Type.OptionalFieldType<?> field) {
+            result.add(FieldInfo.of(field, pathPrefix));
         }
 
-        // Recursively extract from children
-        for (final Type<?> child : type.children()) {
-            result.addAll(extractFieldsInternal(child, pathPrefix));
+        // The choices are held in a map without a defined order
+        final Collection<? extends Type<?>> children = declared instanceof Type.TaggedChoiceType choice
+                ? new TreeMap<>(choice.choices()).values()
+                : declared.children();
+
+        final String childPath = computeChildPath(declared, pathPrefix);
+        entered.add(declared);
+        for (final Type<?> child : children) {
+            result.addAll(extractFieldsInternal(child, childPath, entered));
         }
+        entered.remove(declared);
 
         return result;
     }
 
     /**
-     * Computes the hierarchical path for a child type based on its parent.
+     * Creates an empty set that compares types by identity.
      *
-     * <p>If the parent is a {@link Type.FieldType}, the field name is appended
-     * to the parent path. Otherwise, the parent path is returned unchanged.</p>
+     * @return a new mutable set, never {@code null}
+     */
+    @NotNull
+    private static Set<Type<?>> newTypeSet() {
+        return Collections.newSetFromMap(new IdentityHashMap<>());
+    }
+
+    /**
+     * Checks if a type refers back to one of the types that contain it.
      *
-     * @param parent     the parent type, must not be {@code null}
-     * @param child      the child type (used for potential future enhancements),
-     *                   must not be {@code null}
-     * @param parentPath the current parent path, empty string for root level
-     * @return the computed child path, never {@code null}
+     * <p>This is the case for the self reference of a recursive type: either the reference or one of its children has
+     * been entered already.</p>
+     *
+     * @param type    the type to check, must not be {@code null}
+     * @param entered the types that contain it, compared by identity
+     * @return {@code true} if following the children of the type would not end
+     */
+    private static boolean leadsBack(@NotNull final Type<?> type,
+                                     @NotNull final Set<Type<?>> entered) {
+        return entered.contains(type)
+                || type.children().stream().anyMatch(child -> entered.contains(child.declaredType()));
+    }
+
+    /**
+     * Computes the hierarchical path of the types inside a type.
+     *
+     * <p>If the type is a required or optional field, the field name is appended
+     * to the path. Otherwise, the path is returned unchanged.</p>
+     *
+     * @param parent     the type that contains the others, must not be {@code null}
+     * @param parentPath the path of that type, empty string for root level
+     * @return the computed path, never {@code null}
      */
     @NotNull
     private static String computeChildPath(@NotNull final Type<?> parent,
-                                           @NotNull final Type<?> child,
                                            @NotNull final String parentPath) {
-        if (parent instanceof Type.FieldType<?> fieldType) {
-            return parentPath.isEmpty()
-                    ? fieldType.name()
-                    : parentPath + "." + fieldType.name();
+        final String fieldName;
+        if (parent instanceof Type.FieldType<?> field) {
+            fieldName = field.name();
+        } else if (parent instanceof Type.OptionalFieldType<?> field) {
+            fieldName = field.name();
+        } else {
+            return parentPath;
         }
-        return parentPath;
+        return parentPath.isEmpty() ? fieldName : parentPath + "." + fieldName;
     }
 }

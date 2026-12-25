@@ -3,21 +3,56 @@
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    <parent>
-        <groupId>de.splatgames.aether.datafixers</groupId>
-        <artifactId>aether-datafixers</artifactId>
-        <version>1.0.0-SNAPSHOT</version>
-    </parent>
 
+    <!--
+        This POM has no parent on purpose. A project that imports a BOM also gets the dependencyManagement which the BOM
+        inherits, and the parent of the other modules manages the third-party libraries of this build. What the parent
+        would give (version, project information, signing, and publishing) is therefore repeated here. The test
+        PublishedModulesTest in the functional tests checks that both stay in line.
+    -->
+    <groupId>de.splatgames.aether.datafixers</groupId>
     <artifactId>aether-datafixers-bom</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Aether Datafixers :: BOM</name>
+    <description>Bill of Materials for Aether Datafixers modules.</description>
+    <url>https://software.splatgames.de/products/aether-datafixers/</url>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <name>Erik Pförtner</name>
+            <id>SPLG-10000</id>
+            <email>splatcrafter@splatgames.de</email>
+            <organization>splatgames.software</organization>
+            <organizationUrl>https://software.splatgames.de</organizationUrl>
+        </developer>
+    </developers>
+
+    <organization>
+        <name>Splatgames.de Software</name>
+        <url>https://software.splatgames.de</url>
+    </organization>
+
+    <scm>
+        <url>https://github.com/aether-framework/aether-datafixers/</url>
+        <connection>scm:git:https://github.com/aether-framework/aether-datafixers.git</connection>
+        <developerConnection>scm:git:ssh://github.com:aether-framework/aether-datafixers.git</developerConnection>
+    </scm>
 
     <properties>
-        <jacoco.skip>true</jacoco.skip>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <gpg.useAgent>true</gpg.useAgent>
+        <plugin.gpg.version>3.2.8</plugin.gpg.version>
     </properties>
-    <description>Bill of Materials for Aether Datafixers modules.</description>
 
     <dependencyManagement>
         <dependencies>
@@ -58,4 +93,45 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <profiles>
+        <profile>
+            <id>release</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.11.0</version>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>true</autoPublish>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <version>${plugin.gpg.version}</version>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <useAgent>${gpg.useAgent}</useAgent>
+                                    <gpgArguments>
+                                        <arg>--pinentry-mode</arg>
+                                        <arg>loopback</arg>
+                                    </gpgArguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

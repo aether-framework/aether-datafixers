@@ -354,6 +354,12 @@
                         <configuration>
                             <publishingServerId>central</publishingServerId>
                             <autoPublish>true</autoPublish>
+                            <!-- Internal modules. This plugin does not look at maven.deploy.skip. -->
+                            <excludeArtifacts>
+                                <excludeArtifact>aether-datafixers-examples</excludeArtifact>
+                                <excludeArtifact>aether-datafixers-functional-tests</excludeArtifact>
+                                <excludeArtifact>aether-datafixers-benchmarks</excludeArtifact>
+                            </excludeArtifacts>
                         </configuration>
                     </plugin>
                     <plugin>

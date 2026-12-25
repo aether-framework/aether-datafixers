@@ -56,8 +56,8 @@ import org.openjdk.jmh.infra.Blackhole;
  * <ul>
  *   <li>{@link #identityFix} - Baseline measurement with no-op transformation</li>
  *   <li>{@link #singleRenameFix} - Single field rename operation</li>
- *   <li>{@link #playerDataFix} - Complex object transformation with codec roundtrip</li>
- *   <li>{@link #playerDataFixEndToEnd} - Full pipeline including setup overhead</li>
+ *   <li>{@link #playerDataFix} - Four different fixes on a player object</li>
+ *   <li>{@link #playerDataAndFixerCreation} - Creation of the player data and the fixer, without a migration</li>
  * </ul>
  *
  * <h2>Benchmark Configuration</h2>
@@ -145,15 +145,10 @@ public class SingleFixBenchmark {
     }
 
     /**
-     * Benchmarks a complex player data transformation with codec roundtrip.
+     * Benchmarks the migration of player data from version 1 to 5.
      *
-     * <p>Measures the performance of a realistic migration scenario where data
-     * is decoded via codec, transformed, and re-encoded. This represents the upper bound of migration cost for complex
-     * object transformations.</p>
-     *
-     * <p>This benchmark is expected to be significantly slower than {@link #singleRenameFix}
-     * because codec roundtrips involve reflection, object instantiation, and full serialization/deserialization
-     * cycles.</p>
+     * <p>Runs the four fixes of {@link BenchmarkBootstrap#createPlayerFixer()}: a rename, an added field, a changed
+     * value, and a removed field. The data and the fixer exist before the measurement.</p>
      *
      * @param s         the shared player benchmark state
      * @param blackhole JMH blackhole to prevent dead code elimination
@@ -169,33 +164,17 @@ public class SingleFixBenchmark {
     }
 
     /**
-     * Benchmarks the complete end-to-end pipeline including setup overhead.
+     * Benchmarks the creation of the player data and of the player fixer, without a migration.
      *
-     * <p>Measures the total cost of a migration including:</p>
-     * <ul>
-     *   <li>Test data generation</li>
-     *   <li>DataFixer bootstrap and initialization</li>
-     *   <li>Actual migration execution</li>
-     * </ul>
-     *
-     * <p>This benchmark is useful for understanding cold-start performance
-     * and the cost of creating new DataFixer instances. In production code,
-     * DataFixers should be reused rather than recreated per-operation.</p>
-     *
-     * <p><b>Note:</b> Results will be significantly slower than {@link #playerDataFix}
-     * due to setup overhead included in each iteration.</p>
+     * <p>This is the cost that {@link #playerDataFix} leaves out. An application creates its fixer once and reuses
+     * it.</p>
      *
      * @param blackhole JMH blackhole to prevent dead code elimination
      */
     @Benchmark
-    public void playerDataFixEndToEnd(@NotNull final Blackhole blackhole) {
-        final Dynamic<JsonElement> playerInput = BenchmarkDataGenerator.generatePlayerData(GsonOps.INSTANCE);
-        final DataFixer playerFixer = BenchmarkBootstrap.createPlayerFixer();
-        blackhole.consume(playerFixer.update(
-                BenchmarkBootstrap.PLAYER_TYPE,
-                playerInput,
-                new DataVersion(1),
-                new DataVersion(2)));
+    public void playerDataAndFixerCreation(@NotNull final Blackhole blackhole) {
+        blackhole.consume(BenchmarkDataGenerator.generatePlayerData(GsonOps.INSTANCE));
+        blackhole.consume(BenchmarkBootstrap.createPlayerFixer());
     }
 
     /**
@@ -269,10 +248,6 @@ public class SingleFixBenchmark {
      * uses a fixed, realistic data structure rather than parameterized payload sizes. The player data simulates a
      * typical game entity with nested objects, arrays, and various field types.</p>
      *
-     * <p>The player fix performs a complete codec roundtrip transformation,
-     * making it representative of real-world migration scenarios where data is decoded, transformed, and
-     * re-encoded.</p>
-     *
      * @see BenchmarkBootstrap#createPlayerFixer()
      * @see BenchmarkDataGenerator#generatePlayerData
      */
@@ -280,8 +255,7 @@ public class SingleFixBenchmark {
     public static class PlayerState {
 
         /**
-         * DataFixer configured with a player-specific transformation fix. Performs codec decode → transform → encode
-         * cycle.
+         * DataFixer with the four player fixes (v1 → v5).
          */
         public DataFixer playerFixer;
 
@@ -296,7 +270,7 @@ public class SingleFixBenchmark {
         public DataVersion fromVersion;
 
         /**
-         * Target version for migrations (v2).
+         * Target version for migrations (v5).
          */
         public DataVersion toVersion;
 
@@ -310,7 +284,7 @@ public class SingleFixBenchmark {
             this.playerFixer = BenchmarkBootstrap.createPlayerFixer();
             this.playerInput = BenchmarkDataGenerator.generatePlayerData(GsonOps.INSTANCE);
             this.fromVersion = new DataVersion(1);
-            this.toVersion = new DataVersion(2);
+            this.toVersion = new DataVersion(5);
         }
     }
 }

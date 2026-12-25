@@ -35,7 +35,9 @@ import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Factory methods for creating mock {@link Schema} and {@link SchemaRegistry} instances.
@@ -219,9 +221,11 @@ public final class MockSchemas {
     /**
      * A builder for creating custom mock schemas.
      *
-     * <p><b>Note:</b> Parent schema types are <b>not</b> automatically inherited.
-     * You must explicitly add all types needed for each schema version via {@link #withType}. Setting a parent with
-     * {@link #withParent} only establishes the parent reference for schema chain traversal, not type inheritance.</p>
+     * <p>As in every {@link Schema}, the types of a parent set with {@link #withParent} are inherited. A type added
+     * with {@link #withType} replaces an inherited type that has the same reference.</p>
+     *
+     * <p>The builder can be used again after {@link #build()}. Each schema keeps the types known at the time it was
+     * built.</p>
      */
     public static final class SchemaBuilder {
 
@@ -230,15 +234,13 @@ public final class MockSchemas {
          */
         private final int version;
         /**
-         * The type registry where types added via {@link #withType} are stored. This registry is used to build the
-         * final schema.
+         * The types added via {@link #withType}, in the order in which they were added. Each schema gets a copy.
          */
         @NotNull
-        private final SimpleTypeRegistry typeRegistry;
+        private final List<Type<?>> types;
         /**
-         * The parent schema for the schema being built. This is optional and can be set via {@link #withParent}. Note
-         * that parent schemas do not automatically provide their types to the child schema; you must explicitly add any
-         * needed types.
+         * The parent schema for the schema being built. This is optional and can be set via {@link #withParent}. The
+         * schema inherits its types.
          */
         @Nullable
         private Schema parent;
@@ -250,7 +252,7 @@ public final class MockSchemas {
          */
         SchemaBuilder(final int version) {
             this.version = version;
-            this.typeRegistry = new SimpleTypeRegistry();
+            this.types = new ArrayList<>();
         }
 
         /**
@@ -278,65 +280,67 @@ public final class MockSchemas {
             Preconditions.checkNotNull(reference, "reference must not be null");
             Preconditions.checkNotNull(type, "type must not be null");
             // Wrap the type with the given reference
-            this.typeRegistry.register(new WrappedType<>(reference, type));
+            this.types.add(new WrappedType<>(reference, type));
             return this;
         }
 
         /**
-         * Builds the schema.
+         * Builds the schema with the types added so far.
+         *
+         * <p>Later calls on this builder do not change the returned schema.</p>
          *
          * @return a new Schema
          */
         @NotNull
         public Schema build() {
-            return new BuiltSchema(this.version, this.parent, this.typeRegistry);
+            return new BuiltSchema(this.version, this.parent, this.types);
         }
     }
 
     /**
-     * A schema implementation that uses a pre-built type registry from the builder.
+     * A schema implementation with the types that were added to the builder.
      *
-     * <p>This schema is constructed by the {@link SchemaBuilder} and uses the types registered in the builder's
-     * {@link SimpleTypeRegistry}. The builder allows you to add types with specific references, and this schema will
-     * use those types directly without needing to override the {@link #registerTypes} method.</p>
+     * <p>The types are copied from the {@link SchemaBuilder} and registered like the types of any other schema, after
+     * those of the parent.</p>
      */
     private static final class BuiltSchema extends Schema {
 
         /**
-         * The type registry built by the SchemaBuilder. This registry contains all types added via withType and is used
-         * directly by this schema without modification.
+         * The types added to the builder before this schema was built.
          */
-        private final SimpleTypeRegistry builtRegistry;
+        private final List<Type<?>> ownTypes;
 
         /**
-         * Creates a new BuiltSchema with the specified version, parent, and type registry.
+         * Creates a new BuiltSchema with the specified version, parent, and types.
          *
-         * @param version      the schema version
-         * @param parent       the parent schema (may be null)
-         * @param typeRegistry the type registry built by the SchemaBuilder
+         * @param version the schema version
+         * @param parent  the parent schema (may be null)
+         * @param types   the types to register, copied by this constructor
          */
-        BuiltSchema(final int version, @Nullable final Schema parent, @NotNull final SimpleTypeRegistry typeRegistry) {
+        BuiltSchema(final int version, @Nullable final Schema parent, @NotNull final List<Type<?>> types) {
             super(version, parent);
-            this.builtRegistry = Preconditions.checkNotNull(typeRegistry, "typeRegistry must not be null");
+            this.ownTypes = List.copyOf(Preconditions.checkNotNull(types, "types must not be null"));
         }
 
         /**
-         * Returns the type registry built by the SchemaBuilder.
+         * Creates an empty type registry for this schema.
          *
-         * @return the built type registry
+         * @return a new SimpleTypeRegistry
          */
         @NotNull
         @Override
         protected TypeRegistry createTypeRegistry() {
-            return this.builtRegistry;
+            return new SimpleTypeRegistry();
         }
 
         /**
-         * No additional types to register since the builder's registry is used directly.
+         * Registers the types that were added to the builder.
          */
         @Override
         protected void registerTypes() {
-            // Types already in the built registry
+            for (final Type<?> type : this.ownTypes) {
+                this.registerType(type);
+            }
         }
     }
 
@@ -390,6 +394,19 @@ public final class MockSchemas {
         @Override
         public Codec<A> codec() {
             return this.delegate.codec();
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * <p>This is the type given to the builder, which declares the fields.</p>
+         *
+         * @return the declared type of the delegate, never {@code null}
+         */
+        @NotNull
+        @Override
+        public Type<?> declaredType() {
+            return this.delegate.declaredType();
         }
     }
 }

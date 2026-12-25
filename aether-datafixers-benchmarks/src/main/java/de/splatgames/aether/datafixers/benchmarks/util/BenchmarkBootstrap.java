@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.benchmarks.util;
 import com.google.gson.JsonElement;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
@@ -152,7 +153,8 @@ public final class BenchmarkBootstrap {
      * Creates a DataFixer with a single field rename fix (v1 → v2).
      *
      * <p>This is the simplest non-trivial fixer configuration, useful for
-     * measuring baseline single-operation performance. The fix renames a field from "oldName" to "newName".</p>
+     * measuring baseline single-operation performance. The fix renames a field from "oldName" to "newName".
+     * {@link BenchmarkDataGenerator#generate(DynamicOps, PayloadSize)} creates that field.</p>
      *
      * <p>Version mapping: v1 → v2 (single step)</p>
      *
@@ -258,13 +260,17 @@ public final class BenchmarkBootstrap {
      * <table border="1">
      *   <caption>Rotating fix types by position in the chain</caption>
      *   <tr><th>Position (mod 4)</th><th>Fix Type</th><th>Operation</th></tr>
-     *   <tr><td>0</td><td>Rename</td><td>Renames a field</td></tr>
+     *   <tr><td>0</td><td>Rename</td><td>Renames {@code renamedField} to {@code renamedFieldNew}, the next time
+     *       back</td></tr>
      *   <tr><td>1</td><td>Add</td><td>Adds a new string field with default value</td></tr>
-     *   <tr><td>2</td><td>Remove</td><td>Removes a field</td></tr>
-     *   <tr><td>3</td><td>Transform</td><td>Transforms field value (string concatenation)</td></tr>
+     *   <tr><td>2</td><td>Remove</td><td>Removes {@code removedFieldN}, where N is the source version</td></tr>
+     *   <tr><td>3</td><td>Transform</td><td>Appends text to {@code transformedField}</td></tr>
      * </table>
      *
      * <p>Version mapping: v1 → v2 → v3 → ... → v(fixCount+1)</p>
+     *
+     * <p>Use it with {@link BenchmarkDataGenerator#generateForMixedFixer(DynamicOps, PayloadSize, int)} and the same
+     * {@code fixCount}, so that every fix finds its field.</p>
      *
      * <p>Comparing mixed fixer performance against chain fixer performance
      * reveals the relative cost of different fix operations.</p>
@@ -350,12 +356,15 @@ public final class BenchmarkBootstrap {
     private static DataFix<JsonElement> createMixedFix(final int fromVersion,
                                                        final int toVersion,
                                                        final int fixType) {
+        // The renames of a chain alternate, so that each of them finds its field
+        final boolean renameBack = fromVersion / 4 % 2 == 1;
         return switch (fixType) {
             case 0 -> QuickFix.renameField(
                     GsonOps.INSTANCE,
                     "rename_v" + fromVersion + "_v" + toVersion,
                     fromVersion, toVersion,
-                    "renamedField", "renamedField");
+                    renameBack ? "renamedFieldNew" : "renamedField",
+                    renameBack ? "renamedField" : "renamedFieldNew");
             case 1 -> QuickFix.addStringField(
                     GsonOps.INSTANCE,
                     "add_v" + fromVersion + "_v" + toVersion,
