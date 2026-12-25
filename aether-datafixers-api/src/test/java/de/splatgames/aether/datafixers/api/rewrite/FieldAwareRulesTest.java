@@ -25,7 +25,9 @@ package de.splatgames.aether.datafixers.api.rewrite;
 import de.splatgames.aether.datafixers.api.diagnostic.FieldOperation;
 import de.splatgames.aether.datafixers.api.diagnostic.FieldOperationType;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.fix.Fixes;
 import de.splatgames.aether.datafixers.api.optic.TestOps;
+import de.splatgames.aether.datafixers.api.type.Type;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -188,39 +190,42 @@ class FieldAwareRulesTest {
         }
 
         @Test
-        @DisplayName("ifFieldExists (3-arg) should produce FieldAwareRule with 1 CONDITIONAL operation")
+        @DisplayName("ifFieldExists (3-arg) should list the CONDITIONAL operation before the one of the inner rule")
         void ifFieldExistsShouldProduceConditionalOperation() {
             final TypeRewriteRule someRule = Rules.removeField(OPS, "field");
             final TypeRewriteRule rule = Rules.ifFieldExists(OPS, "field", someRule);
 
-            final List<FieldOperation> ops = assertFieldOpsCount(rule, 1);
+            final List<FieldOperation> ops = assertFieldOpsCount(rule, 2);
             assertThat(ops.get(0).operationType()).isEqualTo(FieldOperationType.CONDITIONAL);
             assertThat(ops.get(0).fieldPath()).containsExactly("field");
             assertThat(ops.get(0).description()).isEqualTo("exists");
+            assertThat(ops.get(1).operationType()).isEqualTo(FieldOperationType.REMOVE);
         }
 
         @Test
-        @DisplayName("ifFieldMissing (3-arg) should produce FieldAwareRule with 1 CONDITIONAL operation")
+        @DisplayName("ifFieldMissing (3-arg) should list the CONDITIONAL operation before the one of the inner rule")
         void ifFieldMissingShouldProduceConditionalOperation() {
             final TypeRewriteRule someRule = Rules.addField(OPS, "field", new Dynamic<>(OPS, 1));
             final TypeRewriteRule rule = Rules.ifFieldMissing(OPS, "field", someRule);
 
-            final List<FieldOperation> ops = assertFieldOpsCount(rule, 1);
+            final List<FieldOperation> ops = assertFieldOpsCount(rule, 2);
             assertThat(ops.get(0).operationType()).isEqualTo(FieldOperationType.CONDITIONAL);
             assertThat(ops.get(0).fieldPath()).containsExactly("field");
             assertThat(ops.get(0).description()).isEqualTo("missing");
+            assertThat(ops.get(1).operationType()).isEqualTo(FieldOperationType.ADD);
         }
 
         @Test
-        @DisplayName("ifFieldEquals (4-arg) should produce FieldAwareRule with 1 CONDITIONAL operation")
+        @DisplayName("ifFieldEquals (4-arg) should list the CONDITIONAL operation before the one of the inner rule")
         void ifFieldEqualsShouldProduceConditionalOperation() {
             final TypeRewriteRule someRule = Rules.removeField(OPS, "field");
             final TypeRewriteRule rule = Rules.ifFieldEquals(OPS, "field", 1, someRule);
 
-            final List<FieldOperation> ops = assertFieldOpsCount(rule, 1);
+            final List<FieldOperation> ops = assertFieldOpsCount(rule, 2);
             assertThat(ops.get(0).operationType()).isEqualTo(FieldOperationType.CONDITIONAL);
             assertThat(ops.get(0).fieldPath()).containsExactly("field");
             assertThat(ops.get(0).description()).isEqualTo("equals");
+            assertThat(ops.get(1).operationType()).isEqualTo(FieldOperationType.REMOVE);
         }
     }
 
@@ -287,6 +292,100 @@ class FieldAwareRulesTest {
             );
 
             assertThat(composed).isNotInstanceOf(FieldAwareRule.class);
+        }
+    }
+
+    // ==================== Wrappers ====================
+
+    @Nested
+    @DisplayName("Wrappers")
+    class Wrappers {
+
+        private final TypeRewriteRule rename = Rules.renameField(OPS, "a", "b");
+        private final TypeRewriteRule remove = Rules.removeField(OPS, "c");
+
+        private List<FieldOperation> operationsOf(final TypeRewriteRule rule) {
+            return assertFieldAware(rule).fieldOperations();
+        }
+
+        @Test
+        @DisplayName("a wrapper around one rule should have its operations")
+        @SuppressWarnings("deprecation")
+        void wrappersAroundOneRule() {
+            final List<TypeRewriteRule> wrappers = List.of(
+                    this.rename.orKeep(),
+                    this.rename.named("x"),
+                    this.rename.ifType(Type.PASSTHROUGH),
+                    Rules.ifType(Type.PASSTHROUGH, this.rename),
+                    Rules.checkOnce(this.rename),
+                    Rules.tryOnce(this.rename),
+                    Rules.log("x", this.rename),
+                    Rules.log("x", this.rename, message -> { }),
+                    Rules.all(OPS, this.rename),
+                    Rules.one(OPS, this.rename),
+                    Rules.everywhere(OPS, this.rename),
+                    Rules.topDown(OPS, this.rename),
+                    Rules.bottomUp(OPS, this.rename),
+                    Rules.everywhere(this.rename),
+                    Rules.topDown(this.rename),
+                    Rules.bottomUp(this.rename),
+                    Fixes.composite("x", this.rename),
+                    Fixes.conditional("x", typed -> true, this.rename),
+                    Rules.seq(Rules.tryOnce(this.rename.named("y")), Rules.noop()).named("x")
+            );
+            for (final TypeRewriteRule wrapper : wrappers) {
+                assertThat(this.operationsOf(wrapper)).as(wrapper.toString())
+                        .containsExactly(FieldOperation.rename("a", "b"));
+            }
+        }
+
+        @Test
+        @DisplayName("andThen and orElse should have the operations of both rules in order")
+        void twoRules() {
+            assertThat(this.operationsOf(this.rename.andThen(this.remove)))
+                    .containsExactly(FieldOperation.rename("a", "b"), FieldOperation.remove("c"));
+            assertThat(this.operationsOf(this.rename.orElse(this.remove)))
+                    .containsExactly(FieldOperation.rename("a", "b"), FieldOperation.remove("c"));
+            assertThat(this.operationsOf(TypeRewriteRule.identity().andThen(this.remove)))
+                    .containsExactly(FieldOperation.remove("c"));
+        }
+
+        @Test
+        @DisplayName("the field methods of Fixes should have the operation of their counterparts in Rules")
+        void fixes() {
+            assertThat(this.operationsOf(Fixes.renameField(OPS, "a", "b", Type.PASSTHROUGH)))
+                    .containsExactly(FieldOperation.rename("a", "b"));
+            assertThat(this.operationsOf(Fixes.removeField(OPS, "a", Type.PASSTHROUGH)))
+                    .containsExactly(FieldOperation.remove("a"));
+            assertThat(this.operationsOf(Fixes.addField(OPS, "a", Type.INT, () -> 1, Type.PASSTHROUGH)))
+                    .containsExactly(FieldOperation.add("a"));
+            assertThat(this.operationsOf(Fixes.transformField(OPS, "a", d -> d, Type.PASSTHROUGH)))
+                    .containsExactly(FieldOperation.transform("a"));
+        }
+
+        @Test
+        @DisplayName("a condition with a function should list only itself")
+        void conditionWithFunction() {
+            assertThat(this.operationsOf(Rules.ifFieldExists(OPS, "a", d -> d)))
+                    .containsExactly(FieldOperation.conditional("a", "exists"));
+        }
+
+        @Test
+        @DisplayName("a wrapper around a rule without operations should not be field-aware")
+        void withoutOperations() {
+            final TypeRewriteRule plain = TypeRewriteRule.identity();
+            assertThat(List.of(plain.orKeep(), plain.named("x"), plain.ifType(Type.INT), plain.andThen(plain),
+                    plain.orElse(plain), Rules.checkOnce(plain), Rules.log("x", plain), Rules.everywhere(OPS, plain),
+                    Fixes.conditional("x", typed -> true, plain)))
+                    .noneMatch(rule -> rule instanceof FieldAwareRule);
+        }
+
+        @Test
+        @DisplayName("a name should stay the name of the rule")
+        void names() {
+            assertThat(this.rename.named("x")).hasToString("x");
+            assertThat(Rules.checkOnce(this.rename)).hasToString("checkOnce(renameField(a -> b))");
+            assertThat(this.rename.ifType(Type.INT)).hasToString("ifType(int, renameField(a -> b))");
         }
     }
 

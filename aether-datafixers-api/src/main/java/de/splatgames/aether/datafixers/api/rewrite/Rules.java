@@ -35,12 +35,13 @@ import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -64,7 +65,8 @@ import java.util.function.Predicate;
  * MigrationReport} captures exactly which fields were touched and how — not
  * merely <i>that</i> a rule ran. The composition combinators
  * ({@link #seq}, {@link #seqAll}, {@link #choice}, {@link #batch})
- * transparently aggregate this metadata from their children, so a single
+ * transparently aggregate this metadata from their children, and every wrapper
+ * around one rule ({@link #tryOnce}, {@link #log}, {@code named}, ...) passes it on, so a single
  * composed rule surfaces all of its sub-operations as a unified group.</p>
  *
  * <h2>Combinator Categories</h2>
@@ -91,31 +93,34 @@ import java.util.function.Predicate;
  * </ul>
  *
  * <h3>2. Traversal Combinators</h3>
- * <p>These walk recursive data structures and apply a rule at one or more
- * positions. Each combinator has two overloads: one with an explicit
- * {@link DynamicOps} for {@link Dynamic}-based traversal, and a higher-level
- * overload that operates on the {@link Type} system.</p>
+ * <p>These follow the declared {@link Type} of a value and apply a rule to it and
+ * to its children, such as the elements of a list type. They do not visit the
+ * nested fields of data without a declared structure: in a {@code SchemaDataFix},
+ * {@code everywhere(ops, renameField(ops, "a", "b"))} leaves <code>{"c":{"a":2}}</code>
+ * unchanged. Use the path-based operations for nested fields. The overloads
+ * without {@link DynamicOps} are deprecated, because they cannot visit any child.</p>
  * <ul>
- *   <li>{@link #all(TypeRewriteRule) all} — Apply the rule to every immediate
+ *   <li>{@link #all(DynamicOps, TypeRewriteRule) all} — Apply the rule to every immediate
  *       child of the current node. All children must succeed.</li>
- *   <li>{@link #one(TypeRewriteRule) one} — Apply the rule to exactly one
+ *   <li>{@link #one(DynamicOps, TypeRewriteRule) one} — Apply the rule to exactly one
  *       child; succeed as soon as one match is found.</li>
- *   <li>{@link #everywhere(TypeRewriteRule) everywhere} — Apply the rule at the
+ *   <li>{@link #everywhere(DynamicOps, TypeRewriteRule) everywhere} — Apply the rule at the
  *       current node and recursively at every descendant.</li>
- *   <li>{@link #bottomUp(TypeRewriteRule) bottomUp} — Recurse first, then apply
+ *   <li>{@link #bottomUp(DynamicOps, TypeRewriteRule) bottomUp} — Recurse first, then apply
  *       the rule on the way back up (leaves before parents).</li>
- *   <li>{@link #topDown(TypeRewriteRule) topDown} — Apply the rule to the
+ *   <li>{@link #topDown(DynamicOps, TypeRewriteRule) topDown} — Apply the rule to the
  *       current node first, then recurse into the result (parents before leaves).</li>
  * </ul>
  *
  * <h3>3. Type Filters and Type-Aware Updates</h3>
  * <ul>
  *   <li>{@link #ifType(Type, TypeRewriteRule) ifType} — Apply the inner rule
- *       only if the current value matches the given {@link Type}; otherwise
- *       leave the value unchanged.</li>
+ *       only if the current value has the given {@link Type}. For any other type
+ *       the rule does not match, which also stops a surrounding {@code seq}.</li>
  *   <li>{@link #transformType(String, Type, Function) transformType} — Apply a
- *       value-level {@code A -> A} transformation to every occurrence of a
- *       given {@link Type} in the structure, named for diagnostics.</li>
+ *       value-level {@code A -> A} transformation to the current value if it has
+ *       the given {@link Type}, named for diagnostics. Combine it with
+ *       {@code everywhere} to reach the children too.</li>
  *   <li>{@link #updateAt(String, DynamicOps, Finder, Function) updateAt} —
  *       Update the {@link Dynamic} at a position located by a {@link Finder},
  *       leaving everything else intact.</li>
@@ -162,9 +167,19 @@ import java.util.function.Predicate;
  *
  * <h3>6. Path-Based (Nested) Field Operations</h3>
  * <p>Variants of the top-level operations that accept a dot-notation path
- * (e.g. {@code "position.x"}) for navigating into nested objects. Internally
- * they use {@link Finder} optics; the resulting rule carries a
- * {@link FieldOperation} whose {@code fieldPath} reflects the nested structure.</p>
+ * (e.g. {@code "position.x"}) for navigating into nested objects. The resulting
+ * rule carries a {@link FieldOperation} whose {@code fieldPath} reflects the
+ * nested structure. The same rules apply to the paths of {@code moveField} and
+ * {@code copyField}:</p>
+ * <ul>
+ *   <li>A segment of digits is an index if the data has a list there, and a field
+ *       name if it has an object. {@code "items.0.id"} means the first item.</li>
+ *   <li>Missing parents are created as objects, and so is a parent that is
+ *       {@code null}.</li>
+ *   <li>A path with an empty segment, such as {@code "a..b"} or {@code "a."}, is an
+ *       {@link IllegalArgumentException} when the rule is created.</li>
+ * </ul>
+ * <p>The operations are:</p>
  * <ul>
  *   <li>{@link #transformFieldAt(DynamicOps, String, Function) transformFieldAt}</li>
  *   <li>{@link #renameFieldAt(DynamicOps, String, String) renameFieldAt}</li>
@@ -177,7 +192,8 @@ import java.util.function.Predicate;
  * are typically composed with the field combinators above to express "migrate
  * X only when Y looks like Z" patterns. The diagnostic metadata records the
  * condition itself as a {@link FieldOperation} of type
- * {@link FieldOperationType#CONDITIONAL}.</p>
+ * {@link FieldOperationType#CONDITIONAL}, followed by the operations of the inner
+ * rule. The overloads with a function record only the condition.</p>
  * <ul>
  *   <li>{@link #ifFieldExists(DynamicOps, String, TypeRewriteRule) ifFieldExists} —
  *       Apply the inner rule only when a named field is present.</li>
@@ -199,8 +215,10 @@ import java.util.function.Predicate;
  *       system reports it as opaque.</li>
  *   <li>{@link #noop() noop} — A rule that returns its input unchanged. Useful
  *       as a placeholder or as the {@code else}-branch of a choice.</li>
- *   <li>{@link #log(String, TypeRewriteRule) log} — Wrap a rule in SLF4J
- *       logging for debugging migrations.</li>
+ *   <li>{@link #log(String, TypeRewriteRule) log} — Print a message to the
+ *       standard output before a rule runs.
+ *       {@link #log(String, TypeRewriteRule, Consumer) log} with a consumer sends
+ *       the message to the logger of your choice.</li>
  * </ul>
  *
  * <h2>Putting It Together — A Realistic Migration</h2>
@@ -225,10 +243,25 @@ import java.util.function.Predicate;
  * );
  *
  * // When run with a DiagnosticContext, the resulting MigrationReport contains
- * // one FieldOperation per top-level rule above (5 entries: RENAME, REMOVE,
- * // GROUP, ADD, CONDITIONAL — the inner TRANSFORM is recorded under the
- * // CONDITIONAL wrapper).
+ * // these FieldOperations in order: RENAME, REMOVE, GROUP, ADD, CONDITIONAL,
+ * // and the TRANSFORM inside of the condition.
  * }</pre>
+ *
+ * <h2>Values That Must Not Get Lost</h2>
+ * <p>{@code setField}, {@code set} in a batch, and the functions that you pass to a rule
+ * replace a value because you ask for it. Everything else that cannot keep a value, or
+ * cannot write one, gives a warning to the context of the migration, see
+ * {@link RuleWarnings}.</p>
+ * <ul>
+ *   <li>A rule that writes a field never replaces a list, a text, a number, or a
+ *       boolean by an object, neither at the top level nor in the middle of a
+ *       path. The data stays unchanged, {@code moveField} also keeps its source,
+ *       and the rule still matches. The value {@code null} counts as empty and
+ *       gives way to an object.</li>
+ *   <li>If the target of a rename, a group, a move, a copy, or a flattened field
+ *       already holds another value, the arriving value takes its place. Only one
+ *       of the two can stay, so choose a target name that no old file uses.</li>
+ * </ul>
  *
  * <h2>Sequencing vs Choice — Quick Reference</h2>
  * <ul>
@@ -264,8 +297,7 @@ import java.util.function.Predicate;
  * <h2>Thread Safety</h2>
  * <p>All factory methods return stateless, thread-safe rules. A rule built
  * once at application start can be reused concurrently for any number of
- * migrations. The internal {@link Finder} cache used by the path-based
- * methods is also thread-safe.</p>
+ * migrations. The internal cache of parsed paths is also thread-safe.</p>
  *
  * <h2>Performance Notes</h2>
  * <ul>
@@ -289,13 +321,6 @@ import java.util.function.Predicate;
  * @since 0.1.0
  */
 public final class Rules {
-
-    /**
-     * Cache for parsed path finders to avoid repeated regex parsing. Thread-safe via ConcurrentHashMap.
-     *
-     * @since 0.2.0
-     */
-    private static final Map<String, Finder<?>> PATH_CACHE = new ConcurrentHashMap<>();
 
     /**
      * Private constructor to prevent instantiation. This class is a static factory and should not be instantiated.
@@ -554,7 +579,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule checkOnce(@NotNull final TypeRewriteRule rule) {
         Preconditions.checkNotNull(rule, "rule must not be null");
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -582,6 +607,7 @@ public final class Rules {
                 return "checkOnce(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -643,7 +669,7 @@ public final class Rules {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(rule, "rule must not be null");
 
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -696,6 +722,7 @@ public final class Rules {
                 return "all(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -772,7 +799,7 @@ public final class Rules {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(rule, "rule must not be null");
 
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -831,6 +858,7 @@ public final class Rules {
                 return "one(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -903,7 +931,7 @@ public final class Rules {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(rule, "rule must not be null");
 
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -957,6 +985,7 @@ public final class Rules {
                 return "everywhere(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -970,7 +999,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule everywhere(@NotNull final TypeRewriteRule rule) {
         Preconditions.checkNotNull(rule, "rule must not be null");
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -999,6 +1028,7 @@ public final class Rules {
                 return "everywhere(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -1029,7 +1059,7 @@ public final class Rules {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(rule, "rule must not be null");
 
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -1080,6 +1110,7 @@ public final class Rules {
                 return "bottomUp(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -1093,7 +1124,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule bottomUp(@NotNull final TypeRewriteRule rule) {
         Preconditions.checkNotNull(rule, "rule must not be null");
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -1122,6 +1153,7 @@ public final class Rules {
                 return "bottomUp(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -1152,7 +1184,7 @@ public final class Rules {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(rule, "rule must not be null");
 
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -1205,6 +1237,7 @@ public final class Rules {
                 return "topDown(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
@@ -1218,7 +1251,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule topDown(@NotNull final TypeRewriteRule rule) {
         Preconditions.checkNotNull(rule, "rule must not be null");
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -1247,10 +1280,13 @@ public final class Rules {
                 return "topDown(" + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
      * Creates a rule that only applies to a specific type.
+     *
+     * <p>For a value of any other type, the rule does not match.</p>
      *
      * @param targetType the type to match
      * @param rule       the rule to apply
@@ -1265,7 +1301,9 @@ public final class Rules {
     }
 
     /**
-     * Creates a rule that transforms a specific type.
+     * Creates a rule that transforms a value of a specific type.
+     *
+     * <p>The rule looks only at the value that it is applied to. For a value of any other type, it does not match.</p>
      *
      * @param name        the rule name
      * @param type        the type to transform
@@ -1340,6 +1378,9 @@ public final class Rules {
      * <p>This rule encodes the typed value to dynamic form, renames the field
      * if present, and decodes back. If the old field doesn't exist, the data is returned unchanged.</p>
      *
+     * <p>If the new name already holds another value, that value is replaced and lost, and a
+     * {@linkplain RuleWarnings warning} names the field.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Rename "playerName" to "name" in player data
@@ -1385,13 +1426,7 @@ public final class Rules {
                 Preconditions.checkNotNull(input, "input must not be null");
                 final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
                 return encodeResult.flatMap(dynamic -> {
-                    final Dynamic<T> value = dynamic.get(oldName);
-                    final Dynamic<T> updated;
-                    if (value == null) {
-                        updated = dynamic;
-                    } else {
-                        updated = dynamic.remove(oldName).set(newName, value);
-                    }
+                    final Dynamic<T> updated = FieldWrites.rename(ruleName, dynamic, oldName, newName);
                     final Type rawType = input.type();
                     return rawType.read(updated);
                 }).map(newValue -> new Typed<>((Type) input.type(), newValue)).result();
@@ -1485,6 +1520,9 @@ public final class Rules {
      * the default value only if the field doesn't already exist, and decodes back. Existing field values are
      * preserved.</p>
      *
+     * <p>Data that is neither an object nor {@code null} stays unchanged, and a {@linkplain RuleWarnings warning} says
+     * so.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Add "version" field with default value 1
@@ -1535,8 +1573,8 @@ public final class Rules {
                 final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
                 return encodeResult.flatMap(dynamic -> {
                     final Dynamic<T> updated;
-                    // Only add if field doesn't exist
-                    if (dynamic.get(fieldName) != null) {
+                    // Only add if field doesn't exist and the data can take fields
+                    if (dynamic.get(fieldName) != null || !FieldWrites.accepts(ruleName, dynamic)) {
                         updated = dynamic;
                     } else {
                         updated = dynamic.set(fieldName, defaultValue);
@@ -1681,12 +1719,16 @@ public final class Rules {
      * TypeRewriteRule computeLevel = Rules.dynamicTransform(
      *     "computeLevel",
      *     GsonOps.INSTANCE,
-     *     dynamic -> {
-     *         int xp = dynamic.get("experience").asInt().result().orElse(0);
-     *         int level = Math.max(1, (int) Math.sqrt(xp / 100.0));
-     *         return dynamic.set("level", dynamic.createInt(level));
-     *     }
+     *     dynamic -> withLevel(dynamic)
      * );
+     *
+     * // A type parameter lets the method create values for the same data
+     * static <D> Dynamic<D> withLevel(Dynamic<D> player) {
+     *     Dynamic<D> experience = player.get("experience");
+     *     int xp = experience == null ? 0 : experience.asInt().orElse(0);
+     *     int level = Math.max(1, (int) Math.sqrt(xp / 100.0));
+     *     return player.set("level", player.createInt(level));
+     * }
      * }</pre>
      *
      * @param <T>       the underlying data format type (e.g., JsonElement)
@@ -1746,6 +1788,9 @@ public final class Rules {
      * <p>Unlike {@link #addField} which only adds the field if it doesn't exist,
      * this method always sets the field to the specified value, overwriting any existing value.</p>
      *
+     * <p>Data that is neither an object nor {@code null} stays unchanged, and a {@linkplain RuleWarnings warning} says
+     * so.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Always set version to 2
@@ -1792,7 +1837,8 @@ public final class Rules {
                 Preconditions.checkNotNull(input, "input must not be null");
                 final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
                 return encodeResult.flatMap(dynamic -> {
-                    final Dynamic<T> updated = dynamic.set(fieldName, value);
+                    final Dynamic<T> updated = FieldWrites.accepts(ruleName, dynamic)
+                            ? dynamic.set(fieldName, value) : dynamic;
                     final Type rawType = input.type();
                     return rawType.read(updated);
                 }).map(newValue -> new Typed<>((Type) input.type(), newValue)).result();
@@ -1817,6 +1863,9 @@ public final class Rules {
      *
      * <p>This is more efficient than chaining multiple {@link #renameField} calls
      * as it processes all renames in a single encode/decode cycle.</p>
+     *
+     * <p>If a new name already holds another value, that value is replaced and lost, and a
+     * {@linkplain RuleWarnings warning} names the field.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -1871,12 +1920,7 @@ public final class Rules {
                 return encodeResult.flatMap(dynamic -> {
                     Dynamic<T> current = dynamic;
                     for (final var entry : renames.entrySet()) {
-                        final String oldName = entry.getKey();
-                        final String newName = entry.getValue();
-                        final Dynamic<T> value = current.get(oldName);
-                        if (value != null) {
-                            current = current.remove(oldName).set(newName, value);
-                        }
+                        current = FieldWrites.rename(ruleName, current, entry.getKey(), entry.getValue());
                     }
                     final Type rawType = input.type();
                     return rawType.read(current);
@@ -1985,6 +2029,18 @@ public final class Rules {
      * <p>This is useful when restructuring flat data into nested structures.
      * The source fields are removed from the root and placed into a new nested object with the specified name.</p>
      *
+     * <ul>
+     *   <li>If none of the source fields is present, the data stays unchanged, and no empty object appears. So a second
+     *       run does not change grouped data.</li>
+     *   <li>If some of them are missing, the new object holds only the others.</li>
+     *   <li>If the target already holds another value, the new object replaces it, and a
+     *       {@linkplain RuleWarnings warning} names the field. A target that is itself one of the source fields moves
+     *       into the new object.</li>
+     * </ul>
+     *
+     * <p>Data that is neither an object nor {@code null} stays unchanged, and a {@linkplain RuleWarnings warning} says
+     * so.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Group coordinates into a position object
@@ -2023,13 +2079,22 @@ public final class Rules {
             @SuppressWarnings("unchecked")
             Dynamic<T> typedDynamic = (Dynamic<T>) dynamic;
 
+            if (!FieldWrites.accepts(ruleName, typedDynamic)) {
+                return dynamic;
+            }
+
             // Create the nested object with the source fields
+            boolean found = false;
             Dynamic<T> nested = typedDynamic.emptyMap();
             for (final String fieldName : sourceFields) {
                 final Dynamic<T> value = typedDynamic.get(fieldName);
                 if (value != null) {
                     nested = nested.set(fieldName, value);
+                    found = true;
                 }
+            }
+            if (!found) {
+                return dynamic; // Nothing to group, so no empty object appears
             }
 
             // Remove source fields and add the nested object
@@ -2037,6 +2102,8 @@ public final class Rules {
             for (final String fieldName : sourceFields) {
                 result = result.remove(fieldName);
             }
+            // A target that is one of the sources is already gone here, because it moved into the new object
+            FieldWrites.warnIfReplaced(ruleName, targetField, result.get(targetField), nested);
             return result.set(targetField, nested);
         });
         return withFieldOps(base, List.of(FieldOperation.group(targetField, sourceFields)), ruleName);
@@ -2047,6 +2114,9 @@ public final class Rules {
      *
      * <p>This is the inverse of {@link #groupFields}. All fields from the nested
      * object are moved to the root level, and the nested object itself is removed.</p>
+     *
+     * <p>A nested field replaces a root field of the same name. If the two values differ, a
+     * {@linkplain RuleWarnings warning} names the field.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2099,9 +2169,12 @@ public final class Rules {
                     continue;
                 }
                 final String key = keyDynamic.asString().result().orElse(null);
-                if (key != null) {
-                    result = result.set(key, value);
+                if (key == null) {
+                    RuleWarnings.warn(ruleName + ": a field whose name is no text was left out and is lost");
+                    continue;
                 }
+                FieldWrites.warnIfReplaced(ruleName, key, result.get(key), value);
+                result = result.set(key, value);
             }
             return result;
         });
@@ -2113,6 +2186,18 @@ public final class Rules {
      *
      * <p>The source field is removed and its value is placed at the target location.
      * Both source and target support dot-notation for nested paths.</p>
+     *
+     * <p>On a list, a segment of digits is an index; everywhere else it is a field name.</p>
+     *
+     * <p>Both paths describe the data before the move, so moving a list entry away does not shift an index in the
+     * target.</p>
+     *
+     * <p>A value on the way to the target that is neither an object nor a list entry is never replaced, and an index
+     * outside of a list adds nothing. In these cases the data stays unchanged, the source included, and a
+     * {@linkplain RuleWarnings warning} says so. Missing parents, and parents that are {@code null}, become objects.</p>
+     *
+     * <p>If the target already holds another value, that value is replaced and lost, and a
+     * {@linkplain RuleWarnings warning} names the field.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2132,7 +2217,8 @@ public final class Rules {
      * @param sourcePath the path to the source field (dot-notation), must not be {@code null}
      * @param targetPath the path to the target field (dot-notation), must not be {@code null}
      * @return a rule that moves the field, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if one of the paths has an empty segment
      * @since 0.2.0
      */
     @NotNull
@@ -2143,20 +2229,12 @@ public final class Rules {
         Preconditions.checkNotNull(sourcePath, "sourcePath must not be null");
         Preconditions.checkNotNull(targetPath, "targetPath must not be null");
 
-        final Finder<?> sourceFinder = parsePath(sourcePath);
-        parsePath(targetPath); // Parse and cache target path eagerly to validate the syntax early.
+        final DataPath source = DataPath.parse(sourcePath);
+        final DataPath target = DataPath.parse(targetPath);
 
         final String ruleName = "moveField(" + sourcePath + " -> " + targetPath + ")";
-        final TypeRewriteRule base = dynamicTransform(ruleName, ops, dynamic -> {
-            final Dynamic<?> value = sourceFinder.get(dynamic);
-            if (value == null) {
-                return dynamic; // Source doesn't exist, nothing to move
-            }
-
-            // Remove source and set target
-            Dynamic<?> result = removeAtPath(dynamic, sourcePath);
-            return setAtPath(result, targetPath, value);
-        });
+        final TypeRewriteRule base = dynamicTransform(ruleName, ops,
+                dynamic -> source.move(ruleName, dynamic, target));
         return withFieldOps(base, List.of(FieldOperation.move(sourcePath, targetPath)), ruleName);
     }
 
@@ -2165,6 +2243,15 @@ public final class Rules {
      *
      * <p>Unlike {@link #moveField}, this preserves the original field.
      * Both source and target support dot-notation for nested paths.</p>
+     *
+     * <p>On a list, a segment of digits is an index; everywhere else it is a field name.</p>
+     *
+     * <p>A value on the way to the target that is neither an object nor a list entry is never replaced, and an index
+     * outside of a list adds nothing. In these cases the data stays unchanged, and a {@linkplain RuleWarnings warning}
+     * says so. Missing parents, and parents that are {@code null}, become objects.</p>
+     *
+     * <p>If the target already holds another value, that value is replaced and lost, and a
+     * {@linkplain RuleWarnings warning} names the field.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2184,7 +2271,8 @@ public final class Rules {
      * @param sourcePath the path to the source field (dot-notation), must not be {@code null}
      * @param targetPath the path to the target field (dot-notation), must not be {@code null}
      * @return a rule that copies the field, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if one of the paths has an empty segment
      * @since 0.2.0
      */
     @NotNull
@@ -2195,16 +2283,18 @@ public final class Rules {
         Preconditions.checkNotNull(sourcePath, "sourcePath must not be null");
         Preconditions.checkNotNull(targetPath, "targetPath must not be null");
 
-        final Finder<?> sourceFinder = parsePath(sourcePath);
+        final DataPath source = DataPath.parse(sourcePath);
+        final DataPath target = DataPath.parse(targetPath);
 
         final String ruleName = "copyField(" + sourcePath + " -> " + targetPath + ")";
         final TypeRewriteRule base = dynamicTransform(ruleName, ops, dynamic -> {
-            final Dynamic<?> value = sourceFinder.get(dynamic);
-            if (value == null) {
-                return dynamic; // Source doesn't exist, nothing to copy
+            final Dynamic<?> value = source.get(dynamic);
+            if (value == null || !target.accepts(ruleName, dynamic)) {
+                return dynamic; // Nothing to copy, or no place for it
             }
 
-            return setAtPath(dynamic, targetPath, value);
+            FieldWrites.warnIfReplaced(ruleName, targetPath, target.get(dynamic), value);
+            return target.set(dynamic, value);
         });
         return withFieldOps(base, List.of(FieldOperation.copy(sourcePath, targetPath)), ruleName);
     }
@@ -2212,8 +2302,10 @@ public final class Rules {
     /**
      * Creates a rule that transforms a field at a nested path.
      *
-     * <p>This combines {@link Finder} composition with {@link #transformField} for
-     * convenient nested field transformation using dot-notation.</p>
+     * <p>This is {@link #transformField} for a nested field, given by its path in dot-notation.</p>
+     *
+     * <p>On a list, a segment of digits is an index; everywhere else it is a field name. If the path does not lead
+     * to a value, nothing changes.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2233,7 +2325,8 @@ public final class Rules {
      * @param path      the dot-notation path to the field, must not be {@code null}
      * @param transform the transformation function, must not be {@code null}
      * @return a rule that transforms the nested field, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if the path has an empty segment
      * @since 0.2.0
      */
     @NotNull
@@ -2244,9 +2337,12 @@ public final class Rules {
         Preconditions.checkNotNull(path, "path must not be null");
         Preconditions.checkNotNull(transform, "transform must not be null");
 
-        final Finder<?> finder = parsePath(path);
+        final DataPath target = DataPath.parse(path);
         final String ruleName = "transformFieldAt(" + path + ")";
-        final TypeRewriteRule base = updateAt(ruleName, ops, finder, transform);
+        final TypeRewriteRule base = dynamicTransform(ruleName, ops, dynamic -> {
+            final Dynamic<?> value = target.get(dynamic);
+            return value == null ? dynamic : target.set(dynamic, transform.apply(value));
+        });
         return withFieldOps(base, List.of(FieldOperation.transformPath(path)), ruleName);
     }
 
@@ -2254,6 +2350,12 @@ public final class Rules {
      * Creates a rule that renames a field at a nested path.
      *
      * <p>Only the last segment of the path is renamed. The parent path remains unchanged.</p>
+     *
+     * <p>On a list, a segment of digits is an index; everywhere else it is a field name. List entries have no name,
+     * so a path that ends in an index changes nothing.</p>
+     *
+     * <p>If the new name already holds another value, that value is replaced and lost, and a
+     * {@linkplain RuleWarnings warning} names the field.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2273,7 +2375,8 @@ public final class Rules {
      * @param path    the dot-notation path to the field to rename, must not be {@code null}
      * @param newName the new name for the field (just the name, not a path), must not be {@code null}
      * @return a rule that renames the nested field, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if the path has an empty segment
      * @since 0.2.0
      */
     @NotNull
@@ -2284,6 +2387,7 @@ public final class Rules {
         Preconditions.checkNotNull(path, "path must not be null");
         Preconditions.checkNotNull(newName, "newName must not be null");
 
+        DataPath.parse(path); // Reject an empty segment before the path is split
         final int lastDot = path.lastIndexOf('.');
         if (lastDot == -1) {
             // Simple case: no nesting
@@ -2293,31 +2397,24 @@ public final class Rules {
         // Build parent path using substring (faster than split + join)
         final String parentPath = path.substring(0, lastDot);
         final String oldName = path.substring(lastDot + 1);
-        final Finder<?> parentFinder = parsePath(parentPath);
+        final DataPath parentAt = DataPath.parse(parentPath);
 
         final String ruleName = "renameFieldAt(" + path + " -> " + newName + ")";
         final TypeRewriteRule base = dynamicTransform(ruleName, ops, dynamic -> {
-            final Dynamic<?> parent = parentFinder.get(dynamic);
-            if (parent == null) {
+            final Dynamic<?> parent = parentAt.get(dynamic);
+            if (parent == null || parent.get(oldName) == null) {
                 return dynamic;
             }
-
-            final Dynamic<?> value = parent.get(oldName);
-            if (value == null) {
-                return dynamic;
-            }
-
-            @SuppressWarnings("unchecked") final Dynamic<Object> typedParent = (Dynamic<Object>) parent;
-            @SuppressWarnings("unchecked") final Dynamic<Object> typedValue = (Dynamic<Object>) value;
-
-            final Dynamic<?> updatedParent = typedParent.remove(oldName).set(newName, typedValue);
-            return parentFinder.set(dynamic, updatedParent);
+            return parentAt.set(dynamic, FieldWrites.rename(ruleName, parent, oldName, newName));
         });
         return withFieldOps(base, List.of(FieldOperation.renamePath(path, newName)), ruleName);
     }
 
     /**
      * Creates a rule that removes a field at a nested path.
+     *
+     * <p>On a list, a segment of digits is an index; everywhere else it is a field name. So {@code "items.0"}
+     * removes the first entry of the list {@code items}. If the path does not lead to a value, nothing changes.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2335,7 +2432,8 @@ public final class Rules {
      * @param ops  the dynamic operations for the data format, must not be {@code null}
      * @param path the dot-notation path to the field to remove, must not be {@code null}
      * @return a rule that removes the nested field, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if the path has an empty segment
      * @since 0.2.0
      */
     @NotNull
@@ -2344,16 +2442,21 @@ public final class Rules {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(path, "path must not be null");
 
+        final DataPath target = DataPath.parse(path);
         final String ruleName = "removeFieldAt(" + path + ")";
-        final TypeRewriteRule base = dynamicTransform(ruleName, ops,
-                dynamic -> removeAtPath(dynamic, path));
+        final TypeRewriteRule base = dynamicTransform(ruleName, ops, target::remove);
         return withFieldOps(base, List.of(FieldOperation.removePath(path)), ruleName);
     }
 
     /**
      * Creates a rule that adds a field at a nested path if it doesn't exist.
      *
-     * <p>Parent objects are created automatically if they don't exist.</p>
+     * <p>On a list, a segment of digits is an index; everywhere else it is a field name. So {@code "items.0.y"}
+     * adds {@code y} to the first entry of the list {@code items}.</p>
+     *
+     * <p>A value on the way to the target that is neither an object nor a list entry is never replaced, and an index
+     * outside of a list adds nothing. In these cases the data stays unchanged, and a {@linkplain RuleWarnings warning}
+     * says so. Missing parents, and parents that are {@code null}, become objects.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2373,7 +2476,8 @@ public final class Rules {
      * @param path         the dot-notation path to the field, must not be {@code null}
      * @param defaultValue the default value if the field doesn't exist, must not be {@code null}
      * @return a rule that adds the nested field, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if the path has an empty segment
      * @since 0.2.0
      */
     @NotNull
@@ -2384,15 +2488,15 @@ public final class Rules {
         Preconditions.checkNotNull(path, "path must not be null");
         Preconditions.checkNotNull(defaultValue, "defaultValue must not be null");
 
-        final Finder<?> finder = parsePath(path);
+        final DataPath target = DataPath.parse(path);
 
         final String ruleName = "addFieldAt(" + path + ")";
         final TypeRewriteRule base = dynamicTransform(ruleName, ops, dynamic -> {
-            // Only add if field doesn't exist
-            if (finder.get(dynamic) != null) {
+            // Only add if field doesn't exist and the data has a place for it
+            if (target.get(dynamic) != null || !target.accepts(ruleName, dynamic)) {
                 return dynamic;
             }
-            return setAtPath(dynamic, path, defaultValue);
+            return target.set(dynamic, defaultValue);
         });
         return withFieldOps(base, List.of(FieldOperation.addPath(path)), ruleName);
     }
@@ -2467,7 +2571,7 @@ public final class Rules {
                 return ruleName;
             }
         };
-        return withFieldOps(base, List.of(FieldOperation.conditional(fieldName, "exists")), ruleName);
+        return withFieldOps(base, conditionOf(fieldName, "exists", rule), ruleName);
     }
 
     /**
@@ -2537,11 +2641,16 @@ public final class Rules {
                 return ruleName;
             }
         };
-        return withFieldOps(base, List.of(FieldOperation.conditional(fieldName, "missing")), ruleName);
+        return withFieldOps(base, conditionOf(fieldName, "missing", rule), ruleName);
     }
 
     /**
      * Creates a rule that only executes if a field equals a specific value.
+     *
+     * <p>Numbers are compared by value: {@code 5} equals {@code 5.0}, but not {@code 5.7}. The expected value is a
+     * {@code String}, a {@code Boolean}, or a number of the types {@code Byte}, {@code Short}, {@code Integer},
+     * {@code Long}, {@link BigInteger}, {@code Float}, {@code Double}, or {@link BigDecimal}. A text never equals a
+     * number.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -2561,7 +2670,8 @@ public final class Rules {
      * @param value     the value to compare against, must not be {@code null}
      * @param rule      the rule to execute if the field equals the value, must not be {@code null}
      * @return a conditional rule, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if the expected value has another type than the ones listed above
      * @since 0.2.0
      */
     @NotNull
@@ -2574,6 +2684,7 @@ public final class Rules {
         Preconditions.checkNotNull(value, "value must not be null");
         Preconditions.checkNotNull(rule, "rule must not be null");
 
+        final Predicate<Dynamic<?>> expected = equalTo(value);
         final String ruleName = "ifFieldEquals(" + fieldName + " == " + value + ", " + rule + ")";
         final TypeRewriteRule base = new TypeRewriteRule() {
             /**
@@ -2591,27 +2702,8 @@ public final class Rules {
                 Preconditions.checkNotNull(input, "input must not be null");
                 final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
                 final boolean matches = encodeResult.result()
-                        .map(dynamic -> {
-                            final Dynamic<T> field = dynamic.get(fieldName);
-                            if (field == null) {
-                                return false;
-                            }
-                            // Try different type comparisons
-                            if (value instanceof Integer) {
-                                return field.asInt().result().map(v -> v.equals(value)).orElse(false);
-                            } else if (value instanceof Long) {
-                                return field.asLong().result().map(v -> v.equals(value)).orElse(false);
-                            } else if (value instanceof Double) {
-                                return field.asDouble().result().map(v -> v.equals(value)).orElse(false);
-                            } else if (value instanceof Float) {
-                                return field.asFloat().result().map(v -> v.equals(value)).orElse(false);
-                            } else if (value instanceof Boolean) {
-                                return field.asBoolean().result().map(v -> v.equals(value)).orElse(false);
-                            } else if (value instanceof String) {
-                                return field.asString().result().map(v -> v.equals(value)).orElse(false);
-                            }
-                            return false;
-                        })
+                        .map(dynamic -> dynamic.get(fieldName))
+                        .map(expected::test)
                         .orElse(false);
 
                 if (matches) {
@@ -2632,7 +2724,7 @@ public final class Rules {
                 return ruleName;
             }
         };
-        return withFieldOps(base, List.of(FieldOperation.conditional(fieldName, "equals")), ruleName);
+        return withFieldOps(base, conditionOf(fieldName, "equals", rule), ruleName);
     }
 
     /**
@@ -2775,6 +2867,11 @@ public final class Rules {
      * when the nested rule would perform another encode/decode cycle. This version performs the condition check and
      * transformation in a single encode/decode cycle.</p>
      *
+     * <p>Numbers are compared by value: {@code 5} equals {@code 5.0}, but not {@code 5.7}. The expected value is a
+     * {@code String}, a {@code Boolean}, or a number of the types {@code Byte}, {@code Short}, {@code Integer},
+     * {@code Long}, {@link BigInteger}, {@code Float}, {@code Double}, or {@link BigDecimal}. A text never equals a
+     * number.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Migrate version 1 data in single pass
@@ -2795,7 +2892,8 @@ public final class Rules {
      * @param value     the value to compare against, must not be {@code null}
      * @param transform the transformation to apply if field equals value, must not be {@code null}
      * @return a conditional rule that operates in a single pass, never {@code null}
-     * @throws NullPointerException if any argument is {@code null}
+     * @throws NullPointerException     if any argument is {@code null}
+     * @throws IllegalArgumentException if the expected value has another type than the ones listed above
      * @since 0.2.0
      */
     @NotNull
@@ -2808,18 +2906,13 @@ public final class Rules {
         Preconditions.checkNotNull(value, "value must not be null");
         Preconditions.checkNotNull(transform, "transform must not be null");
 
+        final Predicate<Dynamic<?>> expected = equalTo(value);
         final String ruleName = "ifFieldEquals(" + fieldName + " == " + value + ")";
         final TypeRewriteRule base = dynamicTransform(ruleName, ops, dynamic -> {
             @SuppressWarnings("unchecked") final Dynamic<T> typedDynamic = (Dynamic<T>) dynamic;
             final Dynamic<T> field = typedDynamic.get(fieldName);
 
-            if (field == null) {
-                return dynamic;
-            }
-
-            // Check if field value matches
-            final boolean matches = matchesValue(field, value);
-            if (matches) {
+            if (field != null && expected.test(field)) {
                 return transform.apply(typedDynamic);
             }
             return dynamic;
@@ -2828,31 +2921,104 @@ public final class Rules {
     }
 
     /**
-     * Checks if a Dynamic field value matches the expected value. Supports Integer, Long, Double, Float, Boolean, and
-     * String comparisons.
+     * Creates the comparison behind {@code ifFieldEquals}.
      *
-     * @param field the dynamic field to check
-     * @param value the expected value
-     * @param <T>   the dynamic type
-     * @param <V>   the value type
-     * @return true if the field value matches
+     * @param value the expected value, must not be {@code null}
+     * @param <V>   the type of the expected value
+     * @return a test for the value of the field, never {@code null}
+     * @throws IllegalArgumentException if the value is no text, no boolean, and no supported number
      */
-    private static <T, V> boolean matchesValue(@NotNull final Dynamic<T> field,
-                                               @NotNull final V value) {
-        if (value instanceof Integer) {
-            return field.asInt().result().map(v -> v.equals(value)).orElse(false);
-        } else if (value instanceof Long) {
-            return field.asLong().result().map(v -> v.equals(value)).orElse(false);
-        } else if (value instanceof Double) {
-            return field.asDouble().result().map(v -> v.equals(value)).orElse(false);
-        } else if (value instanceof Float) {
-            return field.asFloat().result().map(v -> v.equals(value)).orElse(false);
-        } else if (value instanceof Boolean) {
-            return field.asBoolean().result().map(v -> v.equals(value)).orElse(false);
-        } else if (value instanceof String) {
-            return field.asString().result().map(v -> v.equals(value)).orElse(false);
+    @NotNull
+    private static <V> Predicate<Dynamic<?>> equalTo(@NotNull final V value) {
+        if (value instanceof String) {
+            return field -> field.asString().result().map(value::equals).orElse(false);
         }
-        return false;
+        if (value instanceof Boolean) {
+            return field -> field.asBoolean().result().map(value::equals).orElse(false);
+        }
+        if (value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
+                || value instanceof BigInteger || value instanceof BigDecimal
+                || value instanceof Float || value instanceof Double) {
+            final Number expected = (Number) value;
+            return field -> field.asNumber().result().map(actual -> sameNumber(expected, actual)).orElse(false);
+        }
+        throw new IllegalArgumentException("value must be a String, a Boolean, or a number of the types Byte, Short, "
+                + "Integer, Long, BigInteger, Float, Double, or BigDecimal, got: " + value.getClass().getName());
+    }
+
+    /**
+     * Compares two numbers by value, whatever their types are.
+     *
+     * <p>Both are compared as decimal numbers, so nothing is cut off or rounded. A {@code Float} stands for the
+     * number that it prints, such as {@code 0.1}, and also for the {@code double} that it widens to, because some
+     * formats store it like that.</p>
+     *
+     * @param expected the first number, must not be {@code null}
+     * @param actual   the second number, must not be {@code null}
+     * @return {@code true} if both have the same value
+     */
+    private static boolean sameNumber(@NotNull final Number expected,
+                                      @NotNull final Number actual) {
+        final BigDecimal first;
+        final BigDecimal second;
+        try {
+            first = new BigDecimal(expected.toString());
+            second = new BigDecimal(actual.toString());
+        } catch (final NumberFormatException e) {
+            // NaN and the infinities have no decimal form
+            return Double.valueOf(expected.doubleValue()).equals(actual.doubleValue())
+                    && !Double.isFinite(expected.doubleValue());
+        }
+        if (first.compareTo(second) == 0) {
+            return true;
+        }
+        return (expected instanceof Float && widened(expected).compareTo(second) == 0)
+                || (actual instanceof Float && widened(actual).compareTo(first) == 0);
+    }
+
+    /**
+     * Returns the decimal form of the {@code double} that a {@code Float} widens to.
+     *
+     * @param value the number, must not be {@code null}
+     * @return the decimal form, never {@code null}
+     */
+    @NotNull
+    private static BigDecimal widened(@NotNull final Number value) {
+        return new BigDecimal(Double.toString(value.doubleValue()));
+    }
+
+    /**
+     * Lists the condition itself and then the field operations of the rule that it guards.
+     *
+     * @param fieldName     the name of the field that the condition checks, must not be {@code null}
+     * @param conditionType the kind of the condition, must not be {@code null}
+     * @param rule          the inner rule, must not be {@code null}
+     * @return an unmodifiable list with at least one field operation, never {@code null}
+     */
+    @NotNull
+    private static List<FieldOperation> conditionOf(@NotNull final String fieldName,
+                                                    @NotNull final String conditionType,
+                                                    @NotNull final TypeRewriteRule rule) {
+        final List<FieldOperation> result = new ArrayList<>();
+        result.add(FieldOperation.conditional(fieldName, conditionType));
+        result.addAll(collectFieldOperations(rule));
+        return List.copyOf(result);
+    }
+
+    /**
+     * Passes the field operations of inner rules on to the rule that wraps them.
+     *
+     * @param rule  the wrapping rule, must not be {@code null}
+     * @param name  the display name of the wrapping rule, must not be {@code null}
+     * @param inner the inner rules in the order in which they run, must not be {@code null}
+     * @return a field-aware rule, or the wrapping rule itself if no inner rule has field operations; never {@code null}
+     */
+    @NotNull
+    static TypeRewriteRule withOperationsOf(@NotNull final TypeRewriteRule rule,
+                                            @NotNull final String name,
+                                            @NotNull final TypeRewriteRule... inner) {
+        final List<FieldOperation> operations = collectFieldOperations(inner);
+        return operations.isEmpty() ? rule : withFieldOps(rule, operations, name);
     }
 
     /**
@@ -2890,186 +3056,6 @@ public final class Rules {
             }
         }
         return List.copyOf(result);
-    }
-
-    /**
-     * Parses a dot-notation path into a composed Finder.
-     *
-     * <p>Results are cached for performance. Uses character-based parsing instead of regex.</p>
-     *
-     * <p>Supports field names and numeric indices. For example:
-     * <ul>
-     *   <li>{@code "name"} → {@code Finder.field("name")}</li>
-     *   <li>{@code "position.x"} → {@code Finder.field("position").then(Finder.field("x"))}</li>
-     *   <li>{@code "items.0.id"} → {@code Finder.field("items").then(Finder.index(0)).then(Finder.field("id"))}</li>
-     * </ul>
-     *
-     * @param path the dot-notation path, must not be {@code null}
-     * @return a composed Finder for the path, never {@code null}
-     * @since 0.2.0 - Added caching and optimized parsing
-     */
-    @NotNull
-    private static Finder<?> parsePath(@NotNull final String path) {
-        return PATH_CACHE.computeIfAbsent(path, Rules::parsePathInternal);
-    }
-
-    /**
-     * Internal method that parses a path without caching. Uses character-based parsing for better performance than
-     * regex.
-     *
-     * @param path the dot-notation path, must not be {@code null}
-     * @return a composed Finder for the path, never {@code null}
-     */
-    @NotNull
-    private static Finder<?> parsePathInternal(@NotNull final String path) {
-        Finder<?> finder = Finder.identity();
-        int start = 0;
-        final int length = path.length();
-
-        for (int i = 0; i <= length; i++) {
-            if (i == length || path.charAt(i) == '.') {
-                if (i > start) {
-                    final String part = path.substring(start, i);
-                    finder = isNumeric(part)
-                            ? finder.then(Finder.index(Integer.parseInt(part)))
-                            : finder.then(Finder.field(part));
-                }
-                start = i + 1;
-            }
-        }
-        return finder;
-    }
-
-    /**
-     * Checks if a string contains only digit characters. More efficient than regex for simple numeric checks.
-     *
-     * @param s the string to check, must not be {@code null}
-     * @return {@code true} if the string is non-empty and all characters are digits
-     */
-    private static boolean isNumeric(@NotNull final String s) {
-        if (s.isEmpty()) {
-            return false;
-        }
-        for (int i = 0; i < s.length(); i++) {
-            if (!Character.isDigit(s.charAt(i))) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Removes a value at a nested path.
-     *
-     * @param dynamic the root dynamic, must not be {@code null}
-     * @param path    the dot-notation path, must not be {@code null}
-     * @return the dynamic with the value removed
-     */
-    @NotNull
-    private static Dynamic<?> removeAtPath(@NotNull final Dynamic<?> dynamic,
-                                           @NotNull final String path) {
-        final int lastDot = path.lastIndexOf('.');
-        if (lastDot == -1) {
-            // Simple case: no nesting
-            return dynamic.remove(path);
-        }
-
-        // Build parent path using substring (faster than split + join)
-        final String parentPath = path.substring(0, lastDot);
-        final String fieldName = path.substring(lastDot + 1);
-        final Finder<?> parentFinder = parsePath(parentPath);
-
-        final Dynamic<?> parent = parentFinder.get(dynamic);
-        if (parent == null) {
-            return dynamic;
-        }
-
-        final Dynamic<?> updatedParent = parent.remove(fieldName);
-        return parentFinder.set(dynamic, updatedParent);
-    }
-
-    /**
-     * Sets a value at a nested path, creating parent objects as needed.
-     *
-     * @param dynamic the root dynamic, must not be {@code null}
-     * @param path    the dot-notation path, must not be {@code null}
-     * @param value   the value to set, must not be {@code null}
-     * @return the dynamic with the value set
-     */
-    @NotNull
-    @SuppressWarnings("unchecked")
-    private static Dynamic<?> setAtPath(@NotNull final Dynamic<?> dynamic,
-                                        @NotNull final String path,
-                                        @NotNull final Dynamic<?> value) {
-        final int firstDot = path.indexOf('.');
-        if (firstDot == -1) {
-            // Simple case: no nesting
-            return ((Dynamic<Object>) dynamic).set(path, (Dynamic<Object>) value);
-        }
-
-        // Navigate and create parent objects as needed - use split only when needed
-        final String[] parts = splitPath(path);
-        return setAtPathRecursive((Dynamic<Object>) dynamic, parts, 0, (Dynamic<Object>) value);
-    }
-
-    /**
-     * Splits a path by dots without using regex. More efficient than String.split("\\\\.")
-     *
-     * @param path the dot-notation path, must not be {@code null}
-     * @return an array of path segments
-     */
-    @NotNull
-    private static String[] splitPath(@NotNull final String path) {
-        // Count dots to pre-size array
-        int dotCount = 0;
-        for (int i = 0; i < path.length(); i++) {
-            if (path.charAt(i) == '.') {
-                dotCount++;
-            }
-        }
-
-        final String[] parts = new String[dotCount + 1];
-        int partIndex = 0;
-        int start = 0;
-
-        for (int i = 0; i <= path.length(); i++) {
-            if (i == path.length() || path.charAt(i) == '.') {
-                parts[partIndex++] = path.substring(start, i);
-                start = i + 1;
-            }
-        }
-        return parts;
-    }
-
-    /**
-     * Recursive helper for setAtPath that navigates the path segments and sets the value at the end.
-     *
-     * @param dynamic the current dynamic object, must not be {@code null}
-     * @param parts   the path segments, must not be {@code null}
-     * @param index   the current index in the path segments
-     * @param value   the value to set at the target path, must not be {@code null}
-     * @return the updated dynamic with the value set at the target path
-     */
-    @NotNull
-    private static Dynamic<Object> setAtPathRecursive(@NotNull final Dynamic<Object> dynamic,
-                                                      @NotNull final String[] parts,
-                                                      final int index,
-                                                      @NotNull final Dynamic<Object> value) {
-        if (index == parts.length - 1) {
-            // Last part - set the value
-            return dynamic.set(parts[index], value);
-        }
-
-        // Get or create intermediate object
-        final String part = parts[index];
-        Dynamic<Object> child = dynamic.get(part);
-        if (child == null) {
-            child = dynamic.emptyMap();
-        }
-
-        // Recursively set in child
-        final Dynamic<Object> updatedChild = setAtPathRecursive(child, parts, index + 1, value);
-        return dynamic.set(part, updatedChild);
     }
 
     /**
@@ -3114,7 +3100,7 @@ public final class Rules {
      * TypeRewriteRule logged = Rules.log("Processing", rule, logger::debug);
      *
      * // With custom lambda
-     * TypeRewriteRule logged = Rules.log("Processing", rule,
+     * TypeRewriteRule printed = Rules.log("Processing", rule,
      *     msg -> System.err.println("[DEBUG] " + msg));
      * }</pre>
      *
@@ -3131,7 +3117,7 @@ public final class Rules {
         Preconditions.checkNotNull(rule, "rule must not be null");
         Preconditions.checkNotNull(logger, "logger must not be null");
 
-        return new TypeRewriteRule() {
+        final TypeRewriteRule base = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -3159,6 +3145,7 @@ public final class Rules {
                 return "log(" + message + ", " + rule + ")";
             }
         };
+        return withOperationsOf(base, base.toString(), rule);
     }
 
     /**
