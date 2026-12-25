@@ -76,9 +76,10 @@
  *       add, transform, set, move, copy, group, flatten, conditional).</dd>
  *
  *   <dt>{@link de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContextFactory}</dt>
- *   <dd>{@link java.util.ServiceLoader}-discovered factory for supplying a
- *       {@code DiagnosticContext} implementation. The
- *       {@code aether-datafixers-core} module registers one by default.</dd>
+ *   <dd>Factory for supplying another {@code DiagnosticContext}
+ *       implementation, discovered via {@link java.util.ServiceLoader}. Without
+ *       one, the implementation of the {@code aether-datafixers-core} module is
+ *       used, which needs no registration.</dd>
  * </dl>
  *
  * <h2>Usage Example</h2>

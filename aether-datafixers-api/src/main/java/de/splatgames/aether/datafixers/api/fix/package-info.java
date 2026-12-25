@@ -54,7 +54,9 @@
  * is called, the fixer:</p>
  * <ol>
  *   <li>Collects all registered fixes for the given {@code TypeReference}
- *       whose version range overlaps {@code [from, to]}.</li>
+ *       that lie completely inside {@code [from, to]}. A fix that only
+ *       overlaps the range does not run. A part of the range that no fix
+ *       covers is reported as a warning.</li>
  *   <li>Sorts them by {@link de.splatgames.aether.datafixers.api.fix.DataFix#fromVersion()}
  *       so they form a correct forward chain.</li>
  *   <li>Applies each fix in sequence, piping the output of one into the next.</li>

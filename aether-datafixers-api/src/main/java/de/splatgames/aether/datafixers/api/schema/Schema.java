@@ -40,6 +40,9 @@ import org.jetbrains.annotations.Nullable;
  * containing all {@link Type} definitions valid at that version. Schemas tell
  * the data fixing system what the shape of the data is at each point in time.</p>
  *
+ * <p>A schema is no validation step. A {@code SchemaDataFix} hands the data to its rules as it is, also
+ * if it has fields that the schema does not declare, or values that do not fit the declaration.</p>
+ *
  * <h2>Two Ways to Build a Schema</h2>
  * <p>Applications can either construct a schema directly from a pre-populated
  * registry, or subclass {@code Schema} to inherit and extend a parent schema:</p>
@@ -110,8 +113,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <h2>Thread Safety</h2>
  * <p>Once initialised, a {@code Schema} is effectively immutable and safe to
- * share between threads, provided the underlying {@link TypeRegistry} is
- * itself thread-safe (the stock {@code SimpleTypeRegistry} is).</p>
+ * share between threads, provided that the underlying {@link TypeRegistry} can
+ * be read by several threads. The stock {@code SimpleTypeRegistry} can, as long
+ * as no more types are registered. Registering types is not thread-safe.</p>
  *
  * @author Erik Pförtner
  * @see DataVersion
@@ -275,8 +279,8 @@ public class Schema {
      * <p>Subclasses override this method to define the types available at this version.
      * Use {@link #registerType(Type)} to add types to the registry.</p>
      *
-     * <p>If a parent schema exists, subclasses should call parent's registerTypes first
-     * if they want to inherit types.</p>
+     * <p>The types of a parent schema are already present when this method is called. A type
+     * registered here replaces the inherited type with the same reference.</p>
      */
     protected void registerTypes() {
         // Default implementation does nothing

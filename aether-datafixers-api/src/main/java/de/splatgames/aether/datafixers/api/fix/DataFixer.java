@@ -38,22 +38,33 @@ import org.jetbrains.annotations.NotNull;
  * <h2>Version Migration</h2>
  * <p>When updating data, the fixer:</p>
  * <ol>
- *   <li>Selects all registered fixes that sit between the source and target
- *       versions for the given {@link TypeReference}.</li>
+ *   <li>Selects all registered fixes for the given {@link TypeReference} that
+ *       lie completely between the source and target versions.</li>
  *   <li>Orders them by their {@link DataFix#fromVersion() fromVersion} so they
  *       form a correct forward chain.</li>
  *   <li>Applies each fix in sequence, feeding the output of one into the next.</li>
  * </ol>
  *
+ * <p>The fixes do not have to form an unbroken chain. If the selected fixes do
+ * not cover the whole way, the migration still runs, and the
+ * {@link DataFixerContext} receives a warning. A type without any fix, and a
+ * version that only changed data of another type, cause no warning.</p>
+ *
  * <h2>Obtaining a {@code DataFixer}</h2>
- * <p>Applications build a fixer by writing a
- * {@link de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap} and
- * handing it to
- * {@code de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory}:</p>
+ * <p>The builder {@code de.splatgames.aether.datafixers.core.fix.DataFixerBuilder}
+ * creates a fixer from single fixes:</p>
  * <pre>{@code
- * DataFixer fixer = new DataFixerRuntimeFactory()
- *     .create(new DataVersion(200), new MyGameBootstrap());
+ * DataFixer fixer = new DataFixerBuilder(new DataVersion(200))
+ *     .addFix(TypeReferences.PLAYER, new PlayerV1ToV2Fix(schemas))
+ *     .build();
  * }</pre>
+ * <p>Applications with a
+ * {@link de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap} hand
+ * it to
+ * {@code de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory}.
+ * The result is an {@code AetherDataFixer}. It is not a {@code DataFixer}, but it
+ * wraps one and offers the same updates for data with a type
+ * ({@link de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic TaggedDynamic}).</p>
  *
  * <h2>Usage Example</h2>
  * <pre>{@code
@@ -103,9 +114,13 @@ public interface DataFixer {
      * Updates data from one version to another using a default context.
      *
      * <p>Convenience overload equivalent to {@link #update(TypeReference,
-     * Dynamic, DataVersion, DataVersion, DataFixerContext)} with a no-op
-     * context. If {@code from} is already greater than or equal to {@code to},
-     * no fixes are applied and {@code input} is returned unchanged.</p>
+     * Dynamic, DataVersion, DataVersion, DataFixerContext)} with the default
+     * context of this fixer. Unless the fixer was built with another one, that
+     * context prints information to the standard output and warnings to the
+     * standard error stream.</p>
+     *
+     * <p>If {@code from} and {@code to} are equal, no fixes are applied and
+     * {@code input} is returned unchanged.</p>
      *
      * @param type  the type reference identifying what kind of data is being updated, must not be {@code null}
      * @param input the input data to update, must not be {@code null}
@@ -113,6 +128,9 @@ public interface DataFixer {
      * @param to    the target version to update to, must not be {@code null}
      * @param <T>   the backing type of the {@link Dynamic}
      * @return the updated data at the target version, never {@code null}
+     * @throws IllegalArgumentException if {@code from} is greater than {@code to}, or {@code to} is greater than
+     *                                  {@link #currentVersion()}
+     * @throws de.splatgames.aether.datafixers.api.exception.FixException if a fix fails
      */
     @NotNull <T> Dynamic<T> update(@NotNull final TypeReference type,
                                    @NotNull final Dynamic<T> input,
@@ -122,9 +140,13 @@ public interface DataFixer {
     /**
      * Updates data from one version to another with a custom context.
      *
-     * <p>Applies every registered fix whose {@code [fromVersion, toVersion]}
-     * overlaps the requested range, in ascending order. The provided
-     * {@link DataFixerContext} receives logging callbacks for each fix. Passing
+     * <p>Applies every registered fix that lies completely inside the requested
+     * range, in ascending order of the start version: its {@code fromVersion} is
+     * not lower than {@code from}, and its {@code toVersion} is not higher than
+     * {@code to}. A fix that only overlaps the range does not run.</p>
+     *
+     * <p>The provided {@link DataFixerContext} is handed to each fix. It also
+     * receives a warning for each part of the range that no fix covers. Passing
      * a {@link de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext}
      * here enables the migration-report capture described in the package-level
      * documentation of
@@ -137,6 +159,9 @@ public interface DataFixer {
      * @param context the fixer context for logging and optional diagnostics, must not be {@code null}
      * @param <T>     the backing type of the {@link Dynamic}
      * @return the updated data at the target version, never {@code null}
+     * @throws IllegalArgumentException if {@code from} is greater than {@code to}, or {@code to} is greater than
+     *                                  {@link #currentVersion()}
+     * @throws de.splatgames.aether.datafixers.api.exception.FixException if a fix fails
      */
     @NotNull <T> Dynamic<T> update(@NotNull final TypeReference type,
                                    @NotNull final Dynamic<T> input,
