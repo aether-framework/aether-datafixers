@@ -64,14 +64,9 @@ import java.util.function.Function;
  * );
  *
  * // Create a rule that adds a default value
- * TypeRewriteRule addDefault = TypeRewriteRule.simple(
- *     "add_default_score",
- *     typed -> {
- *         if (typed.get("score") == null) {
- *             return typed.set("score", 0);
- *         }
- *         return typed;
- *     }
+ * TypeRewriteRule addDefault = Rules.addField(
+ *     GsonOps.INSTANCE, "score",
+ *     new Dynamic<>(GsonOps.INSTANCE, GsonOps.INSTANCE.createInt(0))
  * );
  *
  * // Compose rules: apply rename, then add default
@@ -80,6 +75,8 @@ import java.util.function.Function;
  * // Apply the rule to data
  * Typed<?> result = migration.apply(inputData);
  * }</pre>
+ *
+ * <p>A composed or named rule has the field operations of the rules inside, see {@link FieldAwareRule}.</p>
  *
  * <h2>Built-in Rules</h2>
  * <ul>
@@ -418,8 +415,9 @@ public interface TypeRewriteRule {
     default TypeRewriteRule andThen(@NotNull final TypeRewriteRule next) {
         Preconditions.checkNotNull(next, "next must not be null");
         final TypeRewriteRule self = this;
-        return (type, input) -> self.rewrite(type, input)
+        final TypeRewriteRule composed = (type, input) -> self.rewrite(type, input)
                 .flatMap(result -> next.rewrite(result.type(), result));
+        return Rules.withOperationsOf(composed, "andThen(" + self + ", " + next + ")", self, next);
     }
 
     /**
@@ -446,13 +444,14 @@ public interface TypeRewriteRule {
     default TypeRewriteRule orElse(@NotNull final TypeRewriteRule fallback) {
         Preconditions.checkNotNull(fallback, "fallback must not be null");
         final TypeRewriteRule self = this;
-        return (type, input) -> {
+        final TypeRewriteRule composed = (type, input) -> {
             final Optional<Typed<?>> result = self.rewrite(type, input);
             if (result.isPresent()) {
                 return result;
             }
             return fallback.rewrite(type, input);
         };
+        return Rules.withOperationsOf(composed, "orElse(" + self + ", " + fallback + ")", self, fallback);
     }
 
     /**
@@ -478,7 +477,8 @@ public interface TypeRewriteRule {
     @NotNull
     default TypeRewriteRule orKeep() {
         final TypeRewriteRule self = this;
-        return (type, input) -> Optional.of(self.rewrite(type, input).orElse(input));
+        final TypeRewriteRule composed = (type, input) -> Optional.of(self.rewrite(type, input).orElse(input));
+        return Rules.withOperationsOf(composed, "orKeep(" + self + ")", self);
     }
 
     /**
@@ -491,8 +491,8 @@ public interface TypeRewriteRule {
      * <h4>Example</h4>
      * <pre>{@code
      * // A generic transformation rule
-     * TypeRewriteRule genericFix = TypeRewriteRule.simple("fix",
-     *     typed -> typed.update(d -> d.createInt(d.asInt().orElse(0) + 1))
+     * TypeRewriteRule genericFix = Rules.dynamicTransform("fix", GsonOps.INSTANCE,
+     *     d -> d.createInt(d.asInt().orElse(0) + 1)
      * );
      *
      * // Restrict it to only apply to score types
@@ -510,12 +510,13 @@ public interface TypeRewriteRule {
     default TypeRewriteRule ifType(@NotNull final Type<?> targetType) {
         Preconditions.checkNotNull(targetType, "targetType must not be null");
         final TypeRewriteRule self = this;
-        return (type, input) -> {
+        final TypeRewriteRule composed = (type, input) -> {
             if (!type.reference().equals(targetType.reference())) {
                 return Optional.empty();
             }
             return self.rewrite(type, input);
         };
+        return Rules.withOperationsOf(composed, "ifType(" + targetType.describe() + ", " + self + ")", self);
     }
 
     /**
@@ -541,7 +542,7 @@ public interface TypeRewriteRule {
     default TypeRewriteRule named(@NotNull final String name) {
         Preconditions.checkNotNull(name, "name must not be null");
         final TypeRewriteRule self = this;
-        return new TypeRewriteRule() {
+        final TypeRewriteRule renamed = new TypeRewriteRule() {
             /**
              * {@inheritDoc}
              *
@@ -569,5 +570,6 @@ public interface TypeRewriteRule {
                 return name;
             }
         };
+        return Rules.withOperationsOf(renamed, name, self);
     }
 }

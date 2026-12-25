@@ -31,6 +31,7 @@ import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
+import de.splatgames.aether.datafixers.api.rewrite.RuleWarnings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -218,7 +219,8 @@ public final class DataFixerImpl implements DataFixer {
             }
 
             try {
-                current = untypedFix.apply(type, current, ctx);
+                final Dynamic<Object> before = current;
+                current = RuleWarnings.callWith(ctx, () -> untypedFix.apply(type, before, ctx));
                 Preconditions.checkNotNull(current, "Fix '%s' returned null".formatted(fix.name()));
 
                 if (diagCtx != null) {

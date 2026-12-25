@@ -30,6 +30,7 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
+import de.splatgames.aether.datafixers.api.rewrite.RuleWarnings;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
@@ -282,7 +283,8 @@ public abstract class SchemaDataFix implements DataFix<Object> {
         }
 
         @SuppressWarnings("unchecked") final Typed<?> typedIn = new Typed<>((Type<Object>) logical, input);
-        final Typed<?> typedOut = rule.apply(typedIn);
+        final TypeRewriteRule finalRule = rule;
+        final Typed<?> typedOut = RuleWarnings.callWith(context, () -> finalRule.apply(typedIn));
 
         if (!(typedOut.value() instanceof Dynamic)) {
             throw new FixException(
