@@ -154,7 +154,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>YAML that parses to null throws {@link FormatParseException}</li>
      *   <li>Invalid YAML syntax is wrapped in {@link FormatParseException}</li>
+     *   <li>Two keys of a map that are the same text, such as {@code 1} and {@code "1"}, throw
+     *       {@link FormatParseException}</li>
      * </ul>
+     *
+     * <p>The result went through {@link SnakeYamlOps#wrap(Object)}: null inside the data is
+     * {@link SnakeYamlOps#NULL}, and all keys are strings.</p>
      *
      * @param content the YAML string to parse, must not be {@code null}
      * @return the parsed Java object (Map, List, String, Number, or Boolean), never {@code null}
@@ -174,8 +179,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             if (result == null) {
                 throw new FormatParseException("YAML parsed to null");
             }
-            return result;
-        } catch (final YAMLException | ClassCastException e) {
+            return SnakeYamlOps.wrap(result);
+        } catch (final YAMLException | ClassCastException | IllegalArgumentException e) {
             throw new FormatParseException("Failed to parse YAML: " + e.getMessage(), e);
         }
     }
@@ -185,6 +190,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *
      * <p>The output uses flow style (inline maps and lists) for compact representation.</p>
      *
+     * <p>{@link SnakeYamlOps#NULL} is written as {@code null}.</p>
+     *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the compact YAML string representation
      */
@@ -193,13 +200,15 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        return this.compactYaml.dump(data);
+        return this.compactYaml.dump(SnakeYamlOps.unwrap(data));
     }
 
     /**
      * Serializes a Java object to a pretty-printed YAML string.
      *
      * <p>The output uses block style with proper indentation for human readability.</p>
+     *
+     * <p>{@link SnakeYamlOps#NULL} is written as {@code null}.</p>
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the formatted YAML string representation
@@ -209,6 +218,6 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        return this.prettyYaml.dump(data);
+        return this.prettyYaml.dump(SnakeYamlOps.unwrap(data));
     }
 }
