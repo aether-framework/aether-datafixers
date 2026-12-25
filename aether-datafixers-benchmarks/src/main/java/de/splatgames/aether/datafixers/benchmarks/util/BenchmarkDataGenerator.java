@@ -45,6 +45,11 @@ import org.jetbrains.annotations.NotNull;
  *     <td>General-purpose benchmarks</td>
  *   </tr>
  *   <tr>
+ *     <td>{@link #generateForMixedFixer(DynamicOps, PayloadSize, int)}</td>
+ *     <td>As above, plus the fields that a mixed chain removes</td>
+ *     <td>Mixed chains</td>
+ *   </tr>
+ *   <tr>
  *     <td>{@link #generatePlayerData(DynamicOps)}</td>
  *     <td>Domain-specific (player data)</td>
  *     <td>Realistic migration scenarios</td>
@@ -60,6 +65,10 @@ import org.jetbrains.annotations.NotNull;
  * <p>The main {@link #generate(DynamicOps, PayloadSize)} method creates objects with:</p>
  * <pre>{@code
  * {
+ *   "oldName": "value",
+ *   "field1": "value",
+ *   "renamedField": "value",
+ *   "transformedField": "value",
  *   "stringField0": "value0",
  *   "intField0": 0,
  *   "boolField0": true,
@@ -132,6 +141,8 @@ public final class BenchmarkDataGenerator {
      *
      * <p>Creates a complex object structure including:</p>
      * <ul>
+     *   <li><b>Migrated fields</b>: {@code oldName}, {@code field1}, {@code renamedField}, and
+     *       {@code transformedField}, which the fixes of {@link BenchmarkBootstrap} change</li>
      *   <li><b>Primitive fields</b>: String, integer, and boolean fields based on
      *       {@link PayloadSize#getFieldCount()}</li>
      *   <li><b>Nested objects</b>: Recursive nesting up to
@@ -157,7 +168,53 @@ public final class BenchmarkDataGenerator {
     @NotNull
     public static <T> Dynamic<T> generate(@NotNull final DynamicOps<T> ops,
                                           @NotNull final PayloadSize size) {
+        return generate(ops, size, 0);
+    }
+
+    /**
+     * Generates benchmark data for a fixer from {@link BenchmarkBootstrap#createMixedFixer(int)}.
+     *
+     * <p>The data is that of {@link #generate(DynamicOps, PayloadSize)} plus one field {@code removedFieldN} for each
+     * fix of the chain that removes a field, where N is the version from which that fix starts. Every fix of the chain
+     * therefore changes the data.</p>
+     *
+     * @param ops      the DynamicOps implementation to use for data creation
+     * @param size     the payload size configuration controlling data complexity
+     * @param fixCount the number of fixes in the chain
+     * @param <T>      the underlying value type of the DynamicOps
+     * @return a new Dynamic containing the generated benchmark data
+     * @see BenchmarkBootstrap#createMixedFixer(int)
+     */
+    @NotNull
+    public static <T> Dynamic<T> generateForMixedFixer(@NotNull final DynamicOps<T> ops,
+                                                       @NotNull final PayloadSize size,
+                                                       final int fixCount) {
+        return generate(ops, size, fixCount);
+    }
+
+    /**
+     * Generates the data with the fields that a mixed chain of the given length removes.
+     *
+     * @param ops           the DynamicOps implementation to use for data creation
+     * @param size          the payload size configuration controlling data complexity
+     * @param mixedFixCount the number of fixes in the mixed chain, or 0 for no fields to remove
+     * @param <T>           the underlying value type of the DynamicOps
+     * @return a new Dynamic containing the generated benchmark data
+     */
+    @NotNull
+    private static <T> Dynamic<T> generate(@NotNull final DynamicOps<T> ops,
+                                           @NotNull final PayloadSize size,
+                                           final int mixedFixCount) {
         final TestDataBuilder<T> builder = TestData.using(ops).object();
+
+        // Add the fields that the fixes change
+        builder.put("oldName", "value");
+        builder.put("field1", "value");
+        builder.put("renamedField", "value");
+        builder.put("transformedField", "value");
+        for (int fromVersion = 3; fromVersion <= mixedFixCount; fromVersion += 4) {
+            builder.put("removedField" + fromVersion, "value");
+        }
 
         // Add primitive fields
         for (int i = 0; i < size.getFieldCount(); i++) {
@@ -198,6 +255,7 @@ public final class BenchmarkDataGenerator {
      *   "experience": 125000,
      *   "health": 100.0,
      *   "active": true,
+     *   "tempField": "temporary",
      *   "position": {"x": 100.5, "y": 64.0, "z": -200.25, "world": "overworld"},
      *   "stats": {"strength": 15, "agility": 12, "intelligence": 18, "luck": 7},
      *   "inventory": [{"slot": 0, "itemId": "minecraft:item_0", "count": 1, "damage": 0}, ...],
@@ -209,7 +267,7 @@ public final class BenchmarkDataGenerator {
      * <table border="1">
      *   <caption>Player data component counts</caption>
      *   <tr><th>Component</th><th>Count</th><th>Description</th></tr>
-     *   <tr><td>Top-level fields</td><td>6</td><td>id, name, level, experience, health, active</td></tr>
+     *   <tr><td>Top-level fields</td><td>7</td><td>id, name, level, experience, health, active, tempField</td></tr>
      *   <tr><td>Nested objects</td><td>2</td><td>position (4 fields), stats (4 fields)</td></tr>
      *   <tr><td>Inventory slots</td><td>36</td><td>Standard inventory size</td></tr>
      *   <tr><td>Achievements</td><td>6</td><td>String list</td></tr>
@@ -231,6 +289,7 @@ public final class BenchmarkDataGenerator {
                 .put("experience", 125000L)
                 .put("health", 100.0)
                 .put("active", true)
+                .put("tempField", "temporary")
                 .putObject("position", pos -> pos
                         .put("x", 100.5)
                         .put("y", 64.0)
