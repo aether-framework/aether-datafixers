@@ -30,9 +30,11 @@
  * <h2>Key Class</h2>
  * <ul>
  *   <li>{@link de.splatgames.aether.datafixers.core.AetherDataFixer} — The
- *       reference implementation of
- *       {@link de.splatgames.aether.datafixers.api.fix.DataFixer}, providing
- *       the entry point for data migration operations.</li>
+ *       entry point for applications. It migrates, encodes, and decodes data
+ *       with a type. It wraps a
+ *       {@link de.splatgames.aether.datafixers.api.fix.DataFixer} and is not an
+ *       implementation of that interface;
+ *       {@link de.splatgames.aether.datafixers.core.fix.DataFixerImpl} is.</li>
  * </ul>
  *
  * <h2>Package Structure</h2>
@@ -44,8 +46,10 @@
  *       registry implementations.</li>
  *   <li>{@link de.splatgames.aether.datafixers.core.diagnostic} — Default
  *       implementation of the
- *       {@link de.splatgames.aether.datafixers.api.diagnostic} API; auto-wired
- *       via {@link java.util.ServiceLoader}.</li>
+ *       {@link de.splatgames.aether.datafixers.api.diagnostic} API. It is used
+ *       without any registration, unless a
+ *       {@link de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContextFactory}
+ *       is found via {@link java.util.ServiceLoader}.</li>
  *   <li>{@link de.splatgames.aether.datafixers.core.fix} — {@code DataFix}
  *       implementations and supporting classes, including the preferred
  *       {@code SchemaDataFix} base class for rule-driven migrations.</li>
@@ -55,7 +59,7 @@
  *       implementations.</li>
  * </ul>
  *
- * <h2>Creating a DataFixer</h2>
+ * <h2>Creating an AetherDataFixer</h2>
  * <pre>{@code
  * // Define your bootstrap
  * public class GameDataBootstrap implements DataFixerBootstrap {
@@ -63,29 +67,34 @@
  *
  *     public static final TypeReference PLAYER = new TypeReference("player");
  *
+ *     private SchemaRegistry schemas;
+ *
  *     @Override
  *     public void registerSchemas(SchemaRegistry schemas) {
- *         schemas.register(new Schema100());
- *         schemas.register(new Schema110(new Schema100()));
- *         schemas.register(new Schema200(new Schema110(new Schema100())));
+ *         this.schemas = schemas; // the fixes need it
+ *
+ *         Schema schema100 = new Schema100();
+ *         Schema schema110 = new Schema110(schema100);
+ *         schemas.register(schema100);
+ *         schemas.register(schema110);
+ *         schemas.register(new Schema200(schema110));
  *     }
  *
  *     @Override
  *     public void registerFixes(FixRegistrar fixes) {
- *         fixes.register(PLAYER, new PlayerV1ToV2Fix(schemas));
- *         fixes.register(PLAYER, new PlayerV2ToV3Fix(schemas));
+ *         fixes.register(PLAYER, new PlayerV1ToV2Fix(this.schemas));
+ *         fixes.register(PLAYER, new PlayerV2ToV3Fix(this.schemas));
  *     }
  * }
  *
  * // Build the executable fixer from the bootstrap
- * DataFixer fixer = new DataFixerRuntimeFactory()
+ * AetherDataFixer fixer = new DataFixerRuntimeFactory()
  *     .create(GameDataBootstrap.CURRENT_VERSION, new GameDataBootstrap());
  *
- * // Migrate a Dynamic forward. Use the 5-arg overload with a DiagnosticContext
- * // to collect a MigrationReport.
- * Dynamic<JsonElement> updated = fixer.update(
- *     GameDataBootstrap.PLAYER,
- *     new Dynamic<>(GsonOps.INSTANCE, json),
+ * // Migrate data forward. Pass a DiagnosticContext as the last argument to
+ * // collect a MigrationReport.
+ * TaggedDynamic updated = fixer.update(
+ *     new TaggedDynamic(GameDataBootstrap.PLAYER, new Dynamic<>(GsonOps.INSTANCE, json)),
  *     new DataVersion(100),
  *     fixer.currentVersion());
  * }</pre>

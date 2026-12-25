@@ -27,10 +27,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A simple implementation of {@link DataFixerContext} that logs to {@code System.out}.
+ * A simple implementation of {@link DataFixerContext} that logs to {@code System.out} and {@code System.err}.
  *
- * <p>{@code SimpleSystemDataFixerContext} prints log messages to standard output
- * using {@link System#out}. It is the default context used by {@link DataFixerBuilder}.</p>
+ * <p>{@code SimpleSystemDataFixerContext} prints information to {@link System#out}
+ * and warnings to {@link System#err}. It is the default context used by {@link DataFixerBuilder}.</p>
  *
  * <h2>Output Format</h2>
  * <pre>
@@ -65,7 +65,7 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
     }
 
     /**
-     * Logs an error message to standard output.
+     * Logs an informational message to standard output.
      *
      * @param message the message to log
      * @param args    optional arguments for message formatting
@@ -76,7 +76,7 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
     }
 
     /**
-     * Logs a warning message to standard output.
+     * Logs a warning message to the standard error stream.
      *
      * @param message the message to log
      * @param args    optional arguments for message formatting

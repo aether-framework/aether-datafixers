@@ -39,27 +39,27 @@ import java.util.stream.Stream;
  * {@link DataFixer} during data migration.</p>
  *
  * <h2>Registration</h2>
- * <p>Schemas can be registered using either the schema's inherent version or
- * an explicitly specified version:</p>
+ * <p>Schemas are stored under their own version. It can also be written out at
+ * the registration, but it must then be the version of the schema:</p>
  * <pre>{@code
  * SchemaRegistry registry = new SimpleSchemaRegistry();
  *
  * // Register using schema's version
  * registry.register(new Schema(new DataVersion(1), v1Types));
  *
- * // Register with explicit version
+ * // Same, with the version written out (schemaV2.version() is 2)
  * registry.register(new DataVersion(2), schemaV2);
  * }</pre>
  *
  * <h2>Lookup</h2>
  * <pre>{@code
- * // Optional lookup
+ * // Lookup; a version without its own schema gets the next lower one
  * Schema schema = registry.get(version);
  * if (schema != null) {
  *     // Use schema
  * }
  *
- * // Required lookup (throws if missing)
+ * // Required lookup (throws if all schemas have a higher version)
  * Schema requiredSchema = registry.require(version);
  *
  * // Get the latest schema
@@ -89,36 +89,45 @@ public interface SchemaRegistry {
     /**
      * Registers a schema with an explicitly specified version.
      *
-     * <p>This allows registering a schema under a different version than
-     * its inherent version, which can be useful for aliasing.</p>
+     * <p>The version must be the one that the schema carries. A schema cannot be
+     * registered under another version. This method only makes the version visible
+     * at the place of the registration.</p>
      *
-     * @param version the version to register the schema under, must not be {@code null}
+     * @param version the version of the schema, must not be {@code null}
      * @param schema  the schema to register, must not be {@code null}
+     * @throws IllegalArgumentException if {@code version} is not equal to {@link Schema#version()}
      */
     void register(@NotNull final DataVersion version,
                   @NotNull final Schema schema);
 
     /**
-     * Retrieves a schema by version.
+     * Retrieves the schema that applies to a version.
+     *
+     * <p>Not every version needs its own schema. If none is registered for exactly this
+     * version, the schema with the next lower version applies.</p>
      *
      * @param version the version to look up, must not be {@code null}
-     * @return the schema for the given version, or {@code null} if not registered
+     * @return the schema with the highest version that is not higher than {@code version}, or {@code null} if all
+     *         registered schemas have a higher version or the registry is empty
      */
     @Nullable
     Schema get(@NotNull final DataVersion version);
 
     /**
-     * Retrieves a schema by version, throwing if not found.
+     * Retrieves the schema that applies to a version, throwing if there is none.
+     *
+     * <p>Like {@link #get(DataVersion)}, this method returns the schema with the next lower
+     * version if none is registered for exactly this version.</p>
      *
      * @param version the version to look up, must not be {@code null}
-     * @return the schema for the given version, never {@code null}
-     * @throws IllegalStateException if no schema is registered for the version
+     * @return the schema with the highest version that is not higher than {@code version}, never {@code null}
+     * @throws IllegalStateException if no schema is registered for this or a lower version
      */
     @NotNull
     Schema require(@NotNull final DataVersion version);
 
     /**
-     * Returns whether this registry contains any schemas.
+     * Returns whether this registry contains no schemas.
      *
      * @return {@code true} if no schemas are registered, {@code false} otherwise
      */
