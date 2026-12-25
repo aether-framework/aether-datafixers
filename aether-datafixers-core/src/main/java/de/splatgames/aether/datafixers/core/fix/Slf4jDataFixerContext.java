@@ -62,9 +62,8 @@ import org.slf4j.LoggerFactory;
  * </ul>
  *
  * <h2>Dependencies</h2>
- * <p>The SLF4J API comes with the core module. The messages appear once the application has an
- * SLF4J provider such as Logback. Without a provider, SLF4J drops them. Use
- * {@link SimpleSystemDataFixerContext} to print to the console instead.</p>
+ * <p>The SLF4J API comes with the core module. To see the messages, add an SLF4J
+ * provider such as Logback to the application.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This class is thread-safe. Instances can be shared across threads.</p>
