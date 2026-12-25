@@ -82,18 +82,16 @@ public interface MapCodec<A> {
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
-     * // Create a custom MapCodec for a "status" field
-     * MapCodec<Status> statusCodec = MapCodec.of(
-     *     // Encoder: Status -> map with "status" field
-     *     (status, ops, map) -> ops.mergeToMap(map,
-     *         ops.createString("status"),
-     *         ops.createString(status.name())),
+     * // Read a field under its new or its old name, but always write the new one
+     * MapCodec<String> newName = Codecs.STRING.fieldOf("name");
+     * MapCodec<String> oldName = Codecs.STRING.fieldOf("title");
      *
-     *     // Decoder: map -> Status
-     *     (ops, input) -> ops.get(input, "status")
-     *         .flatMap(ops::getStringValue)
-     *         .map(Status::valueOf)
-     * );
+     * // Both methods have a type parameter, so a method reference works and a lambda expression does not
+     * MapCodec<String> nameCodec = MapCodec.of(newName::encode, new MapCodec.MapDecoder<>() {
+     *     public <T> DataResult<String> decode(DynamicOps<T> ops, T input) {
+     *         return ops.has(input, "name") ? newName.decode(ops, input) : oldName.decode(ops, input);
+     *     }
+     * });
      * }</pre>
      *
      * @param encoder the function to encode values into a map, must not be {@code null}
@@ -327,15 +325,18 @@ public interface MapCodec<A> {
      * Converts this MapCodec to a regular {@link Codec}.
      *
      * <p>The resulting codec wraps this MapCodec's field-based operations into
-     * a standalone codec. When encoding, it creates a new empty map and encodes into it. When decoding, it passes the
-     * input map directly to this MapCodec and returns the original input as remaining data.</p>
+     * a standalone codec. When encoding, it adds the fields to the prefix, or to a new empty map if the prefix is
+     * empty. When decoding, it passes the input map to this MapCodec and returns the original input as remaining data.
+     * Two such codecs can therefore share one object, for example in {@link Codecs#pair(Codec, Codec)}.</p>
      *
      * <h4>Behavior</h4>
      * <ul>
-     *   <li><b>Encoding:</b> Creates an empty map via {@link DynamicOps#emptyMap()},
-     *       then encodes this field into it</li>
+     *   <li><b>Encoding:</b> If the prefix is a map, encodes this field into it. If the prefix is
+     *       {@link DynamicOps#empty()}, encodes this field into an empty map. Any other prefix is an error, because
+     *       its value would be lost</li>
      *   <li><b>Decoding:</b> Decodes from the input and pairs the result with
-     *       the original input (unconsumed)</li>
+     *       the original input (unconsumed). An input that is not a map, {@link DynamicOps#empty()} included, is an
+     *       error, also if all fields are optional</li>
      * </ul>
      *
      * <h4>Usage Example</h4>
@@ -372,7 +373,13 @@ public interface MapCodec<A> {
                 Preconditions.checkNotNull(input, "input must not be null");
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
-                return self.encode(input, ops, ops.emptyMap());
+                if (ops.isMap(prefix)) {
+                    return self.encode(input, ops, prefix);
+                }
+                if (prefix.equals(ops.empty())) {
+                    return self.encode(input, ops, ops.emptyMap());
+                }
+                return DataResult.error("Cannot write fields into a value that is not an object: " + prefix);
             }
 
             /**
@@ -388,6 +395,9 @@ public interface MapCodec<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
+                if (!ops.isMap(input)) {
+                    return DataResult.error("Expected an object, but found: " + input);
+                }
                 return self.decode(ops, input).map(a -> Pair.of(a, input));
             }
         };

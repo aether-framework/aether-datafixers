@@ -243,13 +243,15 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     /**
      * Creates a codec for a {@link Pair} type using two separate codecs.
      *
-     * <p>The resulting codec encodes/decodes both values as a two-element structure.</p>
+     * <p>Both codecs read from and write into the same object. Encoding is an error if they do not, for example with two
+     * primitive codecs.</p>
      *
      * <pre>{@code
      * Codec<Pair<String, Integer>> pairCodec = Codec.pair(
-     *     Codecs.STRING,
-     *     Codecs.INT
+     *     Codecs.STRING.fieldOf("name").codec(),
+     *     Codecs.INT.fieldOf("age").codec()
      * );
+     * // Pair.of("Alice", 30) <-> {"name": "Alice", "age": 30}
      * }</pre>
      *
      * @param first  the codec for the first value, must not be {@code null}
@@ -760,7 +762,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * Creates a {@link MapCodec} for an optional field with the given name.
      *
      * <p>When decoding, if the field is missing, returns {@code Optional.empty()}.
-     * When encoding {@code Optional.empty()}, the field is omitted entirely.</p>
+     * When encoding {@code Optional.empty()}, the field is omitted entirely: a field of that name that the target map
+     * already contains is removed.</p>
+     *
+     * <p>Only a field that is missing counts as absent. A field with a value that this codec cannot decode is an error,
+     * a null value included. The {@link MapCodec#codec() codec} of the field returns an error for data that is not an
+     * object.</p>
      *
      * <pre>{@code
      * MapCodec<Optional<String>> optionalNickname = Codecs.STRING.optionalFieldOf("nickname");
@@ -793,7 +800,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                 Preconditions.checkNotNull(map, "map must not be null");
                 return input.map(a -> self.encodeStart(ops, a)
                                 .flatMap(v -> ops.mergeToMap(map, ops.createString(name), v)))
-                        .orElseGet(() -> DataResult.success(map));
+                        .orElseGet(() -> DataResult.success(ops.has(map, name) ? ops.remove(map, name) : map));
             }
 
             /**
@@ -822,7 +829,8 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * Creates a {@link MapCodec} for an optional field with a default value.
      *
      * <p>When decoding, if the field is missing, returns the default value.
-     * When encoding, if the value equals the default, the field may be omitted.</p>
+     * When encoding, if the value equals the default, the field is omitted, as described for
+     * {@link #optionalFieldOf(String)}.</p>
      *
      * <pre>{@code
      * MapCodec<Integer> timeoutField = Codecs.INT.optionalFieldOf("timeout", 30);

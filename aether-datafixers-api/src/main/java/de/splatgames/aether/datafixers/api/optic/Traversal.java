@@ -445,7 +445,7 @@ public interface Traversal<S, T, A, B> extends Optic<S, T, A, B> {
                 if (next instanceof Traversal<C, D, E, F> traversal) {
                     return this.compose(traversal);
                 }
-                throw new UnsupportedOperationException("Cannot compose Traversal with " + next.getClass().getSimpleName());
+                throw OpticErrors.cannotCompose(this, next);
             }
         };
     }
@@ -485,7 +485,7 @@ public interface Traversal<S, T, A, B> extends Optic<S, T, A, B> {
         if (other instanceof Traversal<A, B, C, D> traversal) {
             return compose(traversal);
         }
-        throw new UnsupportedOperationException("Cannot compose Traversal with " + other.getClass().getSimpleName());
+        throw OpticErrors.cannotCompose(this, other);
     }
 
     /**
