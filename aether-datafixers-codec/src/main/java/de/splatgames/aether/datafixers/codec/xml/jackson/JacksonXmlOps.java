@@ -78,7 +78,7 @@ import java.util.stream.StreamSupport;
  * </ul>
  * <p>Custom instances are appropriate when:</p>
  * <ul>
- *   <li>Custom serialization features are needed (e.g., {@code defaultUseWrapper(false)})</li>
+ *   <li>Custom serialization features are needed (e.g., an XML declaration)</li>
  *   <li>XML namespace configuration is required</li>
  *   <li>Specific XML formatting options are needed</li>
  * </ul>
@@ -91,7 +91,7 @@ import java.util.stream.StreamSupport;
  * DataResult<JsonNode> encoded = playerCodec.encodeStart(JacksonXmlOps.INSTANCE, player);
  *
  * // Decode XML to a typed value
- * DataResult<Player> decoded = playerCodec.decode(JacksonXmlOps.INSTANCE, xmlNode);
+ * DataResult<Player> decoded = playerCodec.parse(JacksonXmlOps.INSTANCE, xmlNode);
  *
  * // Serialize to XML string
  * String xmlString = JacksonXmlOps.INSTANCE.mapper().writeValueAsString(encoded.result().get());
@@ -105,18 +105,17 @@ import java.util.stream.StreamSupport;
  * // Wrap existing XML data for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonXmlOps.INSTANCE, xmlNode);
  *
- * // Access nested elements
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested elements. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonNode> updated = dynamic.set("version", JacksonXmlOps.INSTANCE.createInt(2));
+ * Dynamic<JsonNode> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Custom XmlMapper Configuration</h3>
  * <pre>{@code
  * // Create custom XmlMapper with specific settings
  * XmlMapper customMapper = XmlMapper.builder()
- *     .defaultUseWrapper(false)
  *     .configure(ToXmlGenerator.Feature.WRITE_XML_DECLARATION, true)
  *     .build();
  *
@@ -168,20 +167,15 @@ import java.util.stream.StreamSupport;
  * process XML directly with Jackson's XML annotations rather than through the Dynamic API.</p>
  *
  * <h3>Arrays and Repeated Elements</h3>
- * <p>XML has no native array type. Arrays are typically represented as repeated elements
- * with the same name or wrapped in a container element. The {@link XmlMapper}'s
- * {@code defaultUseWrapper} setting controls this behavior:</p>
+ * <p>XML has no native array type. A list in a tree is written as repeated elements with the name of
+ * its field, without an element around them:</p>
  * <pre>{@code
- * // With wrapper (defaultUseWrapper = true)
- * <items>
- *   <item>value1</item>
- *   <item>value2</item>
- * </items>
- *
- * // Without wrapper (defaultUseWrapper = false)
  * <item>value1</item>
  * <item>value2</item>
  * }</pre>
+ * <p>The {@code defaultUseWrapper} setting of {@link XmlMapper} changes nothing about that: it applies to
+ * Java classes and not to trees. After reading, repeated elements are a list again, but a single element
+ * is a single value.</p>
  *
  * <h3>Mixed Content</h3>
  * <p>XML allows mixed content (text and elements interleaved), which has no direct JSON
@@ -200,7 +194,7 @@ import java.util.stream.StreamSupport;
  *   <tr><td>{@code double}</td><td>{@link DoubleNode}</td><td>{@code <field>3.141592653589793</field>}</td></tr>
  *   <tr><td>{@code byte, short}</td><td>{@link ShortNode}</td><td>{@code <field>127</field>}</td></tr>
  *   <tr><td>{@code String}</td><td>{@link TextNode}</td><td>{@code <field>text</field>}</td></tr>
- *   <tr><td>{@code List/Stream}</td><td>{@link ArrayNode}</td><td>Repeated elements or wrapped array</td></tr>
+ *   <tr><td>{@code List/Stream}</td><td>{@link ArrayNode}</td><td>Repeated elements</td></tr>
  *   <tr><td>{@code Map/Object}</td><td>{@link ObjectNode}</td><td>Element with child elements</td></tr>
  *   <tr><td>{@code null/empty}</td><td>{@link NullNode}</td><td>Empty element or omitted</td></tr>
  * </table>
@@ -278,7 +272,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * <p>The default {@link XmlMapper} uses:</p>
      * <ul>
      *   <li>Standard XML element naming (property names become element names)</li>
-     *   <li>Wrapper elements for arrays ({@code defaultUseWrapper = true})</li>
+     *   <li>Repeated elements for the lists of a tree, without a wrapper element</li>
      *   <li>No XML declaration by default</li>
      *   <li>UTF-8 encoding</li>
      * </ul>
@@ -337,7 +331,6 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * <p><b>Example</b></p>
      * <pre>{@code
      * XmlMapper customMapper = XmlMapper.builder()
-     *     .defaultUseWrapper(false)
      *     .configure(ToXmlGenerator.Feature.WRITE_XML_DECLARATION, true)
      *     .configure(SerializationFeature.INDENT_OUTPUT, true)
      *     .build();

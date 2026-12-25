@@ -60,8 +60,8 @@
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonTomlOps.INSTANCE, data);
  *
  * // Access nested values
- * Optional<String> name = dynamic.get("player").get("name").asString().result();
- * Optional<Integer> score = dynamic.get("player").get("score").asNumber().result().map(Number::intValue);
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
+ * Optional<Integer> score = dynamic.getOrEmpty("player").getOrEmpty("score").asNumber().result().map(Number::intValue);
  *
  * // Use with codecs for type-safe deserialization
  * DataResult<GameConfig> result = GameConfig.CODEC.parse(dynamic);

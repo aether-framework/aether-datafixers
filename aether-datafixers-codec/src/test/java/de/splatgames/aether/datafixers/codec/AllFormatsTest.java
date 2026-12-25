@@ -25,9 +25,11 @@ package de.splatgames.aether.datafixers.codec;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -49,6 +51,7 @@ import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
@@ -309,6 +312,23 @@ class AllFormatsTest {
         assertThat(back).isInstanceOf(JsonObject.class).isEqualTo(gson);
     }
 
+    @Test
+    @DisplayName("numbers in XML are text that the caller parses, and defaultUseWrapper does not change a list")
+    void documentedXmlExamplesWork() throws Exception {
+        final XmlMapper mapper = JacksonXmlOps.INSTANCE.mapper();
+        final Dynamic<JsonNode> player = new Dynamic<>(JacksonXmlOps.INSTANCE,
+                mapper.readTree("<player><score>100</score></player>"));
+        final JsonNode list = mapper.createObjectNode().set("b", mapper.createArrayNode().add(1).add(2));
+
+        final Optional<Integer> score = player.getOrEmpty("score").asString().result().map(Integer::parseInt);
+
+        assertThat(score).contains(100);
+        for (final boolean wrapper : new boolean[]{true, false}) {
+            assertThat(XmlMapper.builder().defaultUseWrapper(wrapper).build().writeValueAsString(list))
+                    .contains("<b>1</b><b>2</b>");
+        }
+    }
+
     private static <T> void documentedExample(final DynamicOps<T> ops, final T data) {
         final Dynamic<T> dynamic = new Dynamic<>(ops, data);
 
@@ -316,6 +336,10 @@ class AllFormatsTest {
         final Dynamic<T> updated = dynamic.set("version", dynamic.createInt(2));
 
         assertThat(name).isEqualTo("Alice");
+        assertThat(Codecs.STRING.parse(ops, dynamic.getOrEmpty("player").getOrEmpty("name").value()).result())
+                .contains("Alice");
+        assertThatThrownBy(() -> dynamic.getOrEmpty("id").asString().getOrThrow(IllegalStateException::new))
+                .isInstanceOf(IllegalStateException.class);
         assertThat(dynamic.getOrEmpty("team").getOrEmpty("name").asString().result().orElse("unknown"))
                 .isEqualTo("unknown");
         assertThat(updated.get("version")).isEqualTo(new Dynamic<>(ops, ops.createInt(2)));

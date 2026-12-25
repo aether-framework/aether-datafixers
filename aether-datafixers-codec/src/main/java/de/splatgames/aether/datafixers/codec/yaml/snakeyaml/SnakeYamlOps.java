@@ -75,16 +75,16 @@ import java.util.stream.Stream;
  * <pre>{@code
  * // Parse YAML using SnakeYAML
  * Yaml yaml = new Yaml();
- * Object data = yaml.load(yamlString);
+ * Object data = SnakeYamlOps.wrap(yaml.load(yamlString)); // null values and keys that are no strings
  *
- * // Wrap the parsed data for manipulation
+ * // Create a Dynamic for manipulation
  * Dynamic<Object> dynamic = new Dynamic<>(SnakeYamlOps.INSTANCE, data);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<Object> updated = dynamic.set("version", SnakeYamlOps.INSTANCE.createInt(2));
+ * Dynamic<Object> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Encoding and Decoding with Codecs</h3>
@@ -93,12 +93,12 @@ import java.util.stream.Stream;
  * DataResult<Object> encoded = playerCodec.encodeStart(SnakeYamlOps.INSTANCE, player);
  *
  * // Decode YAML data to a typed value
- * DataResult<Player> decoded = playerCodec.decode(SnakeYamlOps.INSTANCE, yamlData);
+ * DataResult<Player> decoded = playerCodec.parse(SnakeYamlOps.INSTANCE, yamlData);
  *
  * // Serialize to YAML string
  * encoded.result().ifPresent(data -> {
  *     Yaml yaml = new Yaml();
- *     String yamlString = yaml.dump(data);
+ *     String yamlString = yaml.dump(SnakeYamlOps.unwrap(data));
  * });
  * }</pre>
  *
@@ -108,7 +108,7 @@ import java.util.stream.Stream;
  * Object yamlData = SnakeYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, jsonElement);
  *
  * // Convert from SnakeYAML to Jackson JSON
- * JsonNode jacksonNode = JacksonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
+ * JsonNode jacksonNode = JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
  *
  * // Round-trip: YAML -> JSON -> YAML
  * JsonElement json = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
@@ -137,8 +137,8 @@ import java.util.stream.Stream;
  * <p>Working with SnakeYAML's native types requires awareness of several characteristics:</p>
  * <ul>
  *   <li><strong>Mutable Collections:</strong> SnakeYAML produces mutable {@link ArrayList} and
- *       {@link LinkedHashMap} instances. This implementation creates defensive copies to ensure
- *       immutability guarantees.</li>
+ *       {@link LinkedHashMap} instances. This implementation copies the level it changes and
+ *       the value it inserts.</li>
  *   <li><strong>Null Representation:</strong> YAML's {@code null} and {@code ~} values are
  *       represented by the {@link #NULL} sentinel object. Use {@link #wrap(Object)} after parsing
  *       YAML with SnakeYAML to convert Java {@code null} to the sentinel, and {@link #unwrap(Object)}
@@ -146,26 +146,31 @@ import java.util.stream.Stream;
  *   <li><strong>Number Types:</strong> SnakeYAML preserves the specific numeric type from the
  *       YAML source (e.g., integers vs. floats), which is maintained in this implementation.</li>
  *   <li><strong>Key Types:</strong> While YAML supports complex keys, this implementation
- *       normalizes all map keys to {@link String} via {@link Object#toString()}.</li>
+ *       works with {@link String} keys. {@link #wrap(Object)} and every operation that returns a
+ *       changed map convert other keys, such as the number in {@code 1: one}.</li>
+ *   <li><strong>Dates, Binary Values and Sets:</strong> SnakeYAML creates {@link Date}, {@code byte[]}
+ *       and {@link Set} for them. They stay as they are in YAML data, can be read as ISO 8601 text,
+ *       Base64 text and list, and become that in another format.</li>
  *   <li><strong>Insertion Order:</strong> {@link LinkedHashMap} is used to preserve the order
  *       of fields as they appear in the original YAML document.</li>
  * </ul>
  *
  * <h2>Immutability Contract</h2>
- * <p>All modification operations in this class preserve immutability of input data through
- * deep copying:</p>
+ * <p>No operation changes the data it receives:</p>
  * <ul>
- *   <li>{@link #set(Object, String, Object)} creates a deep copy of the map before modification</li>
- *   <li>{@link #remove(Object, String)} creates a deep copy of the map before removal</li>
- *   <li>{@link #mergeToMap(Object, Object, Object)} creates a deep copy of the target map and
- *       the value being added</li>
- *   <li>{@link #mergeToMap(Object, Object)} creates a deep copy of both maps during merge</li>
- *   <li>{@link #mergeToList(Object, Object)} creates a deep copy of the list and the value</li>
+ *   <li>{@link #set(Object, String, Object)} and {@link #mergeToMap(Object, Object, Object)} copy the
+ *       outer level of the map and make a deep copy of the new value</li>
+ *   <li>{@link #mergeToMap(Object, Object)} copies the outer level of the first map and makes deep
+ *       copies of the values of the second one</li>
+ *   <li>{@link #mergeToList(Object, Object)} copies the outer level of the list and makes a deep copy
+ *       of the value</li>
+ *   <li>{@link #remove(Object, String)} copies the outer level of the map</li>
+ *   <li>{@link #createMap(Stream)} and {@link #createList(Stream)} copy nothing: their result holds the
+ *       given objects</li>
  * </ul>
- * <p>Deep copying is essential because SnakeYAML's native types ({@link ArrayList},
- * {@link LinkedHashMap}) are mutable. Without deep copying, modifications would affect the
- * original data structures. The {@link #deepCopy(Object)} helper method recursively copies
- * all nested collections while leaving immutable primitives unchanged.</p>
+ * <p>The values that were already in a map or list are therefore the same objects in the result.
+ * SnakeYAML's native types ({@link ArrayList}, {@link LinkedHashMap}) can be changed, so treat both as
+ * read-only, or make an independent copy with {@link #wrap(Object)} first.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -183,7 +188,6 @@ import java.util.stream.Stream;
  *   <li>The singleton instance can be safely shared across threads</li>
  *   <li>All operations are stateless and side-effect free</li>
  *   <li>No internal mutable state exists</li>
- *   <li>Deep copying prevents shared mutable state between threads</li>
  * </ul>
  * <p>However, the data structures produced by this class ({@link ArrayList},
  * {@link LinkedHashMap}) are not thread-safe themselves. Callers must ensure proper
@@ -191,9 +195,8 @@ import java.util.stream.Stream;
  *
  * <h2>Performance Considerations</h2>
  * <ul>
- *   <li><strong>Deep Copy Overhead:</strong> Deep copy operations have O(n) time and space
- *       complexity where n is the total number of elements in the structure. For large
- *       data structures, consider batching modifications.</li>
+ *   <li><strong>Copy Overhead:</strong> Every change copies the outer level of the map or list and
+ *       the whole inserted value. For large data structures, consider batching modifications.</li>
  *   <li><strong>No Node Wrapper:</strong> Unlike Gson/Jackson, SnakeYAML's native types
  *       have no wrapper overhead, resulting in slightly better memory efficiency for
  *       large datasets.</li>
@@ -234,7 +237,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * // With SnakeYAML parser
      * Yaml yaml = new Yaml();
-     * Object parsed = yaml.load(inputStream);
+     * Object parsed = SnakeYamlOps.wrap(yaml.load(inputStream));
      * Dynamic<Object> wrapped = new Dynamic<>(SnakeYamlOps.INSTANCE, parsed);
      * }</pre>
      */

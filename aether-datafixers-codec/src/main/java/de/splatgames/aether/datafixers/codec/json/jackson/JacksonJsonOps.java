@@ -88,7 +88,7 @@ import java.util.stream.StreamSupport;
  * DataResult<JsonNode> encoded = playerCodec.encodeStart(JacksonJsonOps.INSTANCE, player);
  *
  * // Decode JSON to a typed value
- * DataResult<Player> decoded = playerCodec.decode(JacksonJsonOps.INSTANCE, jsonNode);
+ * DataResult<Player> decoded = playerCodec.parse(JacksonJsonOps.INSTANCE, jsonNode);
  * }</pre>
  *
  * <h3>Creating Dynamic Wrappers</h3>
@@ -96,11 +96,11 @@ import java.util.stream.StreamSupport;
  * // Wrap existing JSON data for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonJsonOps.INSTANCE, existingJson);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonNode> updated = dynamic.set("version", JacksonJsonOps.INSTANCE.createInt(2));
+ * Dynamic<JsonNode> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Custom ObjectMapper Configuration</h3>

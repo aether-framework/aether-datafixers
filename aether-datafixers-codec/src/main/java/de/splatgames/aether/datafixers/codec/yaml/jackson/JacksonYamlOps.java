@@ -79,8 +79,10 @@ import java.util.stream.StreamSupport;
  * <ul>
  *   <li>The {@link YAMLMapper} handles YAML-specific serialization features such as
  *       document markers ({@code ---}), block vs. flow styles, and multi-line strings</li>
- *   <li>YAML's native support for comments, anchors, and aliases is handled at the
- *       mapper level during parsing/serialization</li>
+ *   <li>Comments are lost when a file is read</li>
+ *   <li>Anchors and aliases are not resolved: in a tree, the alias {@code *x} is the text {@code x},
+ *       and a merge key is a field with the name {@code <<}. Read files that use them with
+ *       SnakeYAML</li>
  *   <li>YAML's type inference (e.g., {@code yes/no} as booleans) is controlled by
  *       the mapper configuration</li>
  *   <li>Multi-document YAML files require special handling outside this class</li>
@@ -94,7 +96,7 @@ import java.util.stream.StreamSupport;
  * DataResult<JsonNode> encoded = playerCodec.encodeStart(JacksonYamlOps.INSTANCE, player);
  *
  * // Decode YAML to a typed value
- * DataResult<Player> decoded = playerCodec.decode(JacksonYamlOps.INSTANCE, yamlNode);
+ * DataResult<Player> decoded = playerCodec.parse(JacksonYamlOps.INSTANCE, yamlNode);
  *
  * // Serialize to YAML string
  * String yamlString = JacksonYamlOps.INSTANCE.mapper().writeValueAsString(encoded.result().get());
@@ -121,11 +123,11 @@ import java.util.stream.StreamSupport;
  * // Wrap existing YAML data for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonYamlOps.INSTANCE, existingYaml);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonNode> updated = dynamic.set("version", JacksonYamlOps.INSTANCE.createInt(2));
+ * Dynamic<JsonNode> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Format Conversion</h3>
@@ -217,7 +219,7 @@ import java.util.stream.StreamSupport;
  * {@code JacksonJsonOps}, but differs in serialization behavior:</p>
  * <ul>
  *   <li>Uses {@link YAMLMapper} instead of {@code ObjectMapper} for YAML-specific output</li>
- *   <li>Supports YAML features like block scalars, anchors, and flow styles at the mapper level</li>
+ *   <li>Supports YAML features like block scalars and flow styles at the mapper level</li>
  *   <li>Data can be freely converted between the two formats since both use {@link JsonNode}</li>
  * </ul>
  *

@@ -83,7 +83,7 @@ import java.util.stream.StreamSupport;
  * DataResult<JsonNode> encoded = configCodec.encodeStart(JacksonTomlOps.INSTANCE, config);
  *
  * // Decode TOML to a typed value
- * DataResult<Config> decoded = configCodec.decode(JacksonTomlOps.INSTANCE, tomlNode);
+ * DataResult<Config> decoded = configCodec.parse(JacksonTomlOps.INSTANCE, tomlNode);
  * }</pre>
  *
  * <h3>Creating Dynamic Wrappers</h3>
@@ -91,11 +91,11 @@ import java.util.stream.StreamSupport;
  * // Wrap existing TOML data for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonTomlOps.INSTANCE, existingToml);
  *
- * // Access nested fields
- * Optional<String> title = dynamic.get("package").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> title = dynamic.getOrEmpty("package").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonNode> updated = dynamic.set("version", JacksonTomlOps.INSTANCE.createString("2.0.0"));
+ * Dynamic<JsonNode> updated = dynamic.set("version", dynamic.createString("2.0.0"));
  * }</pre>
  *
  * <h3>Using a Custom TomlMapper</h3>

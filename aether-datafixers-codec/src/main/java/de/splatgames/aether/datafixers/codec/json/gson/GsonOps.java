@@ -73,11 +73,11 @@ import java.util.stream.StreamSupport;
  * // Wrap existing JSON data for manipulation
  * Dynamic<JsonElement> dynamic = new Dynamic<>(GsonOps.INSTANCE, existingJson);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonElement> updated = dynamic.set("version", GsonOps.INSTANCE.createInt(2));
+ * Dynamic<JsonElement> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Format Conversion</h3>
