@@ -471,26 +471,26 @@ class CodecsTest {
     class PairCodec {
 
         @Test
-        @DisplayName("encodes pair")
+        @DisplayName("encodes and decodes a pair of fields")
         void encodesPair() {
-            final Codec<Pair<String, Integer>> pairCodec = Codecs.pair(Codecs.STRING, Codecs.INT);
+            final Codec<Pair<String, Integer>> pairCodec =
+                    Codecs.pair(Codecs.STRING.fieldOf("text").codec(), Codecs.INT.fieldOf("number").codec());
             final Pair<String, Integer> input = Pair.of("hello", 42);
 
             final DataResult<Object> result = pairCodec.encodeStart(ops, input);
 
-            assertThat(result.isSuccess()).isTrue();
+            assertThat(result.result()).contains(java.util.Map.of("text", "hello", "number", 42));
+            assertThat(result.flatMap(value -> pairCodec.parse(ops, value)).result()).contains(input);
         }
 
         @Test
-        @DisplayName("decodes pair from map")
-        void decodesPairFromMap() {
-            // Pair codec chains decode - it depends on how the first codec returns remaining input
+        @DisplayName("does not encode two primitives, one of them would be lost")
+        void rejectsPairOfPrimitives() {
             final Codec<Pair<String, String>> pairCodec = Codecs.pair(Codecs.STRING, Codecs.STRING);
 
-            // For a proper test we need a structure that supports sequential decoding
-            // TestOps may not fully support this, so we just test encoding works
             final DataResult<Object> encoded = pairCodec.encodeStart(ops, Pair.of("first", "second"));
-            assertThat(encoded.isSuccess()).isTrue();
+
+            assertThat(encoded.error().orElseThrow()).contains("first").contains("second");
         }
     }
 

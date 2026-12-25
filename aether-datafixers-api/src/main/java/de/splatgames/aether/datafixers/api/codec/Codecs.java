@@ -886,13 +886,15 @@ public final class Codecs {
      * Creates a codec for {@link Pair} values from two component codecs.
      *
      * <p>The resulting codec sequences two codecs, where the second codec
-     * operates on the remaining input from the first codec. This is useful for parsing sequential data where two values
-     * appear one after another.</p>
+     * operates on the remaining input from the first codec. Both codecs have to work on the same object, for example two
+     * codecs created with {@link Codec#fieldOf(String)} and {@link MapCodec#codec()}. Two primitive codecs have no place
+     * for a second value: encoding with them is an error.</p>
      *
      * <h4>Behavior</h4>
      * <ul>
      *   <li><b>Encoding:</b> Encodes the first value, then encodes the second
-     *       value into the result of the first encoding</li>
+     *       value into the result of the first encoding. If that would replace the first value, because one of the
+     *       results is not an object, the encoding fails</li>
      *   <li><b>Decoding:</b> Decodes the first value, then decodes the second
      *       value from the remaining input of the first decode</li>
      * </ul>
@@ -901,11 +903,15 @@ public final class Codecs {
      * <pre>{@code
      * // Create a pair codec for (String, Integer)
      * Codec<Pair<String, Integer>> nameAgePair =
-     *     Codecs.pair(Codecs.STRING, Codecs.INT);
+     *     Codecs.pair(
+     *         Codecs.STRING.fieldOf("name").codec(),
+     *         Codecs.INT.fieldOf("age").codec()
+     *     );
      *
      * // Encode a pair
      * Pair<String, Integer> data = Pair.of("Alice", 30);
      * DataResult<JsonElement> json = nameAgePair.encodeStart(GsonOps.INSTANCE, data);
+     * // Result: {"name": "Alice", "age": 30}
      *
      * // Decode a pair
      * DataResult<Pair<String, Integer>> decoded = nameAgePair.parse(
@@ -944,7 +950,8 @@ public final class Codecs {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
                 return first.encode(Preconditions.checkNotNull(input.first(), "pair first must not be null"), ops, prefix)
-                        .flatMap(t -> second.encode(Preconditions.checkNotNull(input.second(), "pair second must not be null"), ops, t));
+                        .flatMap(t -> second.encode(Preconditions.checkNotNull(input.second(), "pair second must not be null"), ops, t)
+                                .flatMap(result -> requireNothingDropped(ops, t, result)));
             }
 
             /**
@@ -973,6 +980,26 @@ public final class Codecs {
                 );
             }
         };
+    }
+
+    /**
+     * Checks that the second codec of a pair did not replace what the first one wrote.
+     *
+     * @param ops    the dynamic operations of both values, must not be {@code null}
+     * @param first  the result of the first codec, must not be {@code null}
+     * @param result the result of the second codec with {@code first} as prefix, must not be {@code null}
+     * @param <T>    the type of the dynamic representation
+     * @return {@code result}, or an error if the first value is not part of it, never {@code null}
+     */
+    @NotNull
+    private static <T> DataResult<T> requireNothingDropped(@NotNull final DynamicOps<T> ops,
+                                                           @NotNull final T first,
+                                                           @NotNull final T result) {
+        if (result == first || first.equals(ops.empty()) || (ops.isMap(first) && ops.isMap(result))) {
+            return DataResult.success(result);
+        }
+        return DataResult.error("Both elements of a pair must be written into the same object, but the first is "
+                + first + " and the second is " + result);
     }
 
     /**

@@ -243,13 +243,15 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     /**
      * Creates a codec for a {@link Pair} type using two separate codecs.
      *
-     * <p>The resulting codec encodes/decodes both values as a two-element structure.</p>
+     * <p>Both codecs read from and write into the same object. Encoding is an error if they do not, for example with two
+     * primitive codecs.</p>
      *
      * <pre>{@code
      * Codec<Pair<String, Integer>> pairCodec = Codec.pair(
-     *     Codecs.STRING,
-     *     Codecs.INT
+     *     Codecs.STRING.fieldOf("name").codec(),
+     *     Codecs.INT.fieldOf("age").codec()
      * );
+     * // Pair.of("Alice", 30) <-> {"name": "Alice", "age": 30}
      * }</pre>
      *
      * @param first  the codec for the first value, must not be {@code null}
