@@ -17,8 +17,7 @@
     <description>JMH microbenchmarks for Aether Datafixers performance analysis.</description>
 
     <properties>
-        <!-- Skip deployment for benchmark module -->
-        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- Internal module, excluded from publishing in the release profile of the parent -->
         <maven.install.skip>true</maven.install.skip>
         <!-- Skip coverage for benchmark module -->
         <jacoco.skip>true</jacoco.skip>
@@ -98,6 +97,16 @@
         <dependency>
             <groupId>org.jetbrains</groupId>
             <artifactId>annotations</artifactId>
+        </dependency>
+
+        <!-- Test dependencies -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
         </dependency>
     </dependencies>
 

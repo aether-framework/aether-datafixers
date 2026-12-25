@@ -65,7 +65,7 @@ import java.util.Objects;
  * <h2>Testing with Context</h2>
  * <pre>{@code
  * // Record all context calls
- * DataFixVerification<?> verification = DataFixTester.forFix(myFix)
+ * DataFixTester.DataFixVerification<?> verification = DataFixTester.forFix(myFix)
  *     .withInput(inputDynamic)
  *     .forType("player")
  *     .recordingContext()

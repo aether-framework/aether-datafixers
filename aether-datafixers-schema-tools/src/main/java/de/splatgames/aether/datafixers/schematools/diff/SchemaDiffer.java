@@ -33,8 +33,10 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -243,11 +245,15 @@ public final class SchemaDiffer {
      * <p>This method performs field-level comparison by:</p>
      * <ol>
      *   <li>Extracting all fields from both type versions using {@link TypeIntrospector}</li>
-     *   <li>Building name-to-field maps for efficient lookup</li>
+     *   <li>Grouping the fields by their full path, so that fields with the same name at different levels
+     *       are kept apart</li>
      *   <li>Identifying added fields (in target but not source)</li>
      *   <li>Identifying removed fields (in source but not target)</li>
      *   <li>Comparing common fields for modifications</li>
      * </ol>
+     *
+     * <p>The result lists the fields of the target type in the order of their declaration, then the removed
+     * fields in the order of the source type.</p>
      *
      * @param ref        the type reference, must not be {@code null}
      * @param sourceType the type from the source schema, must not be {@code null}
@@ -265,42 +271,91 @@ public final class SchemaDiffer {
         final List<FieldInfo> sourceFields = TypeIntrospector.extractFields(sourceType);
         final List<FieldInfo> targetFields = TypeIntrospector.extractFields(targetType);
 
-        // Build maps by field name for easier comparison
-        final Map<String, FieldInfo> sourceFieldMap = new HashMap<>();
-        for (final FieldInfo field : sourceFields) {
-            sourceFieldMap.put(field.name(), field);
-        }
-
-        final Map<String, FieldInfo> targetFieldMap = new HashMap<>();
-        for (final FieldInfo field : targetFields) {
-            targetFieldMap.put(field.name(), field);
-        }
+        final Map<FieldKey, List<FieldInfo>> sourceFieldMap = groupByPath(sourceFields);
+        final Map<FieldKey, List<FieldInfo>> targetFieldMap = groupByPath(targetFields);
 
         final List<FieldDiff> fieldDiffs = new ArrayList<>();
+        final List<FieldDiff> removedFields = new ArrayList<>();
 
         // Find added and common fields
-        for (final Map.Entry<String, FieldInfo> entry : targetFieldMap.entrySet()) {
-            final String fieldName = entry.getKey();
-            final FieldInfo targetField = entry.getValue();
-            final FieldInfo sourceField = sourceFieldMap.get(fieldName);
+        for (final Map.Entry<FieldKey, List<FieldInfo>> entry : targetFieldMap.entrySet()) {
+            final List<FieldInfo> sourceDeclarations =
+                    new ArrayList<>(sourceFieldMap.getOrDefault(entry.getKey(), List.of()));
+            final List<FieldInfo> changedDeclarations = new ArrayList<>();
 
-            if (sourceField == null) {
-                // Added field
-                fieldDiffs.add(FieldDiff.added(targetField));
-            } else {
-                // Common field - compare
-                fieldDiffs.add(FieldDiff.compare(sourceField, targetField));
+            // A path has several declarations if the alternatives of a type declare it differently.
+            // Those that exist on both sides are unchanged, the others are compared with each other.
+            for (final FieldInfo targetField : entry.getValue()) {
+                final Optional<FieldInfo> same = sourceDeclarations.stream()
+                        .filter(sourceField -> isSameDeclaration(sourceField, targetField))
+                        .findFirst();
+                if (same.isPresent()) {
+                    sourceDeclarations.remove(same.get());
+                    fieldDiffs.add(FieldDiff.unchanged(same.get(), targetField));
+                } else {
+                    changedDeclarations.add(targetField);
+                }
             }
+            for (final FieldInfo targetField : changedDeclarations) {
+                fieldDiffs.add(sourceDeclarations.isEmpty()
+                        ? FieldDiff.added(targetField)
+                        : FieldDiff.modified(sourceDeclarations.remove(0), targetField));
+            }
+            sourceDeclarations.forEach(sourceField -> removedFields.add(FieldDiff.removed(sourceField)));
         }
 
         // Find removed fields
-        for (final Map.Entry<String, FieldInfo> entry : sourceFieldMap.entrySet()) {
-            final String fieldName = entry.getKey();
-            if (!targetFieldMap.containsKey(fieldName)) {
-                fieldDiffs.add(FieldDiff.removed(entry.getValue()));
+        for (final Map.Entry<FieldKey, List<FieldInfo>> entry : sourceFieldMap.entrySet()) {
+            if (!targetFieldMap.containsKey(entry.getKey())) {
+                entry.getValue().forEach(sourceField -> removedFields.add(FieldDiff.removed(sourceField)));
             }
         }
+        fieldDiffs.addAll(removedFields);
 
         return TypeDiff.of(ref, sourceType, targetType, fieldDiffs);
+    }
+
+    /**
+     * Groups fields by their position, keeping the order in which they are declared.
+     *
+     * <p>Equal declarations of the same position, for example in two choices of a tagged choice, are listed once.</p>
+     *
+     * @param fields the fields to group, must not be {@code null}
+     * @return the different declarations of each position, never {@code null}
+     */
+    @NotNull
+    private static Map<FieldKey, List<FieldInfo>> groupByPath(@NotNull final List<FieldInfo> fields) {
+        final Map<FieldKey, List<FieldInfo>> result = new LinkedHashMap<>();
+        for (final FieldInfo field : fields) {
+            final List<FieldInfo> declarations =
+                    result.computeIfAbsent(new FieldKey(field.path(), field.name()), key -> new ArrayList<>());
+            if (declarations.stream().noneMatch(known -> isSameDeclaration(known, field))) {
+                declarations.add(field);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Checks if two fields at the same position are declared in the same way.
+     *
+     * @param first  the first field, must not be {@code null}
+     * @param second the second field, must not be {@code null}
+     * @return {@code true} if both have the same type and are both required or both optional
+     */
+    private static boolean isSameDeclaration(@NotNull final FieldInfo first, @NotNull final FieldInfo second) {
+        return FieldDiff.compare(first, second).kind() == DiffKind.UNCHANGED;
+    }
+
+    /**
+     * The position of a field within a type.
+     *
+     * <p>The name is part of the key because a field name can contain a dot: the path {@code a.b} is the field
+     * {@code b} inside {@code a} as well as a field with the name {@code a.b}.</p>
+     *
+     * @param path the full path of the field
+     * @param name the name of the field
+     */
+    private record FieldKey(@NotNull String path, @NotNull String name) {
     }
 }

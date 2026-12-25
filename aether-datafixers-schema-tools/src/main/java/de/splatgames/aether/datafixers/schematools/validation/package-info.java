@@ -41,12 +41,11 @@
  *
  * <h2>Validation Categories</h2>
  * <ul>
- *   <li><b>Structure Validation</b> - Parent chain integrity, version ordering,
- *       type consistency across versions</li>
- *   <li><b>Convention Validation</b> - TypeReference naming, fix naming,
- *       version numbering conventions</li>
- *   <li><b>Coverage Validation</b> - Ensures all type changes have corresponding
- *       DataFixes</li>
+ *   <li><b>Structure Validation</b> - Parent chain without cycles, version ordering, parents that
+ *       are registered, schemas without types</li>
+ *   <li><b>Convention Validation</b> - Names of types, fields, and schema classes</li>
+ *   <li><b>Coverage Validation</b> - Type changes without a DataFix, and types that cannot be
+ *       checked because they declare no fields</li>
  * </ul>
  *
  * <h2>Usage Example</h2>

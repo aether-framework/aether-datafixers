@@ -17,8 +17,7 @@
     <description>Functional tests (E2E and integration) for Aether Datafixers</description>
 
     <properties>
-        <!-- Skip deploy for test module -->
-        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- Internal module, excluded from publishing in the release profile of the parent -->
         <maven.install.skip>true</maven.install.skip>
         <!-- Skip coverage requirements for test-only module -->
         <jacoco.skip>true</jacoco.skip>

@@ -428,5 +428,18 @@ public class Schema {
         public Codec<A> codec() {
             return this.delegate.codec();
         }
+
+        /**
+         * {@inheritDoc}
+         *
+         * <p>This is the type built from the template, which declares the fields.</p>
+         *
+         * @return the declared type of the delegate, never {@code null}
+         */
+        @NotNull
+        @Override
+        public Type<?> declaredType() {
+            return this.delegate.declaredType();
+        }
     }
 }

@@ -143,6 +143,29 @@ public final class FieldInfo {
     }
 
     /**
+     * Creates a FieldInfo from a {@link Type.OptionalFieldType} with a custom path prefix.
+     *
+     * @param fieldType  the optional field type to extract info from, must not be {@code null}
+     * @param pathPrefix the path prefix (e.g., "player.position"), empty for a field at the root level,
+     *                   must not be {@code null}
+     * @return a new FieldInfo instance whose field is optional, never {@code null}
+     * @throws NullPointerException if any argument is {@code null}
+     * @since 1.0.0
+     */
+    @NotNull
+    public static FieldInfo of(@NotNull final Type.OptionalFieldType<?> fieldType,
+                               @NotNull final String pathPrefix) {
+        Preconditions.checkNotNull(fieldType, "fieldType must not be null");
+        Preconditions.checkNotNull(pathPrefix, "pathPrefix must not be null");
+
+        final String fullPath = pathPrefix.isEmpty()
+                ? fieldType.name()
+                : pathPrefix + "." + fieldType.name();
+
+        return new FieldInfo(fieldType.name(), true, fieldType.fieldType(), fullPath);
+    }
+
+    /**
      * Creates a FieldInfo with explicit parameters.
      *
      * @param name      the field name, must not be {@code null}

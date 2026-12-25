@@ -26,7 +26,9 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.assertj.core.api.AbstractAssert;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -52,9 +54,9 @@ import java.util.stream.Stream;
  * <pre>{@code
  * assertThat(dynamic)
  *     .hasField("name")
- *     .hasFields("name", "age", "active")
+ *     .hasFields("name", "age")
  *     .doesNotHaveField("deleted")
- *     .hasOnlyFields("name", "age");
+ *     .hasOnlyFields("name", "age", "active");
  * }</pre>
  *
  * <h2>Value Assertions</h2>
@@ -88,11 +90,9 @@ import java.util.stream.Stream;
  * <h2>List Assertions</h2>
  * <pre>{@code
  * assertThat(dynamic)
- *     .hasSize(3)
- *     .isEmpty()
  *     .isNotEmpty()
- *     .containsStringValues("a", "b", "c")
- *     .containsIntValues(1, 2, 3);
+ *     .hasSize(3)
+ *     .containsStringValues("a", "b", "c");
  * }</pre>
  *
  * @param <T> the underlying value type
@@ -297,6 +297,9 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     /**
      * Asserts that a field has a specific integer value.
      *
+     * <p>The number is compared without rounding or narrowing: {@code 3.0} passes for {@code 3}, {@code 3.7} and
+     * numbers outside the range of the type fail.</p>
+     *
      * @param key      the field name
      * @param expected the expected value
      * @return this assertion for chaining
@@ -309,8 +312,8 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     public DynamicAssert<T> hasIntField(@NotNull final String key, final int expected) {
         this.hasField(key);
         final Dynamic<T> fieldValue = Objects.requireNonNull(this.actual.get(key), "field value guaranteed by hasField(key)");
-        final Integer actualValue = fieldValue.asInt().orElse(null);
-        if (!Objects.equals(expected, actualValue)) {
+        final Number actualValue = fieldValue.asNumber().orElse(null);
+        if (!isExactly(actualValue, expected)) {
             failWithMessage("Expected%s field '%s' to be %d but was %s",
                     this.pathInfo(), key, expected, actualValue);
         }
@@ -319,6 +322,9 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
 
     /**
      * Asserts that a field has a specific long value.
+     *
+     * <p>The number is compared without rounding or narrowing: {@code 3.0} passes for {@code 3}, {@code 3.7} and
+     * numbers outside the range of the type fail.</p>
      *
      * @param key      the field name
      * @param expected the expected value
@@ -332,8 +338,8 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     public DynamicAssert<T> hasLongField(@NotNull final String key, final long expected) {
         this.hasField(key);
         final Dynamic<T> fieldValue = Objects.requireNonNull(this.actual.get(key), "field value guaranteed by hasField(key)");
-        final Long actualValue = fieldValue.asLong().orElse(null);
-        if (!Objects.equals(expected, actualValue)) {
+        final Number actualValue = fieldValue.asNumber().orElse(null);
+        if (!isExactly(actualValue, expected)) {
             failWithMessage("Expected%s field '%s' to be %d but was %s",
                     this.pathInfo(), key, expected, actualValue);
         }
@@ -357,7 +363,7 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
         this.hasField(key);
         final Dynamic<T> fieldValue = Objects.requireNonNull(this.actual.get(key), "field value guaranteed by hasField(key)");
         final Double actualValue = fieldValue.asDouble().orElse(null);
-        if (actualValue == null || Math.abs(expected - actualValue) > epsilon) {
+        if (!isWithin(actualValue, expected, epsilon)) {
             failWithMessage("Expected%s field '%s' to be %f (±%f) but was %s",
                     this.pathInfo(), key, expected, epsilon, actualValue);
         }
@@ -407,14 +413,17 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     /**
      * Asserts that this Dynamic has the given integer value.
      *
+     * <p>The number is compared without rounding or narrowing: {@code 3.0} passes for {@code 3}, {@code 3.7} and
+     * numbers outside the range of the type fail.</p>
+     *
      * @param expected the expected integer
      * @return this assertion for chaining
      */
     @NotNull
     public DynamicAssert<T> hasIntValue(final int expected) {
         isNotNull();
-        final Integer actualValue = this.actual.asInt().orElse(null);
-        if (!Objects.equals(expected, actualValue)) {
+        final Number actualValue = this.actual.asNumber().orElse(null);
+        if (!isExactly(actualValue, expected)) {
             failWithMessage("Expected%s to be %d but was %s",
                     this.pathInfo(), expected, actualValue);
         }
@@ -424,14 +433,17 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     /**
      * Asserts that this Dynamic has the given long value.
      *
+     * <p>The number is compared without rounding or narrowing: {@code 3.0} passes for {@code 3}, {@code 3.7} and
+     * numbers outside the range of the type fail.</p>
+     *
      * @param expected the expected long
      * @return this assertion for chaining
      */
     @NotNull
     public DynamicAssert<T> hasLongValue(final long expected) {
         isNotNull();
-        final Long actualValue = this.actual.asLong().orElse(null);
-        if (!Objects.equals(expected, actualValue)) {
+        final Number actualValue = this.actual.asNumber().orElse(null);
+        if (!isExactly(actualValue, expected)) {
             failWithMessage("Expected%s to be %d but was %s",
                     this.pathInfo(), expected, actualValue);
         }
@@ -449,7 +461,7 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     public DynamicAssert<T> hasDoubleValue(final double expected, final double epsilon) {
         isNotNull();
         final Double actualValue = this.actual.asDouble().orElse(null);
-        if (actualValue == null || Math.abs(expected - actualValue) > epsilon) {
+        if (!isWithin(actualValue, expected, epsilon)) {
             failWithMessage("Expected%s to be %f (±%f) but was %s",
                     this.pathInfo(), expected, epsilon, actualValue);
         }
@@ -634,6 +646,8 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
     /**
      * Asserts that the Dynamic list contains the expected integer values.
      *
+     * <p>The numbers are compared without rounding or narrowing, as in {@link #hasIntValue(int)}.</p>
+     *
      * @param expected the expected values
      * @return this assertion for chaining
      */
@@ -646,10 +660,10 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
                 .map(s -> s.collect(Collectors.toList()))
                 .orElse(List.of());
 
-        final List<Integer> actualValues = new java.util.ArrayList<>();
+        final List<Number> actualValues = new java.util.ArrayList<>();
         for (int i = 0; i < elements.size(); i++) {
             final Dynamic<T> element = elements.get(i);
-            final Integer value = element.asInt().orElse(null);
+            final Number value = element.asNumber().orElse(null);
             if (value == null && !element.isNumber()) {
                 failWithMessage("Expected%s element [%d] to be an integer but was: %s",
                         this.pathInfo(), i, this.describeElement(element));
@@ -658,7 +672,7 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
         }
 
         for (final int exp : expected) {
-            if (!actualValues.contains(exp)) {
+            if (actualValues.stream().noneMatch(value -> isExactly(value, exp))) {
                 failWithMessage("Expected%s to contain %d but values were: %s",
                         this.pathInfo(), exp, actualValues);
             }
@@ -693,6 +707,38 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
         isNotNull();
         requirements.accept(this.actual);
         return this;
+    }
+
+    /**
+     * Compares a number with an expected integer without rounding or narrowing.
+     *
+     * @param actual   the number to check, {@code null} if the value is not a number
+     * @param expected the expected integer
+     * @return {@code true} if both have the same numeric value
+     */
+    private static boolean isExactly(@Nullable final Number actual, final long expected) {
+        if (actual == null) {
+            return false;
+        }
+        try {
+            return new BigDecimal(actual.toString()).compareTo(BigDecimal.valueOf(expected)) == 0;
+        } catch (final NumberFormatException e) {
+            // NaN and the infinities have no decimal value and equal no integer
+            return false;
+        }
+    }
+
+    /**
+     * Compares a number with an expected value and a tolerance.
+     *
+     * @param actual   the number to check, {@code null} if the value is not a number
+     * @param expected the expected value
+     * @param epsilon  the tolerance
+     * @return {@code true} if both are the same value or differ by at most {@code epsilon}
+     */
+    private static boolean isWithin(@Nullable final Double actual, final double expected, final double epsilon) {
+        return actual != null
+                && (Double.compare(actual, expected) == 0 || Math.abs(expected - actual) <= epsilon);
     }
 
     /**

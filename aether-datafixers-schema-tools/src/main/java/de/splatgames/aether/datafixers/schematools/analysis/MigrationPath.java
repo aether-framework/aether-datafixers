@@ -103,8 +103,7 @@ public final class MigrationPath {
     private final Set<TypeReference> affectedTypes;
 
     /**
-     * The cached count of steps that have an associated DataFix. Pre-computed for efficient {@link #fixCount()}
-     * access.
+     * The cached count of DataFixes in all steps. Pre-computed for efficient {@link #fixCount()} access.
      */
     private final int fixCount;
 
@@ -130,9 +129,7 @@ public final class MigrationPath {
         int fixes = 0;
         for (final MigrationStep step : this.steps) {
             types.addAll(step.affectedTypes());
-            if (step.hasFix()) {
-                fixes++;
-            }
+            fixes += step.fixes().size();
         }
         this.affectedTypes = Set.copyOf(types);
         this.fixCount = fixes;
@@ -231,7 +228,10 @@ public final class MigrationPath {
     }
 
     /**
-     * Returns the number of steps that have fixes.
+     * Returns the number of fixes in all steps.
+     *
+     * <p>A step can have several fixes. The number of steps with at least one fix is the size of
+     * {@link #stepsWithFixes()}.</p>
      *
      * @return the fix count
      */
