@@ -695,6 +695,9 @@ public interface Type<A> {
      * type definitions where a type needs to reference itself. The name becomes the type's reference ID while
      * delegating to the target type's codec.</p>
      *
+     * <p>A named type has the {@linkplain #children() children} of its target. The target itself is no child, because it
+     * describes the same value. So a traversal visits the value once, under the name of the alias.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Define a recursive tree type
@@ -774,7 +777,8 @@ public interface Type<A> {
             @NotNull
             @Override
             public List<Type<?>> children() {
-                return List.of(targetType);
+                // The alias and its target hold the same value, so the target itself is no child
+                return targetType.children();
             }
         };
     }
