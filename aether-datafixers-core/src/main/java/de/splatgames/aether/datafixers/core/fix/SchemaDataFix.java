@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.core.fix;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.exception.FixException;
@@ -37,6 +38,8 @@ import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.core.diagnostic.DiagnosticRuleWrapper;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.Optional;
 
 /**
  * Abstract base class for data fixes that express migrations as schema-aware
@@ -248,8 +251,13 @@ public abstract class SchemaDataFix implements DataFix<Object> {
      *   <li>Creating the rewrite rule using {@link #makeRule(Schema, Schema)}</li>
      *   <li>Wrapping the rule with diagnostics if enabled in the context</li>
      *   <li>Applying the rule to the input data</li>
+     *   <li>Writing a warning to the context and returning the input if the rule does not match</li>
      *   <li>Ensuring the output is a {@link Dynamic} and returning it</li>
      * </ol>
+     *
+     * <p>The rules receive the raw data under the reference of the type in the input schema. The schema is not a
+     * validation step: fields it does not declare, and values that do not fit its declaration, reach the rules
+     * unchanged.</p>
      *
      * <p>Subclasses do not need to override this method; they only need to implement
      * {@link #makeRule(Schema, Schema)} to define their transformation logic.</p>
@@ -281,8 +289,15 @@ public abstract class SchemaDataFix implements DataFix<Object> {
             rule = DiagnosticRuleWrapper.wrap(rule, dc);
         }
 
-        @SuppressWarnings("unchecked") final Typed<?> typedIn = new Typed<>((Type<Object>) logical, input);
-        final Typed<?> typedOut = rule.apply(typedIn);
+        // The rules work on the raw data, so the declared type only names it
+        final Typed<?> typedIn = new Typed<>(new RawDataType(logical), input);
+        final Optional<Typed<?>> rewritten = rule.rewrite(typedIn.type(), typedIn);
+        if (rewritten.isEmpty()) {
+            context.warn("Fix '{}' ({} -> {}) did not change the data of type '{}': its rule did not match: {}",
+                    this.name, this.from.getVersion(), this.to.getVersion(), type.getId(), rule);
+            return input;
+        }
+        final Typed<?> typedOut = rewritten.get();
 
         if (!(typedOut.value() instanceof Dynamic)) {
             throw new FixException(
@@ -294,5 +309,62 @@ public abstract class SchemaDataFix implements DataFix<Object> {
         @SuppressWarnings("unchecked") final Dynamic<Object> result = (Dynamic<Object>) typedOut.value();
 
         return result;
+    }
+
+    /**
+     * The type of the data that a fix hands to its rules.
+     *
+     * <p>It has the reference and the description of the type in the schema, so rules can be limited to that type. Its
+     * codec passes the data on as it is, and it has no children. The declaration in the schema can therefore neither
+     * reject nor change data that differs from it.</p>
+     */
+    private static final class RawDataType implements Type<Dynamic<?>> {
+
+        /**
+         * The type that the schema declares for the data.
+         */
+        private final Type<?> declared;
+
+        /**
+         * Creates a type for raw data.
+         *
+         * @param declared the type that the schema declares for the data, must not be {@code null}
+         */
+        private RawDataType(@NotNull final Type<?> declared) {
+            this.declared = Preconditions.checkNotNull(declared, "declared must not be null");
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return the reference of the declared type
+         */
+        @Override
+        @NotNull
+        public TypeReference reference() {
+            return this.declared.reference();
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return the codec that passes data on unchanged
+         */
+        @Override
+        @NotNull
+        public Codec<Dynamic<?>> codec() {
+            return Type.PASSTHROUGH.codec();
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return the description of the declared type
+         */
+        @Override
+        @NotNull
+        public String describe() {
+            return this.declared.describe();
+        }
     }
 }
