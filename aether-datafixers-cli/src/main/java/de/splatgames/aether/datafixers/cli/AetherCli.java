@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.cli;
 import de.splatgames.aether.datafixers.cli.command.InfoCommand;
 import de.splatgames.aether.datafixers.cli.command.MigrateCommand;
 import de.splatgames.aether.datafixers.cli.command.ValidateCommand;
+import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import org.jetbrains.annotations.NotNull;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -51,7 +52,7 @@ import java.util.concurrent.Callable;
  *
  * # Show info
  * aether-cli info --formats
- * aether-cli info --bootstrap com.example.MyBootstrap
+ * aether-cli info --bootstrap com.example.MyBootstrap --to 200
  * }</pre>
  *
  * @author Erik Pförtner
@@ -60,7 +61,14 @@ import java.util.concurrent.Callable;
 @Command(
         name = "aether-cli",
         mixinStandardHelpOptions = true,
-        version = "Aether Datafixers CLI 1.0.0",
+        versionProvider = CliVersionProvider.class,
+        exitCodeOnInvalidInput = 1,
+        exitCodeListHeading = "%nExit codes:%n",
+        exitCodeList = {
+                "0:Success",
+                "1:Any error, a wrong command line included",
+                "2:Only validate: no errors, but at least one file needs a migration"
+        },
         description = "Command-line data migration tool using Aether Datafixers.",
         subcommands = {
                 MigrateCommand.class,
@@ -86,8 +94,9 @@ public class AetherCli implements Callable<Integer> {
      * <h4>Exit Codes</h4>
      * <ul>
      *   <li>{@code 0} - Success (or help displayed)</li>
-     *   <li>{@code 1} - Error occurred during command execution</li>
-     *   <li>{@code 2} - Validation found files needing migration (validate command only)</li>
+     *   <li>{@code 1} - Any error: during the execution of a command, or in the command line itself,
+     *       such as an unknown or a missing option</li>
+     *   <li>{@code 2} - Only {@code validate}: no errors, but at least one file needs a migration</li>
      * </ul>
      *
      * <h4>Configuration</h4>

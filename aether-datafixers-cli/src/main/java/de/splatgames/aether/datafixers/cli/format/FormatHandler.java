@@ -141,4 +141,25 @@ public interface FormatHandler<T> {
     default String serializePretty(@NotNull final T data) {
         return serialize(data);
     }
+
+    /**
+     * Serializes migrated data that was read from the given source text.
+     *
+     * <p>The commands call this method. A handler overrides it if its data representation
+     * loses something that the source text still shows, such as the name of the root
+     * element in XML.</p>
+     *
+     * <p>Default implementation ignores the source and delegates to
+     * {@link #serializePretty(Object)} or {@link #serialize(Object)}.</p>
+     *
+     * @param data   the data to serialize
+     * @param source the text from which the data was parsed before the migration
+     * @param pretty whether to format the output for human readers
+     * @return the serialized string
+     * @since 1.0.0
+     */
+    @NotNull
+    default String serialize(@NotNull final T data, @NotNull final String source, final boolean pretty) {
+        return pretty ? serializePretty(data) : serialize(data);
+    }
 }

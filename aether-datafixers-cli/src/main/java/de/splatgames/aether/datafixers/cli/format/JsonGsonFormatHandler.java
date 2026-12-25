@@ -67,17 +67,21 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
     /**
      * Gson instance for compact JSON serialization.
      *
-     * <p>Uses default Gson configuration without pretty printing.</p>
+     * <p>Keeps fields with the value {@code null} and writes characters such as {@code <}
+     * as they are, because the data must come out as it went in.</p>
      */
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = new GsonBuilder()
+            .serializeNulls().disableHtmlEscaping().create();
 
     /**
      * Gson instance for pretty-printed JSON serialization.
      *
      * <p>Configured with {@link GsonBuilder#setPrettyPrinting()} to produce
-     * human-readable output with indentation.</p>
+     * human-readable output with indentation. Keeps {@code null} fields and characters
+     * like the compact form.</p>
      */
-    private static final Gson GSON_PRETTY = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON_PRETTY = new GsonBuilder()
+            .serializeNulls().disableHtmlEscaping().setPrettyPrinting().create();
 
     /**
      * {@inheritDoc}

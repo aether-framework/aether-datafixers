@@ -78,6 +78,13 @@ import java.util.stream.StreamSupport;
  *   <li>Specific XML formatting options are needed</li>
  * </ul>
  *
+ * <h2>Text Next to Attributes or Child Elements</h2>
+ * <p>{@link XmlMapper} reads an attribute as a field like a child element. If an element holds text
+ * as well, as in {@code <name lang="de">Al</name>}, the text gets the empty field name:
+ * {@code {"lang":"de","":"Al"}}. Such a tree cannot be written as XML again, because the empty name
+ * is no element name, and {@link XmlMapper} does not report this. Rename or remove the field with the
+ * empty name before you write the data.</p>
+ *
  * <h2>Usage Examples</h2>
  *
  * <h3>Basic Encoding/Decoding</h3>

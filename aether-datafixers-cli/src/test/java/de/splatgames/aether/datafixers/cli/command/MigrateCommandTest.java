@@ -26,6 +26,7 @@ import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.testkit.factory.MockSchemas;
 import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
@@ -241,7 +242,10 @@ class MigrateCommandTest {
                     "--backup=false");
 
             assertThat(exitCode).isEqualTo(0);
-            assertThat(Files.exists(file.resolveSibling("single.json.bak"))).isFalse();
+            try (var files = Files.list(file.getParent())) {
+                assertThat(files.map(p -> p.getFileName().toString()))
+                        .noneMatch(name -> name.startsWith("single.json.bak."));
+            }
         }
 
         @Test
@@ -696,6 +700,8 @@ class MigrateCommandTest {
             assertThat(output).contains("--to");
             assertThat(output).contains("--type");
             assertThat(output).contains("--bootstrap");
+            assertThat(output).contains(FormatRegistry.availableFormats());
+            assertThat(output).contains("--[no-]backup", "--[no-]pretty");
         }
     }
 

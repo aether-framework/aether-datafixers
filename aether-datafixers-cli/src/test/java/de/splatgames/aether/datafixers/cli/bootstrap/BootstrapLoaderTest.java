@@ -55,7 +55,8 @@ class BootstrapLoaderTest {
         void throwsForNonExistentClass() {
             assertThatThrownBy(() -> BootstrapLoader.load("com.nonexistent.Bootstrap"))
                     .isInstanceOf(BootstrapLoadException.class)
-                    .hasMessageContaining("Bootstrap class not found");
+                    .hasMessageContaining("Bootstrap class not found")
+                    .hasMessageContaining("java -cp <cli jar>:<your jar>");
         }
 
         @Test
