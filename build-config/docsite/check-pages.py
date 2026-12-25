@@ -1793,7 +1793,8 @@ def profile_and_variable_findings(root: Path, documents: list[Document]) -> list
         root_pom = ET.parse(root_pom_path).getroot()
         bom = ET.parse(bom_path).getroot()
         root_text = root_pom_path.read_text(encoding="utf-8")
-        project_version = (root_pom.findtext("m:version", namespaces=namespace) or "").split("-")[0]
+        pom_version = root_pom.findtext("m:version", namespaces=namespace) or ""
+        project_version = pom_version.split("-")[0]
         group = root_pom.findtext("m:groupId", namespaces=namespace) or ""
         bom_artifact = bom.findtext("m:artifactId", namespaces=namespace) or ""
         managed = {
@@ -1827,6 +1828,16 @@ def profile_and_variable_findings(root: Path, documents: list[Document]) -> list
         "maven": maven_match.group(1) if maven_match else "",
     }
     fixed_variables = {name: value for name, value in variables.items() if name != "api"}
+    # An update of a library changes only the pom, so between two releases an old library version is a warning.
+    libraries = ("gson", "jackson", "snakeyaml")
+    old = [name for name in libraries if name in fixed_variables and fixed_variables[name] != expected[name]]
+    if old:
+        found.append(Finding(
+            variables_path, 1, "variables",
+            "write the versions of the pom: " + ", ".join(f"{name} {expected[name]}" for name in old),
+            warning=pom_version.endswith("-SNAPSHOT"),
+        ))
+        fixed_variables.update({name: expected[name] for name in old})
     if fixed_variables != expected:
         found.append(Finding(variables_path, 1, "variables", f"variable values differ from current build facts: {fixed_variables!r}"))
     for name in ("core", "codec", "testkit", "schema-tools", "cli", "spring-starter"):
@@ -2297,7 +2308,7 @@ def self_test() -> int:
             profile_path.read_text(encoding="utf-8").replace("Splatgames.de Software and Contributors", "Wrong copyright"),
             encoding="utf-8",
         )
-        profile_findings = profile_and_variable_findings(miniature, [])
+        profile_findings = [item for item in profile_and_variable_findings(miniature, []) if not item.warning]
         if {item.rule for item in profile_findings} != {"profile"}:
             raise AssertionError(f"profile fixture produced {profile_findings}")
         profile_path.write_bytes((root / "docs/cfg/buildprofiles.xml").read_bytes())
@@ -2306,9 +2317,20 @@ def self_test() -> int:
         first_variable = variables_root.findall("var")[0]
         variables_root.append(ET.Element("var", dict(first_variable.attrib)))
         ET.ElementTree(variables_root).write(variables_path, encoding="utf-8", xml_declaration=True)
-        variable_findings = profile_and_variable_findings(miniature, [])
+        variable_findings = [item for item in profile_and_variable_findings(miniature, []) if not item.warning]
         if {item.rule for item in variable_findings} != {"variables"}:
             raise AssertionError(f"variables fixture produced {variable_findings}")
+        pom_path = miniature / "pom.xml"
+        pom = pom_path.read_text(encoding="utf-8")
+        for form, warning in (("1.0.0-SNAPSHOT", True), ("1.0.0", False)):
+            pom_path.write_text(
+                re.sub(r"<gson\.version>[^<]*", "<gson.version>0.0.1", pom).replace("-SNAPSHOT</version>", form[5:] + "</version>", 1),
+                encoding="utf-8",
+            )
+            variables_path.write_bytes((root / "docs/v.list").read_bytes())
+            library_findings = [item for item in profile_and_variable_findings(miniature, []) if "gson 0.0.1" in item.message]
+            if [item.warning for item in library_findings] != [warning]:
+                raise AssertionError(f"library version fixture for {form} produced {library_findings}")
     with tempfile.TemporaryDirectory(prefix="docsite-build-wrapper-selftest-") as temporary:
         temporary_root = Path(temporary)
         marker = temporary_root / "terminated"

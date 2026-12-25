@@ -10,9 +10,9 @@
     <var name="schema-tools" value="aether-datafixers-schema-tools"/>
     <var name="cli" value="aether-datafixers-cli"/>
     <var name="spring-starter" value="aether-datafixers-spring-boot-starter"/>
-    <var name="gson" value="2.13.2"/>
-    <var name="jackson" value="2.22.1"/>
-    <var name="snakeyaml" value="2.5"/>
+    <var name="gson" value="2.15.0"/>
+    <var name="jackson" value="2.22.2"/>
+    <var name="snakeyaml" value="2.7"/>
     <var name="java" value="17"/>
     <var name="maven" value="3.9.5"/>
     <var name="api" value="https://docs.splatgames.de/java/aether/datafixers"/>
