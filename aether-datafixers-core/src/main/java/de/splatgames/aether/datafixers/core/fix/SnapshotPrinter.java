@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Iterator;
 import java.util.List;
@@ -83,14 +84,14 @@ final class SnapshotPrinter {
      * Prints a value at a nesting level.
      *
      * @param ops   the operations for the format of the value, must not be {@code null}
-     * @param value the value to print, must not be {@code null}
+     * @param value the value to print; {@code null} is printed as {@code null}
      * @param depth the number of objects and lists around the value
      * @param limit the length after which nothing more is printed
      * @param out   receives the text, must not be {@code null}
      * @param <T>   the type of the underlying value
      */
     private static <T> void print(@NotNull final DynamicOps<T> ops,
-                                  final T value,
+                                  @Nullable final T value,
                                   final int depth,
                                   final int limit,
                                   @NotNull final StringBuilder out) {

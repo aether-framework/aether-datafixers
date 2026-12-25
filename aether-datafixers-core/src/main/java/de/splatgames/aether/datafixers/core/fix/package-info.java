@@ -83,7 +83,7 @@
  *             Rules.transformField(ops, "gameMode", this::gameModeToString));
  *     }
  *
- *     private Dynamic<JsonElement> gameModeToString(Dynamic<JsonElement> value) {
+ *     private Dynamic<?> gameModeToString(Dynamic<?> value) {
  *         int mode = value.asInt().result().orElse(0);
  *         return value.createString(switch (mode) {
  *             case 0 -> "survival";
