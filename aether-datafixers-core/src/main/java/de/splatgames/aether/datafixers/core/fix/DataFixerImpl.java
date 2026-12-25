@@ -277,7 +277,9 @@ public final class DataFixerImpl implements DataFixer {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
         Preconditions.checkNotNull(ctx, "ctx must not be null");
         final int maxLength = ctx.options().maxSnapshotLength();
-        String snapshot = dynamic.value().toString();
+        String snapshot = ctx.options().prettyPrintSnapshots()
+                ? SnapshotPrinter.print(dynamic, maxLength)
+                : dynamic.value().toString();
 
         if (maxLength > 0 && snapshot.length() > maxLength) {
             snapshot = snapshot.substring(0, maxLength) + "... (truncated)";
