@@ -476,8 +476,13 @@ public final class Typed<A> {
      *   <li><b>Optional Types:</b> The contained value if present</li>
      *   <li><b>Product Types:</b> First and second components</li>
      *   <li><b>Sum Types:</b> The left or right value (whichever is present)</li>
-     *   <li><b>Field Types:</b> The field value as a child</li>
+     *   <li><b>Field Types:</b> The whole field value as one child, also if it is a list, an optional or a pair</li>
+     *   <li><b>Optional Field Types:</b> The value of the field if present</li>
+     *   <li><b>Tagged Choice Types:</b> No children, because the value holds its content as a {@link Dynamic}</li>
      * </ul>
+     *
+     * <p>A type that only gives another type a different name, such as {@link Type#named(String, Type)}, has the
+     * children of that type.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -509,6 +514,18 @@ public final class Typed<A> {
         final List<Type<?>> childTypes = this.type.children();
         if (childTypes.isEmpty()) {
             return DataResult.success(List.of());
+        }
+
+        final Type<?> declaredType = this.type.declaredType();
+
+        // The content of a tagged choice is raw data and no value of one of the choice types
+        if (declaredType instanceof Type.TaggedChoiceType) {
+            return DataResult.success(List.of());
+        }
+
+        // The type decides for a field, because its value can be a list, an optional or a pair of its own
+        if (declaredType instanceof Type.FieldType<?>) {
+            return DataResult.success(List.of(new Typed<>((Type<Object>) childTypes.get(0), this.value)));
         }
 
         // Handle List type specially - each element is a child
@@ -567,7 +584,7 @@ public final class Typed<A> {
             }
         }
 
-        // For other composite types (field, named, etc.), the value itself corresponds to the child
+        // For other types with one child, the value itself corresponds to the child
         if (childTypes.size() == 1) {
             final Type<?> childType = childTypes.get(0);
             return DataResult.success(List.of(new Typed<>((Type<Object>) childType, this.value)));
@@ -631,6 +648,20 @@ public final class Typed<A> {
             return DataResult.error("Cannot apply children to primitive type: " + this.type.describe());
         }
 
+        final Type<?> declaredType = this.type.declaredType();
+
+        if (declaredType instanceof Type.TaggedChoiceType) {
+            return newChildren.isEmpty()
+                    ? DataResult.success(this)
+                    : DataResult.error("Tagged choice type expects no children, got: " + newChildren.size());
+        }
+
+        if (declaredType instanceof Type.FieldType<?>) {
+            return newChildren.size() == 1
+                    ? DataResult.success(new Typed<>(this.type, (A) newChildren.get(0).value()))
+                    : DataResult.error("Field type expects 1 child, got: " + newChildren.size());
+        }
+
         // Handle List type - reconstruct list from children
         if (this.value instanceof List<?>) {
             final List<Object> newList = new ArrayList<>();
@@ -672,7 +703,7 @@ public final class Typed<A> {
             return DataResult.success(new Typed<>(this.type, (A) newEither));
         }
 
-        // For other composite types (field, named, etc.), the child value becomes the new value
+        // For other types with one child, the child value becomes the new value
         if (childTypes.size() == 1 && newChildren.size() == 1) {
             return DataResult.success(new Typed<>(this.type, (A) newChildren.get(0).value()));
         }

@@ -173,6 +173,19 @@ final class SelfReferenceType<A> implements Type<A> {
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * @return the declared type of the recursive type, never {@code null}
+     * @throws IllegalStateException if the definition of the recursive type has not returned yet
+     */
+    @NotNull
+    @Override
+    public Type<?> declaredType() {
+        final Type<A> type = target();
+        return type == this ? this : type.declaredType();
+    }
+
+    /**
      * Returns the name of the recursive type.
      *
      * @return the name, never {@code null}
