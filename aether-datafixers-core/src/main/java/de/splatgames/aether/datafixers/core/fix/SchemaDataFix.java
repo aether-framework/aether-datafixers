@@ -31,6 +31,7 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
+import de.splatgames.aether.datafixers.api.rewrite.RuleWarnings;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
@@ -291,7 +292,9 @@ public abstract class SchemaDataFix implements DataFix<Object> {
 
         // The rules work on the raw data, so the declared type only names it
         final Typed<?> typedIn = new Typed<>(new RawDataType(logical), input);
-        final Optional<Typed<?>> rewritten = rule.rewrite(typedIn.type(), typedIn);
+        final TypeRewriteRule finalRule = rule;
+        final Optional<Typed<?>> rewritten =
+                RuleWarnings.callWith(context, () -> finalRule.rewrite(typedIn.type(), typedIn));
         if (rewritten.isEmpty()) {
             context.warn("Fix '{}' ({} -> {}) did not change the data of type '{}': its rule did not match: {}",
                     this.name, this.from.getVersion(), this.to.getVersion(), type.getId(), rule);

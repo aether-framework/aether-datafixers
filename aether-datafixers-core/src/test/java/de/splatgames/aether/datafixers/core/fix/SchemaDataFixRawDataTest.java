@@ -166,6 +166,62 @@ class SchemaDataFixRawDataTest {
         }
     }
 
+    @Nested
+    @DisplayName("Warnings of the rules")
+    class RuleMessages {
+
+        @Test
+        @DisplayName("stand once in the report if the data has the wrong shape")
+        void wrongShapeWarnsOnce() {
+            final Outcome outcome = migrate(schema(DSL.remainder()),
+                    Rules.groupFields(GsonOps.INSTANCE, "position", "x", "y"), "[1,2]");
+
+            assertThat(outcome.result()).isEqualTo("[1,2]");
+            assertThat(outcome.warnings()).singleElement().asString().contains("nothing was changed");
+        }
+
+        @Test
+        @DisplayName("stand beside the warnings of the fixer, in the order of their origin")
+        void besideTheWarningsOfTheFixer() {
+            final SimpleSchemaRegistry schemas = new SimpleSchemaRegistry();
+            schemas.register(schema(DSL.remainder()));
+            final DiagnosticContextImpl context = new DiagnosticContextImpl(DiagnosticOptions.defaults());
+
+            new DataFixerBuilder(new DataVersion(4))
+                    .addFix(PLAYER, new RuleFix("overwrite", 1, 2, schemas, RENAME))
+                    .addFix(PLAYER, new RuleFix("no match", 3, 4, schemas, Rules.ifType(Type.INT, RENAME)))
+                    .build()
+                    .update(PLAYER, new Dynamic<>(GsonOps.INSTANCE,
+                                    JsonParser.parseString("{\"playerName\":\"Ada\",\"name\":\"Bob\"}")),
+                            new DataVersion(1), new DataVersion(4), context);
+
+            assertThat(context.getReport().warnings()).satisfiesExactly(
+                    gap -> assertThat(gap).contains("from version 2 to version 3"),
+                    lost -> assertThat(lost).contains("'name' already had another value"),
+                    unmatched -> assertThat(unmatched).startsWith("Fix 'no match' (3 -> 4)"));
+            assertThat(context.warnLogs()).hasSize(3);
+        }
+    }
+
+    private static final class RuleFix extends SchemaDataFix {
+
+        private final TypeRewriteRule rule;
+
+        private RuleFix(final String name,
+                        final int from,
+                        final int to,
+                        final SimpleSchemaRegistry schemas,
+                        final TypeRewriteRule rule) {
+            super(name, new DataVersion(from), new DataVersion(to), schemas);
+            this.rule = rule;
+        }
+
+        @Override
+        protected @NotNull TypeRewriteRule makeRule(@NotNull final Schema in, @NotNull final Schema out) {
+            return this.rule;
+        }
+    }
+
     private record Outcome(String result, List<String> warnings, int matchedRules) {
     }
 
@@ -174,12 +230,7 @@ class SchemaDataFixRawDataTest {
         schemas.register(schema);
         final DiagnosticContextImpl context = new DiagnosticContextImpl(DiagnosticOptions.defaults());
         final Dynamic<JsonElement> result = new DataFixerBuilder(new DataVersion(2))
-                .addFix(PLAYER, new SchemaDataFix("rename", new DataVersion(1), new DataVersion(2), schemas) {
-                    @Override
-                    protected @NotNull TypeRewriteRule makeRule(@NotNull final Schema in, @NotNull final Schema out) {
-                        return rule;
-                    }
-                }).build()
+                .addFix(PLAYER, new RuleFix("rename", 1, 2, schemas, rule)).build()
                 .update(PLAYER, new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(json)),
                         new DataVersion(1), new DataVersion(2), context);
         return new Outcome(result.value().toString(), context.getReport().warnings(),
