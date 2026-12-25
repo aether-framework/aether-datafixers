@@ -97,6 +97,7 @@ public final class RuleWarnings {
      * @return the result of the action
      * @throws NullPointerException if {@code context} or {@code action} is {@code null}
      */
+    @NotNull
     public static <R> R callWith(@NotNull final DataFixerContext context,
                                  @NotNull final Supplier<R> action) {
         Preconditions.checkNotNull(context, "context must not be null");

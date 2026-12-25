@@ -599,6 +599,7 @@
                             <fork>true</fork>
                             <compilerArgs>
                                 <arg>-XDcompilePolicy=simple</arg>
+                                <arg>-XDaddTypeAnnotationsToSymbol=true</arg>
                                 <arg>--should-stop=ifError=FLOW</arg>
                                 <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:NullAway:ERROR -XepOpt:NullAway:AnnotatedPackages=de.splatgames.aether.datafixers</arg>
                                 <!-- Required JVM exports for ErrorProne on JDK 17+ -->
@@ -666,6 +667,7 @@
                             <fork>true</fork>
                             <compilerArgs>
                                 <arg>-XDcompilePolicy=simple</arg>
+                                <arg>-XDaddTypeAnnotationsToSymbol=true</arg>
                                 <arg>--should-stop=ifError=FLOW</arg>
                                 <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:RequireThisPrefix:ERROR -Xep:RequireParameterNullness:ERROR -Xep:RequireFinalParameter:ERROR -Xep:RequireMethodReturnNullness:ERROR -Xep:RequireJavadocPresent:WARN -Xep:RequireJavadocComplete:ERROR -XepOpt:AetherStyleGuard:NotNull=org.jetbrains.annotations.NotNull -XepOpt:AetherStyleGuard:Nullable=org.jetbrains.annotations.Nullable -XepExcludedPaths:.*/target/generated-sources/.* ${styleguard.extra.args}</arg>
                                 <!-- Required JVM exports for ErrorProne on JDK 17+ -->
