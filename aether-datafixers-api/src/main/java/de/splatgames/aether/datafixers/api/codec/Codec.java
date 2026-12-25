@@ -765,6 +765,10 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * When encoding {@code Optional.empty()}, the field is omitted entirely: a field of that name that the target map
      * already contains is removed.</p>
      *
+     * <p>Only a field that is missing counts as absent. A field with a value that this codec cannot decode is an error,
+     * a null value included. The {@link MapCodec#codec() codec} of the field returns an error for data that is not an
+     * object.</p>
+     *
      * <pre>{@code
      * MapCodec<Optional<String>> optionalNickname = Codecs.STRING.optionalFieldOf("nickname");
      * }</pre>

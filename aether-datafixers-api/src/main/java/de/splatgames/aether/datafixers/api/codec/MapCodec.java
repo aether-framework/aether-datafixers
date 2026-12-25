@@ -337,7 +337,8 @@ public interface MapCodec<A> {
      *       {@link DynamicOps#empty()}, encodes this field into an empty map. Any other prefix is an error, because
      *       its value would be lost</li>
      *   <li><b>Decoding:</b> Decodes from the input and pairs the result with
-     *       the original input (unconsumed)</li>
+     *       the original input (unconsumed). An input that is not a map, {@link DynamicOps#empty()} included, is an
+     *       error, also if all fields are optional</li>
      * </ul>
      *
      * <h4>Usage Example</h4>
@@ -396,6 +397,9 @@ public interface MapCodec<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
+                if (!ops.isMap(input)) {
+                    return DataResult.error("Expected an object, but found: " + input);
+                }
                 return self.decode(ops, input).map(a -> Pair.of(a, input));
             }
         };

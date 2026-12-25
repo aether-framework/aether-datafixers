@@ -141,6 +141,9 @@ public final class RecordCodecBuilder {
      * function receives an {@link Instance} which provides {@code group()} methods to collect fields, and returns a
      * {@link MapCodec} that is automatically converted to a regular {@link Codec}.</p>
      *
+     * <p>Decoding data that is not an object returns an error, also if all fields are optional. An empty object is
+     * valid if all fields are optional.</p>
+     *
      * <p><b>Example</b></p>
      * <pre>{@code
      * record Person(String name, int age) {}
