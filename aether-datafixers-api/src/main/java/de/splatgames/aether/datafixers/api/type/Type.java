@@ -822,8 +822,12 @@ public interface Type<A> {
      * "oneOf" patterns in serialized data.</p>
      *
      * <p>When reading, the codec first extracts the tag field value, looks up the
-     * corresponding type from the choices map, and then parses the rest of the data using that type. When writing, the
-     * tag value is included alongside the serialized content.</p>
+     * corresponding type from the choices map, and returns the tag together with the whole object, tag field included. An
+     * unknown tag is an error. The content is not checked against the type of the choice: a field with a wrong type is
+     * passed on as it is.</p>
+     *
+     * <p>When writing, the first element of the pair decides about the variant: it replaces the tag that the data may
+     * contain. All other fields are written unchanged.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -1327,8 +1331,8 @@ public interface Type<A> {
      * A discriminated union type where a tag field determines the variant's structure.
      *
      * <p>{@code TaggedChoiceType} implements polymorphic serialization by using a
-     * discriminator field to identify which variant the data represents. The tag value is looked up in a choices map to
-     * determine the type to use for parsing the remaining data.</p>
+     * discriminator field to identify which variant the data represents. The tag value is looked up in a choices map. The
+     * data itself is passed on as a {@link Dynamic} and is not checked against the type of the variant.</p>
      *
      * <h2>Serialization Format</h2>
      * <p>The serialized form includes the tag field alongside the variant's data:</p>
@@ -1428,8 +1432,8 @@ public interface Type<A> {
         /**
          * {@inheritDoc}
          *
-         * <p>The codec reads the tag field to determine the variant, then parses
-         * the remaining data accordingly. When encoding, it includes the tag field alongside the variant's data.</p>
+         * <p>The codec reads the tag field to determine the variant and returns the whole object without checking it
+         * against the type of the variant. When encoding, it writes the tag of the pair into the variant's data.</p>
          *
          * @return the codec for this tagged choice type, never {@code null}
          */
@@ -1469,16 +1473,18 @@ public interface Type<A> {
                         return DataResult.error("Unknown tag: " + tag);
                     }
 
-                    // Create the output map with the tag and the value
-                    T result = ops.createMap(Stream.of(
-                            Pair.of(ops.createString(tagField), ops.createString(tag))
-                    ));
-
-                    // Merge the value's fields into the result
-                    final T convertedValue = value.convert(ops).value();
-                    result = ops.mergeToMap(result, convertedValue).result().orElse(result);
-
-                    return DataResult.success(result);
+                    // The tag of the pair decides: the value may contain the tag it was read with
+                    return Type.mergeBelow(ops, value.convert(ops).value(), prefix).flatMap(fields -> {
+                        if (!ops.isMap(fields) && !fields.equals(ops.empty())) {
+                            return DataResult.error("Value of tag '" + tag + "' is not an object: " + fields);
+                        }
+                        final T name = ops.createString(tagField);
+                        if (ops.has(fields, tagField)) {
+                            return ops.mergeToMap(fields, name, ops.createString(tag));
+                        }
+                        final T tagOnly = ops.createMap(Stream.of(Pair.of(name, ops.createString(tag))));
+                        return ops.isMap(fields) ? ops.mergeToMap(tagOnly, fields) : DataResult.success(tagOnly);
+                    });
                 }
 
                 /**
@@ -1511,12 +1517,12 @@ public interface Type<A> {
                         return DataResult.error("Unknown tag value: " + tag);
                     }
 
-                    // Create a Dynamic from the input (excluding the tag field)
+                    // Create a Dynamic from the input (including the tag field)
                     final Dynamic<T> dynamic = new Dynamic<>(ops, input);
 
                     return DataResult.success(Pair.of(
                             Pair.of(tag, dynamic),
-                            ops.empty()
+                            input
                     ));
                 }
             };

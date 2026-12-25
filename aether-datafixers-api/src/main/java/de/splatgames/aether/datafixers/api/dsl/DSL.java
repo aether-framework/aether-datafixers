@@ -787,8 +787,8 @@ public final class DSL {
      * in serialized data.</p>
      *
      * <p>When reading, the codec extracts the tag field value, looks up the
-     * corresponding type from the choices map, and parses the data using that type. When writing, the tag value is
-     * included alongside the serialized content.</p>
+     * corresponding type from the choices map, and returns the tag together with the whole object. The content is not
+     * checked against the type of the choice. When writing, the tag of the pair replaces the tag in the data.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
