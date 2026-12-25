@@ -71,7 +71,7 @@ import org.springframework.context.annotation.Configuration;
  *         this.migrationService = migrationService;
  *     }
  *
- *     public TaggedDynamic<?> migrateGameSave(TaggedDynamic<?> savedData, int savedVersion) {
+ *     public TaggedDynamic migrateGameSave(TaggedDynamic savedData, int savedVersion) {
  *         MigrationResult result = migrationService
  *             .migrate(savedData)
  *             .from(savedVersion)
@@ -81,15 +81,15 @@ import org.springframework.context.annotation.Configuration;
  *         if (result.isSuccess()) {
  *             return result.getData();
  *         } else {
- *             throw new MigrationException("Failed to migrate", result.getError().orElse(null));
+ *             throw new IllegalStateException("Failed to migrate", result.getError().orElse(null));
  *         }
  *     }
  * }
  * }</pre>
  *
  * <h2>Metrics Integration</h2>
- * <p>When {@link MigrationMetrics} is available (typically when Micrometer is on the classpath
- * and actuator is configured), the service automatically records:</p>
+ * <p>When {@link MigrationMetrics} is available (actuator is on the classpath and a
+ * {@code MeterRegistry} bean exists), the service automatically records:</p>
  * <ul>
  *   <li>Success/failure counters per domain</li>
  *   <li>Migration duration timings</li>
@@ -148,8 +148,8 @@ public class MigrationServiceAutoConfiguration {
      * allowing users to provide custom implementations.</p>
      *
      * @param registry the DataFixer registry for domain resolution
-     * @param metrics  the migration metrics recorder, may be {@code null} if metrics
-     *                 are disabled or Micrometer is not available
+     * @param metrics  the migration metrics recorder, may be {@code null} if actuator or a
+     *                 {@code MeterRegistry} bean is missing
      * @return a new DefaultMigrationService instance
      */
     @Bean
