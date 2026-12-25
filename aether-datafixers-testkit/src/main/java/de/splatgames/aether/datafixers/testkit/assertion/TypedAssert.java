@@ -45,7 +45,7 @@ import java.util.function.Consumer;
  * <pre>{@code
  * assertThat(typed)
  *     .hasType(expectedType)
- *     .hasTypeReference(TypeReference.of("player"));
+ *     .hasTypeReference(new TypeReference("player"));
  * }</pre>
  *
  * <h2>Value Assertions</h2>
