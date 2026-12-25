@@ -28,6 +28,9 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
+import java.util.regex.Pattern;
+
 /**
  * Utility class for extracting data version numbers from Dynamic values.
  *
@@ -53,13 +56,17 @@ import org.jetbrains.annotations.NotNull;
  * // version.getVersion() == 200
  * }</pre>
  *
+ * <p>The version may also be a string of digits, such as {@code "100"}, because formats
+ * like XML know no numbers.</p>
+ *
  * <h2>Error Handling</h2>
  * <p>The extractor throws {@link IllegalArgumentException} for:</p>
  * <ul>
  *   <li>Empty field paths</li>
  *   <li>Invalid field path syntax (leading/trailing dots, consecutive dots)</li>
  *   <li>Missing fields in the data structure</li>
- *   <li>Non-integer values in the version field</li>
+ *   <li>Values in the version field that are not a whole number in the range of an
+ *       {@code int}, such as {@code 100.9} or {@code 5000000000}</li>
  * </ul>
  *
  * <h2>Thread Safety</h2>
@@ -71,6 +78,11 @@ import org.jetbrains.annotations.NotNull;
  * @since 0.3.0
  */
 public final class VersionExtractor {
+
+    /**
+     * A version that is stored as text. A sign, spaces, and a decimal point are not accepted.
+     */
+    private static final Pattern DIGITS = Pattern.compile("[0-9]+");
 
     /**
      * Private constructor to prevent instantiation.
@@ -93,7 +105,8 @@ public final class VersionExtractor {
      *   <li>Validates the field path syntax</li>
      *   <li>Wraps the raw data in a {@link Dynamic}</li>
      *   <li>Splits the field path by dots and traverses each segment</li>
-     *   <li>Extracts the final value as an integer</li>
+     *   <li>Converts the final value, a number or a string of digits, to an integer
+     *       without rounding or narrowing it</li>
      *   <li>Wraps the integer in a {@link DataVersion}</li>
      * </ol>
      *
@@ -135,12 +148,60 @@ public final class VersionExtractor {
             throw new IllegalArgumentException("Field path cannot be empty");
         }
         final Dynamic<T> finalDynamic = getDynamic(data, ops, fieldPath);
-        return finalDynamic.asInt()
-                .result()
-                .map(DataVersion::new)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Version field is not a valid integer: " + fieldPath
-                                + " (value: " + finalDynamic.value() + ")"));
+        try {
+            return new DataVersion(toInt(finalDynamic));
+        } catch (final ArithmeticException | NumberFormatException e) {
+            throw new IllegalArgumentException(
+                    "Version field is not a valid integer: " + fieldPath
+                            + " (value: " + finalDynamic.value() + ")", e);
+        }
+    }
+
+    /**
+     * Tells whether the version field holds a string and not a number.
+     *
+     * @param <T>       the underlying data representation type
+     * @param data      the data that holds the version, must not be {@code null}
+     * @param ops       the {@link DynamicOps} implementation for the data format,
+     *                  must not be {@code null}
+     * @param fieldPath the dot-separated field path to the version field,
+     *                  must not be {@code null}
+     * @return {@code true} if the version is stored as a string
+     * @throws IllegalArgumentException if the field path is invalid or the field is not found
+     * @since 1.0.0
+     */
+    public static <T> boolean isString(@NotNull final T data,
+                                       @NotNull final DynamicOps<T> ops,
+                                       @NotNull final String fieldPath) {
+        Preconditions.checkNotNull(data, "data must not be null");
+        Preconditions.checkNotNull(ops, "ops must not be null");
+        Preconditions.checkNotNull(fieldPath, "fieldPath must not be null");
+
+        return getDynamic(data, ops, fieldPath).isString();
+    }
+
+    /**
+     * Converts the value of the version field without a loss.
+     *
+     * @param value the value of the version field, must not be {@code null}
+     * @return the value as an integer
+     * @throws ArithmeticException   if the value is a number with a fraction or outside
+     *                               the range of an {@code int}
+     * @throws NumberFormatException if the value is neither a finite number nor a string
+     *                               of digits
+     */
+    private static int toInt(@NotNull final Dynamic<?> value) {
+        if (value.isString()) {
+            final String text = value.asString().result().orElse("");
+            if (!DIGITS.matcher(text).matches()) {
+                throw new NumberFormatException("Not a string of digits");
+            }
+            return Integer.parseInt(text);
+        }
+        final Number number = value.asNumber().result()
+                .orElseThrow(() -> new NumberFormatException("Not a number"));
+        // Through the text, because intValue() narrows and doubleValue() rounds
+        return new BigDecimal(number.toString()).intValueExact();
     }
 
     /**
