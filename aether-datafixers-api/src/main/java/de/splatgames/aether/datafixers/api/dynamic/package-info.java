@@ -38,7 +38,7 @@
  *   <li>{@link de.splatgames.aether.datafixers.api.dynamic.DynamicOps} —
  *       Operations interface that defines how to read, write, and transform
  *       values in a specific format. Implementations ship in the
- *       {@code aether-datafixers-codec} module for Gson and Jackson.</li>
+ *       {@code aether-datafixers-codec} module for JSON, YAML, TOML and XML.</li>
  *   <li>{@link de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic} —
  *       A {@code Dynamic} annotated with a
  *       {@link de.splatgames.aether.datafixers.api.TypeReference} indicating
@@ -46,7 +46,7 @@
  * </ul>
  *
  * <h2>The Dynamic Pattern</h2>
- * <p>{@code Dynamic} values are immutable. Every accessor returns a
+ * <p>{@code Dynamic} values are immutable. Every {@code as} method returns a
  * {@link de.splatgames.aether.datafixers.api.result.DataResult} (never a bare
  * {@code Optional}), and every mutator returns a new {@code Dynamic} sharing
  * the same {@code DynamicOps}. {@code set} requires the new value to be
@@ -56,26 +56,33 @@
  * Dynamic<JsonElement> json = new Dynamic<>(GsonOps.INSTANCE, jsonElement);
  *
  * // Read fields without knowing the format
- * String  name  = json.get("name").asString().result().orElse("unknown");
- * int     level = json.get("level").asInt().result().orElse(0);
+ * String  name  = json.getOrEmpty("name").asString().result().orElse("unknown");
+ * int     level = json.getOrEmpty("level").asInt().result().orElse(0);
  *
  * // Mutate fields (returns a new Dynamic)
  * Dynamic<JsonElement> bumped = json.set("level", json.createInt(level + 1));
  *
  * // The same API works against any backing format
- * Dynamic<JsonNode> jackson = new Dynamic<>(JacksonOps.INSTANCE, jsonNode);
- * String name2 = jackson.get("name").asString().result().orElse("unknown");
+ * Dynamic<JsonNode> jackson = new Dynamic<>(JacksonJsonOps.INSTANCE, jsonNode);
+ * String name2 = jackson.getOrEmpty("name").asString().result().orElse("unknown");
  * }</pre>
  *
  * <h2>DynamicOps Implementations</h2>
  * <p>The {@link de.splatgames.aether.datafixers.api.dynamic.DynamicOps}
  * interface must be implemented once per serialization format. The
- * {@code aether-datafixers-codec} module provides:</p>
+ * {@code aether-datafixers-codec} module provides, below {@code de.splatgames.aether.datafixers}:</p>
  * <ul>
- *   <li>{@code de.splatgames.aether.datafixers.codec.gson.GsonOps} — Gson
- *       {@code JsonElement}.</li>
- *   <li>{@code de.splatgames.aether.datafixers.codec.jackson.JacksonOps} —
- *       Jackson {@code JsonNode}.</li>
+ *   <li>{@code codec.json.gson.GsonOps} — JSON as Gson {@code JsonElement}.</li>
+ *   <li>{@code codec.json.jackson.JacksonJsonOps} — JSON as Jackson
+ *       {@code JsonNode}.</li>
+ *   <li>{@code codec.yaml.snakeyaml.SnakeYamlOps} — YAML as the Java objects
+ *       of SnakeYAML.</li>
+ *   <li>{@code codec.yaml.jackson.JacksonYamlOps} — YAML as Jackson
+ *       {@code JsonNode}.</li>
+ *   <li>{@code codec.toml.jackson.JacksonTomlOps} — TOML as Jackson
+ *       {@code JsonNode}.</li>
+ *   <li>{@code codec.xml.jackson.JacksonXmlOps} — XML as Jackson
+ *       {@code JsonNode}.</li>
  * </ul>
  * <p>Additional format adapters can be written by implementing
  * {@code DynamicOps} directly.</p>
@@ -90,7 +97,7 @@
  *     &#x2193;
  *   DataFixer.update() applies fixes
  *     &#x2193;
- *   dynamic.getValue() + format serializer
+ *   dynamic.value() + format serializer
  *     &#x2193;
  * Output bytes / string
  * </pre>

@@ -34,7 +34,7 @@
  *   <li><strong>Jackson Tree Model:</strong> Works with {@link com.fasterxml.jackson.databind.JsonNode},
  *       enabling seamless integration with other Jackson-based code</li>
  *   <li><strong>Singleton Pattern:</strong> Use {@link de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps#INSTANCE}
- *       for standard operations with a default {@link com.fasterxml.jackson.dataformat.toml.TomlMapper}</li>
+ *       for standard operations with a {@link com.fasterxml.jackson.dataformat.toml.TomlMapper} for exact round trips</li>
  *   <li><strong>Custom TomlMapper:</strong> Create instances with custom configurations using
  *       {@link de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps#JacksonTomlOps(TomlMapper)}</li>
  *   <li><strong>Format Compatibility:</strong> Since TOML uses {@link com.fasterxml.jackson.databind.JsonNode},
@@ -53,15 +53,15 @@
  *     """;
  *
  * // Parse TOML string using TomlMapper
- * TomlMapper mapper = new TomlMapper();
+ * TomlMapper mapper = JacksonTomlOps.INSTANCE.mapper();
  * JsonNode data = mapper.readTree(tomlContent);
  *
  * // Create a Dynamic wrapper for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonTomlOps.INSTANCE, data);
  *
  * // Access nested values
- * Optional<String> name = dynamic.get("player").get("name").asString().result();
- * Optional<Integer> score = dynamic.get("player").get("score").asNumber().result().map(Number::intValue);
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
+ * Optional<Integer> score = dynamic.getOrEmpty("player").getOrEmpty("score").asNumber().result().map(Number::intValue);
  *
  * // Use with codecs for type-safe deserialization
  * DataResult<GameConfig> result = GameConfig.CODEC.parse(dynamic);
@@ -84,17 +84,17 @@
  * TomlMapper mapper = ops.mapper();
  * String tomlString = mapper.writeValueAsString(config);
  * // Output:
- * // [database]
- * // host = "localhost"
- * // port = 5432
- * // enabled = true
+ * // database.host = 'localhost'
+ * // database.port = 5432
+ * // database.enabled = true
  * }</pre>
  *
  * <h3>Custom TomlMapper Configuration</h3>
  * <pre>{@code
  * // Create a custom TomlMapper with specific settings
  * TomlMapper customMapper = TomlMapper.builder()
- *     .configure(TomlWriteFeature.FAIL_ON_NULL_WRITE, true)
+ *     .enable(TomlWriteFeature.FAIL_ON_NULL_WRITE)
+ *     .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
  *     .build();
  *
  * // Create JacksonTomlOps with custom mapper
@@ -119,7 +119,7 @@
  * <h2>TOML-Specific Constraints</h2>
  * <ul>
  *   <li><strong>Root Must Be Table:</strong> The root element must be an {@link com.fasterxml.jackson.databind.node.ObjectNode}</li>
- *   <li><strong>No Null Support:</strong> TOML does not support null values; attempting to serialize null will fail</li>
+ *   <li><strong>No Null Support:</strong> TOML has no null; a field with null is left out, and null in a list is an error</li>
  *   <li><strong>String Keys Only:</strong> All map keys must be strings</li>
  * </ul>
  *

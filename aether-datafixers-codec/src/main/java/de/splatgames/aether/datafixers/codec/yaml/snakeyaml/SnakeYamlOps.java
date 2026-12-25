@@ -26,13 +26,23 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -65,16 +75,16 @@ import java.util.stream.Stream;
  * <pre>{@code
  * // Parse YAML using SnakeYAML
  * Yaml yaml = new Yaml();
- * Object data = yaml.load(yamlString);
+ * Object data = SnakeYamlOps.wrap(yaml.load(yamlString)); // null values and keys that are no strings
  *
- * // Wrap the parsed data for manipulation
+ * // Create a Dynamic for manipulation
  * Dynamic<Object> dynamic = new Dynamic<>(SnakeYamlOps.INSTANCE, data);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<Object> updated = dynamic.set("version", SnakeYamlOps.INSTANCE.createInt(2));
+ * Dynamic<Object> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Encoding and Decoding with Codecs</h3>
@@ -83,12 +93,12 @@ import java.util.stream.Stream;
  * DataResult<Object> encoded = playerCodec.encodeStart(SnakeYamlOps.INSTANCE, player);
  *
  * // Decode YAML data to a typed value
- * DataResult<Player> decoded = playerCodec.decode(SnakeYamlOps.INSTANCE, yamlData);
+ * DataResult<Player> decoded = playerCodec.parse(SnakeYamlOps.INSTANCE, yamlData);
  *
  * // Serialize to YAML string
  * encoded.result().ifPresent(data -> {
  *     Yaml yaml = new Yaml();
- *     String yamlString = yaml.dump(data);
+ *     String yamlString = yaml.dump(SnakeYamlOps.unwrap(data));
  * });
  * }</pre>
  *
@@ -98,7 +108,7 @@ import java.util.stream.Stream;
  * Object yamlData = SnakeYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, jsonElement);
  *
  * // Convert from SnakeYAML to Jackson JSON
- * JsonNode jacksonNode = JacksonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
+ * JsonNode jacksonNode = JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
  *
  * // Round-trip: YAML -> JSON -> YAML
  * JsonElement json = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
@@ -127,8 +137,8 @@ import java.util.stream.Stream;
  * <p>Working with SnakeYAML's native types requires awareness of several characteristics:</p>
  * <ul>
  *   <li><strong>Mutable Collections:</strong> SnakeYAML produces mutable {@link ArrayList} and
- *       {@link LinkedHashMap} instances. This implementation creates defensive copies to ensure
- *       immutability guarantees.</li>
+ *       {@link LinkedHashMap} instances. This implementation copies the level it changes and
+ *       the value it inserts.</li>
  *   <li><strong>Null Representation:</strong> YAML's {@code null} and {@code ~} values are
  *       represented by the {@link #NULL} sentinel object. Use {@link #wrap(Object)} after parsing
  *       YAML with SnakeYAML to convert Java {@code null} to the sentinel, and {@link #unwrap(Object)}
@@ -136,26 +146,31 @@ import java.util.stream.Stream;
  *   <li><strong>Number Types:</strong> SnakeYAML preserves the specific numeric type from the
  *       YAML source (e.g., integers vs. floats), which is maintained in this implementation.</li>
  *   <li><strong>Key Types:</strong> While YAML supports complex keys, this implementation
- *       normalizes all map keys to {@link String} via {@link Object#toString()}.</li>
+ *       works with {@link String} keys. {@link #wrap(Object)} and every operation that returns a
+ *       changed map convert other keys, such as the number in {@code 1: one}.</li>
+ *   <li><strong>Dates, Binary Values and Sets:</strong> SnakeYAML creates {@link Date}, {@code byte[]}
+ *       and {@link Set} for them. They stay as they are in YAML data, can be read as ISO 8601 text,
+ *       Base64 text and list, and become that in another format.</li>
  *   <li><strong>Insertion Order:</strong> {@link LinkedHashMap} is used to preserve the order
  *       of fields as they appear in the original YAML document.</li>
  * </ul>
  *
  * <h2>Immutability Contract</h2>
- * <p>All modification operations in this class preserve immutability of input data through
- * deep copying:</p>
+ * <p>No operation changes the data it receives:</p>
  * <ul>
- *   <li>{@link #set(Object, String, Object)} creates a deep copy of the map before modification</li>
- *   <li>{@link #remove(Object, String)} creates a deep copy of the map before removal</li>
- *   <li>{@link #mergeToMap(Object, Object, Object)} creates a deep copy of the target map and
- *       the value being added</li>
- *   <li>{@link #mergeToMap(Object, Object)} creates a deep copy of both maps during merge</li>
- *   <li>{@link #mergeToList(Object, Object)} creates a deep copy of the list and the value</li>
+ *   <li>{@link #set(Object, String, Object)} and {@link #mergeToMap(Object, Object, Object)} copy the
+ *       outer level of the map and make a deep copy of the new value</li>
+ *   <li>{@link #mergeToMap(Object, Object)} copies the outer level of the first map and makes deep
+ *       copies of the values of the second one</li>
+ *   <li>{@link #mergeToList(Object, Object)} copies the outer level of the list and makes a deep copy
+ *       of the value</li>
+ *   <li>{@link #remove(Object, String)} copies the outer level of the map</li>
+ *   <li>{@link #createMap(Stream)} and {@link #createList(Stream)} copy nothing: their result holds the
+ *       given objects</li>
  * </ul>
- * <p>Deep copying is essential because SnakeYAML's native types ({@link ArrayList},
- * {@link LinkedHashMap}) are mutable. Without deep copying, modifications would affect the
- * original data structures. The {@link #deepCopy(Object)} helper method recursively copies
- * all nested collections while leaving immutable primitives unchanged.</p>
+ * <p>The values that were already in a map or list are therefore the same objects in the result.
+ * SnakeYAML's native types ({@link ArrayList}, {@link LinkedHashMap}) can be changed, so treat both as
+ * read-only, or make an independent copy with {@link #wrap(Object)} first.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -173,7 +188,6 @@ import java.util.stream.Stream;
  *   <li>The singleton instance can be safely shared across threads</li>
  *   <li>All operations are stateless and side-effect free</li>
  *   <li>No internal mutable state exists</li>
- *   <li>Deep copying prevents shared mutable state between threads</li>
  * </ul>
  * <p>However, the data structures produced by this class ({@link ArrayList},
  * {@link LinkedHashMap}) are not thread-safe themselves. Callers must ensure proper
@@ -181,9 +195,8 @@ import java.util.stream.Stream;
  *
  * <h2>Performance Considerations</h2>
  * <ul>
- *   <li><strong>Deep Copy Overhead:</strong> Deep copy operations have O(n) time and space
- *       complexity where n is the total number of elements in the structure. For large
- *       data structures, consider batching modifications.</li>
+ *   <li><strong>Copy Overhead:</strong> Every change copies the outer level of the map or list and
+ *       the whole inserted value. For large data structures, consider batching modifications.</li>
  *   <li><strong>No Node Wrapper:</strong> Unlike Gson/Jackson, SnakeYAML's native types
  *       have no wrapper overhead, resulting in slightly better memory efficiency for
  *       large datasets.</li>
@@ -224,7 +237,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * // With SnakeYAML parser
      * Yaml yaml = new Yaml();
-     * Object parsed = yaml.load(inputStream);
+     * Object parsed = SnakeYamlOps.wrap(yaml.load(inputStream));
      * Dynamic<Object> wrapped = new Dynamic<>(SnakeYamlOps.INSTANCE, parsed);
      * }</pre>
      */
@@ -264,6 +277,16 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @see #unwrap(Object)
      */
     public static final Object NULL = YamlNull.INSTANCE;
+
+    /**
+     * The length of a day in milliseconds.
+     */
+    private static final long MILLIS_PER_DAY = 86_400_000L;
+
+    /**
+     * The length of a second in milliseconds.
+     */
+    private static final long MILLIS_PER_SECOND = 1_000L;
 
     /**
      * Private constructor to enforce singleton pattern.
@@ -327,6 +350,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * native representation, lists are stored as {@link List} instances (typically
      * {@link ArrayList}).</p>
      *
+     * <p>A {@link Set}, which SnakeYAML creates for {@code !!set}, counts as a list of its elements.</p>
+     *
      * @param value the value to check; must not be {@code null}
      * @return {@code true} if the value is a {@link List} instance, {@code false} otherwise
      *         (including for {@link Map}, primitives, and {@code null})
@@ -334,7 +359,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public boolean isList(@NotNull final Object value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value instanceof List;
+        return value instanceof List || value instanceof Set;
     }
 
     /**
@@ -343,6 +368,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p>Determines whether the given value represents a string. In SnakeYAML's native
      * representation, strings are stored as standard Java {@link String} instances.</p>
      *
+     * <p>A {@link Date} and a {@code byte[]}, which SnakeYAML creates for a date without quotes and
+     * for {@code !!binary}, count as strings, because {@link #getStringValue(Object)} can read them
+     * as text.</p>
+     *
      * @param value the value to check; must not be {@code null}
      * @return {@code true} if the value is a {@link String} instance, {@code false} otherwise
      *         (including for numeric and boolean values)
@@ -350,7 +379,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public boolean isString(@NotNull final Object value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value instanceof String;
+        return value instanceof String || value instanceof Date || value instanceof byte[];
     }
 
     /**
@@ -536,10 +565,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     /**
      * {@inheritDoc}
      *
-     * <p>Creates a numeric value for the SnakeYAML format from any {@link Number} subclass.
-     * The number is stored directly, preserving its exact type. This is the most flexible
-     * numeric creation method and maintains type fidelity for {@link java.math.BigInteger},
-     * {@link java.math.BigDecimal}, and other Number subclasses.</p>
+     * <p>Creates a numeric value for the SnakeYAML format from any {@link Number} subclass. The
+     * standard classes of Java, {@link java.math.BigInteger} and {@link java.math.BigDecimal}
+     * included, are stored directly. A number of any other class, such as the one that Gson uses for
+     * parsed JSON, becomes the standard class that keeps its value, because SnakeYAML writes a
+     * {@code !!float} tag for a class it does not know.</p>
      *
      * @param value the number value to create; must not be {@code null}
      * @return the number value; never {@code null}
@@ -548,7 +578,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public Object createNumeric(@NotNull final Number value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value;
+        return Conversions.standardNumber(value);
     }
 
     /**
@@ -559,12 +589,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
-     *   <li>Input is a {@link String} instance</li>
+     *   <li>Input is a {@link String}, {@link Date} or {@code byte[]} instance</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
      * <ul>
      *   <li>Input is not a {@link String} (e.g., Map, List, Number, Boolean, null)</li>
+     * </ul>
+     *
+     * <p><b>Dates and Binary Values</b></p>
+     * <ul>
+     *   <li>A {@link Date} is read as ISO 8601 text in UTC: {@code 2024-01-02} if the time is
+     *       midnight, otherwise with the time, such as {@code 2024-01-02T03:04:05Z}</li>
+     *   <li>A {@code byte[]} is read as Base64 text</li>
      * </ul>
      *
      * @param input the value to extract the string from; must not be {@code null}
@@ -575,10 +612,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public DataResult<String> getStringValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!(input instanceof String)) {
+        if (!isString(input)) {
             return DataResult.error("Not a string: " + input);
         }
-        return DataResult.success((String) input);
+        return DataResult.success(textOf(input));
     }
 
     /**
@@ -695,7 +732,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
-     *   <li>Input is a {@link List} instance (including empty lists)</li>
+     *   <li>Input is a {@link List} or {@link Set} instance (including empty ones)</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
@@ -715,10 +752,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @SuppressWarnings("unchecked")
     public DataResult<Stream<Object>> getList(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!(input instanceof List)) {
+        if (!isList(input)) {
             return DataResult.error("Not a list: " + input);
         }
-        return DataResult.success(((List<Object>) input).stream());
+        return DataResult.success(((Collection<Object>) input).stream());
     }
 
     /**
@@ -729,7 +766,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
-     *   <li>Input list is a {@link List} instance</li>
+     *   <li>Input list is a {@link List} or {@link Set} instance</li>
+     *   <li>Input list is the {@link #NULL} sentinel (treated as empty list)</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
@@ -753,11 +791,15 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                                           @NotNull final Object value) {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
-        if (!(list instanceof List)) {
+        if (!isList(list) && !isNull(list)) {
             return DataResult.error("Not a list: " + list);
         }
-        final List<Object> result = new ArrayList<>((List<Object>) list);
-        result.add(deepCopy(value));
+        final List<Object> result = isNull(list) ? new ArrayList<>() : new ArrayList<>((Collection<Object>) list);
+        try {
+            result.add(deepCopy(value));
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         return DataResult.success(result);
     }
 
@@ -815,7 +857,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             if (keyObj == null) {
                 return; // Skip entries with null keys
             }
-            final String key = keyObj.toString();
+            final String key = keyText(keyObj);
             map.put(key, valueObj == null ? YamlNull.INSTANCE : valueObj);
         });
         return map;
@@ -839,7 +881,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p>Each entry in the returned stream has:</p>
      * <ul>
-     *   <li>Key: the original {@link String} key from the map</li>
+     *   <li>Key: the key as {@link String}, converted as in {@link #wrap(Object)}</li>
      *   <li>Value: the entry's value (may be any type including {@code null})</li>
      * </ul>
      *
@@ -849,13 +891,17 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public DataResult<Stream<Pair<Object, Object>>> getMapEntries(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Map)) {
             return DataResult.error("Not a map: " + input);
         }
-        final Map<String, Object> map = (Map<String, Object>) input;
+        final Map<String, Object> map;
+        try {
+            map = withStringKeys((Map<?, ?>) input);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         return DataResult.success(
                 map.entrySet().stream()
                         .map(entry -> Pair.of(entry.getKey(), entry.getValue()))
@@ -872,6 +918,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Success Conditions</b></p>
      * <ul>
      *   <li>Input map is a {@link Map} instance</li>
+     *   <li>Input map is the {@link #NULL} sentinel (treated as empty map)</li>
      *   <li>Key is a {@link String}</li>
      * </ul>
      *
@@ -879,6 +926,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <ul>
      *   <li>Input map is not a {@link Map} instance (e.g., List, primitive)</li>
      *   <li>Key is not a {@link String}</li>
+     *   <li>Two keys of a map become the same string, see {@link #wrap(Object)}</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A new
@@ -893,22 +941,25 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public DataResult<Object> mergeToMap(@NotNull final Object map,
                                          @NotNull final Object key,
                                          @NotNull final Object value) {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
-        if (!(map instanceof Map)) {
+        if (!(map instanceof Map) && !isNull(map)) {
             return DataResult.error("Not a map: " + map);
         }
         if (!(key instanceof String)) {
             return DataResult.error("Key is not a string: " + key);
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
-        result.put((String) key, deepCopy(value));
-        return DataResult.success(result);
+        try {
+            final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
+            result.put((String) key, deepCopy(value));
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
     }
 
     /**
@@ -920,12 +971,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Success Conditions</b></p>
      * <ul>
      *   <li>Both inputs are {@link Map} instances</li>
+     *   <li>Either input may be the {@link #NULL} sentinel (treated as empty map)</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
      * <ul>
      *   <li>First input is not a {@link Map} instance</li>
      *   <li>Second input is not a {@link Map} instance</li>
+     *   <li>Two keys of a map become the same string, see {@link #wrap(Object)}</li>
      * </ul>
      *
      * <p><b>Merge Behavior</b></p>
@@ -946,22 +999,25 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public DataResult<Object> mergeToMap(@NotNull final Object map,
                                          @NotNull final Object other) {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
-        if (!(map instanceof Map)) {
+        if (!(map instanceof Map) && !isNull(map)) {
             return DataResult.error("First argument is not a map: " + map);
         }
-        if (!(other instanceof Map)) {
+        if (!(other instanceof Map) && !isNull(other)) {
             return DataResult.error("Second argument is not a map: " + other);
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
-        for (final Map.Entry<String, Object> entry : ((Map<String, Object>) other).entrySet()) {
-            result.put(entry.getKey(), deepCopy(entry.getValue()));
+        try {
+            final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
+            if (!isNull(other)) {
+                result.putAll(convertKeys((Map<?, ?>) other, this::deepCopy));
+            }
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
         }
-        return DataResult.success(result);
     }
 
     /**
@@ -981,6 +1037,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><strong>Note:</strong> This method does not distinguish between a missing key
      * and a key mapped to {@code null}. Use {@link #has(Object, String)} to check for
      * key existence when this distinction matters.</p>
+     *
+     * <p>Data that did not go through {@link #wrap(Object)} can have keys that are no strings, such as
+     * the number in {@code 1: one}. This method does not find them.</p>
      *
      * @param input the value to retrieve the field from; must not be {@code null}
      * @param key   the field name to retrieve; must not be {@code null}
@@ -1022,10 +1081,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, see
+     *                                  {@link #wrap(Object)}
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public Object set(@NotNull final Object input,
                       @NotNull final String key,
                       @NotNull final Object newValue) {
@@ -1034,7 +1094,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         final Map<String, Object> result;
         if (input instanceof Map) {
-            result = new LinkedHashMap<>((Map<String, Object>) input);
+            result = copyOf((Map<?, ?>) input);
         } else {
             result = new LinkedHashMap<>();
         }
@@ -1063,10 +1123,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param key   the field name to remove; must not be {@code null}
      * @return a new value with the field removed (or unchanged if not applicable);
      *         never {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, see
+     *                                  {@link #wrap(Object)}
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public Object remove(@NotNull final Object input,
                          @NotNull final String key) {
         Preconditions.checkNotNull(input, "input must not be null");
@@ -1074,7 +1135,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (!(input instanceof Map)) {
             return input;
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) input);
+        final Map<String, Object> result = copyOf((Map<?, ?>) input);
         result.remove(key);
         return result;
     }
@@ -1119,20 +1180,28 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * types. This method recursively converts all nested structures, handling primitives,
      * lists, and maps appropriately.</p>
      *
+     * <p>If the source has the same format, the result is the copy that {@link #wrap(Object)} makes:
+     * every value stays as it is, dates, binary values and sets included.</p>
+     *
+     * <p>A value that is not null never becomes null: if it has no counterpart, the conversion
+     * fails.</p>
+     *
      * <p><b>Conversion Process</b></p>
      * <p>The conversion attempts to identify the input type in the following order:</p>
      * <ol>
      *   <li><strong>Boolean:</strong> If {@link DynamicOps#getBooleanValue} succeeds,
      *       returns a {@link Boolean}</li>
      *   <li><strong>Number:</strong> If {@link DynamicOps#getNumberValue} succeeds,
-     *       returns the {@link Number} directly</li>
+     *       creates the number via {@link #createNumeric(Number)}</li>
      *   <li><strong>String:</strong> If {@link DynamicOps#getStringValue} succeeds,
      *       returns the {@link String}</li>
      *   <li><strong>List:</strong> If {@link DynamicOps#getList} succeeds,
      *       creates an {@link ArrayList} with recursively converted elements</li>
      *   <li><strong>Map:</strong> If {@link DynamicOps#getMapEntries} succeeds,
      *       creates a {@link LinkedHashMap} with recursively converted entries</li>
-     *   <li><strong>Fallback:</strong> Returns the {@link #NULL} sentinel if no type matches</li>
+     *   <li><strong>Null:</strong> The null of the source format becomes the {@link #NULL} sentinel</li>
+     *   <li><strong>Anything else:</strong> Throws an {@link IllegalArgumentException} that names
+     *       the class of the value</li>
      * </ol>
      *
      * <p><b>Edge Cases</b></p>
@@ -1154,7 +1223,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param input     the value to convert from the source format; must not be {@code null}
      * @param <U>       the type parameter of the source format
      * @return the converted value as a SnakeYAML native type; returns the {@link #NULL}
-     *         sentinel for empty/null source values; never {@code null}
+     *         sentinel for the null of the source format; never {@code null}
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or
+     *                                  if two keys of a map become the same string
      */
     @NotNull
     @Override
@@ -1162,6 +1233,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                                 @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        if (sourceOps instanceof SnakeYamlOps) {
+            return wrap(input); // Same format: keep every value as it is
+        }
         // Check primitives via the source ops
         // Boolean first to avoid integer 0/1 being interpreted as boolean
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
@@ -1184,7 +1258,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (listResult.isSuccess()) {
             return createList(
                     listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
+                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
             );
         }
 
@@ -1204,9 +1278,16 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             );
         }
 
-        // Fallback: return the NULL sentinel for unknown/empty types
-        return empty();
+        if (Conversions.isNull(sourceOps, input)) {
+            return empty();
+        }
+        throw Conversions.unsupported(sourceOps, input);
     }
+
+    /**
+     * The deepest nesting that {@link #deepCopy(Object)} follows.
+     */
+    private static final int MAX_DEEP_COPY_DEPTH = 512;
 
     /**
      * Creates a deep copy of the given value.
@@ -1221,9 +1302,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *   <li><strong>null:</strong> Returns {@code null}</li>
      *   <li><strong>YamlNull sentinel:</strong> Returns the sentinel as-is (it's a singleton)</li>
      *   <li><strong>Map:</strong> Creates a new {@link LinkedHashMap} with recursively
-     *       deep-copied values (keys are assumed to be immutable strings)</li>
+     *       deep-copied values and with string keys, see {@link #wrap(Object)}</li>
      *   <li><strong>List:</strong> Creates a new {@link ArrayList} with recursively
      *       deep-copied elements</li>
+     *   <li><strong>Set:</strong> Creates a new {@link LinkedHashSet} with recursively
+     *       deep-copied elements</li>
+     *   <li><strong>Date and byte[]:</strong> Returns a copy, because both can be changed</li>
      *   <li><strong>Primitives:</strong> Returns the value as-is (String, Number, Boolean
      *       are immutable in Java)</li>
      * </ul>
@@ -1235,9 +1319,6 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * ({@link de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps}) for
      * performance-sensitive use cases.</p>
      *
-     * <ul>
-     * </ul>
-     *
      * <p><b>Performance Note</b></p>
      * <p>Deep copying has O(n) time and space complexity where n is the total number of
      * elements in the structure. For large data structures, this can be significant.
@@ -1247,46 +1328,172 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string
      */
-    private static final int MAX_DEEP_COPY_DEPTH = 512;
-
     @Nullable
-    @SuppressWarnings("unchecked")
     private Object deepCopy(@Nullable final Object value) {
         return deepCopy(value, 0);
     }
 
+    /**
+     * Copies a value at a known depth.
+     *
+     * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
+     * @param depth the depth of the value in the structure that is copied
+     * @return a deep copy of the value, or the value itself if it is immutable
+     * @throws IllegalArgumentException if two keys of a map become the same string
+     */
     @Nullable
-    @SuppressWarnings("unchecked")
     private Object deepCopy(@Nullable final Object value, final int depth) {
         if (depth > MAX_DEEP_COPY_DEPTH) {
             throw new IllegalStateException(
                     "YAML structure too deeply nested (depth > " + MAX_DEEP_COPY_DEPTH + ")");
         }
-        if (value == null) {
-            return null;
+        return mapChildren(value, child -> deepCopy(child, depth + 1));
+    }
+
+    /**
+     * Copies one level of a value and applies a function to everything directly below it.
+     *
+     * @param value    the value; may be {@code null}
+     * @param function the function for the values of a map and the elements of a list or set
+     * @return a new map with string keys, a new list or a new set; a copy of a {@link Date} or
+     *         {@code byte[]}; any other value itself
+     * @throws IllegalArgumentException if two keys of a map become the same string
+     */
+    @Nullable
+    private static Object mapChildren(@Nullable final Object value, @NotNull final UnaryOperator<Object> function) {
+        if (value instanceof Map<?, ?> map) {
+            return convertKeys(map, function);
         }
-        if (value == YamlNull.INSTANCE) {
-            return YamlNull.INSTANCE;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> copy = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                copy.put(entry.getKey(), deepCopy(entry.getValue(), depth + 1));
+        if (value instanceof List<?> list) {
+            final List<Object> copy = new ArrayList<>(list.size());
+            for (final Object element : list) {
+                copy.add(function.apply(element));
             }
             return copy;
         }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> copy = new ArrayList<>();
-            for (final Object element : original) {
-                copy.add(deepCopy(element, depth + 1));
+        if (value instanceof Set<?> set) {
+            final Set<Object> copy = new LinkedHashSet<>();
+            for (final Object element : set) {
+                copy.add(function.apply(element));
             }
             return copy;
         }
-        // Primitives (String, Number, Boolean) are immutable, return as-is
+        if (value instanceof Date date) {
+            return date.clone();
+        }
+        if (value instanceof byte[] bytes) {
+            return bytes.clone();
+        }
         return value;
+    }
+
+    /**
+     * Copies a map, turns its keys into strings and applies a function to its values.
+     *
+     * @param map      the map to copy
+     * @param function the function for the values
+     * @return a new map in the same order
+     * @throws IllegalArgumentException if two keys become the same string
+     */
+    @NotNull
+    private static Map<String, Object> convertKeys(@NotNull final Map<?, ?> map,
+                                                   @NotNull final UnaryOperator<Object> function) {
+        final Map<String, Object> copy = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : map.entrySet()) {
+            final String key = keyText(entry.getKey());
+            if (copy.containsKey(key)) {
+                throw new IllegalArgumentException("Two keys of a YAML map become the same string: \"" + key + "\"");
+            }
+            copy.put(key, function.apply(entry.getValue()));
+        }
+        return copy;
+    }
+
+    /**
+     * Copies a map with its keys as strings. The values are not copied.
+     *
+     * @param map the map to copy
+     * @return a new map in the same order
+     * @throws IllegalArgumentException if two keys become the same string
+     */
+    @NotNull
+    private static Map<String, Object> copyOf(@NotNull final Map<?, ?> map) {
+        return convertKeys(map, UnaryOperator.identity());
+    }
+
+    /**
+     * Returns a map with string keys: the given one if it has no other keys, otherwise a copy.
+     *
+     * @param map the map
+     * @return a map with the same entries and string keys
+     * @throws IllegalArgumentException if two keys become the same string
+     */
+    @NotNull
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> withStringKeys(@NotNull final Map<?, ?> map) {
+        for (final Object key : map.keySet()) {
+            if (!(key instanceof String)) {
+                return copyOf(map);
+            }
+        }
+        return (Map<String, Object>) map;
+    }
+
+    /**
+     * Returns the string for the key of a map.
+     *
+     * @param key the key; may be {@code null}
+     * @return {@code "null"} for {@code null}, the text of {@link #getStringValue(Object)} for a date
+     *         or binary value, otherwise {@link Object#toString()}
+     */
+    @NotNull
+    private static String keyText(@Nullable final Object key) {
+        return key == null ? "null" : textOf(key);
+    }
+
+    /**
+     * Returns the text of a value.
+     *
+     * @param value the value
+     * @return ISO 8601 text in UTC for a {@link Date}, Base64 text for a {@code byte[]}, otherwise
+     *         {@link Object#toString()}
+     */
+    @NotNull
+    private static String textOf(@NotNull final Object value) {
+        if (value instanceof Date date) {
+            return dateText(date);
+        }
+        if (value instanceof byte[] bytes) {
+            return Base64.getEncoder().encodeToString(bytes);
+        }
+        return value.toString();
+    }
+
+    /**
+     * Returns a date as ISO 8601 text in UTC.
+     *
+     * <p>{@link SimpleDateFormat} uses the same calendar as SnakeYAML, so that a date before 1582 keeps
+     * its day.</p>
+     *
+     * @param date the date
+     * @return the day if the time is midnight, otherwise day and time, with milliseconds if there are any
+     */
+    @NotNull
+    private static String dateText(@NotNull final Date date) {
+        final long time = Math.floorMod(date.getTime(), MILLIS_PER_DAY);
+        final String pattern;
+        if (time == 0) {
+            pattern = "yyyy-MM-dd";
+        } else if (time % MILLIS_PER_SECOND == 0) {
+            pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+        } else {
+            pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'";
+        }
+        final SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ROOT);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(date);
     }
 
     /**
@@ -1327,9 +1534,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Conversion Behavior</b></p>
      * <ul>
      *   <li>{@link #NULL} sentinel is converted to Java {@code null}</li>
-     *   <li>{@link Map} instances are recursively processed (values only, keys are preserved)</li>
-     *   <li>{@link List} instances are recursively processed</li>
-     *   <li>All other values are returned unchanged</li>
+     *   <li>{@link Map} instances are recursively copied, and their keys become strings: {@code null}
+     *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
+     *       and every other key the text of {@link Object#toString()}</li>
+     *   <li>{@link List} and {@link Set} instances are recursively copied</li>
+     *   <li>All other values keep their type and content</li>
      * </ul>
      *
      * <p><b>Example</b></p>
@@ -1349,30 +1558,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * @param value the value to unwrap; may be {@code null}
      * @return the value with all sentinel instances replaced by Java {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
+     *                                  and {@code "1"}; the message names the key
      */
     @Nullable
-    @SuppressWarnings("unchecked")
     public static Object unwrap(@Nullable final Object value) {
-        if (value == null || value == YamlNull.INSTANCE) {
-            return null;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> result = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                result.put(entry.getKey(), unwrap(entry.getValue()));
-            }
-            return result;
-        }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> result = new ArrayList<>();
-            for (final Object element : original) {
-                result.add(unwrap(element));
-            }
-            return result;
-        }
-        return value;
+        return isNull(value) ? null : mapChildren(value, SnakeYamlOps::unwrap);
     }
 
     /**
@@ -1385,9 +1576,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Conversion Behavior</b></p>
      * <ul>
      *   <li>Java {@code null} is converted to {@link #NULL} sentinel</li>
-     *   <li>{@link Map} instances are recursively processed (values only, keys are preserved)</li>
-     *   <li>{@link List} instances are recursively processed</li>
-     *   <li>All other values are returned unchanged</li>
+     *   <li>{@link Map} instances are recursively copied, and their keys become strings: {@code null}
+     *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
+     *       and every other key the text of {@link Object#toString()}</li>
+     *   <li>{@link List} and {@link Set} instances are recursively copied</li>
+     *   <li>All other values keep their type and content</li>
      * </ul>
      *
      * <p><b>Example</b></p>
@@ -1406,30 +1599,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to wrap; may be {@code null}
      * @return the value with all Java {@code null} instances replaced by the sentinel;
      *         never {@code null} (returns {@link #NULL} if input is {@code null})
+     * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
+     *                                  and {@code "1"}; the message names the key
      */
     @NotNull
-    @SuppressWarnings("unchecked")
     public static Object wrap(@Nullable final Object value) {
-        if (value == null) {
-            return YamlNull.INSTANCE;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> result = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                result.put(entry.getKey(), wrap(entry.getValue()));
-            }
-            return result;
-        }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> result = new ArrayList<>();
-            for (final Object element : original) {
-                result.add(wrap(element));
-            }
-            return result;
-        }
-        return value;
+        final Object wrapped = mapChildren(value, SnakeYamlOps::wrap);
+        return wrapped != null ? wrapped : YamlNull.INSTANCE;
     }
 
     /**

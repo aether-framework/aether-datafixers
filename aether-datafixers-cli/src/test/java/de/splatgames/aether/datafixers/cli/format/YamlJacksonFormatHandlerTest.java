@@ -30,6 +30,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.yaml.snakeyaml.Yaml;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -279,6 +285,27 @@ class YamlJacksonFormatHandlerTest {
             assertThat(reparsed.get("value").asInt()).isEqualTo(parsed.get("value").asInt());
             assertThat(reparsed.get("nested").get("key").asText())
                     .isEqualTo(parsed.get("nested").get("key").asText());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.10", "0.12345678901234567890123", "100.0", "1.5E-10", "1.0E+5",
+                "1.0E+400", "-2.50", "7", "12345678901234567890"})
+        @DisplayName("numbers keep all their digits")
+        void keepsDigits(final String number) {
+            final JsonNode data = handler.parse("d: " + number);
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+            assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0.0000001,1.0E-7", "1E+5,1.0E+5", "5.,5.0", "-3e5,-3.0E+5"})
+        @DisplayName("a decimal always has a point, so every YAML parser reads a decimal")
+        void writesDecimalPoint(final String number, final String written) {
+            final String text = handler.serialize(handler.parse("d: " + number));
+
+            assertThat(text).isEqualToNormalizingNewlines("---\nd: " + written + "\n");
+            assertThat(new Yaml().<Map<String, Object>>load(text).get("d")).isEqualTo(Double.valueOf(number));
         }
     }
 }

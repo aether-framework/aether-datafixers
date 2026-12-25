@@ -30,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -274,6 +276,40 @@ class TomlJacksonFormatHandlerTest {
             assertThat(reparsed.get("value").asInt()).isEqualTo(parsed.get("value").asInt());
             assertThat(reparsed.get("config").get("key").asText())
                     .isEqualTo(parsed.get("config").get("key").asText());
+        }
+    }
+
+    @Nested
+    @DisplayName("Written text")
+    class WrittenText {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"# only a comment\n", "a = inf", "a = -inf", "a = nan", "ratio = 2.0\nn = 2",
+                "version = 1.10"})
+        @DisplayName("can be read again and gives the same data")
+        void canBeReadAgain(final String toml) throws Exception {
+            final JsonNode data = handler.parse(toml);
+
+            assertThat(MAPPER.readTree(handler.serialize(data))).isEqualTo(MAPPER.readTree(toml));
+            assertThat(MAPPER.readTree(handler.serializePretty(data))).isEqualTo(MAPPER.readTree(toml));
+        }
+
+        @Test
+        @DisplayName("keeps a decimal without a fraction")
+        void keepsDecimalWithoutFraction() {
+            final JsonNode data = handler.parse("ratio = 2.0\nn = 2");
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("ratio = 2.0\nn = 2\n");
+            assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("ratio = 2.0\nn = 2\n");
+        }
+
+        @Test
+        @DisplayName("null is an error, never an empty string")
+        void nullIsAnError() {
+            final ObjectNode data = MAPPER.createObjectNode().putNull("a");
+
+            assertThatThrownBy(() -> handler.serialize(data)).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> handler.serializePretty(data)).isInstanceOf(RuntimeException.class);
         }
     }
 }
