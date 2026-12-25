@@ -129,7 +129,10 @@ public interface Finder<A> {
      * Creates a finder that navigates to a field by name in a map/object structure.
      *
      * <p>The returned finder extracts and modifies the value associated with
-     * the given field name. If the field doesn't exist, {@link #get} returns null.</p>
+     * the given field name. If the field doesn't exist, {@link #get} returns null and {@link #set} adds it.</p>
+     *
+     * <p>If the data is not a map/object, for example a text, a list or a null value, {@link #get} returns {@code null}
+     * and {@link #set} returns the data unchanged.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -188,6 +191,9 @@ public interface Finder<A> {
                 Preconditions.checkNotNull(newValue, "newValue must not be null");
                 @SuppressWarnings("unchecked") final Dynamic<Object> typedRoot = (Dynamic<Object>) root;
                 @SuppressWarnings("unchecked") final Dynamic<Object> typedNewValue = (Dynamic<Object>) newValue;
+                if (!typedRoot.isMap()) {
+                    return root;
+                }
                 return typedRoot.set(fieldName, typedNewValue);
             }
         };
@@ -553,6 +559,10 @@ public interface Finder<A> {
      * <p>This creates a new dynamic structure with the value at the focused
      * location replaced. The original structure is not modified.</p>
      *
+     * <p>If the data does not have the shape this finder needs, it is returned unchanged: a field finder needs a
+     * map/object, an index finder a list that is long enough. A composed finder creates no missing parents. To see
+     * whether a value was set, compare with {@link #getOptional(Dynamic)}.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Given JSON: {"name": "Alice", "age": 30}
@@ -565,7 +575,8 @@ public interface Finder<A> {
      *
      * @param root     the root dynamic value to modify, must not be {@code null}
      * @param newValue the new value to place at the focus, must not be {@code null}
-     * @return a new dynamic structure with the focused value replaced, never {@code null}
+     * @return a new dynamic structure with the focused value replaced, or {@code root} if the value has no place there,
+     * never {@code null}
      * @throws NullPointerException if {@code root} or {@code newValue} is {@code null}
      */
     @NotNull
