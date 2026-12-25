@@ -24,12 +24,22 @@ package de.splatgames.aether.datafixers.examples.docs.types;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
+import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.Schema;
+import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.core.AetherDataFixer;
+import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
+import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
+import de.splatgames.aether.datafixers.examples.docs.howto.RenameColorScheme;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.schematools.introspection.FieldInfo;
 import de.splatgames.aether.datafixers.schematools.introspection.TypeIntrospector;
@@ -81,6 +91,43 @@ class DeclaredTypesTest {
         assertThat(reads(fields, "{\"colorScheme\":\"dark\",\"fontSize\":14}")).isTrue();
         assertThat(reads(fields, "{\"colorScheme\":3,\"fontSize\":14}")).isFalse();
         assertThat(reads(fields, "{\"colorScheme\":\"dark\",\"fontSize\":\"14\"}")).isFalse();
+    }
+
+    @Test
+    void aFixWithRulesGetsTheDataAsItIs() {
+        SimpleSchemaRegistry schemas = new SimpleSchemaRegistry();
+        schemas.register(new FieldsSchemaV1());
+        schemas.register(new EditorSchemas.Version2(null));
+        AetherDataFixer fixer = new DataFixerRuntimeFactory().create(new DataVersion(2), new DataFixerBootstrap() {
+            @Override
+            public void registerSchemas(SchemaRegistry registry) {
+            }
+
+            @Override
+            public void registerFixes(FixRegistrar fixes) {
+                fixes.register(new TypeReference("settings"), new RenameColorScheme(schemas));
+            }
+        });
+        TaggedDynamic old = new TaggedDynamic(new TypeReference("settings"), new Dynamic<>(GsonOps.INSTANCE,
+                JsonParser.parseString("{\"colorScheme\":3,\"fontSize\":\"14\",\"x\":1}")));
+        assertThat(fixer.update(old, new DataVersion(1), new DataVersion(2)).value().value())
+                .isEqualTo(JsonParser.parseString("{\"fontSize\":\"14\",\"x\":1,\"theme\":3}"));
+    }
+
+    @Test
+    void severalMistakesGiveAMessageThatNamesAtLeastOne() {
+        Dynamic<JsonElement> data = new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString("{\"width\":\"wide\"}"));
+        assertThat(EditorTypes.window().apply(TypeFamily.empty()).read(data).error())
+                .hasValueSatisfying(message -> assertThat(message).contains("Not a number: \"wide\""));
+    }
+
+    @Test
+    void aTypeCanContainItself() {
+        TypeTemplate folder = DSL.recursive("folder", self -> DSL.and(
+                DSL.field("name", DSL.string()),
+                DSL.optionalField("folder", self)));
+        assertThat(fits(folder, "{\"name\":\"a\",\"folder\":{\"name\":\"b\"}}")).isTrue();
+        assertThat(fits(folder, "{\"name\":\"a\",\"folder\":{\"name\":7}}")).isFalse();
     }
 
     @Test

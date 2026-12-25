@@ -28,7 +28,6 @@ import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.examples.docs.howto.RenameTheme;
-import de.splatgames.aether.datafixers.examples.docs.support.VisibleFields;
 import de.splatgames.aether.datafixers.examples.docs.tutorial.part4.SettingsMigrations;
 import de.splatgames.aether.datafixers.schematools.analysis.FixCoverage;
 import de.splatgames.aether.datafixers.schematools.analysis.MigrationAnalyzer;
@@ -53,7 +52,7 @@ class SettingsSchemasTest {
     }
     // @end
 
-    private final DataFixerBootstrap migrations = VisibleFields.of(new FixedMigrations());
+    private final DataFixerBootstrap migrations = new FixedMigrations();
 
     // @start region="howto-test-coverage"
     @Test

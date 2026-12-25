@@ -89,7 +89,10 @@ class TypedSamplesTest {
                 + "\"fontSize\":14,\"language\":7}")).startsWith("Not a string");
         assertThat(error("{\"theme\":\"dark\",\"fontSize\":14,\"window\":{\"height\":2}}"))
                 .isEqualTo("Missing field: width");
-        assertThat(error("{}")).isEqualTo("Missing field: theme");
+        assertThat(error("{}")).isEqualTo(
+                "Missing field: theme; Missing field: fontSize; Missing field: window");
+        assertThat(error("{\"fontSize\":\"14\"}")).isEqualTo(
+                "Missing field: theme; Not a number: \"14\"; Missing field: window");
     }
 
     @Test
@@ -153,6 +156,11 @@ class TypedSamplesTest {
         assertThat(result.result()).isEmpty();
         assertThat(result.promotePartial(message -> { }).result())
                 .contains(new Files("dark", List.of("notes.md", "todo.md")));
+        DataResult<Files> noTheme = Files.CODEC.parse(data(JsonParser.parseString(
+                "{\"recent\":[\"notes.md\",7]}")));
+        assertThat(noTheme.promotePartial(message -> { }).isError()).isTrue();
+        assertThat(noTheme.error()).hasValueSatisfying(message -> assertThat(message)
+                .contains("Missing field: theme", "Not a string: 7"));
     }
 
     @Test

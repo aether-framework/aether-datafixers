@@ -65,6 +65,10 @@ class FinderCasesTest {
 
         assertThat(WIDTH.set(data("{'window':{}}"), width)).isEqualTo(data("{'window':{'width':800}}"));
         assertThat(WIDTH.set(data("{'theme':'dark'}"), width)).isEqualTo(data("{'theme':'dark'}"));
+        for (String noObject : new String[]{"'640x480'", "7", "[1]", "null"}) {
+            Dynamic<?> settings = data("{'window':" + noObject + "}");
+            assertThat(WIDTH.set(settings, width)).isEqualTo(settings);
+        }
     }
 
     @Test

@@ -31,7 +31,6 @@ import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.api.type.TypeRegistry;
 import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
-import de.splatgames.aether.datafixers.examples.docs.support.VisibleFields;
 import de.splatgames.aether.datafixers.schematools.validation.ConventionRules;
 import de.splatgames.aether.datafixers.schematools.validation.SchemaValidator;
 import de.splatgames.aether.datafixers.schematools.validation.ValidationResult;
@@ -45,18 +44,13 @@ class ChecksSamplesTest {
 
     @Test
     void showsAddedRemovedAndChangedFields() throws Exception {
-        Schema oldSchema = VisibleFields.of(new EditorSchemaV1());
-        Schema newSchema = VisibleFields.of(new EditorSchemaV2());
-
-        assertThat(DocsFiles.output(() -> CompareSchemas.print(oldSchema, newSchema)))
+        assertThat(DocsFiles.output(() -> CompareSchemas.print(new EditorSchemaV1(), new EditorSchemaV2())))
                 .isEqualTo(DocsFiles.text("checks/compare-output.txt"));
     }
 
     @Test
     void findsTheChangeWithoutAFix() throws Exception {
-        DataFixerBootstrap migrations = VisibleFields.of(new EditorMigrations());
-
-        assertThat(DocsFiles.output(() -> FindMissingFixes.print(migrations)))
+        assertThat(DocsFiles.output(() -> FindMissingFixes.print(new EditorMigrations())))
                 .isEqualTo(DocsFiles.text("checks/missing-fixes-output.txt"));
     }
 
@@ -73,7 +67,7 @@ class ChecksSamplesTest {
                 .treatViolationsAsErrors(true)
                 .build();
         ValidationResult result = SchemaValidator
-                .forBootstrap(VisibleFields.of(new UnfinishedMigrations()))
+                .forBootstrap(new UnfinishedMigrations())
                 .validateAll().withConventions(names).validate();
 
         // The order of the warnings is not defined.
@@ -100,7 +94,7 @@ class ChecksSamplesTest {
     private static final class SchemaWithBadName extends Schema {
 
         private SchemaWithBadName() {
-            super(2, new EditorSchemaV2());
+            super(2, new EditorSchemaV1());
         }
 
         @Override
@@ -110,6 +104,9 @@ class ChecksSamplesTest {
 
         @Override
         protected void registerTypes() {
+            Schema version2 = new EditorSchemaV2();
+            registerType(version2.require(new TypeReference("settings")));
+            registerType(version2.require(new TypeReference("keymap")));
             registerType(new TypeReference("Recent_Files"), DSL.remainder());
         }
     }

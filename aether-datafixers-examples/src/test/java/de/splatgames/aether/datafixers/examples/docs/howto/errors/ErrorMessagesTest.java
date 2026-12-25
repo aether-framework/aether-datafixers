@@ -31,6 +31,7 @@ import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
+import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
 import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
@@ -50,6 +51,7 @@ import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
+import de.splatgames.aether.datafixers.core.diagnostic.DiagnosticContextImpl;
 import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import org.junit.jupiter.api.Test;
@@ -104,6 +106,7 @@ class ErrorMessagesTest {
         assertThatThrownBy(() -> run(ruled(schema(2, true)), "{}"))
                 .hasMessage("Fix 'ruled' failed: No schema found for version: DataVersion{version=1}")
                 .hasCauseInstanceOf(IllegalStateException.class);
+        assertThat(run(ruled(schema(1, true)), "{\"colorScheme\":\"dark\"}")).hasToString("{\"theme\":\"dark\"}");
         assertThatThrownBy(() -> run(ruled(new Schema(1, null) { }), "{}"))
                 .hasMessage("Fix 'ruled' failed: Subclasses must override createTypeRegistry() "
                         + "to provide a TypeRegistry implementation")
@@ -252,6 +255,11 @@ class ErrorMessagesTest {
         context.getReport();
         assertThatThrownBy(() -> fixer.update(settings("{}"), new DataVersion(1), new DataVersion(2), context))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Report already built");
+        DiagnosticContextImpl reused = new DiagnosticContextImpl(DiagnosticOptions.defaults());
+        fixer.update(settings("{}"), new DataVersion(1), new DataVersion(2), reused);
+        reused.clear();
+        fixer.update(settings("{}"), new DataVersion(1), new DataVersion(2), reused);
+        assertThat(reused.getReport().fixCount()).isEqualTo(1);
     }
 
     private static Object run(AetherDataFixer fixer, String json) {

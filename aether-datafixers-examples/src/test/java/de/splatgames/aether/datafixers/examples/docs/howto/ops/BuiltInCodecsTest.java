@@ -24,10 +24,12 @@ package de.splatgames.aether.datafixers.examples.docs.howto.ops;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import org.junit.jupiter.api.Test;
 
@@ -57,6 +59,14 @@ class BuiltInCodecsTest {
                 });
         assertThat(read(Codecs.STRING, "14").isError()).isTrue();
         assertThat(read(Codecs.INT, "'14'").isError()).isTrue();
+        assertThat(read(Codecs.INT, "3.0").result()).contains(3);
+        assertThat(List.of(Codecs.INT, Codecs.LONG, Codecs.SHORT, Codecs.BYTE)).allSatisfy(codec -> {
+            assertThat(read(codec, "3.9").isError()).isTrue();
+            assertThat(read(codec, "99999999999999999999").isError()).isTrue();
+        });
+        assertThat(read(Codecs.INT, "5000000000").isError()).isTrue();
+        assertThat(read(Codecs.BYTE, "300").isError()).isTrue();
+        assertThat(read(Codecs.FLOAT, "1e300").result()).contains(Float.POSITIVE_INFINITY);
         assertThat(read(Codecs.BOOL, "'true'").isError()).isTrue();
     }
 
@@ -70,6 +80,9 @@ class BuiltInCodecsTest {
         assertThat(write(size, 73).isError()).isTrue();
         assertThat(read(Codecs.doubleRange(0.5, 2), "2.5").isError()).isTrue();
         assertThat(read(Codecs.floatRange(0.5f, 2), "2.5").isError()).isTrue();
+        assertThat(Codecs.doubleRange(0.5, 2).parse(GsonOps.INSTANCE, new JsonPrimitive(Double.NaN)).isError()).isTrue();
+        assertThat(Codecs.floatRange(0.5f, 2).parse(GsonOps.INSTANCE, new JsonPrimitive(Float.NaN)).isError()).isTrue();
+        assertThat(write(Codecs.doubleRange(0.5, 2), Double.NaN).isError()).isTrue();
         assertThat(read(Codecs.nonEmptyString(), "''").error()).contains("String cannot be empty");
         assertThat(write(Codecs.nonEmptyString(), "").isError()).isTrue();
         assertThat(read(Codecs.nonEmptyString(), "' '").result()).contains(" ");
@@ -108,6 +121,17 @@ class BuiltInCodecsTest {
     }
 
     @Test
+    void aPairNeedsTwoCodecsThatWriteFields() {
+        Codec<Pair<String, Integer>> pair = Codecs.pair(
+                Codecs.STRING.fieldOf("name").codec(), Codecs.INT.fieldOf("age").codec());
+        JsonElement stored = json("{'name':'Ada','age':36}");
+        assertThat(write(pair, Pair.of("Ada", 36)).result()).contains(stored);
+        assertThat(pair.parse(GsonOps.INSTANCE, stored).result()).contains(Pair.of("Ada", 36));
+        assertThat(read(pair, "{'name':'Ada'}").isError()).isTrue();
+        assertThat(write(Codecs.pair(Codecs.STRING, Codecs.INT), Pair.of("Ada", 36)).isError()).isTrue();
+    }
+
+    @Test
     void unitReadsAnythingAndWritesNothing() {
         assertThat(read(Codec.unit("fixed"), "7").result()).contains("fixed");
         assertThat(write(Codec.unit("fixed"), "fixed").result()).contains(json("null"));
@@ -130,7 +154,12 @@ class BuiltInCodecsTest {
         assertThat(write(optional, Optional.empty()).result()).contains(json("{}"));
         assertThat(write(withDefault, 12).result()).contains(json("{}"));
         assertThat(write(withDefault, 14).result()).contains(json("{'size':14}"));
-        assertThat(read(required, "7").error()).contains("Missing field: size");
+        assertThat(List.of(required, optional, withDefault)).allSatisfy(codec -> {
+            for (String noObject : List.of("7", "null", "'large'", "[1]")) {
+                assertThat(read(codec, noObject).error())
+                        .contains("Expected an object, but found: " + json(noObject));
+            }
+        });
     }
 
     @Test
