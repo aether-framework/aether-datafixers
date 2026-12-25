@@ -27,15 +27,17 @@ import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
-import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
 import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.cli.report.ReportFormatter;
+import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import de.splatgames.aether.datafixers.cli.util.VersionExtractor;
+import de.splatgames.aether.datafixers.cli.util.VersionWriter;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 import org.jetbrains.annotations.NotNull;
@@ -47,17 +49,16 @@ import picocli.CommandLine.Parameters;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
 /**
@@ -75,8 +76,8 @@ import java.util.concurrent.Callable;
  * # Migrate with auto-detected version from data field
  * aether-cli migrate --to 200 --type player --version-field dataVersion --bootstrap com.example.MyBootstrap input.json
  *
- * # Migrate multiple files in-place with backup
- * aether-cli migrate --to 200 --type player --backup --bootstrap com.example.MyBootstrap *.json
+ * # Migrate multiple files in-place (keeps backups, unless --no-backup is given)
+ * aether-cli migrate --to 200 --type player --bootstrap com.example.MyBootstrap *.json
  *
  * # Migrate to specific output directory
  * aether-cli migrate --to 200 --type player --output ./migrated/ --bootstrap com.example.MyBootstrap *.json
@@ -85,18 +86,28 @@ import java.util.concurrent.Callable;
  * aether-cli migrate --to 200 --type player --report --report-format json --bootstrap com.example.MyBootstrap input.json
  * }</pre>
  *
+ * <h2>Version Field</h2>
+ * <p>The migrated data carries the target version in the field named by {@code --version-field},
+ * so a second run skips the file. With {@code --from} the field is only updated if the migrated
+ * data has it; it is never created. The library itself does not touch any version field.</p>
+ *
  * <h2>Exit Codes</h2>
  * <ul>
- *   <li>{@code 0} - All files migrated successfully</li>
- *   <li>{@code 1} - One or more errors occurred during migration</li>
+ *   <li>{@code 0} - All files were migrated or were up to date</li>
+ *   <li>{@code 1} - One or more errors occurred, or the command line is wrong</li>
  * </ul>
  *
  * <h2>Output Modes</h2>
  * <ul>
  *   <li><b>Single file, no output:</b> Result is written to stdout</li>
- *   <li><b>Multiple files, no output:</b> Files are modified in-place (with backup if {@code --backup} is set)</li>
+ *   <li><b>Multiple files, no output:</b> Files are modified in-place (with backup unless
+ *       {@code --no-backup} is set)</li>
  *   <li><b>Output file specified:</b> Result is written to the specified file or directory</li>
  * </ul>
+ * <p>The output is UTF-8, whatever the encoding of the platform is. A file that already has the target
+ * version is skipped: its content goes unchanged to stdout or to the output, and in-place it is
+ * not touched. An existing file is replaced in one step, so a crash leaves either the old or the
+ * new file.</p>
  *
  * @author Erik Pförtner
  * @see de.splatgames.aether.datafixers.cli.AetherCli
@@ -106,16 +117,22 @@ import java.util.concurrent.Callable;
 @Command(
         name = "migrate",
         description = "Migrate data files from one version to another.",
-        mixinStandardHelpOptions = true
+        mixinStandardHelpOptions = true,
+        versionProvider = CliVersionProvider.class,
+        exitCodeOnInvalidInput = 1,
+        exitCodeListHeading = "%nExit codes:%n",
+        exitCodeList = {
+                "0:All files were migrated or were up to date",
+                "1:At least one error, or a wrong command line"
+        }
 )
 public class MigrateCommand implements Callable<Integer> {
 
     /**
-     * List of input files or directories to migrate.
+     * List of input files to migrate.
      *
-     * <p>Accepts one or more file paths. When a directory is specified,
-     * all files within it will be processed. Glob patterns (e.g., {@code *.json})
-     * are expanded by the shell before being passed to the CLI.</p>
+     * <p>Accepts one or more file paths. A directory is an error. Glob patterns
+     * (e.g., {@code *.json}) are expanded by the shell before being passed to the CLI.</p>
      *
      * <p>CLI usage: positional arguments after all options</p>
      *
@@ -123,7 +140,7 @@ public class MigrateCommand implements Callable<Integer> {
      */
     @Parameters(
             index = "0..*",
-            description = "Input file(s) or directory to migrate.",
+            description = "Input file(s) to migrate.",
             arity = "1..*"
     )
     @Nullable
@@ -139,6 +156,8 @@ public class MigrateCommand implements Callable<Integer> {
      *   <li>If specified as file: only valid for single input file</li>
      *   <li>If specified as directory: migrated files are written there with original names</li>
      * </ul>
+     *
+     * <p>The directory must exist. An existing file is replaced without a backup.</p>
      *
      * <p>CLI usage: {@code -o <path>} or {@code --output <path>}</p>
      *
@@ -166,7 +185,7 @@ public class MigrateCommand implements Callable<Integer> {
      */
     @Option(
             names = {"--from"},
-            description = "Source data version (auto-detected if --version-field is specified)."
+            description = "Source data version (default: read from the version field)."
     )
     @Nullable
     private Integer fromVersion;
@@ -175,7 +194,8 @@ public class MigrateCommand implements Callable<Integer> {
      * Target data version for migration.
      *
      * <p>All input files will be migrated to this version. Files already at or
-     * above this version are skipped (no migration needed).</p>
+     * above this version are skipped (no migration needed). The value must not be above
+     * the highest version that the bootstrap registers.</p>
      *
      * <p>This is a required option.</p>
      *
@@ -195,7 +215,7 @@ public class MigrateCommand implements Callable<Integer> {
      *
      * <p>This ID is used to look up the appropriate type definition and route
      * the data to the correct fixers. Common examples include "player", "world",
-     * "entity", etc.</p>
+     * "entity", etc. The ID must be registered with a fix or a schema.</p>
      *
      * <p>This is a required option.</p>
      *
@@ -212,11 +232,15 @@ public class MigrateCommand implements Callable<Integer> {
     private String typeId;
 
     /**
-     * JSON field path for extracting the data version from input files.
+     * Path of the field that holds the data version.
      *
      * <p>Supports dot notation for nested fields (e.g., "meta.version" to access
-     * {@code {"meta": {"version": 100}}}). Used when {@link #fromVersion} is not
-     * explicitly specified.</p>
+     * {@code {"meta": {"version": 100}}}). The source version is read from this field
+     * unless {@link #fromVersion} is specified.</p>
+     *
+     * <p>After the migration the field holds {@link #toVersion}. If the source version was
+     * read from the field, it is always written, also when a fix removed it. With
+     * {@link #fromVersion} it is updated if the migrated data has it, but not created.</p>
      *
      * <p>Default value: "dataVersion"</p>
      *
@@ -226,7 +250,9 @@ public class MigrateCommand implements Callable<Integer> {
      */
     @Option(
             names = {"--version-field"},
-            description = "JSON field path containing the data version (e.g., 'dataVersion' or 'meta.version').",
+            description = "Path of the field that holds the data version, e.g. 'dataVersion' or 'meta.version' "
+                    + "(default: dataVersion). "
+                    + "The migrated data gets the version from --to there.",
             defaultValue = "dataVersion"
     )
     @Nullable
@@ -243,6 +269,10 @@ public class MigrateCommand implements Callable<Integer> {
      * <ul>
      *   <li>{@code json-gson} - JSON using Google Gson (default)</li>
      *   <li>{@code json-jackson} - JSON using Jackson Databind</li>
+     *   <li>{@code yaml-snakeyaml} - YAML using SnakeYAML</li>
+     *   <li>{@code yaml-jackson} - YAML using Jackson</li>
+     *   <li>{@code toml-jackson} - TOML using Jackson</li>
+     *   <li>{@code xml-jackson} - XML using Jackson</li>
      * </ul>
      *
      * <p>CLI usage: {@code --format <format-id>}</p>
@@ -252,7 +282,8 @@ public class MigrateCommand implements Callable<Integer> {
      */
     @Option(
             names = {"--format"},
-            description = "Input/output format: json-gson, json-jackson (default: json-gson).",
+            description = "Input/output format: json-gson, json-jackson, yaml-snakeyaml, yaml-jackson, "
+                    + "toml-jackson, xml-jackson (default: json-gson).",
             defaultValue = "json-gson"
     )
     @Nullable
@@ -262,19 +293,22 @@ public class MigrateCommand implements Callable<Integer> {
      * Whether to create backup files before in-place modification.
      *
      * <p>When {@code true} and files are modified in-place (no {@link #output}
-     * specified with multiple files), a backup copy with ".bak" extension is
-     * created before overwriting.</p>
+     * specified with multiple files), the old file is kept next to the new one as
+     * {@code NAME.bak.<UTC timestamp>}.</p>
      *
      * <p>Default value: {@code true}</p>
      *
-     * <p>CLI usage: {@code --backup} or {@code --backup=false}</p>
+     * <p>CLI usage: {@code --backup}, {@code --no-backup} or {@code --backup=false}</p>
      *
      * @see #writeOutput(File, String)
      */
     @Option(
             names = {"--backup"},
-            description = "Create .bak backup files before overwriting.",
-            defaultValue = "true"
+            description = "Keep the old file as NAME.bak.<UTC timestamp> when a file is replaced in place "
+                    + "(on by default).",
+            negatable = true,
+            defaultValue = "true",
+            fallbackValue = "true"
     )
     private boolean backup;
 
@@ -371,9 +405,10 @@ public class MigrateCommand implements Callable<Integer> {
     /**
      * Whether to stop processing on the first error.
      *
-     * <p>When {@code true}, the command exits immediately with code 1 when any
-     * file fails to migrate. When {@code false}, processing continues with
-     * remaining files and errors are reported at the end.</p>
+     * <p>When {@code true}, no further file is processed after the first error. The
+     * report, the diagnostics, and the summary for the files before it are still written,
+     * and the exit code is 1. When {@code false}, processing continues with the
+     * remaining files.</p>
      *
      * <p>Default value: {@code false}</p>
      *
@@ -407,7 +442,7 @@ public class MigrateCommand implements Callable<Integer> {
      */
     @Option(
             names = {"-v", "--verbose"},
-            description = "Enable verbose output (includes stack traces; see security note in docs)."
+            description = "Print each file, a summary and stack traces."
     )
     private boolean verbose;
 
@@ -438,53 +473,58 @@ public class MigrateCommand implements Callable<Integer> {
     private boolean diagnostics;
 
     /**
-     * Whether to pretty-print the output JSON.
+     * Whether to pretty-print the output.
      *
      * <p>When {@code true}, output is formatted with indentation and line breaks
      * for human readability. When {@code false}, output is compact (single line).</p>
      *
      * <p>Default value: {@code true}</p>
      *
-     * <p>CLI usage: {@code --pretty} or {@code --pretty=false}</p>
+     * <p>CLI usage: {@code --pretty}, {@code --no-pretty} or {@code --pretty=false}</p>
      *
-     * @see FormatHandler#serializePretty(Object)
-     * @see FormatHandler#serialize(Object)
+     * @see FormatHandler#serialize(Object, String, boolean)
      */
     @Option(
             names = {"--pretty"},
-            description = "Pretty-print output JSON.",
-            defaultValue = "true"
+            description = "Indent the output (on by default).",
+            negatable = true,
+            defaultValue = "true",
+            fallbackValue = "true"
     )
     private boolean prettyPrint;
+
+    /**
+     * Files that this run has written into the output directory.
+     */
+    private final Set<Path> writtenFiles = new HashSet<>();
 
     /**
      * Executes the migrate command.
      *
      * <p>This method performs the following steps:</p>
      * <ol>
-     *   <li>Loads the {@link DataFixerBootstrap} from {@link #bootstrapClass}</li>
-     *   <li>Creates an {@link AetherDataFixer} instance for the target version</li>
-     *   <li>Resolves the {@link FormatHandler} for the specified {@link #format}</li>
+     *   <li>Checks the options and loads the {@link DataFixerBootstrap} from {@link #bootstrapClass}.
+     *       A wrong option or an unknown format, type, or target version ends the command before
+     *       the first file is read</li>
+     *   <li>Checks the destinations of all files, see {@link #findOutputProblem(List)}</li>
      *   <li>Iterates through all {@link #inputFiles} and migrates each one</li>
-     *   <li>Collects and outputs the migration report if {@link #generateReport} is enabled</li>
-     *   <li>Prints a summary of successful and failed migrations</li>
+     *   <li>Writes the migration report if {@link #generateReport} is enabled, and the
+     *       diagnostics if {@link #diagnostics} is enabled</li>
+     *   <li>Prints a summary of migrated, skipped, and failed files</li>
      * </ol>
      *
-     * <p>Error handling behavior is controlled by {@link #failFast}:</p>
-     * <ul>
-     *   <li>If {@code true}, exits immediately on first error</li>
-     *   <li>If {@code false}, continues processing and reports all errors at the end</li>
-     * </ul>
+     * <p>After an error in a file, the remaining files are still processed, unless
+     * {@link #failFast} is set. The report and the summary are written in both cases.</p>
      *
-     * @return {@code 0} if all files were migrated successfully,
+     * @return {@code 0} if all files were migrated or were up to date,
      *         {@code 1} if any errors occurred
-     * @see #processFile(File, AetherDataFixer, FormatHandler, TypeReference, DataVersion)
+     * @see #processFile(File, AetherDataFixer, FormatHandler, TypeReference, DataVersion, ReportFormatter)
      */
     @Override
     @NotNull
     public Integer call() {
         try {
-            // 0. Validate version range
+            // 0. Check the options that need no bootstrap
             if (this.toVersion < 0) {
                 System.err.println("Error: --to version must be non-negative, got: " + this.toVersion);
                 return 1;
@@ -493,17 +533,16 @@ public class MigrateCommand implements Callable<Integer> {
                 System.err.println("Error: --from version must be non-negative, got: " + this.fromVersion);
                 return 1;
             }
-
-            // 1. Load bootstrap
-            final DataFixerBootstrap bootstrap = BootstrapLoader.load(
-                    Objects.requireNonNull(this.bootstrapClass, "--bootstrap is required"));
-
-            // 2. Create fixer
-            final DataVersion targetVersion = new DataVersion(this.toVersion);
-            final AetherDataFixer fixer = new DataFixerRuntimeFactory()
-                    .create(targetVersion, bootstrap);
-
-            // 3. Get format handler
+            final ReportFormatter formatter;
+            try {
+                formatter = ReportFormatter.forFormat(
+                        Objects.requireNonNull(this.reportFormat, "--report-format has a default"));
+            } catch (final IllegalArgumentException e) {
+                System.err.println(e.getMessage());
+                System.err.println("Available report formats: "
+                        + String.join(", ", ReportFormatter.availableFormats()));
+                return 1;
+            }
             final FormatHandler<?> handler = FormatRegistry.get(
                     Objects.requireNonNull(this.format, "--format has a default"));
             if (handler == null) {
@@ -512,72 +551,80 @@ public class MigrateCommand implements Callable<Integer> {
                 return 1;
             }
 
-            // 4. Process files
+            // 1. Load bootstrap and create fixer
+            final RecordingBootstrap bootstrap = new RecordingBootstrap(BootstrapLoader.load(
+                    Objects.requireNonNull(this.bootstrapClass, "--bootstrap is required")));
+            final DataVersion targetVersion = new DataVersion(this.toVersion);
+            final AetherDataFixer fixer = new DataFixerRuntimeFactory()
+                    .create(targetVersion, bootstrap);
+
+            // 2. Check type, target version, and destinations
             final TypeReference typeRef = new TypeReference(
                     Objects.requireNonNull(this.typeId, "--type is required"));
-            int successCount = 0;
+            final List<File> files = Objects.requireNonNull(this.inputFiles, "inputFiles positional arg required");
+            String problem = bootstrap.findProblem(typeRef.getId(), this.toVersion);
+            if (problem == null) {
+                problem = findOutputProblem(files);
+            }
+            if (problem != null) {
+                System.err.println(problem);
+                return 1;
+            }
+
+            // 3. Process files
+            int migratedCount = 0;
+            int skippedCount = 0;
             int errorCount = 0;
             final StringBuilder reportBuilder = new StringBuilder();
-
             final StringBuilder diagnosticBuilder = new StringBuilder();
 
-            final List<File> files = Objects.requireNonNull(this.inputFiles, "inputFiles positional arg required");
             for (final File inputFile : files) {
                 try {
                     final MigrationResult result = processFile(
-                            inputFile, fixer, handler, typeRef, targetVersion);
-                    successCount++;
-
-                    if (this.generateReport) {
+                            inputFile, fixer, handler, typeRef, targetVersion, formatter);
+                    if (result.skipped) {
+                        skippedCount++;
+                    } else {
+                        migratedCount++;
+                    }
+                    if (!result.report.isEmpty()) {
                         reportBuilder.append(result.report).append("\n");
                     }
-                    if (this.diagnostics && !result.diagnosticOutput.isEmpty()) {
+                    if (!result.diagnosticOutput.isEmpty()) {
                         diagnosticBuilder.append(result.diagnosticOutput).append("\n");
                     }
                 } catch (final Exception e) {
                     errorCount++;
-                    System.err.println("Error processing " + inputFile + ": " + e.getMessage());
+                    System.err.println("Error processing " + inputFile + ": " + messageOf(e));
                     if (this.verbose) {
                         e.printStackTrace(System.err);
                     }
                     if (this.failFast) {
-                        return 1;
+                        break;
                     }
                 }
             }
 
-            // Write report
-            if (this.generateReport && !reportBuilder.isEmpty()) {
-                final String reportContent = reportBuilder.toString();
-                if (this.reportFile != null) {
-                    Files.writeString(this.reportFile.toPath(), reportContent, StandardCharsets.UTF_8);
-                } else {
-                    System.err.println(reportContent);
+            // 4. Write report, diagnostics, and summary, also after an error
+            boolean reportsWritten = true;
+            try {
+                writeReports(reportBuilder.toString(), diagnosticBuilder.toString());
+            } catch (final IOException e) {
+                reportsWritten = false;
+                System.err.println("Error writing report " + this.reportFile + ": " + messageOf(e));
+                if (this.verbose) {
+                    e.printStackTrace(System.err);
                 }
             }
-
-            // Write diagnostic output
-            if (this.diagnostics && !diagnosticBuilder.isEmpty()) {
-                final String diagnosticContent = diagnosticBuilder.toString();
-                if (this.reportFile != null) {
-                    Files.writeString(this.reportFile.toPath(), diagnosticContent,
-                            StandardCharsets.UTF_8,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.APPEND);
-                } else {
-                    System.err.println(diagnosticContent);
-                }
+            if (files.size() > 1 || this.verbose) {
+                System.err.println("Completed: " + migratedCount + " migrated, "
+                        + skippedCount + " skipped, " + errorCount + " errors");
             }
 
-            // Summary
-            if (this.inputFiles.size() > 1 || this.verbose) {
-                System.err.println("Completed: " + successCount + " migrated, " + errorCount + " errors");
-            }
-
-            return errorCount > 0 ? 1 : 0;
+            return errorCount > 0 || !reportsWritten ? 1 : 0;
 
         } catch (final Exception e) {
-            System.err.println("Fatal error: " + e.getMessage());
+            System.err.println("Fatal error: " + messageOf(e));
             if (this.verbose) {
                 e.printStackTrace(System.err);
             }
@@ -586,19 +633,101 @@ public class MigrateCommand implements Callable<Integer> {
     }
 
     /**
+     * Returns the text that describes an exception to the user.
+     *
+     * @param e the exception, must not be {@code null}
+     * @return its message, or its class name if it has none
+     */
+    @NotNull
+    private static String messageOf(@NotNull final Exception e) {
+        return e.getMessage() != null ? e.getMessage() : e.toString();
+    }
+
+    /**
+     * Writes the report and the diagnostics to {@link #reportFile} or to stderr.
+     *
+     * <p>A report replaces the file, diagnostics are appended to it. Empty texts write nothing.</p>
+     *
+     * @param report           the entries of all migrated files, must not be {@code null}
+     * @param diagnosticOutput the diagnostics of all migrated files, must not be {@code null}
+     * @throws IOException if the file cannot be written
+     */
+    private void writeReports(@NotNull final String report, @NotNull final String diagnosticOutput)
+            throws IOException {
+        if (!report.isEmpty()) {
+            if (this.reportFile != null) {
+                Files.writeString(this.reportFile.toPath(), report, StandardCharsets.UTF_8);
+            } else {
+                System.err.println(report);
+            }
+        }
+        if (!diagnosticOutput.isEmpty()) {
+            if (this.reportFile != null) {
+                Files.writeString(this.reportFile.toPath(), diagnosticOutput,
+                        StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.APPEND);
+            } else {
+                System.err.println(diagnosticOutput);
+            }
+        }
+    }
+
+    /**
+     * Checks where the results go, before anything is written.
+     *
+     * <p>Finds a missing directory, a file as the output of several inputs, and two inputs
+     * whose results would go to the same file, so that only the last one would be kept. The
+     * same input named twice counts as well: in-place it would be migrated twice.</p>
+     *
+     * @param files the input files, must not be {@code null}
+     * @return the message for the user, or {@code null} if there is no problem
+     * @throws IOException if a path cannot be resolved
+     */
+    @Nullable
+    private String findOutputProblem(@NotNull final List<File> files) throws IOException {
+        final boolean toDirectory = this.output != null && this.output.isDirectory();
+        if (this.output != null && !toDirectory) {
+            if (files.size() > 1) {
+                return "Output must be a directory when multiple input files are specified";
+            }
+            final Path parent = this.output.toPath().getParent();
+            return parent != null && !Files.isDirectory(parent)
+                    ? "Output directory does not exist: " + parent
+                    : null;
+        }
+
+        if (files.size() == 1) {
+            return null;
+        }
+        final Set<Path> targets = new HashSet<>();
+        for (final File inputFile : files) {
+            final Path target = toDirectory
+                    ? this.output.toPath().resolve(inputFile.getName())
+                    : inputFile.toPath();
+            // The real path also finds two spellings or links of one file
+            final Path key = Files.exists(target) ? target.toRealPath() : target.toAbsolutePath().normalize();
+            if (!targets.add(key)) {
+                return "Several input files would be written to " + target;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Processes a single file for migration.
      *
      * <p>This method performs the complete migration workflow for one file:</p>
      * <ol>
-     *   <li>Reads the file content as a string</li>
-     *   <li>Parses the content using the format handler</li>
+     *   <li>Reads the file and parses it with the format handler</li>
      *   <li>Determines the source version (from {@link #fromVersion} or extracted from data)</li>
-     *   <li>Skips migration if file is already at or above target version</li>
-     *   <li>Wraps the data in a {@link Dynamic} and {@link TaggedDynamic}</li>
+     *   <li>Passes the content on unchanged if the file is already at or above the target version</li>
      *   <li>Applies the data fixer to migrate the data</li>
+     *   <li>Checks that the result still has the format of the handler</li>
+     *   <li>Writes the target version into the {@link #versionField}</li>
      *   <li>Serializes the result (pretty or compact based on {@link #prettyPrint})</li>
      *   <li>Writes the output using {@link #writeOutput(File, String)}</li>
-     *   <li>Optionally generates a migration report</li>
+     *   <li>Optionally generates a migration report and the diagnostics</li>
      * </ol>
      *
      * @param <T>           the underlying data representation type (e.g., JsonElement, JsonNode)
@@ -607,8 +736,11 @@ public class MigrateCommand implements Callable<Integer> {
      * @param handler       the format handler for parsing and serialization, must not be {@code null}
      * @param typeRef       the type reference for routing the data, must not be {@code null}
      * @param targetVersion the target version to migrate to, must not be {@code null}
-     * @return a {@link MigrationResult} containing the report string and migration duration
-     * @throws IOException if reading or writing the file fails
+     * @param formatter     the formatter for the report and the diagnostics, must not be {@code null}
+     * @return a {@link MigrationResult} with the report and the diagnostics of the file
+     * @throws IOException              if reading or writing the file fails
+     * @throws IllegalArgumentException if the version is missing or invalid, or if the result
+     *                                  cannot be written in the format of the handler
      * @see #call()
      * @see #writeOutput(File, String)
      */
@@ -617,51 +749,42 @@ public class MigrateCommand implements Callable<Integer> {
                                             @NotNull final AetherDataFixer fixer,
                                             @NotNull final FormatHandler<T> handler,
                                             @NotNull final TypeReference typeRef,
-                                            @NotNull final DataVersion targetVersion) throws IOException {
+                                            @NotNull final DataVersion targetVersion,
+                                            @NotNull final ReportFormatter formatter) throws IOException {
         Preconditions.checkNotNull(inputFile, "inputFile must not be null");
         Preconditions.checkNotNull(fixer, "fixer must not be null");
         Preconditions.checkNotNull(handler, "handler must not be null");
         Preconditions.checkNotNull(typeRef, "typeRef must not be null");
         Preconditions.checkNotNull(targetVersion, "targetVersion must not be null");
+        Preconditions.checkNotNull(formatter, "formatter must not be null");
 
         final Instant startTime = Instant.now();
 
-        // Check file size to prevent OOM on very large files
-        final long fileSize = Files.size(inputFile.toPath());
-        if (fileSize > 100 * 1024 * 1024) {
-            throw new IOException("File exceeds maximum size (100MB): " + inputFile);
-        }
-
-        // Read input (strip UTF-8 BOM if present)
-        String content = Files.readString(inputFile.toPath(), StandardCharsets.UTF_8);
-        if (content.startsWith("\uFEFF")) {
-            content = content.substring(1);
-        }
+        final String content = InputFiles.read(inputFile);
         final T data = handler.parse(content);
 
         // Determine source version
-        final DataVersion sourceVersion;
-        if (this.fromVersion != null) {
-            sourceVersion = new DataVersion(this.fromVersion);
-        } else {
-            sourceVersion = VersionExtractor.extract(data, handler.ops(),
-                    Objects.requireNonNull(this.versionField, "--version-field has a default"));
-        }
+        final String field = Objects.requireNonNull(this.versionField, "--version-field has a default");
+        final DataVersion sourceVersion = this.fromVersion != null
+                ? new DataVersion(this.fromVersion)
+                : VersionExtractor.extract(data, handler.ops(), field);
 
         // Check if migration is needed
         if (sourceVersion.getVersion() >= targetVersion.getVersion()) {
+            writeUnchanged(inputFile, content);
             if (this.verbose) {
                 System.err.println("Skipping " + inputFile + " (already at v"
                         + sourceVersion.getVersion() + ")");
             }
-            return new MigrationResult("", Duration.ZERO, "");
+            return new MigrationResult(true, "", "");
         }
 
-        // Create dynamic and migrate
-        final Dynamic<T> dynamic = new Dynamic<>(handler.ops(), data);
-        final TaggedDynamic tagged = new TaggedDynamic(typeRef, dynamic);
+        // A fix may change the data that it gets, so look at the form of the version now
+        final boolean versionIsString = this.fromVersion == null
+                && VersionExtractor.isString(data, handler.ops(), field);
 
         // Perform migration (with diagnostics if enabled)
+        final TaggedDynamic tagged = new TaggedDynamic(typeRef, new Dynamic<>(handler.ops(), data));
         final DiagnosticContext diagCtx = this.diagnostics
                 ? DiagnosticContext.create(DiagnosticOptions.builder()
                         .captureSnapshots(false)
@@ -673,15 +796,12 @@ public class MigrateCommand implements Callable<Integer> {
                 ? fixer.update(tagged, sourceVersion, targetVersion, diagCtx)
                 : fixer.update(tagged, sourceVersion, targetVersion);
 
-        // Extract result
-        @SuppressWarnings("unchecked")
-        final Dynamic<T> resultDynamic = (Dynamic<T>) migrated.value();
-        final String outputContent = this.prettyPrint
-                ? handler.serializePretty(resultDynamic.value())
-                : handler.serialize(resultDynamic.value());
-
-        // Write output
-        writeOutput(inputFile, outputContent);
+        // Store the new version and write the output
+        final Dynamic<T> result = requireFormat(migrated.value(), handler);
+        final Dynamic<T> versioned = this.fromVersion == null
+                ? VersionWriter.write(result, field, targetVersion, versionIsString)
+                : VersionWriter.writeIfPresent(result, field, targetVersion);
+        writeOutput(inputFile, handler.serialize(versioned.value(), content, this.prettyPrint));
 
         final Duration duration = Duration.between(startTime, Instant.now());
 
@@ -691,34 +811,63 @@ public class MigrateCommand implements Callable<Integer> {
                     + " in " + duration.toMillis() + "ms)");
         }
 
-        // Generate report
-        String report = "";
-        if (this.generateReport) {
-            final ReportFormatter formatter = ReportFormatter.forFormat(
-                    Objects.requireNonNull(this.reportFormat, "--report-format has a default"));
-            report = formatter.formatSimple(
-                    inputFile.getName(),
-                    typeRef.getId(),
-                    sourceVersion.getVersion(),
-                    targetVersion.getVersion(),
-                    duration
-            );
-        }
+        final String report = this.generateReport
+                ? formatter.formatSimple(
+                        inputFile.getName(),
+                        typeRef.getId(),
+                        sourceVersion.getVersion(),
+                        targetVersion.getVersion(),
+                        duration)
+                : "";
+        final String diagnosticOutput = diagCtx != null
+                ? formatter.formatDiagnostic(inputFile.getName(), typeRef.getId(), diagCtx.getReport())
+                : "";
+        return new MigrationResult(false, report, diagnosticOutput);
+    }
 
-        // Generate diagnostic report
-        final MigrationReport diagnosticReport = diagCtx != null ? diagCtx.getReport() : null;
-        String diagnosticOutput = "";
-        if (diagnosticReport != null) {
-            final ReportFormatter formatter = ReportFormatter.forFormat(
-                    Objects.requireNonNull(this.reportFormat, "--report-format has a default"));
-            diagnosticOutput = formatter.formatDiagnostic(
-                    inputFile.getName(),
-                    typeRef.getId(),
-                    diagnosticReport
-            );
+    /**
+     * Checks that the fixes returned data of the format in which the file is written.
+     *
+     * <p>A fix returns data of the ops it was written with, whatever it was given. The
+     * serializer of another format fails on such data or writes something meaningless.</p>
+     *
+     * @param <T>     the underlying data representation type of the handler
+     * @param result  the migrated data, must not be {@code null}
+     * @param handler the handler that will serialize the data, must not be {@code null}
+     * @return the same data with the type of the handler
+     * @throws IllegalArgumentException if the ops of the data and of the handler differ
+     */
+    @NotNull
+    @SuppressWarnings("unchecked")
+    private <T> Dynamic<T> requireFormat(@NotNull final Dynamic<?> result, @NotNull final FormatHandler<T> handler) {
+        final DynamicOps<?> actual = result.ops();
+        final DynamicOps<T> expected = handler.ops();
+        if (actual.getClass() != expected.getClass()) {
+            throw new IllegalArgumentException("The fixes returned " + actual.getClass().getSimpleName()
+                    + " data, but --format " + handler.formatId() + " needs " + expected.getClass().getSimpleName()
+                    + ". Use the format the fixes are written for.");
         }
+        return (Dynamic<T>) result;
+    }
 
-        return new MigrationResult(report, duration, diagnosticOutput);
+    /**
+     * Passes on the content of a file that needs no migration.
+     *
+     * <p>In-place the file is not touched, and neither is an output that is the input itself.</p>
+     *
+     * @param inputFile the original input file, must not be {@code null}
+     * @param content   its content, must not be {@code null}
+     * @throws IOException if writing fails
+     */
+    private void writeUnchanged(@NotNull final File inputFile, @NotNull final String content) throws IOException {
+        if (this.output != null) {
+            final Path target = resolveOutput(inputFile);
+            if (!Files.exists(target) || !Files.isSameFile(target, inputFile.toPath())) {
+                writeFile(target, content);
+            }
+        } else if (Objects.requireNonNull(this.inputFiles, "inputFiles set by picocli").size() == 1) {
+            printData(content);
+        }
     }
 
     /**
@@ -733,82 +882,99 @@ public class MigrateCommand implements Callable<Integer> {
      *   <li>If {@link #output} is {@code null} and single input file:
      *       write to stdout</li>
      *   <li>If {@link #output} is {@code null} and multiple input files:
-     *       write in-place, creating a backup if {@link #backup} is enabled</li>
+     *       write in-place, keeping a backup if {@link #backup} is enabled</li>
      * </ol>
-     *
-     * <p>Backup files are created with a ".bak" extension in the same directory
-     * as the original file.</p>
      *
      * @param inputFile the original input file (used for naming and backup), must not be {@code null}
      * @param content   the migrated content to write, must not be {@code null}
-     * @throws IOException              if writing the file fails
-     * @throws IllegalArgumentException if {@link #output} is a file but multiple input files
-     *                                  were specified
+     * @throws IOException if writing the file fails; an existing file is unchanged then
      * @see #output
      * @see #backup
-     * @see #inputFiles
+     * @see FileReplacer
      */
     private void writeOutput(@NotNull final File inputFile, @NotNull final String content) throws IOException {
         Preconditions.checkNotNull(inputFile, "inputFile must not be null");
         Preconditions.checkNotNull(content, "content must not be null");
-        if (this.output != null) {
-            // Validate output path: reject path traversal via unnormalized segments
-            final Path outputPath = this.output.toPath();
-            if (!outputPath.normalize().equals(outputPath)
-                    || outputPath.toString().contains("..")) {
-                throw new IOException(
-                        "Output path contains path traversal: " + this.output);
-            }
 
-            final List<File> files = Objects.requireNonNull(this.inputFiles, "inputFiles set by picocli");
-            if (this.output.isDirectory()) {
-                final Path outPath = this.output.toPath().resolve(inputFile.getName());
-                Files.writeString(outPath, content, StandardCharsets.UTF_8);
-            } else if (files.size() == 1) {
-                Files.writeString(this.output.toPath(), content, StandardCharsets.UTF_8);
-            } else {
-                throw new IllegalArgumentException(
-                        "Output must be a directory when multiple input files are specified");
-            }
+        if (this.output != null) {
+            writeFile(resolveOutput(inputFile), content);
         } else if (Objects.requireNonNull(this.inputFiles, "inputFiles set by picocli").size() == 1) {
-            // Single file with no output: stdout
-            System.out.println(content);
+            printData(content + System.lineSeparator());
         } else {
-            // Multiple files: in-place with atomic write via temp file
-            final Path tempPath = Files.createTempFile(
-                    inputFile.toPath().getParent(), "migrate_", ".tmp");
-            try {
-                Files.writeString(tempPath, content, StandardCharsets.UTF_8);
-                if (this.backup) {
-                    final String timestamp = ZonedDateTime.now(ZoneOffset.UTC)
-                            .format(DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"));
-                    final Path backupPath = inputFile.toPath().resolveSibling(
-                            inputFile.getName() + ".bak." + timestamp);
-                    Files.move(inputFile.toPath(), backupPath, StandardCopyOption.REPLACE_EXISTING);
-                }
-                Files.move(tempPath, inputFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            } catch (final IOException e) {
-                Files.deleteIfExists(tempPath);
-                throw e;
+            FileReplacer.replace(inputFile.toPath(), content, this.backup);
+        }
+    }
+
+    /**
+     * Returns the file to which {@link #output} sends the result of an input file.
+     *
+     * @param inputFile the input file, must not be {@code null}
+     * @return the file below the output directory, or the output file itself
+     */
+    @NotNull
+    private Path resolveOutput(@NotNull final File inputFile) {
+        final File target = Objects.requireNonNull(this.output, "output must be set");
+        return target.isDirectory() ? target.toPath().resolve(inputFile.getName()) : target.toPath();
+    }
+
+    /**
+     * Writes a file that was named with {@link #output}.
+     *
+     * <p>An existing regular file is replaced in one step. Something else, such as
+     * {@code /dev/null}, is written to directly.</p>
+     *
+     * @param target  the file to write, must not be {@code null}
+     * @param content the content, must not be {@code null}
+     * @throws IOException if writing fails, or if this run has already written the file for
+     *                     another input, for example because the file system does not
+     *                     distinguish upper and lower case
+     */
+    private void writeFile(@NotNull final Path target, @NotNull final String content) throws IOException {
+        if (Files.isRegularFile(target)) {
+            if (this.writtenFiles.contains(target.toRealPath())) {
+                throw new IOException("Several input files would be written to " + target);
             }
+            if (!Files.isWritable(target)) {
+                throw new AccessDeniedException(target.toString(), null, "The file is not writable");
+            }
+            FileReplacer.replace(target, content, false);
+        } else {
+            Files.writeString(target, content, StandardCharsets.UTF_8);
+        }
+        if (Files.isRegularFile(target)) {
+            this.writtenFiles.add(target.toRealPath());
+        }
+    }
+
+    /**
+     * Prints data to stdout as UTF-8.
+     *
+     * <p>The bytes bypass the encoding of {@link System#out}, which replaces characters that
+     * the platform encoding does not have.</p>
+     *
+     * @param content the text to print, must not be {@code null}
+     * @throws IOException if stdout does not accept the data, for example because the disk
+     *                     behind a redirection is full
+     */
+    private static void printData(@NotNull final String content) throws IOException {
+        final byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        System.out.write(bytes, 0, bytes.length);
+        if (System.out.checkError()) {
+            throw new IOException("Cannot write to the standard output");
         }
     }
 
     /**
      * Holds the result of a single file migration operation.
      *
-     * <p>This record captures the outcome of migrating one file, including
-     * the formatted report string (if reporting is enabled), the time
-     * taken for the migration, and the optional diagnostic output (if
-     * {@code --diagnostics} was enabled).</p>
-     *
+     * @param skipped          whether the file already had the target version
      * @param report           the formatted migration report string, empty if reporting is disabled
-     *                         or if the file was skipped (already at target version)
-     * @param duration         the time elapsed during the migration process, including file I/O
+     *                         or if the file was skipped
      * @param diagnosticOutput the formatted diagnostic report string, empty if diagnostics are disabled
-     * @see #processFile(File, AetherDataFixer, FormatHandler, TypeReference, DataVersion)
+     *                         or if the file was skipped
+     * @see #processFile(File, AetherDataFixer, FormatHandler, TypeReference, DataVersion, ReportFormatter)
      * @see ReportFormatter
      */
-    private record MigrationResult(String report, Duration duration, String diagnosticOutput) {
+    private record MigrationResult(boolean skipped, @NotNull String report, @NotNull String diagnosticOutput) {
     }
 }

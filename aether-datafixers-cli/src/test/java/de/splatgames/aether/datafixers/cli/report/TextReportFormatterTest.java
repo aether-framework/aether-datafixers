@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("TextReportFormatter")
 class TextReportFormatterTest {
@@ -112,5 +113,15 @@ class TextReportFormatterTest {
 
             assertThat(result).contains("0ms");
         }
+    }
+
+    @Test
+    @DisplayName("forFormat() accepts the listed names and rejects others")
+    void rejectsUnknownFormat() {
+        assertThat(ReportFormatter.availableFormats()).containsExactly("text", "json")
+                .allSatisfy(name -> assertThat(ReportFormatter.forFormat(name)).isNotNull());
+        assertThatThrownBy(() -> ReportFormatter.forFormat("yaml"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown report format: yaml");
     }
 }

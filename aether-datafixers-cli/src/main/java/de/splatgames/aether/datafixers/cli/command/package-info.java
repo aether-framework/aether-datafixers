@@ -39,7 +39,7 @@
  * <h2>Exit Codes Convention</h2>
  * <ul>
  *   <li>{@code 0} - Success</li>
- *   <li>{@code 1} - Error occurred</li>
+ *   <li>{@code 1} - Any error, a wrong command line included</li>
  *   <li>{@code 2} - Validation found files needing migration (validate command only)</li>
  * </ul>
  *
