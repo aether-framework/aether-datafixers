@@ -118,7 +118,7 @@ public final class Codecs {
      * // Result: JsonPrimitive(true)
      *
      * // Decode a boolean
-     * DataResult<Boolean> value = Codecs.BOOL.parse(GsonOps.INSTANCE, JsonPrimitive(false));
+     * DataResult<Boolean> value = Codecs.BOOL.parse(GsonOps.INSTANCE, new JsonPrimitive(false));
      * // Result: false
      * }</pre>
      *

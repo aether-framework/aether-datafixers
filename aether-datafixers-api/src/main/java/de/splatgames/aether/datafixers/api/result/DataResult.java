@@ -47,7 +47,7 @@ import java.util.function.Supplier;
  *   <li><b>Success/Error states</b>: Clearly distinguishes between successful and failed operations</li>
  *   <li><b>Partial results</b>: Error states can carry a "best effort" partial result</li>
  *   <li><b>Monadic operations</b>: Supports functional composition with map/flatMap</li>
- *   <li><b>Lazy error messages</b>: Error messages can be lazily computed via suppliers</li>
+ *   <li><b>Error messages from suppliers</b>: A supplier can compute the error message. It is called at once</li>
  * </ul>
  *
  * <h2>Usage Examples</h2>
@@ -149,10 +149,9 @@ public sealed interface DataResult<A> {
     }
 
     /**
-     * Creates an error {@code DataResult} with a lazily-evaluated error message.
+     * Creates an error {@code DataResult} with an error message from a supplier.
      *
-     * <p>The message supplier is immediately evaluated. This method is useful when
-     * constructing the error message is expensive and you want to defer the cost.</p>
+     * <p>The supplier is called at once, exactly one time. The result holds only the message.</p>
      *
      * <pre>{@code
      * DataResult<String> result = DataResult.error(() ->
@@ -164,6 +163,7 @@ public sealed interface DataResult<A> {
      * @param <A>             the type of the expected value
      * @return an error {@code DataResult} with the supplied message, never {@code null}
      * @throws NullPointerException if {@code messageSupplier} is {@code null}
+     * @see #error(String)
      */
     @NotNull
     static <A> DataResult<A> error(@NotNull final Supplier<String> messageSupplier) {

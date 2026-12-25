@@ -266,7 +266,7 @@ public final class Typed<A> {
      * // Prefer encode() for safer error handling
      * typedName.encode(GsonOps.INSTANCE)
      *     .ifSuccess(d -> process(d))
-     *     .ifError(e -> log.error("Encoding failed: " + e.message()));
+     *     .ifError(message -> log.error("Encoding failed: " + message));
      * }</pre>
      *
      * @param ops the dynamic operations defining the target format, must not be {@code null}
@@ -378,7 +378,7 @@ public final class Typed<A> {
      * Typed<Player> typed = new Typed<>(playerType, player);
      *
      * // Find the "inventory" field
-     * Finder<List<Item>> inventoryFinder = Finder.index("inventory");
+     * Finder<?> inventoryFinder = Finder.field("inventory");
      * DataResult<Dynamic<JsonElement>> inventory = typed.getAt(
      *     GsonOps.INSTANCE,
      *     inventoryFinder
@@ -424,24 +424,19 @@ public final class Typed<A> {
      * Typed<Player> typed = new Typed<>(playerType, player);
      *
      * // Update the "name" field to uppercase
-     * Finder<String> nameFinder = Finder.index("name");
+     * Finder<?> nameFinder = Finder.field("name");
      * DataResult<Typed<Player>> updated = typed.updateAt(
      *     GsonOps.INSTANCE,
      *     nameFinder,
-     *     dynamic -> dynamic.createString(dynamic.asString("").toUpperCase())
+     *     dynamic -> dynamic.createString(dynamic.asString().orElse("").toUpperCase())
      * );
      *
-     * // Double all values in the "scores" list
-     * Finder<List<Integer>> scoresFinder = Finder.index("scores");
-     * DataResult<Typed<Player>> doubledScores = typed.updateAt(
+     * // Double the first value in the "scores" list
+     * Finder<?> firstScoreFinder = Finder.field("scores").then(Finder.index(0));
+     * DataResult<Typed<Player>> doubledScore = typed.updateAt(
      *     GsonOps.INSTANCE,
-     *     scoresFinder,
-     *     dynamic -> {
-     *         List<Dynamic<?>> doubled = dynamic.asStream()
-     *             .map(d -> d.createInt(d.asInt(0) * 2))
-     *             .toList();
-     *         return dynamic.createList(doubled.stream());
-     *     }
+     *     firstScoreFinder,
+     *     dynamic -> dynamic.createInt(dynamic.asInt().orElse(0) * 2)
      * );
      * }</pre>
      *
@@ -495,8 +490,8 @@ public final class Typed<A> {
      * // Product type - children are components
      * Type<Pair<String, Integer>> pairType = Type.product(Type.STRING, Type.INT);
      * Typed<Pair<String, Integer>> typedPair = new Typed<>(pairType, Pair.of("Alice", 30));
-     * DataResult<List<Typed<?>>> children = typedPair.children(GsonOps.INSTANCE);
-     * // children contains: [Typed(STRING, "Alice"), Typed(INT, 30)]
+     * DataResult<List<Typed<?>>> components = typedPair.children(GsonOps.INSTANCE);
+     * // components contains: [Typed(STRING, "Alice"), Typed(INT, 30)]
      * }</pre>
      *
      * @param ops the dynamic operations for encoding, must not be {@code null}
@@ -602,9 +597,10 @@ public final class Typed<A> {
      *
      * // Double each element
      * DataResult<List<Typed<?>>> children = typedList.children(GsonOps.INSTANCE);
-     * List<Typed<?>> doubledChildren = children.result().orElseThrow().stream()
-     *     .map(child -> child.update(v -> ((Integer) v) * 2))
-     *     .toList();
+     * List<Typed<?>> doubledChildren = new ArrayList<>();
+     * for (Typed<?> child : children.result().orElseThrow()) {
+     *     doubledChildren.add(new Typed<>(Type.INT, (Integer) child.value() * 2));
+     * }
      *
      * DataResult<Typed<List<Integer>>> doubled = typedList.withChildren(
      *     GsonOps.INSTANCE, doubledChildren

@@ -44,15 +44,17 @@ import org.jetbrains.annotations.NotNull;
  *
  * <h2>Usage Example</h2>
  * <pre>{@code
- * Decoder<Person> personDecoder = (ops, input) -> {
- *     String name = ops.get(input, "name")
- *         .flatMap(ops::getStringValue)
- *         .getOrThrow(IllegalStateException::new);
- *     int age = ops.get(input, "age")
- *         .flatMap(ops::getNumberValue)
- *         .map(Number::intValue)
- *         .getOrThrow(IllegalStateException::new);
- *     return DataResult.success(Pair.of(new Person(name, age), input));
+ * // The method has a type parameter, so a lambda expression is not possible
+ * Decoder<Person> personDecoder = new Decoder<>() {
+ *     public <T> DataResult<Pair<Person, T>> decode(DynamicOps<T> ops, T input) {
+ *         T name = ops.get(input, "name");
+ *         T age = ops.get(input, "age");
+ *         if (name == null || age == null) {
+ *             return DataResult.error("Missing field in " + input);
+ *         }
+ *         return ops.getStringValue(name).apply2(ops.getNumberValue(age),
+ *             (n, a) -> Pair.of(new Person(n, a.intValue()), input));
+ *     }
  * };
  *
  * // Decode from JSON

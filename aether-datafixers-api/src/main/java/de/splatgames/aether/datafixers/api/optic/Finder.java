@@ -87,7 +87,7 @@ import java.util.function.Function;
  *
  * // Modify values
  * Dynamic<?> updated = userNameFinder.set(data, data.createString("Bob"));
- * Dynamic<?> doubled = firstScorePath.update(data, d -> d.createInt(d.asNumber().orElse(0) * 2));
+ * Dynamic<?> doubled = firstScorePath.update(data, d -> d.createInt(d.asInt().orElse(0) * 2));
  * }</pre>
  *
  * <h2>Composition with {@code then}</h2>

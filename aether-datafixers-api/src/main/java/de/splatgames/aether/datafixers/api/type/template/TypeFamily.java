@@ -124,8 +124,11 @@ public interface TypeFamily {
      * Type<?> valueType = mapFamily.apply(1);  // Type.INT
      *
      * // Use in a template
-     * TypeTemplate mapTemplate = family -> Type.map(family.apply(0), family.apply(1));
-     * Type<?> stringIntMap = mapTemplate.apply(mapFamily);
+     * TypeTemplate entryTemplate = family -> Type.product(
+     *     Type.field("key", family.apply(0)),
+     *     Type.field("value", family.apply(1))
+     * );
+     * Type<?> stringIntEntry = entryTemplate.apply(mapFamily);
      * }</pre>
      *
      * @param types the types to include in the family, must not be {@code null}

@@ -62,18 +62,16 @@ import java.util.stream.Stream;
  * <h2>Usage Example</h2>
  * <pre>{@code
  * // Define a type for a Person structure
- * Type<Dynamic<?>> personType = Type.taggedChoice("type",
- *     Map.of(
- *         "player", Type.STRING,
- *         "npc", Type.product(Type.STRING, Type.INT)
- *     )
+ * Type<Pair<String, Integer>> personType = Type.product(
+ *     Type.field("name", Type.STRING),
+ *     Type.field("age", Type.INT)
  * );
  *
  * // Read a typed value from dynamic data
- * DataResult<Typed<Dynamic<?>>> typed = personType.readTyped(dynamicData);
+ * DataResult<Typed<Pair<String, Integer>>> typed = personType.readTyped(dynamicData);
  *
  * // Write a value to dynamic format
- * DataResult<Dynamic<JsonElement>> encoded = personType.write(value, GsonOps.INSTANCE);
+ * DataResult<Dynamic<JsonElement>> encoded = personType.write(Pair.of("Alice", 30), GsonOps.INSTANCE);
  * }</pre>
  *
  * <h2>Integration with DataFixers</h2>
@@ -543,9 +541,9 @@ public interface Type<A> {
      * // Parse could result in either type
      * Either<String, Integer> value = stringOrInt.read(dynamic).result().orElseThrow();
      *
-     * value.map(
-     *     str -> System.out.println("Got string: " + str),
-     *     num -> System.out.println("Got number: " + num)
+     * String text = value.fold(
+     *     str -> "Got string: " + str,
+     *     num -> "Got number: " + num
      * );
      *
      * // Check which side
@@ -855,9 +853,9 @@ public interface Type<A> {
      *
      * // Useful for version migration where entity types changed
      * TypeRewriteRule rule = Rules.transformField(
-     *     entityType.reference(),
+     *     GsonOps.INSTANCE,
      *     "name",
-     *     name -> name.toUpperCase()
+     *     name -> name.createString(name.asString().orElse("").toUpperCase())
      * );
      * }</pre>
      *
@@ -1041,7 +1039,7 @@ public interface Type<A> {
      * });
      *
      * result.ifError(error -> {
-     *     System.err.println("Parse failed: " + error.message());
+     *     System.err.println("Parse failed: " + error);
      * });
      * }</pre>
      *
@@ -1144,8 +1142,8 @@ public interface Type<A> {
      *
      * <h2>Usage Example</h2>
      * <pre>{@code
-     * // Create a field type directly
-     * Type.FieldType<String> nameField = new Type.FieldType<>("name", Type.STRING, false);
+     * // Type.field returns a field type
+     * Type.FieldType<String> nameField = (Type.FieldType<String>) Type.field("name", Type.STRING);
      *
      * // Access field metadata
      * String fieldName = nameField.name();           // "name"
@@ -1155,7 +1153,7 @@ public interface Type<A> {
      * // Read from JSON: {"name": "Alice", "age": 30}
      * DataResult<String> name = nameField.read(dynamic);  // "Alice"
      *
-     * // Typically used via factory methods
+     * // The metadata is only needed for introspection
      * Type<String> nameType = Type.field("name", Type.STRING);
      * Type<Optional<String>> nickType = Type.optionalField("nickname", Type.STRING);
      * }</pre>
@@ -1258,7 +1256,7 @@ public interface Type<A> {
          *
          * <h4>Example</h4>
          * <pre>{@code
-         * Type.FieldType<String> nameField = new Type.FieldType<>("name", Type.STRING, false);
+         * Type.FieldType<String> nameField = (Type.FieldType<String>) Type.field("name", Type.STRING);
          * String fieldName = nameField.name();  // "name"
          * }</pre>
          *
@@ -1272,16 +1270,13 @@ public interface Type<A> {
         /**
          * Returns whether this field is optional.
          *
-         * <p>Optional fields return {@link Optional#empty()} when the field is
-         * missing from the input. Required fields produce an error on missing input.</p>
+         * <p>Fields created with {@link Type#field(String, Type)} are required and produce an error on missing input.
+         * {@link Type#optionalField(String, Type)} returns a different type, whose value is an {@link Optional}.</p>
          *
          * <h4>Example</h4>
          * <pre>{@code
-         * Type.FieldType<String> required = new Type.FieldType<>("name", Type.STRING, false);
-         * Type.FieldType<String> optional = new Type.FieldType<>("bio", Type.STRING, true);
-         *
+         * Type.FieldType<String> required = (Type.FieldType<String>) Type.field("name", Type.STRING);
          * required.isOptional();  // false
-         * optional.isOptional();  // true
          * }</pre>
          *
          * @return {@code true} if this field is optional, {@code false} if required
@@ -1295,7 +1290,7 @@ public interface Type<A> {
          *
          * <h4>Example</h4>
          * <pre>{@code
-         * Type.FieldType<Integer> ageField = new Type.FieldType<>("age", Type.INT, false);
+         * Type.FieldType<Integer> ageField = (Type.FieldType<Integer>) Type.field("age", Type.INT);
          * Type<Integer> innerType = ageField.fieldType();  // Type.INT
          *
          * // Use to access nested type information

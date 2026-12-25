@@ -82,18 +82,16 @@ public interface MapCodec<A> {
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
-     * // Create a custom MapCodec for a "status" field
-     * MapCodec<Status> statusCodec = MapCodec.of(
-     *     // Encoder: Status -> map with "status" field
-     *     (status, ops, map) -> ops.mergeToMap(map,
-     *         ops.createString("status"),
-     *         ops.createString(status.name())),
+     * // Read a field under its new or its old name, but always write the new one
+     * MapCodec<String> newName = Codecs.STRING.fieldOf("name");
+     * MapCodec<String> oldName = Codecs.STRING.fieldOf("title");
      *
-     *     // Decoder: map -> Status
-     *     (ops, input) -> ops.get(input, "status")
-     *         .flatMap(ops::getStringValue)
-     *         .map(Status::valueOf)
-     * );
+     * // Both methods have a type parameter, so a method reference works and a lambda expression does not
+     * MapCodec<String> nameCodec = MapCodec.of(newName::encode, new MapCodec.MapDecoder<>() {
+     *     public <T> DataResult<String> decode(DynamicOps<T> ops, T input) {
+     *         return ops.has(input, "name") ? newName.decode(ops, input) : oldName.decode(ops, input);
+     *     }
+     * });
      * }</pre>
      *
      * @param encoder the function to encode values into a map, must not be {@code null}
