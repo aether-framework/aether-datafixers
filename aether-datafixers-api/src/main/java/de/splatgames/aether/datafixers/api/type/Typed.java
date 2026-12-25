@@ -405,7 +405,7 @@ public final class Typed<A> {
         return encode(ops).flatMap(dynamic -> {
             final Dynamic<?> found = finder.get(dynamic);
             if (found == null) {
-                return DataResult.error("Path not found: " + finder);
+                return DataResult.error("Path not found: " + finder.id());
             }
             return DataResult.success(found.convert(ops));
         });
