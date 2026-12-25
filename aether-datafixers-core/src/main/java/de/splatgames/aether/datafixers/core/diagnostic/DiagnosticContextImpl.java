@@ -55,9 +55,9 @@ public final class DiagnosticContextImpl implements DiagnosticContext {
     @NotNull
     private final DiagnosticOptions options;
 
-    /** The builder used to incrementally construct the {@link MigrationReport}. */
+    /** The builder used to incrementally construct the {@link MigrationReport}; replaced by {@link #clear()}. */
     @NotNull
-    private final MigrationReportImpl.BuilderImpl reportBuilder;
+    private MigrationReportImpl.BuilderImpl reportBuilder;
 
     /** The chronologically ordered list of all log entries recorded during migration. */
     @NotNull
@@ -270,12 +270,13 @@ public final class DiagnosticContextImpl implements DiagnosticContext {
     }
 
     /**
-     * Clears all recorded logs.
+     * Clears all recorded logs and the report.
      *
-     * <p>This is useful for reusing the context across multiple operations
-     * in testing scenarios.</p>
+     * <p>The context then behaves like a new one with the same options and can be used for
+     * another migration. Reports that were returned before stay unchanged.</p>
      */
     public void clear() {
+        this.reportBuilder = MigrationReportImpl.builder();
         this.logs.clear();
         this.cachedReport = null;
     }

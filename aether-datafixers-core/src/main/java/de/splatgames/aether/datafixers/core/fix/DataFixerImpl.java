@@ -147,6 +147,9 @@ public final class DataFixerImpl implements DataFixer {
      * and that fixes are not applied beyond the current version. If diagnostics are enabled in the context, it captures
      * snapshots before and after each fix application.</p>
      *
+     * <p>If both versions are equal, the input is returned unchanged, and a diagnostic context reports a migration
+     * without fixes.</p>
+     *
      * @param type        the type reference of the data being updated, must not be {@code null}
      * @param input       the input data to update, must not be {@code null}
      * @param fromVersion the source version of the data, must not be {@code null} and less than or equal to
@@ -158,6 +161,7 @@ public final class DataFixerImpl implements DataFixer {
      * @return the updated dynamic data at the target version
      * @throws IllegalArgumentException if version range is invalid
      * @throws FixException             if any fix fails during application
+     * @throws IllegalStateException    if {@code ctx} is a diagnostic context that already recorded a migration
      */
     @Override
     @NotNull
@@ -175,10 +179,6 @@ public final class DataFixerImpl implements DataFixer {
         Preconditions.checkArgument(fromVersion.compareTo(toVersion) <= 0, "fromVersion must be <= toVersion");
         Preconditions.checkArgument(toVersion.compareTo(this.currentVersion) <= 0, "toVersion must be <= currentVersion");
 
-        if (fromVersion.compareTo(toVersion) == 0) {
-            return input;
-        }
-
         // Check if diagnostics are enabled
         final DiagnosticContext diagCtx = (ctx instanceof DiagnosticContext dc && dc.isDiagnosticEnabled())
                 ? dc : null;
@@ -188,6 +188,13 @@ public final class DataFixerImpl implements DataFixer {
             if (diagCtx.options().captureSnapshots()) {
                 diagCtx.reportBuilder().setInputSnapshot(serializeSnapshot(input, diagCtx));
             }
+        }
+
+        if (fromVersion.compareTo(toVersion) == 0) {
+            if (diagCtx != null && diagCtx.options().captureSnapshots()) {
+                diagCtx.reportBuilder().setOutputSnapshot(serializeSnapshot(input, diagCtx));
+            }
+            return input;
         }
 
         final List<DataFix<?>> fixes = this.registry.getFixes(type, fromVersion, toVersion);
@@ -207,17 +214,17 @@ public final class DataFixerImpl implements DataFixer {
 
             // Capture diagnostic events if enabled
             final Instant fixStart = diagCtx != null ? Instant.now() : null;
-            String beforeSnapshot = null;
 
             if (diagCtx != null) {
                 diagCtx.reportBuilder().startFix(fix);
-                if (diagCtx.options().captureSnapshots()) {
-                    beforeSnapshot = serializeSnapshot(current, diagCtx);
-                    diagCtx.reportBuilder().setFixBeforeSnapshot(beforeSnapshot);
-                }
             }
 
+            boolean completed = false;
             try {
+                if (diagCtx != null && diagCtx.options().captureSnapshots()) {
+                    diagCtx.reportBuilder().setFixBeforeSnapshot(serializeSnapshot(current, diagCtx));
+                }
+
                 current = untypedFix.apply(type, current, ctx);
                 Preconditions.checkNotNull(current, "Fix '%s' returned null".formatted(fix.name()));
 
@@ -227,17 +234,10 @@ public final class DataFixerImpl implements DataFixer {
                             ? serializeSnapshot(current, diagCtx) : null;
                     diagCtx.reportBuilder().endFix(fix, duration, afterSnapshot);
                 }
+                completed = true;
             } catch (final FixException e) {
-                if (diagCtx != null) {
-                    final Duration duration = Duration.between(fixStart, Instant.now());
-                    diagCtx.reportBuilder().endFix(fix, duration, null);
-                }
                 throw e; // Re-throw FixException as-is
             } catch (final Exception e) {
-                if (diagCtx != null) {
-                    final Duration duration = Duration.between(fixStart, Instant.now());
-                    diagCtx.reportBuilder().endFix(fix, duration, null);
-                }
                 throw new FixException(
                         "Fix '" + fix.name() + "' failed: " + e.getMessage(),
                         fix.name(),
@@ -246,6 +246,11 @@ public final class DataFixerImpl implements DataFixer {
                         type,
                         e
                 );
+            } finally {
+                // Also for an Error, so that the report of the interrupted migration can still be read
+                if (!completed && diagCtx != null) {
+                    diagCtx.reportBuilder().endFix(fix, Duration.between(fixStart, Instant.now()), null);
+                }
             }
         }
 
@@ -271,9 +276,9 @@ public final class DataFixerImpl implements DataFixer {
                                          @NotNull final DiagnosticContext ctx) {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
         Preconditions.checkNotNull(ctx, "ctx must not be null");
+        final int maxLength = ctx.options().maxSnapshotLength();
         String snapshot = dynamic.value().toString();
 
-        final int maxLength = ctx.options().maxSnapshotLength();
         if (maxLength > 0 && snapshot.length() > maxLength) {
             snapshot = snapshot.substring(0, maxLength) + "... (truncated)";
         }
