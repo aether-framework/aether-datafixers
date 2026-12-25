@@ -74,6 +74,15 @@ jobs:
       - name: Validate build
         run: mvn -B clean verify -DskipTests
 
+      # Runs without the login for Maven Central. A SNAPSHOT (possible in a dry run) has no bundle.
+      - name: Check the modules in the bundle for Maven Central
+        run: |
+          if grep -q -m 1 -- '-SNAPSHOT</version>' pom.xml; then
+            echo "SNAPSHOT version, nothing to check"
+          else
+            scripts/check-release-bundle.sh
+          fi
+
   test:
     name: Run Tests
     runs-on: ubuntu-latest
