@@ -29,10 +29,11 @@ import de.splatgames.aether.datafixers.spring.actuator.DataFixerInfoContributor;
 import de.splatgames.aether.datafixers.spring.metrics.MigrationMetrics;
 import de.splatgames.aether.datafixers.spring.service.DefaultMigrationService;
 import de.splatgames.aether.datafixers.spring.service.DiagnosticReportStore;
+import de.splatgames.aether.datafixers.spring.service.MigrationService;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.autoconfigure.endpoint.condition.ConditionalOnAvailableEndpoint;
 import org.springframework.boot.actuate.autoconfigure.health.ConditionalOnEnabledHealthIndicator;
 import org.springframework.boot.actuate.autoconfigure.info.ConditionalOnEnabledInfoContributor;
@@ -40,8 +41,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
 
 /**
  * Auto-configuration for Spring Boot Actuator integration with Aether Datafixers.
@@ -89,7 +93,7 @@ import org.springframework.context.annotation.Configuration;
  *     <td>{@link MigrationMetrics}</td>
  *     <td>Micrometer metrics recording</td>
  *     <td>/actuator/metrics</td>
- *     <td>Enabled when Micrometer present</td>
+ *     <td>{@code management.metrics.enable.aether.datafixers}</td>
  *   </tr>
  * </table>
  *
@@ -127,8 +131,11 @@ import org.springframework.context.annotation.Configuration;
  *   <li><strong>UNKNOWN</strong> - No DataFixers registered</li>
  * </ul>
  *
+ * <p>Without the health classes of Spring Boot on the classpath, only the health indicator is
+ * missing.</p>
+ *
  * <h2>Metrics Recorded</h2>
- * <p>When Micrometer is available, the following metrics are recorded:</p>
+ * <p>When a {@link MeterRegistry} bean exists, the following metrics are recorded:</p>
  * <ul>
  *   <li>{@code aether.datafixers.migrations.success} - Counter per domain</li>
  *   <li>{@code aether.datafixers.migrations.failure} - Counter per domain/error type</li>
@@ -168,13 +175,14 @@ public class ActuatorAutoConfiguration {
     /**
      * Nested configuration for the {@link DataFixerHealthIndicator}.
      *
-     * <p>Activated when the health indicator is enabled via
-     * {@code management.health.datafixer.enabled=true} (enabled by default).</p>
+     * <p>Activated when the health classes of Spring Boot are on the classpath and the health
+     * indicator is enabled via {@code management.health.datafixer.enabled=true} (enabled by default).</p>
      *
      * @author Erik Pförtner
      * @since 0.4.0
      */
     @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
     @ConditionalOnEnabledHealthIndicator("datafixer")
     static class HealthIndicatorConfiguration {
 
@@ -248,36 +256,59 @@ public class ActuatorAutoConfiguration {
          *       (includes field-level diagnostics from last diagnostic migration)</li>
          * </ul>
          *
-         * @param registry         the DataFixer registry for querying domain information
-         * @param migrationService the migration service providing diagnostic report storage,
-         *                         may be {@code null} if not available
+         * <p>The migration service is looked up by its interface, so the endpoint finds the report
+         * storage even if the service bean does not exist yet. The lookup creates it if needed.</p>
+         *
+         * @param registry          the DataFixer registry for querying domain information
+         * @param migrationServices the migration service beans; a {@link DefaultMigrationService}
+         *                          provides the diagnostic report storage
          * @return a new DataFixerEndpoint instance
          */
         @Bean
         @ConditionalOnMissingBean
         @NotNull
         public DataFixerEndpoint dataFixerEndpoint(@NotNull final DataFixerRegistry registry,
-                                                   @Autowired(required = false)
-                                                   @Nullable final DefaultMigrationService migrationService) {
-            final DiagnosticReportStore store = migrationService != null
-                    ? migrationService.getDiagnosticReportStore()
-                    : null;
-            return new DataFixerEndpoint(registry, store);
+                                                   @NotNull final ObjectProvider<MigrationService> migrationServices) {
+            return new DataFixerEndpoint(registry, findReportStore(migrationServices));
+        }
+
+        /**
+         * Finds the storage of the diagnostic reports.
+         *
+         * <p>The primary or only service comes first. If it is of another type, for example a wrapper
+         * of the application, the only {@link DefaultMigrationService} is used.</p>
+         *
+         * @param migrationServices the migration service beans
+         * @return the storage, or {@code null} if no single {@link DefaultMigrationService} is found
+         */
+        @Nullable
+        private static DiagnosticReportStore findReportStore(
+                @NotNull final ObjectProvider<MigrationService> migrationServices) {
+            if (migrationServices.getIfUnique() instanceof final DefaultMigrationService service) {
+                return service.getDiagnosticReportStore();
+            }
+            final List<DefaultMigrationService> services = migrationServices.stream()
+                    .filter(DefaultMigrationService.class::isInstance)
+                    .map(DefaultMigrationService.class::cast)
+                    .toList();
+            return services.size() == 1 ? services.get(0).getDiagnosticReportStore() : null;
         }
     }
 
     /**
      * Nested configuration for Micrometer-based metrics.
      *
-     * <p>Activated when Micrometer is available on the classpath. The metrics
-     * are automatically integrated with the {@link de.splatgames.aether.datafixers.spring.service.MigrationService}
-     * to record migration statistics.</p>
+     * <p>Activated when Micrometer is available on the classpath and there is a {@link MeterRegistry}
+     * bean, or a primary one if there are several. Without it, the application starts without meters.
+     * The metrics are automatically integrated with the {@link MigrationService} to record migration
+     * statistics.</p>
      *
      * @author Erik Pförtner
      * @since 0.4.0
      */
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass(name = "io.micrometer.core.instrument.MeterRegistry")
+    @ConditionalOnSingleCandidate(type = "io.micrometer.core.instrument.MeterRegistry")
     static class MetricsConfiguration {
 
         /**
