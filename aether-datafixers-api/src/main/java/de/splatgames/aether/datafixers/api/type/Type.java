@@ -1330,7 +1330,7 @@ public interface Type<A> {
      * <p>Reading a map without the field gives {@link Optional#empty()}. Writing an empty optional leaves the field
      * out. Instances are created by {@link Type#optionalField(String, Type)}.</p>
      *
-     * <h4>Example</h4>
+     * <h2>Example</h2>
      * <pre>{@code
      * Type<Optional<String>> field = Type.optionalField("nickname", Type.STRING);
      *
