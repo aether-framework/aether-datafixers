@@ -434,8 +434,8 @@ public sealed interface DataResult<A> {
      * Combines this result with another result using the given combining function.
      *
      * <p>If both results are successful, applies the combiner and returns a success.
-     * If either is an error, returns an error with combined error messages where applicable. Partial results are
-     * preserved when possible.</p>
+     * If either is an error, returns an error with the messages of all errors, separated by "; ". That error has a
+     * partial result only if both sides have a value or a partial result.</p>
      *
      * <pre>{@code
      * DataResult<String> name = DataResult.success("Alice");
@@ -1095,32 +1095,28 @@ public sealed interface DataResult<A> {
          * {@inheritDoc}
          *
          * <p>For Error, attempts to combine with another result using partial values.
-         * If this has a partial and other is successful, combines them into a new Error preserving this error's
-         * message. If both have errors and partials, combines messages with "; " separator. If no partials available,
-         * returns this unchanged.</p>
+         * The message contains the messages of both errors with "; " as separator. If this has a partial and other has
+         * a value or a partial, the new Error has the combination as its partial result. Otherwise, it has none.</p>
          *
          * @param other    the other result to combine with
          * @param combiner the function to combine values
          * @param <B>      the type of the other value
          * @param <C>      the combined result type
-         * @return a combined Error result or this instance
+         * @return a new Error with the combined message
          */
         @Override
-        @SuppressWarnings("unchecked")
         public <B, C> @NotNull DataResult<C> apply2(@NotNull final DataResult<B> other,
                                                     @NotNull final BiFunction<? super A, ? super B, ? extends C> combiner) {
             Preconditions.checkNotNull(other, "other must not be null");
             Preconditions.checkNotNull(combiner, "combiner must not be null");
-            if (this.partial != null && other.result().isPresent()) {
-                return new Error<>(this.message, combiner.apply(this.partial, other.result().get()));
+            final String combinedMessage = other.error()
+                    .map(e -> this.message + "; " + e)
+                    .orElse(this.message);
+            final Optional<B> otherValue = other.result().or(other::partialResult);
+            if (this.partial == null || otherValue.isEmpty()) {
+                return new Error<>(combinedMessage, null);
             }
-            if (this.partial != null && other.partialResult().isPresent()) {
-                final String combinedError = other.error()
-                        .map(e -> this.message + "; " + e)
-                        .orElse(this.message);
-                return new Error<>(combinedError, combiner.apply(this.partial, other.partialResult().get()));
-            }
-            return (DataResult<C>) this;
+            return new Error<>(combinedMessage, combiner.apply(this.partial, otherValue.get()));
         }
 
         /**
