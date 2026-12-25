@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -201,8 +202,8 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "value: null\nother: ~";
             final Object result = handler.parse(yaml);
             final Map<String, Object> map = (Map<String, Object>) result;
-            assertThat(map.get("value")).isNull();
-            assertThat(map.get("other")).isNull();
+            assertThat(map.get("value")).isSameAs(SnakeYamlOps.NULL);
+            assertThat(map.get("other")).isSameAs(SnakeYamlOps.NULL);
         }
 
         @Test
@@ -313,6 +314,46 @@ class YamlSnakeYamlFormatHandlerTest {
             final Map<String, Object> reparsedMap = (Map<String, Object>) reparsed;
             assertThat(reparsedMap.get("name")).isEqualTo(originalMap.get("name"));
             assertThat(reparsedMap.get("value")).isEqualTo(originalMap.get("value"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Null values")
+    class NullValues {
+
+        @Test
+        @DisplayName("a field with null can be renamed and stays null")
+        void fieldWithNullCanBeRenamed() {
+            final Dynamic<Object> data = new Dynamic<>(handler.ops(), handler.parse("name: Alex\nnick: null\n"));
+
+            final Dynamic<Object> renamed = data.remove("nick").set("nickname", data.get("nick"));
+
+            assertThat(handler.serializePretty(renamed.value())).isEqualTo("name: Alex\nnickname: null\n");
+            assertThat(handler.serialize(renamed.value())).isEqualTo("{name: Alex, nickname: null}\n");
+        }
+
+        @Test
+        @DisplayName("null in a list and in a nested map survives a round trip")
+        void nestedNullSurvives() {
+            final String yaml = "list:\n- 1\n- null\nmap:\n  a: null\n";
+
+            assertThat(handler.serializePretty(handler.parse(yaml))).isEqualTo(yaml);
+        }
+
+        @Test
+        @DisplayName("a document without content is still an error")
+        void documentWithoutContentIsAnError() {
+            assertThatThrownBy(() -> handler.parse("# only a comment\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("YAML parsed to null");
+        }
+
+        @Test
+        @DisplayName("two keys with the same text are a parse error")
+        void sameKeyTwiceIsAParseError() {
+            assertThatThrownBy(() -> handler.parse("1: a\n'1': b\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("\"1\"");
         }
     }
 }

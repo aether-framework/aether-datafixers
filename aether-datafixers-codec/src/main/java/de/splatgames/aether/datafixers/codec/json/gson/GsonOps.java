@@ -31,6 +31,7 @@ import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -72,11 +73,11 @@ import java.util.stream.StreamSupport;
  * // Wrap existing JSON data for manipulation
  * Dynamic<JsonElement> dynamic = new Dynamic<>(GsonOps.INSTANCE, existingJson);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonElement> updated = dynamic.set("version", GsonOps.INSTANCE.createInt(2));
+ * Dynamic<JsonElement> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Format Conversion</h3>
@@ -111,6 +112,10 @@ import java.util.stream.StreamSupport;
  * </ul>
  * <p>This ensures that original data structures are never modified, enabling safe concurrent
  * access and functional programming patterns.</p>
+ *
+ * <p>{@code set}, {@code mergeToMap} and {@code mergeToList} also copy the value they insert.
+ * {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the
+ * given objects.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -594,6 +599,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * as-is, which may cause issues. Ensure the stream contains only valid
      * {@link JsonElement} instances.</p>
      *
+     * <p>The result holds the given elements themselves, not copies. This is the way to build a
+     * large list without copying it.</p>
+     *
      * @param values a stream of JSON elements to include in the array; must not be
      *               {@code null}; may be empty
      * @return a new {@link JsonArray} containing all stream elements in order;
@@ -660,7 +668,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link JsonArray#deepCopy()} before the new element is appended.</p>
+     * is created via {@link JsonArray#deepCopy()} before the new element is appended. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link JsonNull} (treated as empty array)
@@ -678,7 +687,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             return DataResult.error("Not an array: " + list);
         }
         final JsonArray result = list.isJsonNull() ? new JsonArray() : list.getAsJsonArray().deepCopy();
-        result.add(value);
+        result.add(value.deepCopy());
         return DataResult.success(result);
     }
 
@@ -712,7 +721,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * <p><b>Value Handling</b></p>
      * <ul>
      *   <li>{@code null} values are converted to {@link JsonNull#INSTANCE}</li>
-     *   <li>All other values are added as-is</li>
+     *   <li>All other values are added as-is: the result holds the given objects, not copies</li>
      * </ul>
      *
      * @param entries a stream of key-value pairs; must not be {@code null}; may be empty
@@ -799,7 +808,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link JsonObject#deepCopy()} before the entry is added.</p>
+     * is created via {@link JsonObject#deepCopy()} before the entry is added. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link JsonNull} (treated as empty object)
@@ -823,7 +833,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             return DataResult.error("Key is not a string: " + key);
         }
         final JsonObject result = map.isJsonNull() ? new JsonObject() : map.getAsJsonObject().deepCopy();
-        result.add(key.getAsString(), value);
+        result.add(key.getAsString(), value.deepCopy());
         return DataResult.success(result);
     }
 
@@ -854,7 +864,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link JsonObject#deepCopy()} before merging.</p>
+     * of the first map is created via {@link JsonObject#deepCopy()} before merging. The values of
+     * the second one are copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link JsonNull}
      * @param other the object to merge into the base; must not be {@code null}; may be
@@ -877,7 +888,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         final JsonObject result = map.isJsonNull() ? new JsonObject() : map.getAsJsonObject().deepCopy();
         if (!other.isJsonNull()) {
             for (final Map.Entry<String, JsonElement> entry : other.getAsJsonObject().entrySet()) {
-                result.add(entry.getKey(), entry.getValue());
+                result.add(entry.getKey(), entry.getValue().deepCopy());
             }
         }
         return DataResult.success(result);
@@ -932,7 +943,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonObject#deepCopy()} is used to create the copy.</p>
+     * input is an object, {@link JsonObject#deepCopy()} is used to create the copy.
+     * The new value is copied as well, so a value that is set in several documents is not shared
+     * between them.</p>
      *
      * @param input    the JSON element to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
@@ -949,11 +962,11 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         if (!input.isJsonObject()) {
             final JsonObject result = new JsonObject();
-            result.add(key, newValue);
+            result.add(key, newValue.deepCopy());
             return result;
         }
         final JsonObject result = input.getAsJsonObject().deepCopy();
-        result.add(key, newValue);
+        result.add(key, newValue.deepCopy());
         return result;
     }
 
@@ -1027,6 +1040,12 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * This method recursively converts all nested structures, handling primitives, lists,
      * and maps appropriately.</p>
      *
+     * <p>If the source has the same format, the result is an independent copy in which every value
+     * stays as it is.</p>
+     *
+     * <p>A value that is not null never becomes null: if it has no counterpart, the conversion
+     * fails.</p>
+     *
      * <p><b>Conversion Process</b></p>
      * <p>The conversion attempts to identify the input type in the following order:</p>
      * <ol>
@@ -1040,7 +1059,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *       creates a {@link JsonArray} with recursively converted elements</li>
      *   <li><strong>Map:</strong> If {@link DynamicOps#getMapEntries} succeeds,
      *       creates a {@link JsonObject} with recursively converted entries</li>
-     *   <li><strong>Fallback:</strong> Returns {@link JsonNull#INSTANCE} if no type matches</li>
+     *   <li><strong>Null:</strong> The null of the source format becomes {@link JsonNull#INSTANCE}</li>
+     *   <li><strong>Anything else:</strong> Throws an {@link IllegalArgumentException} that names
+     *       the class of the value</li>
      * </ol>
      *
      * <p><b>Edge Cases</b></p>
@@ -1054,8 +1075,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
      * @param <U>       the type parameter of the source format
-     * @return the converted {@link JsonElement}; never {@code null}; returns
-     *         {@link JsonNull#INSTANCE} if conversion is not possible
+     * @return the converted {@link JsonElement}; never {@code null}; {@link JsonNull#INSTANCE} if the input
+     *         is the null of its format
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format
      */
     @NotNull
     @Override
@@ -1063,6 +1085,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
                                      @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        if (sourceOps instanceof GsonOps && !Conversions.isNull(sourceOps, input)) {
+            return ((JsonElement) input).deepCopy(); // Same format: keep every value as it is
+        }
         // Attempt boolean conversion first (before number to avoid int 0/1 ambiguity)
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
         if (boolResult.isSuccess()) {
@@ -1086,7 +1111,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         if (listResult.isSuccess()) {
             return createList(
                     listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
+                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
             );
         }
 
@@ -1106,8 +1131,10 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             );
         }
 
-        // Fallback: return JSON null for unknown types
-        return empty();
+        if (Conversions.isNull(sourceOps, input)) {
+            return empty();
+        }
+        throw Conversions.unsupported(sourceOps, input);
     }
 
     /**

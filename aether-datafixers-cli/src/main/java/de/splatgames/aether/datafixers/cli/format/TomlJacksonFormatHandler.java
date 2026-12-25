@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.cli.format;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.google.common.base.Preconditions;
@@ -62,8 +63,7 @@ import org.jetbrains.annotations.NotNull;
  * <p>TOML has some structural requirements that differ from JSON and YAML:</p>
  * <ul>
  *   <li>Root element must be a table (object), not an array or primitive</li>
- *   <li>Arrays can only contain elements of the same type</li>
- *   <li>Null values are not supported in TOML specification</li>
+ *   <li>Null values do not exist in TOML; writing one is an error</li>
  * </ul>
  *
  * @author Erik Pförtner
@@ -74,21 +74,20 @@ import org.jetbrains.annotations.NotNull;
 public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
 
     /**
-     * TomlMapper instance for compact TOML serialization.
+     * TomlMapper instance for parsing and compact TOML serialization.
      *
-     * <p>Uses default Jackson TOML configuration.</p>
+     * <p>This is the mapper of {@link JacksonTomlOps#INSTANCE}, which keeps the digits of decimals and
+     * writes only valid TOML.</p>
      */
-    private static final TomlMapper MAPPER = new TomlMapper();
+    private static final TomlMapper MAPPER = JacksonTomlOps.INSTANCE.mapper();
 
     /**
-     * TomlMapper instance for pretty-printed TOML serialization.
+     * Writer for pretty-printed TOML serialization.
      *
-     * <p>Configured with {@link SerializationFeature#INDENT_OUTPUT} to produce
-     * human-readable output with indentation.</p>
+     * <p>It has the settings of {@link #MAPPER} and is configured with
+     * {@link SerializationFeature#INDENT_OUTPUT} to produce human-readable output with indentation.</p>
      */
-    private static final TomlMapper MAPPER_PRETTY = TomlMapper.builder()
-            .enable(SerializationFeature.INDENT_OUTPUT)
-            .build();
+    private static final ObjectWriter WRITER_PRETTY = MAPPER.writer(SerializationFeature.INDENT_OUTPUT);
 
     /**
      * {@inheritDoc}
@@ -175,7 +174,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * for storage and transmission where size matters.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
-     * @return the compact TOML string representation
+     * @return the compact TOML string representation; empty if the data has no fields
      * @throws RuntimeException if serialization fails (e.g., due to TOML structural constraints)
      */
     @Override
@@ -196,7 +195,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <p>The output is formatted with proper TOML structure for human readability.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
-     * @return the formatted TOML string representation
+     * @return the formatted TOML string representation; empty if the data has no fields
      * @throws RuntimeException if serialization fails (e.g., due to TOML structural constraints)
      */
     @Override
@@ -205,7 +204,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER_PRETTY.writeValueAsString(data);
+            return WRITER_PRETTY.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize TOML", e);
         }

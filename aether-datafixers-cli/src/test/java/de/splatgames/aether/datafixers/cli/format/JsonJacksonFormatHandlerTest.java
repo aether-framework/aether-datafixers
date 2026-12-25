@@ -30,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -250,6 +252,18 @@ class JsonJacksonFormatHandlerTest {
             final JsonNode reparsed = handler.parse(serialized);
 
             assertThat(reparsed).isEqualTo(parsed);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.10", "0.12345678901234567890123", "100.0", "1.5E-10", "1.0E+5",
+                "1.0E+400", "-2.50", "7", "12345678901234567890",
+                "1E+5"})
+        @DisplayName("numbers keep all their digits")
+        void keepsDigits(final String number) {
+            final JsonNode data = handler.parse("{\"d\":" + number + "}");
+
+            assertThat(handler.serialize(data)).isEqualTo("{\"d\":" + number + "}");
+            assertThat(handler.serializePretty(data)).contains(": " + number).doesNotContain("\"" + number);
         }
     }
 }

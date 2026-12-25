@@ -164,13 +164,14 @@ public class TaggedDynamic {
      * Dynamic<?> data = tagged.value();
      *
      * // Read fields from the data
-     * String name = data.get("name").asString().result().orElse("unknown");
-     * int level = data.get("level").asInt().result().orElse(1);
+     * String name = data.getOrEmpty("name").asString().result().orElse("unknown");
+     * int level = data.getOrEmpty("level").asInt().result().orElse(1);
      *
-     * // Modify the data
-     * Dynamic<?> updated = data
-     *     .set("level", data.createInt(level + 1))
-     *     .set("lastModified", data.createLong(System.currentTimeMillis()));
+     * // Modify the data. The code has to know the format for that
+     * Dynamic<JsonElement> json = data.convert(GsonOps.INSTANCE);
+     * Dynamic<JsonElement> updated = json
+     *     .set("level", json.createInt(level + 1))
+     *     .set("lastModified", json.createLong(System.currentTimeMillis()));
      * }</pre>
      *
      * @return the dynamic value containing the data; never {@code null}

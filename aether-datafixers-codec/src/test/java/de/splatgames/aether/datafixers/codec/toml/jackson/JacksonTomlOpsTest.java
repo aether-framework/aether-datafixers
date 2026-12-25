@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.codec.toml.jackson;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.BooleanNode;
@@ -32,16 +33,25 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link JacksonTomlOps}.
@@ -815,13 +825,120 @@ class JacksonTomlOpsTest {
         }
 
         @Test
-        @DisplayName("createMap() handles null values")
-        void createMapHandlesNullValues() {
+        @DisplayName("createMap() leaves null values out")
+        void createMapLeavesNullValuesOut() {
             final JsonNode map = ops.createMap(Stream.of(
-                    Pair.of(ops.createString("key"), null)
+                    Pair.of(ops.createString("key"), null),
+                    Pair.of(ops.createString("other"), ops.empty())
             ));
 
-            assertThat(map.get("key")).isEqualTo(NullNode.getInstance());
+            assertThat(map).isEqualTo(ops.emptyMap());
+        }
+    }
+
+    @Nested
+    @DisplayName("Null Values")
+    class NullValues {
+
+        private final JsonNode data = ops.set(ops.emptyMap(), "nickname", ops.createString("Al"));
+
+        @Test
+        @DisplayName("a field with null is left out by every method")
+        void fieldWithNullIsLeftOut() {
+            final JsonNode withNull = JacksonJsonOps.INSTANCE.mapper().createObjectNode().putNull("nickname");
+
+            assertThat(ops.convertTo(GsonOps.INSTANCE, JsonParser.parseString("{\"nickname\":null}")))
+                    .isEqualTo(ops.emptyMap());
+            assertThat(ops.convertTo(ops, withNull)).isEqualTo(ops.emptyMap());
+            assertThat(ops.set(this.data, "nickname", ops.empty())).isEqualTo(ops.emptyMap());
+            assertThat(ops.set(ops.createInt(1), "nickname", ops.empty())).isEqualTo(ops.emptyMap());
+            assertThat(ops.mergeToMap(this.data, ops.createString("nickname"), ops.empty()).result())
+                    .contains(ops.emptyMap());
+            assertThat(ops.mergeToMap(this.data, withNull).result()).contains(ops.emptyMap());
+            assertThat(this.data.get("nickname").asText()).isEqualTo("Al");
+        }
+
+        @Test
+        @DisplayName("null inside an inserted object is left out as well")
+        void nestedNullIsLeftOut() {
+            final JsonNode withNull = JacksonJsonOps.INSTANCE.mapper().createObjectNode().putNull("a").put("b", 1);
+
+            assertThat(ops.set(ops.emptyMap(), "x", withNull)).hasToString("{\"x\":{\"b\":1}}");
+            assertThat(ops.mergeToList(ops.emptyList(), withNull).result().orElseThrow()).hasToString("[{\"b\":1}]");
+        }
+
+        @Test
+        @DisplayName("null in a list is an error")
+        void nullInAListIsAnError() {
+            assertThatThrownBy(() -> ops.convertTo(GsonOps.INSTANCE, JsonParser.parseString("{\"a\":[1,null]}")))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("null");
+            assertThatThrownBy(() -> ops.createList(Stream.of(ops.createInt(1), ops.empty())))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(ops.mergeToList(ops.emptyList(), ops.empty()).isError()).isTrue();
+
+            final JsonNode list = JacksonJsonOps.INSTANCE.mapper().createArrayNode().addNull();
+            assertThat(ops.mergeToList(ops.emptyList(), list).isError()).isTrue();
+            assertThat(ops.mergeToMap(ops.emptyMap(), ops.createString("a"), list).isError()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("Written Text")
+    class WrittenText {
+
+        private final TomlMapper mapper = JacksonTomlOps.INSTANCE.mapper();
+
+        @ParameterizedTest
+        @ValueSource(strings = {"# nothing set\n", "a = inf", "a = -inf", "a = nan", "[a]", "a = [inf, 'x', {b = nan}]",
+                "ratio = 2.0\nn = 2", "version = 1.10", "a = 1e3", "big = 123456789012345678901234567890",
+                "[[recent]]\nname = 'x'\n[window]\nwidth = 800"})
+        @DisplayName("can be read again and gives the same data")
+        void canBeReadAgain(final String toml) throws Exception {
+            final JsonNode data = this.mapper.readTree(toml);
+
+            assertThat(this.mapper.readTree(this.mapper.writeValueAsString(data))).isEqualTo(data);
+            assertThat(this.mapper.readTree(this.mapper.writeValueAsBytes(data))).isEqualTo(data);
+            assertThat(this.mapper.readTree(this.mapper.writer().writeValueAsString(data))).isEqualTo(data);
+            assertThat(this.mapper.readTree(this.mapper.writerWithDefaultPrettyPrinter().writeValueAsString(data)))
+                    .isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("is written the same way for Java objects, and trees can still be made of any value")
+        void appliesToJavaObjects() throws Exception {
+            assertThat(this.mapper.writeValueAsString(Map.of())).isEmpty();
+            assertThat(this.mapper.writeValueAsString(Map.of("a", Map.of("b", Double.POSITIVE_INFINITY))))
+                    .isEqualToNormalizingNewlines("a.b = inf\n");
+            assertThat(this.mapper.writeValueAsString(Map.of("a", new double[]{1.5, Double.NaN})))
+                    .isEqualToNormalizingNewlines("a = [1.5, nan]\n");
+            assertThat(this.mapper.<JsonNode>valueToTree(List.of(Double.NaN)).get(0).isDouble()).isTrue();
+        }
+
+        @Test
+        @DisplayName("keeps decimals, writes no fields as nothing and uses the TOML names of inf and nan")
+        void usesTomlSpelling() throws Exception {
+            assertThat(this.mapper.writeValueAsString(this.mapper.readTree("ratio = 2.0\nn = 2")))
+                    .isEqualToNormalizingNewlines("ratio = 2.0\nn = 2\n");
+            assertThat(this.mapper.writeValueAsString(ops.remove(this.mapper.readTree("a = 1"), "a"))).isEmpty();
+            assertThat(this.mapper.writeValueAsString(ops.set(ops.emptyMap(), "a", ops.createDouble(Double.NaN))))
+                    .isEqualToNormalizingNewlines("a = nan\n");
+            assertThat(this.mapper.writeValueAsString(
+                    ops.set(ops.emptyMap(), "a", ops.createFloat(Float.NEGATIVE_INFINITY))))
+                    .isEqualToNormalizingNewlines("a = -inf\n");
+        }
+
+        @Test
+        @DisplayName("is an error for data that TOML cannot hold")
+        void isAnErrorForDataThatTomlCannotHold() {
+            final JsonNode withNull = JacksonJsonOps.INSTANCE.mapper().createObjectNode().putNull("a");
+
+            for (final JsonNode data : List.of(withNull, ops.emptyList(), ops.createList(Stream.of(ops.createInt(1))),
+                    ops.createInt(1), ops.createString("x"), ops.createBoolean(true), ops.createDouble(1.5),
+                    ops.createNumeric(BigInteger.TEN), ops.createNumeric(BigDecimal.TEN), ops.empty())) {
+                assertThatThrownBy(() -> this.mapper.writeValueAsString(data)).as("%s", data)
+                        .isInstanceOf(JsonProcessingException.class);
+            }
         }
     }
 }
