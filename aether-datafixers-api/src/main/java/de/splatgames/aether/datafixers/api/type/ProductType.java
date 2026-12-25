@@ -34,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The type returned by {@link Type#product(Type, Type)}.
@@ -162,7 +163,8 @@ final class ProductType<A, B> implements Type<Pair<A, B>> {
                     codec = (Codec<Object>) (Codec<?>) Codecs.pair((Codec<Object>) component.type().codec(), codec);
                     value = Pair.of(component.value(), value);
                 }
-                return codec.encode(value, ops, prefix);
+                // A product has at least two components, so the value is a pair here
+                return codec.encode(Objects.requireNonNull(value, "value"), ops, prefix);
             }
 
             /**
