@@ -353,6 +353,7 @@ public interface Iso<S, T, A, B> extends Lens<S, T, A, B>, Prism<S, T, A, B> {
     @NotNull
     @Override
     default T set(@NotNull final S source, @NotNull final B value) {
+        Preconditions.checkNotNull(source, "source must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         return from(value);
     }
