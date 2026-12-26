@@ -93,6 +93,8 @@
         </table>
         <p>If several mapper beans fit, the <code>@Primary</code> one is used. Without a primary one, the ops bean uses its
             default mapper, and a warning in the log says so.</p>
+        <p>A <code>TomlMapper</code> bean of your own reads whole numbers with 19 or more digits wrong. Declare none, or
+            return <code>JacksonTomlOps.INSTANCE.mapper()</code> from the bean method.</p>
     </chapter>
     <chapter title="Options of a migration" id="migration-request">
         <p>A migration starts with <code>migrate(data)</code> and ends with <code>execute()</code>. The calls between them set

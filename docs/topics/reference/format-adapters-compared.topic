@@ -20,9 +20,11 @@
             <tr><td><code>SnakeYamlOps</code></td><td><code>Object</code></td><td><code>snakeyaml</code></td><td>none</td></tr>
         </table>
         <p>Pass your own mapper to the constructor, for example <code>new JacksonYamlOps(mapper)</code>, and get it back
-            with <code>mapper()</code>. It matters only where you read and write text. For TOML, prefer the mapper of <code>INSTANCE</code>: a new
-            <code>TomlMapper</code> writes 2.0 as <code>2</code>, and an empty document as invalid text. The four Jackson adapters share
-            one data type, so the compiler does not notice if you mix them.</p>
+            with <code>mapper()</code>. It matters only where you read and write text. The four Jackson
+            adapters share one data type, so the compiler does not notice if you mix them.</p>
+        <p>For TOML, use the mapper of <code>INSTANCE</code>. A new <code>TomlMapper</code> reads whole numbers with 19 or
+            more digits wrong, writes 2.0 as <code>2</code>, and writes an empty document as invalid text. For YAML, only
+            the mapper of <code>INSTANCE</code> reads and writes <code>.inf</code> and <code>.nan</code>.</p>
     </chapter>
     <chapter title="What reading a file changes" id="reading">
         <p>The table shows what a fix sees with the default settings of each library.</p>
@@ -60,7 +62,7 @@
             <tr><td><code>GsonOps</code></td><td>Fields with <code>null</code></td><td><code>serializeNulls</code></td></tr>
             <tr><td><code>JacksonJsonOps</code></td><td>Digits of long decimals</td><td>mapper with <code>BigDecimal</code></td></tr>
             <tr><td><code>JacksonYamlOps</code></td><td>Values behind aliases, further documents, spelling such as <code>yes</code></td><td>aliases: use SnakeYAML</td></tr>
-            <tr><td><code>JacksonTomlOps</code></td><td>Date type, table layout, <code>null</code></td><td>not possible</td></tr>
+            <tr><td><code>JacksonTomlOps</code></td><td>Date type, table layout, <code>null</code>, sign of -0.0</td><td>not possible</td></tr>
             <tr><td><code>JacksonXmlOps</code></td><td>Attributes, root name, namespaces, empty lists, order</td><td>root name: <code>withRootName</code></td></tr>
             <tr><td><code>SnakeYamlOps</code></td><td>Spelling such as <code>yes</code>, <code>12:30</code>, or a date</td><td>quotes in the file</td></tr>
         </table>

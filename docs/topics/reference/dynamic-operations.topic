@@ -89,7 +89,9 @@
         </table>
         <p>A number that does not fit is no error. <code>asInt</code> turns 3.7 into 3 and 3000000000 into -1294967296, and
             <code>asDouble</code> turns <code>1e400</code> into infinity. If such values can occur, check the range on
-            <code>asDouble</code> before you call <code>asInt</code>.</p>
+            <code>asDouble</code> before you call <code>asInt</code>. Only a Gson number with an exponent that is too large, such as
+            <code>1e20000</code>, gives an error from <code>asInt</code>, <code>asLong</code>, <code>asShort</code>, and
+            <code>asByte</code>.</p>
         <p>The message contains the value it rejects, and its wording depends on the format. Do not compare messages in
             your code, and do not log them if the data is private.</p>
         <p><code>isString</code>, <code>isNumber</code>, <code>isBoolean</code>, <code>isList</code>, and
