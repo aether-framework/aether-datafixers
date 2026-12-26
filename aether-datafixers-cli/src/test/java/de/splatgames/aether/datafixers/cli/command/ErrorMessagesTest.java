@@ -91,6 +91,7 @@ class ErrorMessagesTest {
 
     @Test
     @DisplayName("rejects null")
+    @SuppressWarnings("NullAway") // passes null on purpose
     void rejectsNull() {
         assertThatThrownBy(() -> ErrorMessages.of(null))
                 .isInstanceOf(NullPointerException.class)

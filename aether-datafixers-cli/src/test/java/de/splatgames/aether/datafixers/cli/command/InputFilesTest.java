@@ -128,6 +128,7 @@ class InputFilesTest {
 
         @Test
         @DisplayName("rejects null")
+        @SuppressWarnings("NullAway") // passes null on purpose
         void rejectsNull() {
             assertThatThrownBy(() -> InputFiles.read(null))
                     .isInstanceOf(NullPointerException.class)
@@ -157,6 +158,7 @@ class InputFilesTest {
 
         @Test
         @DisplayName("withoutByteOrderMark rejects null")
+        @SuppressWarnings("NullAway") // passes null on purpose
         void rejectsNull() {
             assertThatThrownBy(() -> InputFiles.withoutByteOrderMark(null))
                     .isInstanceOf(NullPointerException.class)
@@ -165,11 +167,12 @@ class InputFilesTest {
     }
 
     @NotNull
-    private Path write(@NotNull final String name, final byte @NotNull [] content) throws IOException {
+    private Path write(@NotNull final String name, @NotNull final byte[] content) throws IOException {
         return Files.write(this.folder.resolve(name), content);
     }
 
-    private static byte @NotNull [] bytes(final int @NotNull ... values) {
+    @NotNull
+    private static byte[] bytes(@NotNull final int... values) {
         final byte[] result = new byte[values.length];
         for (int i = 0; i < values.length; i++) {
             result[i] = (byte) values[i];
@@ -177,7 +180,8 @@ class InputFilesTest {
         return result;
     }
 
-    private static byte @NotNull [] hex(@NotNull final String text) {
+    @NotNull
+    private static byte[] hex(@NotNull final String text) {
         final String digits = text.replace(" ", "");
         final byte[] result = new byte[digits.length() / 2];
         for (int i = 0; i < result.length; i++) {

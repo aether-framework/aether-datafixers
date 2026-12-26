@@ -163,6 +163,7 @@ class FormatRegistryTest {
 
                 @Override
                 @NotNull
+                @SuppressWarnings("NullAway") // never called by these tests
                 public de.splatgames.aether.datafixers.api.dynamic.DynamicOps<String> ops() {
                     return null;
                 }

@@ -26,6 +26,7 @@ import com.code_intelligence.jazzer.api.FuzzedDataProvider;
 import com.code_intelligence.jazzer.junit.FuzzTest;
 import de.splatgames.aether.datafixers.cli.testsupport.CliRunner;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.DisplayName;
 
@@ -84,6 +85,7 @@ class CliArgumentsFuzzTest {
 
     private static final List<String> TYPES = List.of("settings", "settings", "other", "", "Settings");
 
+    @Nullable
     private static Path folder;
 
     @AfterAll
@@ -172,25 +174,28 @@ class CliArgumentsFuzzTest {
 
     @NotNull
     private static Path freshFolder() throws IOException {
-        if (folder == null) {
-            folder = Files.createTempDirectory("cli-arguments");
+        Path root = folder;
+        if (root == null) {
+            root = Files.createTempDirectory("cli-arguments");
+            folder = root;
         } else {
-            deleteTree(folder);
-            Files.createDirectory(folder);
+            deleteTree(root);
+            Files.createDirectory(root);
         }
-        write("a.json", "{\"dataVersion\":1,\"name\":\"Steve\"}");
-        write("b.json", "{\"dataVersion\":4,\"title\":\"Alex\"}");
-        write("c.yaml", "dataVersion: 2\ncolour: red\n");
-        write("broken.json", "{\"dataVersion\":");
-        write("empty.json", "");
-        write("good.args", "--bootstrap\n" + BOOTSTRAP + "\n--type\nsettings\n--to\n4\n");
-        write("empty.args", "");
-        Files.createDirectory(folder.resolve("out"));
-        return folder;
+        write(root, "a.json", "{\"dataVersion\":1,\"name\":\"Steve\"}");
+        write(root, "b.json", "{\"dataVersion\":4,\"title\":\"Alex\"}");
+        write(root, "c.yaml", "dataVersion: 2\ncolour: red\n");
+        write(root, "broken.json", "{\"dataVersion\":");
+        write(root, "empty.json", "");
+        write(root, "good.args", "--bootstrap\n" + BOOTSTRAP + "\n--type\nsettings\n--to\n4\n");
+        write(root, "empty.args", "");
+        Files.createDirectory(root.resolve("out"));
+        return root;
     }
 
-    private static void write(@NotNull final String name, @NotNull final String content) throws IOException {
-        Files.writeString(folder.resolve(name), content, StandardCharsets.UTF_8);
+    private static void write(@NotNull final Path root, @NotNull final String name, @NotNull final String content)
+            throws IOException {
+        Files.writeString(root.resolve(name), content, StandardCharsets.UTF_8);
     }
 
     private static void deleteTree(@NotNull final Path root) throws IOException {

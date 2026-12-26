@@ -761,7 +761,7 @@ class MigrateModelTest {
         @NotNull
         private static List<Path> backupsIn(@NotNull final Path file) throws IOException {
             final String prefix = file.getFileName() + ".bak.";
-            if (!Files.isDirectory(file.getParent())) {
+            if (!Files.isDirectory(Objects.requireNonNull(file.getParent(), "a file has a folder"))) {
                 return List.of();
             }
             try (Stream<Path> files = Files.list(file.getParent())) {

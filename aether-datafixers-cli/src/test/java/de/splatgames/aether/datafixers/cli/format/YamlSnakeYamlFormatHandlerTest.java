@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -140,8 +141,8 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(result).isInstanceOf(Map.class);
             final Map<String, Object> map = (Map<String, Object>) result;
             final Map<String, Object> outer = (Map<String, Object>) map.get("outer");
-            final Map<String, Object> inner = (Map<String, Object>) outer.get("inner");
-            assertThat(inner.get("value")).isEqualTo("deep");
+            final Map<String, Object> inner = (Map<String, Object>) Objects.requireNonNull(outer, "outer").get("inner");
+            assertThat(Objects.requireNonNull(inner, "inner").get("value")).isEqualTo("deep");
         }
 
         @Test
@@ -235,7 +236,7 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "config: {key: value, num: 42}";
             final Object result = handler.parse(yaml);
             final Map<String, Object> map = (Map<String, Object>) result;
-            final Map<String, Object> config = (Map<String, Object>) map.get("config");
+            final Map<String, Object> config = Objects.requireNonNull((Map<String, Object>) map.get("config"), "config");
             assertThat(config.get("key")).isEqualTo("value");
             assertThat(config.get("num")).isEqualTo(42);
         }
@@ -326,7 +327,7 @@ class YamlSnakeYamlFormatHandlerTest {
         void fieldWithNullCanBeRenamed() {
             final Dynamic<Object> data = new Dynamic<>(handler.ops(), handler.parse("name: Alex\nnick: null\n"));
 
-            final Dynamic<Object> renamed = data.remove("nick").set("nickname", data.get("nick"));
+            final Dynamic<Object> renamed = data.remove("nick").set("nickname", Objects.requireNonNull(data.get("nick"), "nick"));
 
             assertThat(handler.serializePretty(renamed.value())).isEqualTo("name: Alex\nnickname: null\n");
             assertThat(handler.serialize(renamed.value())).isEqualTo("{name: Alex, nickname: null}\n");

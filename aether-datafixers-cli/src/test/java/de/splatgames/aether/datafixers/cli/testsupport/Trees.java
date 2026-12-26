@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -134,10 +135,10 @@ public final class Trees {
         if (ops.isMap(tree)) {
             final Map<String, Object> result = new LinkedHashMap<>();
             ops.getMapEntries(tree).result().orElseThrow().forEach(entry -> {
-                final T key = entry.first();
+                final T key = Objects.requireNonNull(entry.first(), "key");
                 final String name = ops.getStringValue(key).result()
                         .orElseGet(() -> "<key " + canonical(ops, key) + ">");
-                result.put(name, canonical(ops, entry.second()));
+                result.put(name, canonical(ops, Objects.requireNonNull(entry.second(), "value")));
             });
             return result;
         }

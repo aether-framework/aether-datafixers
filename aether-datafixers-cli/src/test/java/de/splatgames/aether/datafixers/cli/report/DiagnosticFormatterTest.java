@@ -211,6 +211,7 @@ class DiagnosticFormatterTest {
 
         @Test
         @DisplayName("rejects null arguments")
+        @SuppressWarnings("NullAway") // passes null on purpose
         void rejectsNullArguments() {
             final MigrationReport report = createTestReport(List.of());
 
@@ -302,6 +303,7 @@ class DiagnosticFormatterTest {
 
         @Test
         @DisplayName("rejects null arguments")
+        @SuppressWarnings("NullAway") // passes null on purpose
         void rejectsNullArguments() {
             final MigrationReport report = createTestReport(List.of());
 
