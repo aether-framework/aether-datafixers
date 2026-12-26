@@ -240,4 +240,29 @@ class AssertingContextTest {
             assertThat(context.warnings()).containsExactly("Value is null");
         }
     }
+
+    @Nested
+    @DisplayName("Placeholders")
+    class Placeholders {
+
+        @Test
+        @DisplayName("a collected warning keeps a placeholder that stands inside an argument")
+        void collectedWarningKeepsPlaceholderOfArgument() {
+            final AssertingContext context = AssertingContext.collectingWarns();
+
+            context.warn("Value {} of {} dropped", "{}", "level");
+
+            assertThat(context.warnings()).containsExactly("Value {} of level dropped");
+        }
+
+        @Test
+        @DisplayName("a failing warning shows the filled message")
+        void failingWarningShowsFilledMessage() {
+            final AssertingContext context = AssertingContext.failOnWarn();
+
+            assertThatThrownBy(() -> context.warn("{} -> {}", "a{}", "b"))
+                    .isInstanceOf(AssertionError.class)
+                    .hasMessage("Unexpected warning during fix execution: a{} -> b");
+        }
+    }
 }
