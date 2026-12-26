@@ -24,11 +24,17 @@ package de.splatgames.aether.datafixers.cli.format;
 
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.yaml.snakeyaml.Yaml;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -398,6 +404,83 @@ class YamlSnakeYamlFormatHandlerTest {
         void lineFeedStaysLiteral() {
             assertThat(handler.serializePretty(handler.parse("d: \"line\\nbreak\"\n")))
                     .isEqualTo("d: |-\n  line\n  break\n");
+        }
+    }
+
+    @Nested
+    @DisplayName("Decimals")
+    class Decimals {
+
+        @ParameterizedTest
+        @CsvSource({
+                "1.0e+20000, 1.0E+20000",
+                "1e+20000, 1.0E+20000",
+                "-2.5e-400, -2.5E-400",
+                "0.1000000000000000000001, 0.1000000000000000000001",
+                "3.14159265358979323846264338327950288, 3.14159265358979323846264338327950288",
+                "123456789012345678901234567890.5, 123456789012345678901234567890.5",
+                "1_000.000_000_000_000_000_01, 1000.00000000000000001",
+                "!!float 12345678901234567890123, 12345678901234567890123.0"})
+        @DisplayName("a decimal that a double cannot hold keeps its value and is written with all its digits")
+        void keepsDigits(@NotNull final String text, @NotNull final String written) {
+            final Object data = handler.parse("n: " + text + "\n");
+
+            assertThat(((Map<?, ?>) data).get("n")).isInstanceOfSatisfying(BigDecimal.class,
+                    value -> assertThat(value).isEqualByComparingTo(written));
+            assertThat(handler.serialize(data)).isEqualTo("{n: " + written + "}\n");
+            assertThat(handler.serializePretty(data)).isEqualTo("n: " + written + "\n");
+            assertThat(((Map<?, ?>) handler.parse(handler.serialize(data))).get("n"))
+                    .isInstanceOfSatisfying(BigDecimal.class, value -> assertThat(value).isEqualByComparingTo(written));
+            // Written as a plain number, so that every YAML reader takes it for a decimal and not for text
+            assertThat(new Yaml().<Map<String, Object>>load(handler.serialize(data)).get("n"))
+                    .isInstanceOf(Double.class);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "1.5, 1.5",
+                "1.10, 1.1",
+                "1e5, 100000.0",
+                "+12.5, 12.5",
+                ".5, 0.5",
+                "-0.0, -0.0",
+                "0.0e-9999999999, 0.0",
+                "4.9e-324, 4.9E-324",
+                "1.7976931348623157e308, 1.7976931348623157E308",
+                "0.1, 0.1",
+                "1:30.5, 90.5",
+                ".inf, .inf",
+                "-.Inf, -.inf",
+                ".nan, .NaN",
+                "!!float 10, 10.0"})
+        @DisplayName("a decimal that a double holds is read as a double, as before")
+        void ordinaryDecimalsStayDoubles(@NotNull final String text, @NotNull final String written) {
+            final Object data = handler.parse("n: " + text + "\n");
+
+            assertThat(((Map<?, ?>) data).get("n")).isInstanceOf(Double.class);
+            assertThat(handler.serialize(data)).isEqualTo("{n: " + written + "}\n");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.0e-9999999999", "1.0e+9999999999", "!!float -5e9999999999"})
+        @DisplayName("a decimal beyond the range of Java is a parse error, not infinity or zero")
+        void outOfRangeIsAnError(@NotNull final String text) {
+            assertThatThrownBy(() -> handler.parse("n: " + text + "\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: Decimal out of range: ");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"10, 10.0", "0, 0.0", "1E+20000, 1.0E+20000", "1.50, 1.50", "-1E-7, -1.0E-7"})
+        @DisplayName("a BigDecimal made by a fix is written as a decimal that reads back as the same value")
+        void bigDecimalOfAFixIsADecimal(@NotNull final String value, @NotNull final String written) {
+            final Object data = SnakeYamlOps.INSTANCE.set(SnakeYamlOps.INSTANCE.emptyMap(), "n",
+                    SnakeYamlOps.INSTANCE.createNumeric(new BigDecimal(value)));
+
+            assertThat(handler.serialize(data)).isEqualTo("{n: " + written + "}\n");
+            assertThat(((Map<?, ?>) handler.parse(handler.serialize(data))).get("n"))
+                    .isInstanceOfSatisfying(Number.class,
+                            number -> assertThat(new BigDecimal(number.toString())).isEqualByComparingTo(value));
         }
     }
 

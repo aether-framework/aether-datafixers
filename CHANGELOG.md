@@ -40,6 +40,7 @@ Some results change without a compiler error:
 - `Rules.seq`, `seqAll`, `choice`, `Fixes.composite`, `DSL.and`, and `DSL.or` reject a `null` element when they are built, and `Iso.set` rejects a `null` source.
 - `DataFixRegistry.getFixes` and `hasFixesInRange` return an empty result for a range whose start lies after its end, instead of throwing.
 - `help` with a wrong command line ends with exit code 1, like every other command.
+- In the command-line tool, `YamlSnakeYamlFormatHandler.parse` returns a `BigDecimal` for a decimal that a `double` cannot hold, and `TomlJacksonFormatHandler.parse` returns an empty object for empty text instead of throwing (#405, #414).
 - The testkit compares numbers by value in all six formats: with Jackson, SnakeYAML, TOML, and XML data, a comparison of 5 with 5L or 5.0 passes instead of failing. A text is still never equal to a number.
 
 ### Fixed
@@ -96,6 +97,8 @@ Some results change without a compiler error:
 - `json-gson` keeps fields with `null` and writes characters such as `<` unescaped (#384).
 - `yaml-snakeyaml` keeps `null` values and keys that are numbers (#376). `json-jackson` and `yaml-jackson` keep all digits of decimals (#369).
 - `yaml-snakeyaml` writes text with control characters, NEL, U+2028, or U+2029 so that it is read back unchanged, and keeps a U+FEFF at the start. `yaml-jackson` writes a zero with an exponent the same way each time.
+- `yaml-snakeyaml` keeps all digits of a decimal that a `double` cannot hold, such as `1.0e+20000` or `0.1000000000000000000001`. A decimal beyond the range of Java, such as `1.0e-9999999999`, is an error instead of zero or infinity (#405). `yaml-jackson` keeps the digits of a decimal after `.nan` or `.inf`.
+- `toml-jackson` reads an empty file, or one with only comments, as a table without fields, so a file that `migrate` wrote empty can be migrated again (#414).
 - `--from` with a `--version-field` that is no valid path is an error, as it is for reading.
 - The version of a file is read exactly, and a whole number written as text is accepted (#390).
 - In place, a file is replaced in one step, so an interrupted run never leaves half a file (#402). The new file keeps owner, group, and permissions (#389).
