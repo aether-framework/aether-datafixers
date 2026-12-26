@@ -294,7 +294,9 @@ public final class DataFixerImpl implements DataFixer {
                 : ValueText.of(dynamic.value());
 
         if (maxLength > 0 && snapshot.length() > maxLength) {
-            snapshot = snapshot.substring(0, maxLength) + "... (truncated)";
+            // A cut between the two halves of a surrogate pair would leave half a character
+            final int end = Character.isHighSurrogate(snapshot.charAt(maxLength - 1)) ? maxLength - 1 : maxLength;
+            snapshot = snapshot.substring(0, end) + "... (truncated)";
         }
 
         return snapshot;

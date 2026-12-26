@@ -92,7 +92,8 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
      * <p>This method performs simple placeholder replacement. Each '{}' in the message
      * is replaced with the corresponding argument from {@code args}. If there are more
      * placeholders than arguments, remaining placeholders are left unchanged. If there
-     * are more arguments than placeholders, extra arguments are ignored.</p>
+     * are more arguments than placeholders, extra arguments are ignored. An argument is inserted as it is, even if it
+     * contains {@code {}} itself.</p>
      *
      * @param message the message template containing '{}' placeholders
      * @param args    the arguments to replace the placeholders
@@ -104,12 +105,16 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
             return message;
         }
         final StringBuilder result = new StringBuilder(message);
+        int from = 0;
         for (final Object arg : args) {
-            final int idx = result.indexOf("{}");
+            // Search after the inserted text, so that a {} inside an argument stays as it is
+            final int idx = result.indexOf("{}", from);
             if (idx < 0) {
                 break;
             }
-            result.replace(idx, idx + 2, String.valueOf(arg));
+            final String text = String.valueOf(arg);
+            result.replace(idx, idx + 2, text);
+            from = idx + text.length();
         }
         return result.toString();
     }
