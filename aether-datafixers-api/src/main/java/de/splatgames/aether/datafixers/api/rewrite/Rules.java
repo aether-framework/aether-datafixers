@@ -2196,6 +2196,11 @@ public final class Rules {
      * outside of a list adds nothing. In these cases the data stays unchanged, the source included, and a
      * {@linkplain RuleWarnings warning} says so. Missing parents, and parents that are {@code null}, become objects.</p>
      *
+     * <p>A target below its own source is the exception: the value is wrapped, whatever it is, and nothing is lost. So
+     * moving {@code a} to {@code a.b} turns {@code {"a": 7}} into {@code {"a": {"b": 7}}}, and
+     * {@code {"a": {"x": 1}}} into {@code {"a": {"b": {"x": 1}}}}. All segments after the source are field names
+     * then.</p>
+     *
      * <p>If the target already holds another value, that value is replaced and lost, and a
      * {@linkplain RuleWarnings warning} names the field.</p>
      *

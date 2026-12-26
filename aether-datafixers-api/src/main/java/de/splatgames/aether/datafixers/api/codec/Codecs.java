@@ -947,6 +947,9 @@ public final class Codecs {
      *       value from the remaining input of the first decode</li>
      * </ul>
      *
+     * <p>The two codecs must not use the same field names: if both write the same field, the value of the second codec
+     * replaces the one of the first without an error.</p>
+     *
      * <h4>Usage Example</h4>
      * <pre>{@code
      * // Create a pair codec for (String, Integer)
