@@ -19,6 +19,7 @@ These changes need changes in code, builds, or scripts that use them:
 | CLI: `--backup` and `--pretty` keep the default on. Until now, they switched it off (#333) | Use `--no-backup` and `--no-pretty` |
 | CLI: a wrong command line ends with exit code 1. Code 2 only means that `validate` found files to migrate (#338) | Adapt scripts that test for 2 |
 | CLI: an unknown type, target version, or report format is an error, and so is a `--format` that does not fit the fixes. Nothing is written then (#336, #337) | Correct the arguments |
+| CLI: a target version inside a fix, such as 150 for a fix from 100 to 200, is an error, and nothing is written | Pass a version at which a fix starts or ends |
 | CLI: `migrate` writes the new version into the version field (#332) | Remove a step that did this after the command |
 | CLI: `ReportFormatter.forFormat` throws an exception for an unknown name | Pass a name from `ReportFormatter.availableFormats()` |
 | BOM: it manages only the modules of Datafixers, no third-party libraries (#396) | If your build took the version of Gson, Jackson, or another library from the BOM, name it yourself |
@@ -39,7 +40,7 @@ Some results change without a compiler error:
 
 #### Rules and fixes (`aether-datafixers-api`, `aether-datafixers-core`)
 
-- Fixes with rules work with schemas that declare fields (#350).
+- Fixes with rules work with schemas that declare fields or a tagged choice, also with the rules of `Fixes` (#350).
 - A number in a path reads and writes an entry of a list, where the rule replaced the list by an object before. `removeFieldAt` takes the entry out (#349).
 - `groupFields` without any of its source fields no longer writes an empty object (#357).
 - Reports list the field operations of rules inside every wrapper, such as conditions and the rules of `Fixes` (#359).
@@ -50,7 +51,7 @@ Some results change without a compiler error:
 
 #### Types, codecs, and optics (`aether-datafixers-api`)
 
-- Writing a product of fields keeps every field and the remainder (#351).
+- Writing a product of fields keeps every field and the remainder (#351). An optional field that was emptied does not come back from the remainder.
 - Recursive types can refer to themselves (#352).
 - `Codecs.pair` writes two field codecs into one object. For two plain values, it reports an error instead of dropping the first one (#353).
 - An exception from the constructor of a record becomes an error of the codec. `decode` and `encode` throw `DecodeException` and `EncodeException` with the cause (#364).
@@ -63,6 +64,7 @@ Some results change without a compiler error:
 #### Format adapters (`aether-datafixers-codec`)
 
 - Converted numbers keep their kind and all digits (#369).
+- A Java object inside a Jackson tree gives an error result if it is read as another type, and it no longer stops a migration with snapshots.
 - Changed data no longer shares objects with the data or the default value it came from (#398).
 - `SnakeYamlOps`: keys that are not texts become texts (#374), and `empty()` can start a list or an object in the merge methods (#375).
 - Dates and binary values of SnakeYAML become texts in other formats, and sets become lists, instead of `null`. A value that no adapter knows is an `IllegalArgumentException` (#377).
@@ -79,17 +81,20 @@ Some results change without a compiler error:
 - The version of a file is read exactly, and a whole number written as text is accepted (#390).
 - In place, a file is replaced in one step, so an interrupted run never leaves half a file (#402). The new file keeps owner, group, and permissions (#389).
 - Standard output always uses UTF-8 (#388).
+- The message for a missing file, a forbidden file, or another encoding says what is wrong.
 - `--version` and `info` show the version of the tool (#331), and the help texts match the behavior (#340).
 
 #### Spring Boot starter (`aether-datafixers-spring-boot-starter`)
 
-- The application starts with lazy initialization (#343) and without a `MeterRegistry` bean (#344).
+- `MigrationService` knows all domains with lazy initialization and while the application starts, for example in a `@PostConstruct` method (#343). The application starts without a `MeterRegistry` bean (#344).
 - The application starts with a fixer bean of its own whose bootstrap is not a bean (#393).
+- `jacksonOps` ignores mapper beans of other formats. Several mapper beans for one format no longer stop the start: without a primary one, the default mapper is used, and a warning says so.
 - `lastDiagnostics` of the actuator endpoint does not depend on the order of the beans (#383).
 
 #### Schema tools and testkit (`aether-datafixers-schema-tools`, `aether-datafixers-testkit`)
 
 - The schema checks see all declared fields (#370), compare them by their path (#371), and include optional fields (#397). A switch between required and optional is a change.
+- The schema checks see the tags of tagged choices and the fields of recursive types, and they ignore the order of nested fields.
 - `MigrationAnalyzer` finds fixes that start between two schemas and lists fixes for unknown types in `orphanFixes()` (#372).
 - The structure check reports a parent that is not registered and ends for a cycle of parents (#373).
 - `hasIntField`, `hasLongField`, `hasIntValue`, and `hasLongValue` compare the exact number (#380).
