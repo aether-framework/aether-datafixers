@@ -24,16 +24,25 @@ package de.splatgames.aether.datafixers.schematools.introspection;
 
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.type.Type;
+import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.schematools.testsupport.SchemaGen;
 import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Field;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.ListOf;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Named;
 import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Node;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Opt;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Prim;
 import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Rec;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Recursive;
+import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Sum;
 import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Tagged;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.LongStream;
@@ -178,5 +187,80 @@ class TypeIntrospectorPropertyTest {
         assertThat(once.hashCode()).isEqualTo(again.hashCode());
         assertThat(once.fields()).as("seed %d: %s", seed, node.text())
                 .containsExactlyElementsOf(TypeIntrospector.extractFields(type));
+    }
+
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("seeds")
+    @DisplayName("the kind of every generated type and of every type inside it is the kind of its outermost part")
+    void kindIsTheOutermostKind(final long seed) {
+        final SchemaGen gen = new SchemaGen(seed);
+        final List<Node> nodes = new ArrayList<>();
+        // Sums, lists and optionals around records put products and sums inside each other on purpose
+        final Node node = switch (gen.random().nextInt(4)) {
+            case 0 -> new Sum(gen.record(1), gen.node(1));
+            case 1 -> new Sum(gen.node(1), new ListOf(gen.record(1)));
+            case 2 -> new Opt(new Sum(gen.record(1), gen.record(1)));
+            default -> gen.node(0);
+        };
+        collectNodes(node, nodes);
+
+        for (final Node part : nodes) {
+            final Type<?> type = part.template().apply(TypeFamily.empty());
+            assertThat(TypeIntrospector.determineKind(type)).as("seed %d: %s in %s", seed, part.text(), node.text())
+                    .isEqualTo(expectedKind(part));
+        }
+    }
+
+    /**
+     * Returns the kind the documentation promises for a node: that of its outermost part.
+     */
+    @NotNull
+    private static TypeStructure.TypeKind expectedKind(@NotNull final Node node) {
+        if (node instanceof Prim) {
+            return TypeStructure.TypeKind.PRIMITIVE;
+        }
+        if (node instanceof Rec rec) {
+            return rec.fields().size() == 1 ? TypeStructure.TypeKind.FIELD : TypeStructure.TypeKind.PRODUCT;
+        }
+        if (node instanceof ListOf) {
+            return TypeStructure.TypeKind.LIST;
+        }
+        if (node instanceof Opt) {
+            return TypeStructure.TypeKind.OPTIONAL;
+        }
+        if (node instanceof Sum) {
+            return TypeStructure.TypeKind.SUM;
+        }
+        if (node instanceof Tagged) {
+            return TypeStructure.TypeKind.TAGGED_CHOICE;
+        }
+        if (node instanceof Named) {
+            return TypeStructure.TypeKind.NAMED;
+        }
+        // A recursive node is a record of its value and the optional field next
+        return TypeStructure.TypeKind.PRODUCT;
+    }
+
+    /**
+     * Adds a node and every node inside it, the choices of a tagged choice and the types of fields included.
+     */
+    private static void collectNodes(@NotNull final Node node, @NotNull final List<Node> nodes) {
+        nodes.add(node);
+        if (node instanceof Rec rec) {
+            rec.fields().stream().map(Field::type).forEach(type -> collectNodes(type, nodes));
+        } else if (node instanceof ListOf list) {
+            collectNodes(list.element(), nodes);
+        } else if (node instanceof Opt optional) {
+            collectNodes(optional.element(), nodes);
+        } else if (node instanceof Sum sum) {
+            collectNodes(sum.left(), nodes);
+            collectNodes(sum.right(), nodes);
+        } else if (node instanceof Tagged tagged) {
+            tagged.choices().values().forEach(choice -> collectNodes(choice, nodes));
+        } else if (node instanceof Named named) {
+            collectNodes(named.target(), nodes);
+        } else if (node instanceof Recursive recursive) {
+            collectNodes(recursive.value(), nodes);
+        }
     }
 }

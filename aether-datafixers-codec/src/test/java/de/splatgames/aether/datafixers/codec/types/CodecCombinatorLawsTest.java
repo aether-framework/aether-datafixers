@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.codec.types;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.result.DataResult;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.Optional;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -138,6 +140,32 @@ class CodecCombinatorLawsTest {
             if (shape.kind() != CodecShapes.Kind.ANY) {
                 assertEquivalent("optionalOf", (Codec<Object>) (Codec<?>) Codecs.optional(codec),
                         (Codec<Object>) (Codec<?>) codec.optionalOf(), CodecShapes.optional(shape).value(gen), foreign);
+            }
+        });
+    }
+
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource(SEEDS)
+    @DisplayName("Codecs.optional reads null as empty and every other value exactly as its codec reads it")
+    void optionalReadsWhatItsCodecReads(final long seed) {
+        Gen.forAll(seed, CASES * 2, (gen, i) -> {
+            final CodecShapes.Shape shape = CodecShapes.any(gen, 3);
+            final Codec<Optional<Object>> optional = Codecs.optional(shape.codec());
+            // Foreign data, or data written by another generated codec, or data written by this codec
+            final CodecShapes.Shape writer = gen.nextBoolean() ? shape : CodecShapes.any(gen, 3);
+            final JsonElement data = gen.chance(0.3)
+                    ? TypeShapes.json(gen, 3)
+                    : writer.codec().encodeStart(GsonOps.INSTANCE, writer.value(gen)).result().orElse(JsonNull.INSTANCE);
+
+            final DataResult<Optional<Object>> read = optional.parse(GsonOps.INSTANCE, data);
+
+            if (data.isJsonNull()) {
+                assertThat(read.result()).as("%s reading null", shape).contains(Optional.empty());
+            } else {
+                final DataResult<Object> inner = shape.codec().parse(GsonOps.INSTANCE, data);
+                assertThat(read.isSuccess()).as("%s reading %s", shape, data).isEqualTo(inner.isSuccess());
+                assertThat(read.result()).as("%s reading %s", shape, data).isEqualTo(inner.result().map(Optional::of));
+                assertThat(read.error()).as("%s reading %s", shape, data).isEqualTo(inner.error());
             }
         });
     }

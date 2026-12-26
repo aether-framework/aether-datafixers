@@ -33,7 +33,8 @@
             <tr><td>Anything</td><td><code>remainder()</code></td></tr>
         </table>
         <p>For a field that can be missing, do not use <code>field</code> with <code>optional</code> around the type. The
-            field itself is then still required, and a wrong value counts as empty.</p>
+            field itself is then still required; only <code>null</code> in it counts as empty. A wrong value is an
+            error in both forms.</p>
         <p>A declaration made with <code>and</code> reads only an object, also if all its fields can be missing. It
             always writes an object, <code>{}</code> if none of its fields is there.</p>
         <p>Data that contains itself, such as folders in folders, has <code>DSL.recursive</code>. The

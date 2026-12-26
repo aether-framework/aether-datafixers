@@ -732,9 +732,16 @@ public final class Codecs {
      *   <li><b>Encoding:</b> An empty Optional writes nothing and returns the prefix unchanged, which is
      *       {@link DynamicOps#empty()} for {@link Codec#encodeStart(DynamicOps, Object)};
      *       a present Optional encodes its contained value using the base codec</li>
-     *   <li><b>Decoding:</b> If the base codec succeeds, wraps the result in
-     *       {@code Optional.of()}; if it fails, returns {@code Optional.empty()}</li>
+     *   <li><b>Decoding:</b> The missing value, {@link DynamicOps#empty()} ({@code null} in most formats), is
+     *       {@code Optional.empty()}. Any other value is decoded with the base codec and wrapped in
+     *       {@code Optional.of()}; if the base codec fails, the result is its error, with its partial result wrapped
+     *       in {@code Optional.of()}</li>
      * </ul>
+     *
+     * <p>A value that is there but does not fit is therefore an error, as for {@link Codec#optionalFieldOf(String)},
+     * and not an absent value: reading and writing data once never drops a value of the wrong type. The base codec
+     * never sees the missing value, so an {@code Optional.of(value)} whose value encodes to
+     * {@link DynamicOps#empty()} reads back as {@code Optional.empty()}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -751,15 +758,17 @@ public final class Codecs {
      *     GsonOps.INSTANCE, Optional.empty());
      * // Result: JsonNull
      *
-     * // Decode - returns Optional.empty() if base codec fails
-     * DataResult<Optional<String>> decoded = optionalStringCodec.parse(
-     *     GsonOps.INSTANCE, jsonElement);
+     * // Decode: null is Optional.empty(), a text is Optional.of(text)
+     * optionalStringCodec.parse(GsonOps.INSTANCE, JsonNull.INSTANCE);         // Success[Optional.empty]
+     * optionalStringCodec.parse(GsonOps.INSTANCE, new JsonPrimitive("hi"));   // Success[Optional[hi]]
+     *
+     * // A value of the wrong type is an error, not an absent value
+     * optionalStringCodec.parse(GsonOps.INSTANCE, new JsonPrimitive(42));     // Error
      * }</pre>
      *
      * <p><b>Null handling:</b> The inner codec must never decode to {@code null}.
      * If the inner codec successfully decodes but produces a null value, this codec
-     * returns a {@link DataResult} error. To handle absent values, the inner codec
-     * should fail (returning an error), which this codec maps to {@code Optional.empty()}.</p>
+     * returns a {@link DataResult} error.</p>
      *
      * @param codec the base codec for the optional value, must not be {@code null}
      * @param <A>   the type of the optional value
@@ -805,17 +814,17 @@ public final class Codecs {
                                                                @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<A, T>> result = codec.decode(ops, input);
-                if (result.isSuccess()) {
-                    return result.flatMap(p -> {
-                        final A value = p.first();
-                        if (value == null) {
-                            return DataResult.error(() -> "Decoded value is null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Optional.of(value), p.second()));
-                    });
+                // Only the missing value is empty; any other value has to fit, so that nothing is lost on writing
+                if (input.equals(ops.empty())) {
+                    return DataResult.success(Pair.of(Optional.empty(), input));
                 }
-                return DataResult.success(Pair.of(Optional.empty(), input));
+                return codec.decode(ops, input).flatMap(p -> {
+                    final A value = p.first();
+                    if (value == null) {
+                        return DataResult.error(() -> "Decoded value is null (expected non-null).");
+                    }
+                    return DataResult.success(Pair.of(Optional.of(value), p.second()));
+                });
             }
         };
     }

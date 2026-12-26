@@ -49,6 +49,8 @@
             <tr><td><code>floatRange</code>, <code>doubleRange</code></td><td>Accepted NaN</td><td>NaN is an error</td></tr>
             <tr><td>Record with only optional fields</td><td>Read a text as a record of defaults</td>
                 <td>That is an error</td></tr>
+            <tr><td><code>optionalOf</code>, <code>Codecs.optional</code>, <code>Type.optional</code></td>
+                <td>Read a value of the wrong type as empty</td><td>That is an error; only <code>null</code> is empty</td></tr>
             <tr><td><code>Codecs.pair</code> of two single values</td><td>Lost the first one</td>
                 <td>Writing is an error</td></tr>
             <tr><td>Fields joined with <code>DSL.and</code></td><td>Only the last one was written</td>
