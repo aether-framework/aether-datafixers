@@ -121,6 +121,7 @@ Some results change without a compiler error:
 - `hasIntField`, `hasLongField`, `hasIntValue`, and `hasLongValue` compare the exact number (#380).
 - A schema from `MockSchemas` no longer changes if its builder is used again (#381).
 - `MigrationTester.withFixes` works (#331).
+- `TypeIntrospector.determineKind` and the `kind()` of an introspected type go by the outermost type: a sum with a product inside is `SUM`, where it was `PRODUCT` (#407).
 - Two `FieldInfo`s of the same field are equal, also if its type builds a new codec on each call.
 - `RecordingContext` and `AssertingContext` fill each `{}` with the next argument, and never a `{}` inside an argument.
 - `DynamicAssert.atPath` fails for an empty part at the end of a path, such as `window.`.

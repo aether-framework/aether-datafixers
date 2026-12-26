@@ -26,6 +26,7 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.schematools.introspection.TypeStructure.TypeKind;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -217,6 +218,18 @@ public final class TypeIntrospector {
      * <p>For a type registered with a schema, this is the kind of its
      * {@linkplain Type#declaredType() declared type}. An alias is of the kind {@link TypeKind#NAMED}.</p>
      *
+     * <p>The kind is that of the outermost type only. What stands inside does not change it: a sum with a product
+     * inside is a {@link TypeKind#SUM}, a list of sums a {@link TypeKind#LIST}, and a field whose value is a product a
+     * {@link TypeKind#FIELD}.</p>
+     *
+     * <h4>Example</h4>
+     * <pre>{@code
+     * Type<?> type = Type.sum(Type.product(Type.field("a", Type.INT), Type.field("b", Type.INT)), Type.BOOL);
+     *
+     * TypeIntrospector.determineKind(type);              // SUM
+     * TypeIntrospector.determineKind(Type.list(type));   // LIST
+     * }</pre>
+     *
      * @param type the type to analyze, must not be {@code null}
      * @return the type kind, never {@code null}
      * @throws NullPointerException if {@code type} is {@code null}
@@ -253,24 +266,11 @@ public final class TypeIntrospector {
             return TypeKind.PASSTHROUGH;
         }
 
-        // List type (reference ID starts with "list[")
-        if (refId.startsWith("list[")) {
-            return TypeKind.LIST;
-        }
-
-        // Optional type (reference ID starts with "optional[")
-        if (refId.startsWith("optional[")) {
-            return TypeKind.OPTIONAL;
-        }
-
-        // Product type (reference ID contains " × ")
-        if (refId.contains(" × ")) {
-            return TypeKind.PRODUCT;
-        }
-
-        // Sum type (reference ID contains " + ")
-        if (refId.contains(" + ")) {
-            return TypeKind.SUM;
+        // Lists, optionals, products and sums by their outermost part: the description of each is built from the
+        // descriptions of its children, so a product or sum inside another type never decides the kind
+        final TypeKind compound = compoundKind(declared, description);
+        if (compound != null) {
+            return compound;
         }
 
         // Named type (has "=" in description)
@@ -289,6 +289,44 @@ public final class TypeIntrospector {
         }
 
         return TypeKind.UNKNOWN;
+    }
+
+    /**
+     * Determines the kind of a list, an optional, a product, or a sum from the outermost part of a type.
+     *
+     * <p>The types of {@link Type#list(Type)}, {@link Type#optional(Type)}, {@link Type#product(Type, Type)}, and
+     * {@link Type#sum(Type, Type)} describe themselves as {@code List<e>}, {@code Optional<e>}, {@code (a × b)}, and
+     * {@code (a + b)}, with the descriptions of their children in place of {@code e}, {@code a}, and {@code b}. Only
+     * a type whose whole description has one of these forms around its own children is of that kind, so a sum with a
+     * product inside stays a sum. The description, unlike the reference, stays the same when a recursive type that
+     * refers to itself is complete.</p>
+     *
+     * @param declared    the declared type, must not be {@code null}
+     * @param description the description of the declared type, must not be {@code null}
+     * @return the kind, or {@code null} if the type is none of these four
+     */
+    @Nullable
+    private static TypeKind compoundKind(@NotNull final Type<?> declared, @NotNull final String description) {
+        final List<Type<?>> children = declared.children();
+        if (children.size() == 1) {
+            final String element = children.get(0).describe();
+            if (description.equals("List<" + element + ">")) {
+                return TypeKind.LIST;
+            }
+            if (description.equals("Optional<" + element + ">")) {
+                return TypeKind.OPTIONAL;
+            }
+        } else if (children.size() == 2) {
+            final String first = children.get(0).describe();
+            final String second = children.get(1).describe();
+            if (description.equals("(" + first + " × " + second + ")")) {
+                return TypeKind.PRODUCT;
+            }
+            if (description.equals("(" + first + " + " + second + ")")) {
+                return TypeKind.SUM;
+            }
+        }
+        return null;
     }
 
     /**

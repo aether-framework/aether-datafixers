@@ -29,9 +29,15 @@ import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import de.splatgames.aether.datafixers.schematools.introspection.TypeStructure.TypeKind;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -258,6 +264,52 @@ class TypeIntrospectorTest {
             assertThatThrownBy(() -> TypeIntrospector.determineKind(null))
                     .isInstanceOf(NullPointerException.class);
         }
+
+        @ParameterizedTest(name = "{0} is {1}")
+        @MethodSource("de.splatgames.aether.datafixers.schematools.introspection.TypeIntrospectorTest#nestedKinds")
+        @DisplayName("decides by the outermost type, whatever stands inside it")
+        void decidesByOutermostType(@NotNull final String name, @NotNull final TypeKind expected,
+                                    @NotNull final Type<?> type) {
+            assertThat(TypeIntrospector.determineKind(type)).as(type.describe()).isEqualTo(expected);
+        }
+    }
+
+    @NotNull
+    static Stream<Arguments> nestedKinds() {
+        final Type<?> product = Type.product(Type.field("a", Type.INT), Type.field("b", Type.STRING));
+        final Type<?> sum = Type.sum(Type.INT, Type.BOOL);
+        final Type<?> choice = Type.taggedChoice("kind", Map.of("dot", Type.PASSTHROUGH));
+        final Type<?> recursive = DSL.recursive("Node", self -> DSL.or(DSL.intType(), DSL.list(self)))
+                .apply(TypeFamily.empty());
+        final Type<?> recursiveProduct = DSL.recursive("Chain", self -> DSL.and(DSL.field("v", DSL.intType()),
+                DSL.optionalField("next", self))).apply(TypeFamily.empty());
+        return Stream.of(
+                Arguments.of("sum of a product", TypeKind.SUM, Type.sum(Type.product(Type.INT, Type.STRING), Type.BOOL)),
+                Arguments.of("sum with a product on the right", TypeKind.SUM, Type.sum(Type.BOOL, product)),
+                Arguments.of("sum of two products", TypeKind.SUM, Type.sum(product, product)),
+                Arguments.of("product of a sum", TypeKind.PRODUCT, Type.product(sum, Type.field("c", Type.INT))),
+                Arguments.of("product of two sums", TypeKind.PRODUCT, Type.product(sum, sum)),
+                Arguments.of("list of a product", TypeKind.LIST, Type.list(product)),
+                Arguments.of("list of a sum", TypeKind.LIST, Type.list(sum)),
+                Arguments.of("optional of a product", TypeKind.OPTIONAL, Type.optional(product)),
+                Arguments.of("optional of a sum", TypeKind.OPTIONAL, Type.optional(sum)),
+                Arguments.of("sum of a list of a product", TypeKind.SUM, Type.sum(Type.list(product), Type.INT)),
+                Arguments.of("sum of an optional product", TypeKind.SUM,
+                        Type.sum(Type.STRING, Type.optional(product))),
+                Arguments.of("sum of a tagged choice", TypeKind.SUM, Type.sum(choice, Type.INT)),
+                Arguments.of("product of a tagged choice", TypeKind.PRODUCT, Type.product(choice, product)),
+                Arguments.of("sum of a named product", TypeKind.SUM, Type.sum(Type.named("P", product), Type.INT)),
+                Arguments.of("named sum of a product", TypeKind.NAMED, Type.named("S", Type.sum(product, Type.INT))),
+                Arguments.of("field holding a sum of a product", TypeKind.FIELD, Type.field("f", Type.sum(product,
+                        Type.INT))),
+                Arguments.of("sum of fields named with the operators", TypeKind.SUM,
+                        Type.sum(Type.field("a × b", Type.INT), Type.field("c = d", Type.INT))),
+                Arguments.of("product of fields named with the operators", TypeKind.PRODUCT,
+                        Type.product(Type.field("a + b", Type.INT), Type.field("list[x]", Type.INT))),
+                Arguments.of("recursive sum with a list of itself", TypeKind.SUM, recursive),
+                Arguments.of("recursive product", TypeKind.PRODUCT, recursiveProduct),
+                Arguments.of("sum of a recursive product", TypeKind.SUM, Type.sum(recursiveProduct, Type.INT)),
+                Arguments.of("list of a recursive sum", TypeKind.LIST, Type.list(recursive)));
     }
 
     @Nested
