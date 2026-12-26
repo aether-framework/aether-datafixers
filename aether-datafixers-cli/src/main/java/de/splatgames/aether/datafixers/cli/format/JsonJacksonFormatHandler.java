@@ -22,8 +22,8 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -33,6 +33,9 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import org.jetbrains.annotations.NotNull;
+
+import java.io.IOException;
+import java.io.StringWriter;
 
 /**
  * Format handler for JSON using the Jackson Databind library.
@@ -80,11 +83,10 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
     /**
      * ObjectMapper instance for parsing and compact JSON serialization.
      *
-     * <p>Reads decimals as {@link java.math.BigDecimal}, so that they keep all their digits, trailing
-     * zeros included.</p>
+     * <p>With {@link ExactDecimalParser} and {@link DecimalPointGenerator}, decimals keep all their
+     * digits, trailing zeros included.</p>
      */
     private static final ObjectMapper MAPPER = JsonMapper.builder()
-            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
             .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .build();
 
@@ -148,7 +150,8 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <ul>
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>JSON that parses to null throws {@link FormatParseException}</li>
-     *   <li>Invalid JSON syntax is wrapped in {@link FormatParseException}</li>
+     *   <li>Invalid JSON syntax, or a number that Java cannot hold, is wrapped in
+     *       {@link FormatParseException}</li>
      * </ul>
      *
      * @param content the JSON string to parse, must not be {@code null}
@@ -164,13 +167,13 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         if (content.isBlank()) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
-        try {
-            final JsonNode result = MAPPER.readTree(content);
+        try (JsonParser parser = new ExactDecimalParser(MAPPER.createParser(content))) {
+            final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("JSON parsed to null");
             }
             return result;
-        } catch (final JsonProcessingException e) {
+        } catch (final IOException | NumberFormatException e) {
             throw new FormatParseException("Failed to parse JSON: " + e.getMessage(), e);
         }
     }
@@ -191,8 +194,8 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER.writeValueAsString(data);
-        } catch (final JsonProcessingException e) {
+            return write(MAPPER, data);
+        } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize JSON", e);
         }
     }
@@ -213,9 +216,27 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER_PRETTY.writeValueAsString(data);
-        } catch (final JsonProcessingException e) {
+            return write(MAPPER_PRETTY, data);
+        } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize JSON", e);
         }
+    }
+
+    /**
+     * Writes data as JSON text.
+     *
+     * @param mapper the mapper with the settings for the text
+     * @param data   the data to write
+     * @return the JSON text
+     * @throws IOException if the data cannot be written
+     */
+    @NotNull
+    private static String write(@NotNull final ObjectMapper mapper,
+                                @NotNull final JsonNode data) throws IOException {
+        final StringWriter text = new StringWriter();
+        try (JsonGenerator generator = new DecimalPointGenerator(mapper.createGenerator(text), false)) {
+            mapper.writeValue(generator, data);
+        }
+        return text.toString();
     }
 }

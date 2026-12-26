@@ -22,8 +22,10 @@
 
 package de.splatgames.aether.datafixers.codec.toml.jackson;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.DoubleNode;
@@ -41,13 +43,22 @@ import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.io.Reader;
+import java.io.StringReader;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -891,7 +902,7 @@ class JacksonTomlOpsTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"# nothing set\n", "a = inf", "a = -inf", "a = nan", "[a]", "a = [inf, 'x', {b = nan}]",
-                "ratio = 2.0\nn = 2", "version = 1.10", "a = 1e3", "big = 123456789012345678901234567890",
+                "ratio = 2.0\nn = 2", "version = 1.10", "a = 1e3", "a = 1.0e1", "a = [5e0, -10.0e-1]", "big = 123456789012345678901234567890",
                 "[[recent]]\nname = 'x'\n[window]\nwidth = 800"})
         @DisplayName("can be read again and gives the same data")
         void canBeReadAgain(final String toml) throws Exception {
@@ -939,6 +950,148 @@ class JacksonTomlOpsTest {
                 assertThatThrownBy(() -> this.mapper.writeValueAsString(data)).as("%s", data)
                         .isInstanceOf(JsonProcessingException.class);
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("Long Integers")
+    class LongIntegers {
+
+        private final TomlMapper mapper = JacksonTomlOps.INSTANCE.mapper();
+
+        @ParameterizedTest
+        @ValueSource(strings = {"999999999999999999", "-999999999999999999", "1000000000000000000", "1234567890123456789",
+                "-1234567890123456789", "9223372036854775807", "-9223372036854775807", "-9223372036854775808",
+                "9223372036854775808", "-9223372036854775809", "9999999999999999999", "-12345678901234567890",
+                "-123456789012345678901", "123456789012345678901"})
+        @DisplayName("are read with all digits and the sign, and written the same way")
+        void keepTheirValue(final String number) throws Exception {
+            final BigInteger value = new BigInteger(number);
+            final Number expected = value.bitLength() < Long.SIZE ? (Number) value.longValueExact() : value;
+
+            for (final String text : List.of(number, number.replaceAll("(?<=\\d)(?=\\d)", "_"))) {
+                final JsonNode data = this.mapper.readTree("id = " + text);
+
+                assertThat(data.get("id").isIntegralNumber()).as(text).isTrue();
+                assertThat(data.get("id").numberValue()).as(text).isEqualTo(expected);
+                assertThat(this.mapper.writeValueAsString(data)).isEqualToNormalizingNewlines("id = " + number + "\n");
+            }
+        }
+
+        @Test
+        @DisplayName("are read from every source and into Java objects")
+        void areReadFromEverySource(@TempDir final Path directory) throws Exception {
+            final String toml = "name = 'ä€😀'\nid = -1234567890123456789\nother = 1234567890123456789";
+            final byte[] bytes = toml.getBytes(StandardCharsets.UTF_8);
+            final Path file = Files.write(directory.resolve("data.toml"), bytes);
+            final JsonNode expected = this.mapper.createObjectNode().put("name", "ä€😀")
+                    .put("id", -1234567890123456789L).put("other", 1234567890123456789L);
+
+            assertThat(this.mapper.readTree(toml)).isEqualTo(expected);
+            assertThat(this.mapper.readTree(bytes)).isEqualTo(expected);
+            assertThat(this.mapper.readTree(new ByteArrayInputStream(bytes))).isEqualTo(expected);
+            assertThat(this.mapper.readTree(new StringReader(toml))).isEqualTo(expected);
+            assertThat(this.mapper.readTree(file.toFile())).isEqualTo(expected);
+            assertThat(this.mapper.reader().readTree(toml)).isEqualTo(expected);
+            assertThat(this.mapper.readValue(toml, Ids.class))
+                    .isEqualTo(new Ids("ä€😀", -1234567890123456789L, 1234567890123456789L));
+        }
+
+        @Test
+        @DisplayName("leave the source closed, as for every other file")
+        void sourceIsClosed() throws Exception {
+            final AtomicInteger closed = new AtomicInteger();
+            final InputStream stream = new ByteArrayInputStream("a = 1".getBytes(StandardCharsets.UTF_8)) {
+                @Override
+                public void close() {
+                    closed.incrementAndGet();
+                }
+            };
+            final Reader reader = new StringReader("a = 1") {
+                @Override
+                public void close() {
+                    closed.incrementAndGet();
+                }
+            };
+
+            this.mapper.readTree(stream);
+            assertThat(closed).hasPositiveValue();
+            closed.set(0);
+            this.mapper.readTree(reader);
+            assertThat(closed).hasPositiveValue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "1234567890123456789 = 1",
+                "-1234567890123456789 = 1",
+                "a.1234567890123456789.b = 1",
+                "a = 1\n1234567890123456789 = 2",
+                "[1234567890123456789]\nx = 1\n[-1234567890123456789.a]\nx = 1",
+                "[[1234567890123456789]]\nx = 1",
+                "a = {1234567890123456789 = 1, -1234567890123456789 = [2, 3], b.1234567890123456789 = 'x'}",
+                "a = [{-1234567890123456789 = 1}, {1234567890123456789 = 1}]",
+                "a = [\n1,\n{b = 1},\n]\n1234567890123456789 = 1",
+                "a = '-1234567890123456789'",
+                "a = \"= -1234567890123456789\"",
+                "a = \"\\\" = -1234567890123456789\"",
+                "a = '\\'\n1234567890123456789 = 1",
+                "a = '''\nb = -1234567890123456789\n'''",
+                "a = '''b' = -1234567890123456789'''''",
+                "a = \"\"\"\nb = -1234567890123456789 \\\"\"\" = -1234567890123456789\n\"\"\"",
+                "a = \"\"\"x\"\"\"\"\"\n1234567890123456789 = 1",
+                "a = ''\n1234567890123456789 = \"\"",
+                "'= [' = 1\n1234567890123456789 = 1",
+                "# a = -1234567890123456789\na = 1 # = -1234567890123456789",
+                "a = [ # [ '\n1 ] # = [\n1234567890123456789 = 1",
+                "a = 0x1234567890123456789\nb = 0xDEADBEEFDEADBEEF",
+                "a = 0o1234567012345670123\nb = 0b1010101010101010101010101",
+                "a = 1234567890123456789.5\nb = -1234567890123456789e5\nc = -1.1234567890123456789",
+                "a = 1e-1234567890123456789012",
+                "a = 1979-05-27T07:32:00.1234567890123456789Z\nb = 1979-05-27 07:32:00.123456",
+                "a = 00000000001234567890",
+                "a = -01234567890123456789",
+                "a = 1__234567890123456789",
+                "a = -1234567890123456789_",
+                "a = - 1234567890123456789",
+                "a = 1234567890123456789x",
+                "a = \"\"\"= -1234567890123456789",
+                "a = '= -1234567890123456789"})
+        @DisplayName("are only changed where the value is an integer")
+        void otherTextIsUntouched(final String toml) {
+            assertThat(outcome(this.mapper, toml)).isEqualTo(outcome(TomlMapper.builder()
+                    .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).build(), toml));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "[ -1234567890123456789 , +1234567890123456789,-1234567890123456789]",
+                "[[-1234567890123456789, 1234567890123456789], [-1234567890123456789]]",
+                "[\n# a comment ] '\n'''\n]''', {a.b = {c = -1234567890123456789}, d = -1234567890123456789},"
+                        + " -1234567890123456789 # end\n]",
+                "{a = 'x', b = [1, 2], c = -1234567890123456789}",
+                "-1234567890123456789# comment",
+                "\t-1234567890123456789\r\nb = -1234567890123456789\r\n[c]\r\nd = [1]\r\ne=-1234567890123456789"})
+        @DisplayName("are read at every place of a value")
+        void areReadAtEveryPlace(final String value) throws Exception {
+            final JsonNode expected = this.mapper.readTree("a = " + value.replace("1234567890123456789", "42"));
+
+            assertThat(this.mapper.readTree("a = " + value).toString().replace("1234567890123456789", "42"))
+                    .isEqualTo(expected.toString());
+        }
+
+        /**
+         * Returns the data, or only that reading failed: the text of an error can show another column.
+         */
+        private static String outcome(final TomlMapper mapper, final String toml) {
+            try {
+                return mapper.readTree(toml).toString();
+            } catch (final JsonProcessingException e) {
+                return "error";
+            }
+        }
+
+        record Ids(@JsonProperty("name") String name, @JsonProperty("id") long id, @JsonProperty("other") Long other) {
         }
     }
 }

@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
 import com.google.common.base.Preconditions;
+import com.google.common.collect.Maps;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -1400,13 +1401,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @NotNull
     private static Map<String, Object> convertKeys(@NotNull final Map<?, ?> map,
                                                    @NotNull final UnaryOperator<Object> function) {
-        final Map<String, Object> copy = new LinkedHashMap<>();
+        final Map<String, Object> copy = Maps.newLinkedHashMapWithExpectedSize(map.size());
         for (final Map.Entry<?, ?> entry : map.entrySet()) {
             final String key = keyText(entry.getKey());
-            if (copy.containsKey(key)) {
+            final int size = copy.size();
+            copy.put(key, function.apply(entry.getValue()));
+            if (copy.size() == size) { // The result of put does not tell it if the first value was null
                 throw new IllegalArgumentException("Two keys of a YAML map become the same string: \"" + key + "\"");
             }
-            copy.put(key, function.apply(entry.getValue()));
         }
         return copy;
     }

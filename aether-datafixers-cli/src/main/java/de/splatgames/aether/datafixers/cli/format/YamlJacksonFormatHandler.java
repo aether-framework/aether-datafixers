@@ -23,9 +23,7 @@
 package de.splatgames.aether.datafixers.cli.format;
 
 import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.util.JsonGeneratorDelegate;
-import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
@@ -34,11 +32,9 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.StringWriter;
-import java.math.BigDecimal;
 
 /**
  * Format handler for YAML using the Jackson Dataformat YAML library.
@@ -86,11 +82,11 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     /**
      * YAMLMapper instance for parsing and compact YAML serialization.
      *
-     * <p>Reads decimals as {@link BigDecimal}, so that they keep all their digits, trailing zeros
-     * included.</p>
+     * <p>With {@link ExactDecimalParser} and {@link DecimalPointGenerator}, decimals keep all their
+     * digits, trailing zeros included. The factory is a copy of the one of {@link JacksonYamlOps#INSTANCE},
+     * which knows {@code .inf} and {@code .nan}.</p>
      */
-    private static final YAMLMapper MAPPER = YAMLMapper.builder()
-            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+    private static final YAMLMapper MAPPER = YAMLMapper.builder(JacksonYamlOps.INSTANCE.mapper().getFactory().copy())
             .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .build();
 
@@ -100,8 +96,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <p>Has the settings of {@link #MAPPER} and {@link SerializationFeature#INDENT_OUTPUT} to
      * produce human-readable output with indentation.</p>
      */
-    private static final YAMLMapper MAPPER_PRETTY = YAMLMapper.builder()
-            .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+    private static final YAMLMapper MAPPER_PRETTY = YAMLMapper.builder(JacksonYamlOps.INSTANCE.mapper().getFactory().copy())
             .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .enable(SerializationFeature.INDENT_OUTPUT)
             .build();
@@ -157,7 +152,8 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <ul>
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>YAML that parses to null throws {@link FormatParseException}</li>
-     *   <li>Invalid YAML syntax is wrapped in {@link FormatParseException}</li>
+     *   <li>Invalid YAML syntax, or a number that Java cannot hold, is wrapped in
+     *       {@link FormatParseException}</li>
      * </ul>
      *
      * @param content the YAML string to parse, must not be {@code null}
@@ -173,13 +169,13 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         if (content.isBlank()) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
-        try {
-            final JsonNode result = MAPPER.readTree(content);
+        try (JsonParser parser = new ExactDecimalParser(MAPPER.createParser(content))) {
+            final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("YAML parsed to null");
             }
             return result;
-        } catch (final JsonProcessingException e) {
+        } catch (final IOException | NumberFormatException e) {
             throw new FormatParseException("Failed to parse YAML: " + e.getMessage(), e);
         }
     }
@@ -239,50 +235,9 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     private static String write(@NotNull final YAMLMapper mapper,
                                 @NotNull final JsonNode data) throws IOException {
         final StringWriter text = new StringWriter();
-        try (JsonGenerator generator = new DecimalPointGenerator(mapper.createGenerator(text))) {
+        try (JsonGenerator generator = new DecimalPointGenerator(mapper.createGenerator(text), true)) {
             mapper.writeValue(generator, data);
         }
         return text.toString();
-    }
-
-    /**
-     * A generator that writes every decimal with a decimal point.
-     *
-     * <p>{@link BigDecimal#toString()} gives {@code 1E-7} for {@code 0.0000001}. YAML 1.1 needs the
-     * point: without it, a parser such as SnakeYAML reads text, and {@code 5} is a whole number.</p>
-     */
-    private static final class DecimalPointGenerator extends JsonGeneratorDelegate {
-
-        /**
-         * Creates the generator.
-         *
-         * @param delegate the YAML generator that writes the text
-         */
-        DecimalPointGenerator(@NotNull final JsonGenerator delegate) {
-            super(delegate, false);
-        }
-
-        /**
-         * {@inheritDoc}
-         *
-         * @param value the decimal to write, or {@code null}
-         * @throws IOException if the text cannot be written
-         */
-        @Override
-        public void writeNumber(@Nullable final BigDecimal value) throws IOException {
-            if (value == null) {
-                writeNull();
-                return;
-            }
-            final String text = value.toString();
-            if (text.indexOf('.') >= 0) {
-                super.writeNumber(text);
-                return;
-            }
-            final int exponent = text.indexOf('E');
-            super.writeNumber(exponent < 0
-                    ? text + ".0"
-                    : text.substring(0, exponent) + ".0" + text.substring(exponent));
-        }
     }
 }
