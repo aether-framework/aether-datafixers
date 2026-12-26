@@ -365,7 +365,7 @@
         <profile>
             <id>fuzz</id>
             <properties>
-                <fuzz.instrument>de.splatgames.aether.**,com.google.gson.**,com.fasterxml.jackson.**,org.yaml.snakeyaml.**</fuzz.instrument>
+                <fuzz.instrument>de.splatgames.aether.**,com.google.gson.**,com.fasterxml.jackson.**,org.yaml.snakeyaml.**,com.ctc.wstx.**,org.codehaus.stax2.**</fuzz.instrument>
             </properties>
             <build>
                 <plugins>

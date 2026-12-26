@@ -55,7 +55,7 @@ class FormatHandlerRoundTripPropertyTest {
 
     private static final Profile YAML = Profile.allBut(5, Feature.BIG_NUMBERS);
 
-    private static final Profile YAML_EXACT = Profile.allBut(5, Feature.NEXT_LINE_IN_KEYS);
+    private static final Profile YAML_EXACT = Profile.allBut(5);
 
     private static final Profile TOML = Profile.allBut(5, Feature.SCALAR_ROOT, Feature.EMPTY_ROOT, Feature.NULLS,
             Feature.NULLS_IN_LISTS, Feature.NEGATIVE_ZERO, Feature.BIG_NUMBERS);

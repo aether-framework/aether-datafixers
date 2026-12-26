@@ -30,6 +30,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
@@ -89,6 +90,32 @@ class TypeReadWritePropertyTest {
         return GSON.toJson(sorted(element));
     }
 
+    /**
+     * Replaces every decimal by the double it denotes. Gson and Jackson print a double with different digits on
+     * JDK 17, whose {@link Double#toString(double)} does not always give the shortest text; both texts denote the
+     * same value. Whole numbers stay as they are, so that a long is not rounded.
+     */
+    @NotNull
+    private static JsonElement byValue(@NotNull final JsonElement element) {
+        if (element.isJsonObject()) {
+            final JsonObject copy = new JsonObject();
+            element.getAsJsonObject().entrySet().forEach(e -> copy.add(e.getKey(), byValue(e.getValue())));
+            return copy;
+        }
+        if (element.isJsonArray()) {
+            final JsonArray copy = new JsonArray();
+            element.getAsJsonArray().forEach(e -> copy.add(byValue(e)));
+            return copy;
+        }
+        if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
+            final String text = element.getAsString();
+            if (text.indexOf('.') >= 0 || text.indexOf('e') >= 0 || text.indexOf('E') >= 0) {
+                return new JsonPrimitive(Double.parseDouble(text));
+            }
+        }
+        return element;
+    }
+
     @NotNull
     private static JsonElement sorted(@NotNull final JsonElement element) {
         if (element.isJsonObject()) {
@@ -139,8 +166,8 @@ class TypeReadWritePropertyTest {
             final JsonElement data = schema.data().apply(gen);
             final JsonNode parsed = JACKSON.readTree(GSON.toJson(data));
             final JsonNode written = roundTrip(type(schema), JacksonJsonOps.INSTANCE, parsed);
-            assertThat(canonical(JsonParser.parseString(JACKSON.writeValueAsString(written)))).as("%s", schema)
-                    .isEqualTo(canonical(data));
+            assertThat(canonical(byValue(JsonParser.parseString(JACKSON.writeValueAsString(written)))))
+                    .as("%s", schema).isEqualTo(canonical(byValue(data)));
         });
     }
 
