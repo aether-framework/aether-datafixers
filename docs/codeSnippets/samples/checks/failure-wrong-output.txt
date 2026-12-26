@@ -3,3 +3,4 @@ Expected:
   {"theme":"light"}
 Actual:
   {"theme":"dark"}
+First difference at 'theme': expected the text "light" but was the text "dark"

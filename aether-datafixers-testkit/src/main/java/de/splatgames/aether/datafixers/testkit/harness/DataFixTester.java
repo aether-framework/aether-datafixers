@@ -29,6 +29,7 @@ import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
 import de.splatgames.aether.datafixers.testkit.context.AssertingContext;
 import de.splatgames.aether.datafixers.testkit.context.RecordingContext;
+import de.splatgames.aether.datafixers.testkit.internal.DataEquality;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -257,6 +258,12 @@ public final class DataFixTester<T> {
     /**
      * Applies the fix and verifies the expected output.
      *
+     * <p>The output and the expectation are compared by their data, in the same way in all six formats: maps by their
+     * keys in any order, lists in order, numbers by value and exactly, so {@code 5}, {@code 5L} and {@code 5.0} are
+     * equal and {@code 1} and {@code 1.000001} are not. The rule is the one of
+     * {@link de.splatgames.aether.datafixers.testkit.assertion.DynamicAssert#isEqualTo(Dynamic)}. On failure the
+     * message shows both values and names the first difference.</p>
+     *
      * @return a verification result with access to the context and result
      * @throws IllegalStateException if input, type reference, or expected output is not set
      * @throws AssertionError        if the output does not match the expected value
@@ -275,12 +282,15 @@ public final class DataFixTester<T> {
 
         // Verify expected output if set
         if (this.expectedOutput != null) {
-            if (!Objects.equals(result.value(), this.expectedOutput.value())) {
+            final String difference = DataEquality.firstDifference(result, this.expectedOutput);
+            if (difference != null) {
                 throw new AssertionError(String.format(
-                        "DataFix '%s' output did not match expected.%nExpected:%n  %s%nActual:%n  %s",
+                        "DataFix '%s' output did not match expected.%nExpected:%n  %s%nActual:%n  %s"
+                                + "%nFirst difference %s",
                         this.fix.name(),
                         this.expectedOutput.value(),
-                        result.value()
+                        result.value(),
+                        difference
                 ));
             }
         }

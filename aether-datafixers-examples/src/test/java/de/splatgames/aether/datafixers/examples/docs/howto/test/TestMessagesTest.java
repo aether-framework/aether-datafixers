@@ -64,15 +64,16 @@ class TestMessagesTest {
     }
 
     @Test
-    void jacksonKeepsIntAndLongApart() throws Exception {
+    void numbersCompareByValueButNotWithText() throws Exception {
         var loaded = new Dynamic<>(JacksonJsonOps.INSTANCE,
                 new ObjectMapper().readTree("{\"fontSize\":14}"));
-        var asLong = TestData.jacksonJson().object().put("fontSize", 14L).build();
-        var asInt = TestData.jacksonJson().object().put("fontSize", 14).build();
+        var asText = TestData.jacksonJson().object().put("fontSize", "14").build();
 
-        assertThat(messageOf(() -> AetherAssertions.assertThat(loaded).isEqualTo(asLong)))
-                .isEqualTo(DocsFiles.text("howto/test/failure-same-text.txt").stripTrailing());
-        AetherAssertions.assertThat(loaded).isEqualTo(asInt);
+        AetherAssertions.assertThat(loaded)
+                .isEqualTo(TestData.jacksonJson().object().put("fontSize", 14L).build())
+                .isEqualTo(TestData.jacksonJson().object().put("fontSize", 14.0).build());
+        assertThat(messageOf(() -> AetherAssertions.assertThat(asText).isEqualTo(loaded)))
+                .isEqualTo(DocsFiles.text("howto/test/failure-text-for-number.txt").stripTrailing());
     }
 
     @Test

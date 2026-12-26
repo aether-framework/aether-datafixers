@@ -1,4 +1,0 @@
-Expected to be equal to:
-  {"fontSize":14}
-but was:
-  {"fontSize":14}

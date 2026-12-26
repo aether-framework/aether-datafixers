@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.testkit.assertion;
 
 import de.splatgames.aether.datafixers.api.result.DataResult;
+import de.splatgames.aether.datafixers.testkit.internal.DataEquality;
 import org.assertj.core.api.AbstractAssert;
 import org.assertj.core.api.AbstractCharSequenceAssert;
 import org.assertj.core.api.AbstractObjectAssert;
@@ -165,6 +166,10 @@ public final class DataResultAssert<A> extends AbstractAssert<DataResultAssert<A
      *
      * <p>This implicitly asserts that the result is a success.</p>
      *
+     * <p>A {@link de.splatgames.aether.datafixers.api.dynamic.Dynamic} value is compared by its data, by the rule of
+     * {@link DynamicAssert#isEqualTo(de.splatgames.aether.datafixers.api.dynamic.Dynamic)}: numbers by value in all six
+     * formats, so {@code 5} and {@code 5L} are equal. Every other value is compared with {@code equals}.</p>
+     *
      * @param expected the expected value
      * @return this assertion for chaining
      */
@@ -172,7 +177,7 @@ public final class DataResultAssert<A> extends AbstractAssert<DataResultAssert<A
     public DataResultAssert<A> hasValue(@NotNull final A expected) {
         this.isSuccess();
         final A actualValue = this.actual.result().orElse(null);
-        if (!Objects.equals(expected, actualValue)) {
+        if (!DataEquality.sameValue(actualValue, expected)) {
             failWithMessage("Expected value:%n  %s%nbut was:%n  %s",
                     expected, actualValue);
         }
@@ -199,6 +204,10 @@ public final class DataResultAssert<A> extends AbstractAssert<DataResultAssert<A
      *
      * <p>This implicitly asserts that a partial result is present.</p>
      *
+     * <p>A {@link de.splatgames.aether.datafixers.api.dynamic.Dynamic} value is compared by its data, by the rule of
+     * {@link DynamicAssert#isEqualTo(de.splatgames.aether.datafixers.api.dynamic.Dynamic)}: numbers by value in all six
+     * formats, so {@code 5} and {@code 5L} are equal. Every other value is compared with {@code equals}.</p>
+     *
      * @param expected the expected partial value
      * @return this assertion for chaining
      */
@@ -206,7 +215,7 @@ public final class DataResultAssert<A> extends AbstractAssert<DataResultAssert<A
     public DataResultAssert<A> hasPartialValue(@NotNull final A expected) {
         this.hasPartialResult();
         final A actualPartial = this.actual.partialResult().orElse(null);
-        if (!Objects.equals(expected, actualPartial)) {
+        if (!DataEquality.sameValue(actualPartial, expected)) {
             failWithMessage("Expected partial value:%n  %s%nbut was:%n  %s",
                     expected, actualPartial);
         }

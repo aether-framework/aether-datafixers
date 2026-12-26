@@ -3,3 +3,4 @@ Expected:
   {"theme":"dark"}
 Actual:
   {"colorScheme":"dark"}
+First difference at the root: field 'theme' is missing

@@ -29,6 +29,7 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.core.fix.DataFixerBuilder;
+import de.splatgames.aether.datafixers.testkit.internal.DataEquality;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -282,6 +283,12 @@ public final class MigrationTester<T> {
     /**
      * Runs the migration and verifies the expected output.
      *
+     * <p>The output of the migration and the expectation are compared by their data, in the same way in all six
+     * formats: maps by their keys in any order, lists in order, numbers by value and exactly, so {@code 5},
+     * {@code 5L} and {@code 5.0} are equal and {@code 1} and {@code 1.000001} are not. The rule is the one of
+     * {@link de.splatgames.aether.datafixers.testkit.assertion.DynamicAssert#isEqualTo(Dynamic)}. On failure the
+     * message shows both values and names the first difference.</p>
+     *
      * @return this tester for chaining (allows further assertions)
      * @throws IllegalStateException if required configuration is missing
      * @throws AssertionError        if the output does not match the expected value
@@ -291,13 +298,16 @@ public final class MigrationTester<T> {
         final Dynamic<T> result = this.migrate();
 
         if (this.expectedOutput != null) {
-            if (!Objects.equals(result.value(), this.expectedOutput.value())) {
+            final String difference = DataEquality.firstDifference(result, this.expectedOutput);
+            if (difference != null) {
                 throw new AssertionError(String.format(
-                        "Migration from v%d to v%d did not produce expected output.%nExpected:%n  %s%nActual:%n  %s",
+                        "Migration from v%d to v%d did not produce expected output.%nExpected:%n  %s%nActual:%n  %s"
+                                + "%nFirst difference %s",
                         Objects.requireNonNull(this.fromVersion).getVersion(),
                         Objects.requireNonNull(this.toVersion).getVersion(),
                         this.expectedOutput.value(),
-                        result.value()
+                        result.value(),
+                        difference
                 ));
             }
         }
