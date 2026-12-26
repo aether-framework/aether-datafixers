@@ -281,8 +281,9 @@ public final class Trees {
                 }
                 default -> {
                     // Whole numbers of every Java type print without a point or an exponent
-                    final boolean floating = !(number instanceof BigInteger) && text.chars()
-                            .anyMatch(c -> c == '.' || c == 'e' || c == 'E');
+                    // A BigDecimal is a decimal even if it has no point, as YAML's "1._" is read as BigDecimal 1
+                    final boolean floating = number instanceof BigDecimal || !(number instanceof BigInteger)
+                            && text.chars().anyMatch(c -> c == '.' || c == 'e' || c == 'E');
                     final BigDecimal decimal = new BigDecimal(text);
                     if (floating && decimal.signum() == 0 && text.startsWith("-")) {
                         return new Num("-0.0", true);
