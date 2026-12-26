@@ -32,6 +32,10 @@ import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.rewrite.Rules;
+import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
+import de.splatgames.aether.datafixers.api.type.Type;
+import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
@@ -362,5 +366,28 @@ class AllFormatsTest {
         final T value = field(ops, map, key);
         assertThat(ops.isString(value)).isTrue();
         return ops.getStringValue(value).result().orElseThrow();
+    }
+
+    // ==================== Lists as the root ====================
+
+    @ParameterizedTest
+    @MethodSource("allOps")
+    @DisplayName("a rule copies the value that it puts into a list at the root")
+    <T> void valueInRootListIsCopied(final DynamicOps<T> ops) {
+        final T object = ops.set(ops.emptyMap(), "a", ops.createInt(1));
+        final Dynamic<T> list = new Dynamic<>(ops, ops.createList(Stream.of(ops.createInt(0), ops.createInt(1))));
+        final Dynamic<T> source = new Dynamic<>(ops, ops.createList(Stream.of(object, ops.createInt(1))));
+
+        final TypeRewriteRule set = Rules.transformFieldAt(ops, "0", old -> new Dynamic<>(ops, object));
+        assertThat(entries(set, list).get(0)).isEqualTo(object).isNotSameAs(object);
+
+        final List<T> copied = entries(Rules.copyField(ops, "0", "1"), source);
+        assertThat(copied.get(1)).isEqualTo(copied.get(0)).isNotSameAs(copied.get(0));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> List<T> entries(final TypeRewriteRule rule, final Dynamic<T> list) {
+        final Dynamic<T> result = (Dynamic<T>) rule.apply(new Typed<>(Type.PASSTHROUGH, list)).value();
+        return list.ops().getList(result.value()).result().orElseThrow().toList();
     }
 }

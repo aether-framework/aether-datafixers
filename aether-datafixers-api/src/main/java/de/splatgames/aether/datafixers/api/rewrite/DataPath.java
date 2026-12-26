@@ -198,7 +198,8 @@ final class DataPath {
             if (position < 0 || position >= entries.size()) {
                 return current;
             }
-            entries.set(position, last ? value : this.set(entries.get(position), index + 1, value));
+            // A list is built from the given values themselves, so the new one has to be a copy
+            entries.set(position, last ? value.convert(current.ops()) : this.set(entries.get(position), index + 1, value));
             return current.createList(entries.stream());
         }
 
