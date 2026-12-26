@@ -61,8 +61,10 @@
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonXmlOps.INSTANCE, data);
  *
  * // Access nested values
- * Optional<String> name = dynamic.get("name").asString().result();
- * Optional<Integer> score = dynamic.get("score").asNumber().result().map(Number::intValue);
+ * Optional<String> name = dynamic.getOrEmpty("name").asString().result();
+ *
+ * // Every value in XML is text, so a number has to be parsed
+ * Optional<Integer> score = dynamic.getOrEmpty("score").asString().result().map(Integer::parseInt);
  *
  * // Use with codecs for type-safe deserialization
  * DataResult<PlayerData> result = PlayerData.CODEC.parse(dynamic);
@@ -96,7 +98,6 @@
  * <pre>{@code
  * // Create a custom XmlMapper with specific settings
  * XmlMapper customMapper = XmlMapper.builder()
- *     .defaultUseWrapper(false)
  *     .configure(ToXmlGenerator.Feature.WRITE_XML_DECLARATION, true)
  *     .build();
  *
@@ -123,8 +124,8 @@
  * <ul>
  *   <li><strong>Root Element:</strong> XML requires a root element. When serializing,
  *       ensure your data structure is wrapped appropriately or use {@code withRootName()}.</li>
- *   <li><strong>Array Handling:</strong> XML arrays are represented as repeated elements.
- *       The mapper configuration controls wrapper elements for arrays.</li>
+ *   <li><strong>Array Handling:</strong> The lists of a tree are written as repeated elements without
+ *       a wrapper element. The mapper setting {@code defaultUseWrapper} does not apply to trees.</li>
  *   <li><strong>Attributes:</strong> XML attributes can be mapped using Jackson's
  *       {@code @JacksonXmlProperty(isAttribute = true)} annotation on POJOs.</li>
  *   <li><strong>Namespaces:</strong> XML namespaces can be configured via XmlMapper settings.</li>

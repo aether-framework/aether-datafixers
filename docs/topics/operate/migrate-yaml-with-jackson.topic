@@ -63,7 +63,8 @@
             ops from it:</p>
         <code-block lang="java" src="regions/howto-formats-jackson-yaml-mapper.java"/>
         <p>In <code>migrate</code>, use <code>OPS</code> in place of <code>JacksonYamlOps.INSTANCE</code>, and
-            <code>MAPPER</code> in place of its mapper. The number <code>1.10</code> then keeps its zero:</p>
+            <code>MAPPER</code> in place of its mapper. This mapper does not read <code>.inf</code> and <code>.nan</code>. The
+            number <code>1.10</code> then keeps its zero:</p>
         <compare type="top-bottom" first-title="Before" second-title="After">
         <code-block lang="yaml" src="samples/howto/formats/plain-yaml-before.yml"/>
         <code-block lang="yaml" src="samples/howto/formats/plain-yaml-after.yml"/>

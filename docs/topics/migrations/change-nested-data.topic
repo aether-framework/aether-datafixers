@@ -48,11 +48,12 @@
                 <td>Field and parents are created.</td>
                 <td>The old value stays.</td></tr>
         </table>
-        <p>For <code>renameFieldAt</code>, choose a new name that the object does not use yet. Do not count on keeping
-            both values. <a href="move-a-field.topic" anchor="keep-existing">Keep a value at the new path</a> shows how
+        <p>For <code>renameFieldAt</code>, choose a new name that the object does not use yet. Otherwise, the renamed value
+            replaces the one stored there. <a href="move-a-field.topic" anchor="keep-existing">Keep a value at the new path</a> shows how
             a fix checks a nested field first.</p>
         <p>A parent that is a text, a number, or a list is never replaced by an object. <code>addFieldAt</code> adds
-            nothing to it.</p>
+            nothing to it and reports a warning. A parent that is <code>null</code> counts as missing and becomes an
+            object.</p>
         <p>The type of the value is not checked, so your function decides about unexpected ones. In the example,
             <code>toUpperCase</code> returns a title that is no text as it is.</p>
     </chapter>
@@ -64,7 +65,8 @@
     </chapter>
     <chapter title="What a path can say" id="path-rules">
         <p>A path is a list of names with dots between them, starting at the top of the data. It has no wildcards and
-            no escape character.</p>
+            no escape character. An empty name, as in <code>window..title</code>, is an
+            <code>IllegalArgumentException</code>.</p>
         <table>
             <tr><td>You want to reach</td>
                 <td>Path</td></tr>

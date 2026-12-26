@@ -30,8 +30,8 @@
         <p>A file with none of the fields stays as it is and gets no empty <code>window</code>. If your application
             needs both values, <a href="add-a-field.topic">add defaults</a> before you group.</p>
         <warning>
-            <p>Give the new object a name that no old file uses. Do not count on keeping a value that is already
-                stored under that name.</p>
+            <p>Give the new object a name that no old file uses. A value or an object that is already stored under that
+                name is replaced and lost.</p>
         </warning>
         <p>To add fields to an object that exists, use <a href="move-a-field.topic" anchor="existing-object">one move
             per field</a>. That keeps what is already in the object.</p>
@@ -60,7 +60,7 @@
             <tr><td><code>"window": {}</code></td>
                 <td>The empty object is removed.</td></tr>
             <tr><td><code>width</code> at both levels</td>
-                <td>The value from <code>window</code> wins.</td></tr>
+                <td>The value from <code>window</code> wins, with a warning.</td></tr>
         </table>
         <warning>
             <p>In the last case, the top-level value is lost. Rename one of the two fields before you flatten if both

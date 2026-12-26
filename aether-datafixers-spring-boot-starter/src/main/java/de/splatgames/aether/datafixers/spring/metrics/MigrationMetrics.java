@@ -48,10 +48,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * <h2>Integration</h2>
  * <p>This class is automatically configured when:</p>
  * <ul>
- *   <li>Micrometer is on the classpath</li>
+ *   <li>Spring Boot Actuator and Micrometer are on the classpath</li>
  *   <li>A {@link MeterRegistry} bean exists (typically from Spring Boot Actuator)</li>
- *   <li>Metrics are enabled via {@code aether.datafixers.metrics.enabled=true}</li>
+ *   <li>An {@link de.splatgames.aether.datafixers.core.AetherDataFixer} bean exists</li>
  * </ul>
+ * <p>To switch the meters off, set {@code management.metrics.enable.aether.datafixers=false}.</p>
  *
  * <h2>Recorded Metrics</h2>
  * <p>The following metrics are recorded with the prefix {@code aether.datafixers.migrations}:</p>
@@ -74,7 +75,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *     <td>{@code .failure}</td>
  *     <td>Counter</td>
  *     <td>domain, error_type</td>
- *     <td>Total count of failed migrations per domain and error class</td>
+ *     <td>Total count of failed migrations per domain and error type</td>
  *   </tr>
  *   <tr>
  *     <td>{@code .duration}</td>
@@ -93,7 +94,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * <h2>Tags Reference</h2>
  * <ul>
  *   <li><strong>{@code domain}</strong> - The DataFixer domain name (e.g., "default", "game", "user")</li>
- *   <li><strong>{@code error_type}</strong> - Simple class name of the exception that caused failure</li>
+ *   <li><strong>{@code error_type}</strong> - Category of the exception that caused the failure,
+ *       one of {@code fix_error}, {@code decode_error},
+ *       {@code encode_error}, {@code registry_error}, {@code datafixer_error}, and {@code unknown_error}</li>
  * </ul>
  *
  * <h2>Usage with Prometheus</h2>
@@ -112,6 +115,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * # 95th percentile migration duration
  * histogram_quantile(0.95, rate(aether_datafixers_migrations_duration_seconds_bucket[5m]))
  * }</pre>
+ * <p>The last query needs a histogram, which is not published by default. Enable it with
+ * {@code management.metrics.distribution.percentiles-histogram.aether.datafixers.migrations.duration=true}.</p>
  *
  * <h2>Grafana Dashboard Example</h2>
  * <p>A typical Grafana dashboard might include panels for:</p>
@@ -136,19 +141,18 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <h2>Memory Considerations</h2>
  * <p>Meters are cached per domain (and per error type for failure counters). In applications
- * with many domains or many different exception types, this could lead to increased memory
+ * with many domains, this could lead to increased memory
  * usage. The number of unique meters is bounded by:</p>
  * <ul>
  *   <li>Timers: 1 per domain</li>
  *   <li>Success counters: 1 per domain</li>
- *   <li>Failure counters: 1 per (domain, error_type) combination</li>
+ *   <li>Failure counters: 1 per (domain, error_type) combination, at most 6 per domain</li>
  *   <li>Version span summaries: 1 per domain</li>
  * </ul>
  *
  * @author Erik Pförtner
  * @see io.micrometer.core.instrument.MeterRegistry
  * @see de.splatgames.aether.datafixers.spring.service.MigrationService
- * @see de.splatgames.aether.datafixers.spring.AetherDataFixersProperties.MetricsProperties
  * @since 0.4.0
  */
 public class MigrationMetrics {
@@ -281,19 +285,26 @@ public class MigrationMetrics {
      * <ul>
      *   <li>Increments the failure counter for the domain, tagged with the error type</li>
      *   <li>Records the migration duration in the domain's timer (failures still contribute to timing stats)</li>
+     *   <li>Records the version span in the domain's distribution summary</li>
      * </ul>
      *
-     * <p>The error type tag is derived from the exception's simple class name (e.g.,
-     * "IllegalStateException", "MigrationException"). This allows for fine-grained
-     * failure analysis and alerting based on error categories.</p>
+     * <p>The error type tag is one of these categories, so the number of meters stays small:</p>
+     * <ul>
+     *   <li>{@code fix_error} - {@link FixException}</li>
+     *   <li>{@code decode_error} - {@link DecodeException}</li>
+     *   <li>{@code encode_error} - {@link EncodeException}</li>
+     *   <li>{@code registry_error} - {@link RegistryException}</li>
+     *   <li>{@code datafixer_error} - Any other {@link DataFixerException}</li>
+     *   <li>{@code unknown_error} - Any other exception</li>
+     * </ul>
      *
      * <p><b>Example</b></p>
      * <pre>{@code
      * try {
      *     // Perform migration
-     * } catch (MigrationException e) {
+     * } catch (FixException e) {
      *     metrics.recordFailure("game", 100, 200, Duration.ofMillis(50), e);
-     *     // Records: failure counter +1 (with error_type="MigrationException"), timer = 50ms
+     *     // Records: failure counter +1 (with error_type="fix_error"), timer = 50ms
      * }
      * }</pre>
      *
@@ -407,7 +418,7 @@ public class MigrationMetrics {
      * is "domain:errorType" for internal caching.</p>
      *
      * @param domain    the domain name for the counter
-     * @param errorType the simple class name of the exception type
+     * @param errorType the category of the exception
      * @return the Counter instance for the domain/error combination, never {@code null}
      */
     @NotNull

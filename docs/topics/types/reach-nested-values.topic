@@ -68,13 +68,14 @@
             <tr><td><code>{"theme": "dark"}</code></td>
                 <td>No change</td>
                 <td>No change</td></tr>
+            <tr><td><code>{"window": "640x480"}</code></td>
+                <td>No change</td>
+                <td>No change</td></tr>
         </table>
         <p>So <code>set</code> can add the last field, but it creates no parents. An index outside the list changes
             nothing in either method. Prefer <code>update</code>, because it touches only what is there.</p>
-        <p>Before you call <code>set</code>, check that the parent is an object. An old file might store the window as the
-            text <code>640x480</code>, which has no place for a width. Read the parent with
-            <code>Finder.field("window").get(data)</code>, and go on only if the result is not Java <code>null</code> and
-            its <code>isMap()</code> is true. Otherwise, turn the old value into an object first.</p>
+        <p>A text such as <code>640x480</code> has no place for a width, so <code>set</code> leaves it alone and reports nothing.
+            If old files store the window in this form, turn the text into an object first.</p>
         <p>The type of the value is not checked. If a file has a text as width, your function gets the text.</p>
     </chapter>
     <chapter title="Take everything except some fields" id="remainder">

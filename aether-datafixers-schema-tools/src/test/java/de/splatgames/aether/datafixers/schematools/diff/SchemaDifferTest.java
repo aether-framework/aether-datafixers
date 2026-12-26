@@ -226,18 +226,14 @@ class SchemaDifferTest {
                     .includeFieldLevel(true)
                     .diff();
 
-            // Field-level diff requires field extraction to work with MockSchemas
-            // Since field extraction from MockSchemas types returns empty, no field diffs
             assertThat(diff.typeDiff(PLAYER)).isPresent();
             final TypeDiff typeDiff = diff.typeDiff(PLAYER).orElseThrow();
-            // Field extraction returns empty, so no added fields detected
-            assertThat(typeDiff.addedFields()).isEmpty();
+            assertThat(typeDiff.addedFields()).extracting(FieldDiff::fieldName).containsExactly("level");
         }
 
         @Test
-        @DisplayName("field-level diff limited with MockSchemas")
-        void fieldLevelDiffLimitedWithMockSchemas() {
-            // Field extraction from MockSchemas compound types doesn't work
+        @DisplayName("detects removed fields")
+        void detectsRemovedFields() {
             final Type<?> sourceType = DSL.and(
                     DSL.field("name", DSL.string()),
                     DSL.field("level", DSL.intType())
@@ -257,14 +253,12 @@ class SchemaDifferTest {
 
             assertThat(diff.typeDiff(PLAYER)).isPresent();
             final TypeDiff typeDiff = diff.typeDiff(PLAYER).orElseThrow();
-            // Field extraction returns empty
-            assertThat(typeDiff.removedFields()).isEmpty();
+            assertThat(typeDiff.removedFields()).extracting(FieldDiff::fieldName).containsExactly("level");
         }
 
         @Test
-        @DisplayName("field-level diff returns empty for MockSchemas types")
-        void fieldLevelDiffReturnsEmptyForMockSchemasTypes() {
-            // Field extraction doesn't work as expected with MockSchemas
+        @DisplayName("a required field that becomes optional is modified")
+        void requiredFieldThatBecomesOptionalIsModified() {
             final Type<?> sourceType = DSL.field("name", DSL.string()).apply(TypeFamily.empty());
             final Type<?> targetType = DSL.optionalField("name", DSL.string()).apply(TypeFamily.empty());
 
@@ -281,14 +275,13 @@ class SchemaDifferTest {
 
             assertThat(diff.typeDiff(PLAYER)).isPresent();
             final TypeDiff typeDiff = diff.typeDiff(PLAYER).orElseThrow();
-            // Field extraction returns empty, so no modified fields detected
-            assertThat(typeDiff.modifiedFields()).isEmpty();
+            assertThat(typeDiff.modifiedFields()).extracting(FieldDiff::fieldName).containsExactly("name");
+            assertThat(typeDiff.changedFieldCount()).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("unchanged fields empty for MockSchemas types")
-        void unchangedFieldsEmptyForMockSchemasTypes() {
-            // Field extraction from MockSchemas doesn't work
+        @DisplayName("detects unchanged fields")
+        void detectsUnchangedFields() {
             final Type<?> type = DSL.field("name", DSL.string()).apply(TypeFamily.empty());
 
             final Schema source = MockSchemas.builder(100)
@@ -304,8 +297,8 @@ class SchemaDifferTest {
 
             assertThat(diff.typeDiff(PLAYER)).isPresent();
             final TypeDiff typeDiff = diff.typeDiff(PLAYER).orElseThrow();
-            // Field extraction returns empty
-            assertThat(typeDiff.unchangedFields()).isEmpty();
+            assertThat(typeDiff.unchangedFields()).extracting(FieldDiff::fieldName).containsExactly("name");
+            assertThat(typeDiff.hasFieldChanges()).isFalse();
         }
 
         @Test
@@ -535,8 +528,9 @@ class SchemaDifferTest {
                     .diff();
 
             assertThat(diff.typeDiff(PLAYER)).isPresent();
-            // Field extraction from MockSchemas returns empty, so no field diffs detected
-            assertThat(diff.typeDiff(PLAYER).orElseThrow().addedFields()).isEmpty();
+            assertThat(diff.typeDiff(PLAYER).orElseThrow().addedFields())
+                    .extracting(field -> field.targetField().path())
+                    .containsExactly("position.z");
         }
     }
 }

@@ -566,7 +566,7 @@ public interface Iso<S, T, A, B> extends Lens<S, T, A, B>, Prism<S, T, A, B> {
             public <E, F> Optic<S, T, E, F> compose(@NotNull final Optic<C, D, E, F> next) {
                 Preconditions.checkNotNull(next, "next must not be null");
                 if (next instanceof Iso<C, D, E, F> iso) {
-                    return this.compose((Optic<C, D, E, F>) iso);
+                    return this.compose(iso);
                 }
                 return Iso.super.compose(next);
             }
@@ -623,6 +623,6 @@ public interface Iso<S, T, A, B> extends Lens<S, T, A, B>, Prism<S, T, A, B> {
         if (other instanceof Prism<A, B, C, D> prism) {
             return Prism.super.compose(prism);
         }
-        throw new UnsupportedOperationException("Cannot compose Iso with " + other.getClass().getSimpleName());
+        throw OpticErrors.cannotCompose(this, other);
     }
 }

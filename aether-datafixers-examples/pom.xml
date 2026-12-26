@@ -16,7 +16,6 @@
     <packaging>jar</packaging>
 
     <properties>
-        <maven.deploy.skip>true</maven.deploy.skip>
         <jacoco.skip>true</jacoco.skip>
     </properties>
 
@@ -106,13 +105,6 @@
                 <version>3.6.4</version>
                 <configuration>
                     <mainClass>de.splatgames.aether.datafixers.examples.game.GameExample</mainClass>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-                <configuration>
-                    <skip>true</skip>
                 </configuration>
             </plugin>
             <plugin>

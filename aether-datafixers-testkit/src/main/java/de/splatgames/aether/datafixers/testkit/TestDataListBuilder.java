@@ -48,7 +48,7 @@ import java.util.function.Consumer;
  *     .build();
  *
  * // Mixed types in a list
- * Dynamic<JsonElement> data = TestData.gson()
+ * Dynamic<JsonElement> mixed = TestData.gson()
  *     .object()
  *     .putList("mixed", list -> list
  *         .add("string")
@@ -57,7 +57,7 @@ import java.util.function.Consumer;
  *     .build();
  *
  * // Bulk add
- * Dynamic<JsonElement> data = TestData.gson()
+ * Dynamic<JsonElement> numbers = TestData.gson()
  *     .object()
  *     .putList("numbers", list -> list
  *         .addAll(1, 2, 3, 4, 5))

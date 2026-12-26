@@ -177,6 +177,24 @@ public final class DataFixRegistry {
     }
 
     /**
+     * Gets all fixes for a type, whatever versions they lead from and to.
+     *
+     * @param type the type reference to look up, must not be {@code null}
+     * @return an immutable list of fixes in the order of their start version, never {@code null}
+     * @throws NullPointerException if {@code type} is {@code null}
+     */
+    @NotNull
+    List<DataFix<?>> allFixes(@NotNull final TypeReference type) {
+        Preconditions.checkNotNull(type, "type must not be null");
+
+        final NavigableMap<DataVersion, List<DataFix<?>>> fixesByVersion = this.fixesByType.get(type);
+        if (fixesByVersion == null) {
+            return List.of();
+        }
+        return fixesByVersion.values().stream().<DataFix<?>>flatMap(List::stream).toList();
+    }
+
+    /**
      * Checks if any fixes exist in a version range (exclusive start).
      *
      * <p>Returns true if any fixes exist where the fix's {@link DataFix#fromVersion()}

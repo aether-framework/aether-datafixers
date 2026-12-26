@@ -63,7 +63,13 @@ v3 --> v4 : add-language
     </chapter>
     <chapter title="Versions without a matching fix" id="gaps">
         <p>The fixer does not require an unbroken chain. It runs the fixes that fit and reports a warning when they do
-            not cover the whole way. That happens in three situations.</p>
+            not cover the whole way. That happens in three situations. Fixes for 1 to 2 and for 3 to 4, for example, give
+            this message on the way from 1 to 4:</p>
+        <code-block lang="plain text" src="samples/howto/select/gap-warning.txt"/>
+        <p>In two cases, no warning comes. A type without any fix is one, for example a misspelled type name. The other is
+            a part that only fixes for other types cover, because that version then changed other data.</p>
+        <p>The warning goes to the standard error output or to
+            <a href="log-a-migration.topic">the context you pass to <code>update</code></a>.</p>
         <chapter title="A missing step" id="missing-step">
             <p>With fixes for 1 to 2 and for 3 to 4, nothing leads from version 2 to version 3. Both fixes run, and the
                 second one receives data of version 2.</p>

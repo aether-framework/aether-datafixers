@@ -87,6 +87,17 @@ class AssertionsTest {
     }
 
     @Test
+    void aWholeNumberHasToBeExact() {
+        Dynamic<JsonElement> settings = json("{\"fontSize\":14.7,\"id\":14.0}");
+
+        assertThat(settings).hasIntField("id", 14).hasLongField("id", 14L);
+        messageOf(() -> assertThat(settings).hasIntField("fontSize", 14));
+        messageOf(() -> assertThat(settings).hasLongField("fontSize", 14L));
+        messageOf(() -> assertThat(settings).field("fontSize").hasIntValue(14));
+        messageOf(() -> assertThat(settings).field("fontSize").hasLongValue(14L));
+    }
+
+    @Test
     void failureMessages() {
         String wrongValue = messageOf(() -> assertThat(SETTINGS).hasStringField("theme", "light"));
         String missingField = messageOf(

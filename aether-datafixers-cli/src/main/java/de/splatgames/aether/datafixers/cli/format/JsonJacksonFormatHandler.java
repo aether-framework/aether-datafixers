@@ -22,14 +22,20 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import org.jetbrains.annotations.NotNull;
+
+import java.io.IOException;
+import java.io.StringWriter;
 
 /**
  * Format handler for JSON using the Jackson Databind library.
@@ -48,6 +54,7 @@ import org.jetbrains.annotations.NotNull;
  * <ul>
  *   <li>Compact serialization via {@link #serialize(JsonNode)}</li>
  *   <li>Pretty-printed serialization via {@link #serializePretty(JsonNode)}</li>
+ *   <li>Decimals keep all their digits</li>
  *   <li>Robust error handling with descriptive messages</li>
  *   <li>Full Jackson feature set available for customization</li>
  * </ul>
@@ -74,19 +81,22 @@ import org.jetbrains.annotations.NotNull;
 public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
 
     /**
-     * ObjectMapper instance for compact JSON serialization.
+     * ObjectMapper instance for parsing and compact JSON serialization.
      *
-     * <p>Uses default Jackson configuration without indentation.</p>
+     * <p>With {@link ExactDecimalParser} and {@link DecimalPointGenerator}, decimals keep all their
+     * digits, trailing zeros included.</p>
      */
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = JsonMapper.builder()
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+            .build();
 
     /**
      * ObjectMapper instance for pretty-printed JSON serialization.
      *
-     * <p>Configured with {@link SerializationFeature#INDENT_OUTPUT} to produce
-     * human-readable output with indentation.</p>
+     * <p>A copy of {@link #MAPPER}, configured with {@link SerializationFeature#INDENT_OUTPUT} to
+     * produce human-readable output with indentation.</p>
      */
-    private static final ObjectMapper MAPPER_PRETTY = new ObjectMapper()
+    private static final ObjectMapper MAPPER_PRETTY = MAPPER.copy()
             .enable(SerializationFeature.INDENT_OUTPUT);
 
     /**
@@ -140,7 +150,10 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <ul>
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>JSON that parses to null throws {@link FormatParseException}</li>
-     *   <li>Invalid JSON syntax is wrapped in {@link FormatParseException}</li>
+     *   <li>A second value, or other content after the first one, throws {@link FormatParseException},
+     *       because it would be lost</li>
+     *   <li>Invalid JSON syntax, or a number that Java cannot hold, is wrapped in
+     *       {@link FormatParseException}</li>
      * </ul>
      *
      * @param content the JSON string to parse, must not be {@code null}
@@ -156,13 +169,16 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         if (content.isBlank()) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
-        try {
-            final JsonNode result = MAPPER.readTree(content);
+        try (JsonParser parser = new ExactDecimalParser(MAPPER.createParser(content))) {
+            final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("JSON parsed to null");
             }
+            if (parser.nextToken() != null) {
+                throw new FormatParseException("JSON has content after the first value");
+            }
             return result;
-        } catch (final JsonProcessingException e) {
+        } catch (final IOException | NumberFormatException e) {
             throw new FormatParseException("Failed to parse JSON: " + e.getMessage(), e);
         }
     }
@@ -183,8 +199,8 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER.writeValueAsString(data);
-        } catch (final JsonProcessingException e) {
+            return write(MAPPER, data);
+        } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize JSON", e);
         }
     }
@@ -205,9 +221,27 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER_PRETTY.writeValueAsString(data);
-        } catch (final JsonProcessingException e) {
+            return write(MAPPER_PRETTY, data);
+        } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize JSON", e);
         }
+    }
+
+    /**
+     * Writes data as JSON text.
+     *
+     * @param mapper the mapper with the settings for the text
+     * @param data   the data to write
+     * @return the JSON text
+     * @throws IOException if the data cannot be written
+     */
+    @NotNull
+    private static String write(@NotNull final ObjectMapper mapper,
+                                @NotNull final JsonNode data) throws IOException {
+        final StringWriter text = new StringWriter();
+        try (JsonGenerator generator = new DecimalPointGenerator(mapper.createGenerator(text), false)) {
+            mapper.writeValue(generator, data);
+        }
+        return text.toString();
     }
 }

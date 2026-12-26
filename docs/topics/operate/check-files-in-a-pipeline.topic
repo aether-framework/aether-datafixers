@@ -55,7 +55,7 @@ java -cp "$tool:target/classes" \
             anchor="in-place">one file alone is only printed</a>.</p>
     </chapter>
     <chapter title="React to old and broken files differently" id="react-differently">
-        <p>Exit code 1 means that something is broken: a file cannot be read, or the command line is wrong. Exit code 2
+        <p>Exit code 1 means an error: an unreadable file, a target version inside a fix, or a wrong command line. Exit code 2
             means that all files are readable and at least one is old. If old files deserve only a hint, remove
             <code>set -e</code> and add this end to the script:</p>
         <code-block lang="shell">code=$?

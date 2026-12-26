@@ -30,6 +30,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.yaml.snakeyaml.Yaml;
+
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -141,6 +147,20 @@ class YamlJacksonFormatHandlerTest {
             assertThatThrownBy(() -> handler.parse(invalidYaml))
                     .isInstanceOf(FormatParseException.class)
                     .hasMessageContaining("Failed to parse YAML");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a: 1\n---\nb: 2\n", "{\"a\":1}{\"b\":2}", "a: 1\n...\n---\nb: 2\n"})
+        @DisplayName("throws FormatParseException on content that would be lost")
+        void throwsOnMoreContent(final String content) {
+            assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a: 1\n...\n", "---\na: 1\n", "a: 1\n# end\n"})
+        @DisplayName("reads a file with a single document and markers")
+        void readsMarkers(final String content) {
+            assertThat(handler.parse(content).get("a").intValue()).isEqualTo(1);
         }
 
         @Test
@@ -279,6 +299,47 @@ class YamlJacksonFormatHandlerTest {
             assertThat(reparsed.get("value").asInt()).isEqualTo(parsed.get("value").asInt());
             assertThat(reparsed.get("nested").get("key").asText())
                     .isEqualTo(parsed.get("nested").get("key").asText());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.10", "0.12345678901234567890123", "100.0", "1.5E-10", "1.0E+5",
+                "1.0E+400", "-2.50", "7", "12345678901234567890", "-0.0", "0.0",
+                ".inf", "-.inf", ".nan"})
+        @DisplayName("numbers keep all their digits")
+        void keepsDigits(final String number) {
+            final JsonNode data = handler.parse("d: " + number);
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+            assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+        }
+
+        @Test
+        @DisplayName("a number that Java cannot hold is a parse error")
+        void hugeExponentIsAParseError() {
+            for (final String number : new String[]{"1.0e+9999999999", "!!float 1e9999999999", "!!float x"}) {
+                assertThatThrownBy(() -> handler.parse("n: " + number)).as(number)
+                        .isInstanceOf(FormatParseException.class)
+                        .hasMessageContaining("Failed to parse YAML");
+            }
+        }
+
+        @Test
+        @DisplayName("infinity and NaN of a migration are written in the spelling of YAML")
+        void writesInfinityAndNaN() {
+            final JsonNode data = JacksonYamlOps.INSTANCE.set(JacksonYamlOps.INSTANCE.emptyMap(), "d",
+                    JacksonYamlOps.INSTANCE.createDouble(Double.NaN));
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: .nan\n");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0.0000001,1.0E-7", "1E+5,1.0E+5", "5.,5.0", "-3e5,-3.0E+5"})
+        @DisplayName("a decimal always has a point, so every YAML parser reads a decimal")
+        void writesDecimalPoint(final String number, final String written) {
+            final String text = handler.serialize(handler.parse("d: " + number));
+
+            assertThat(text).isEqualToNormalizingNewlines("---\nd: " + written + "\n");
+            assertThat(new Yaml().<Map<String, Object>>load(text).get("d")).isEqualTo(Double.valueOf(number));
         }
     }
 }

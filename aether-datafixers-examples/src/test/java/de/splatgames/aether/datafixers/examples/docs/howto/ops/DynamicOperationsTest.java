@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto.ops;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -56,8 +57,22 @@ class DynamicOperationsTest {
                 JavaOps.INSTANCE);
     }
 
+    static Stream<DynamicOps<?>> adaptersWithNull() {
+        return adapters().filter(ops -> ops != JacksonTomlOps.INSTANCE);
+    }
+
+    @Test
+    void tomlDataHasNoFieldWithNull() {
+        Dynamic<JsonNode> data = data(JacksonTomlOps.INSTANCE, SETTINGS);
+
+        assertThat(names(data)).containsExactly("theme", "zoom", "recent", "window");
+        assertThat(names(data.set("theme", data.empty()))).containsExactly("zoom", "recent", "window");
+        assertThatThrownBy(() -> data(JacksonTomlOps.INSTANCE, "{'recent':['a.md',null]}"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @ParameterizedTest
-    @MethodSource("adapters")
+    @MethodSource("adaptersWithNull")
     <T> void fieldMethods(DynamicOps<T> ops) {
         Dynamic<T> data = data(ops, SETTINGS);
         Dynamic<T> text = data.createString("dark");
@@ -174,6 +189,10 @@ class DynamicOperationsTest {
         assertThat(ops.mergeToList(ops.emptyList(), one).result()).contains(list);
         assertThat(ops.mergeToMap(ops.emptyMap(), ops.createString("a"), one).result()).contains(map);
         assertThat(ops.mergeToMap(map, map).result()).contains(map);
+        assertThat(ops.mergeToList(ops.empty(), one).result()).contains(list);
+        assertThat(ops.mergeToMap(ops.empty(), ops.createString("a"), one).result()).contains(map);
+        assertThat(ops.mergeToMap(ops.empty(), map).result()).contains(map);
+        assertThat(ops.mergeToMap(map, ops.empty()).result()).contains(map);
         assertError(ops.mergeToList(one, one));
         assertError(ops.mergeToMap(one, ops.createString("a"), one));
         assertError(ops.mergeToMap(one, map));

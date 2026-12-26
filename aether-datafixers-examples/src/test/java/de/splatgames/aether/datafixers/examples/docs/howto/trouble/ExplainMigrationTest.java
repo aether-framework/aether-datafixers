@@ -23,16 +23,21 @@
 package de.splatgames.aether.datafixers.examples.docs.howto.trouble;
 
 import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.examples.docs.howto.RenameColorScheme;
 import de.splatgames.aether.datafixers.examples.docs.howto.SeqStopsAtProfile;
+import de.splatgames.aether.datafixers.examples.docs.howto.UpdateWindow;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -50,6 +55,32 @@ class ExplainMigrationTest {
             ExplainMigration.explain(rename, data("settings", "{\"colorscheme\":\"dark\"}"), 1, 2);
             ExplainMigration.explain(sequence, data("settings", OLD), 1, 2);
         })).isEqualTo(DocsFiles.text("howto/trouble/explain-output.txt"));
+    }
+
+    @Test
+    void equalVersionsHaveNoFixes() throws Exception {
+        AetherDataFixer rename = DocsMigrations.fixer(RenameColorScheme::new);
+        assertThat(DocsFiles.output(() -> ExplainMigration.explain(rename, data("settings", OLD), 2, 2)))
+                .isEqualTo("settings from 2 to 2: 0 fixes\n");
+    }
+
+    @Test
+    void aReplacedValueAndAnUnmatchedRuleGiveAWarning() {
+        assertThat(warnings(DocsMigrations.fixer(RenameColorScheme::new),
+                "{\"colorScheme\":\"dark\",\"theme\":\"light\"}"))
+                .containsExactly(DocsFiles.text("howto/trouble/replaced-warning.txt").strip());
+        assertThat(warnings(DocsMigrations.fixer(SeqStopsAtProfile::new), OLD)).singleElement().asString()
+                .startsWith("Fix 'seq-stops-at-profile' (1 -> 2) did not change the data of type 'settings': "
+                        + "its rule did not match");
+        assertThat(warnings(DocsMigrations.fixer(UpdateWindow::new), "{\"window\":\"max\"}"))
+                .contains("addFieldAt(window.maximized): nothing was changed, "
+                        + "because 'window' is a text and not an object");
+    }
+
+    private static List<String> warnings(AetherDataFixer fixer, String json) {
+        DiagnosticContext context = DiagnosticContext.create();
+        fixer.update(data("settings", json), new DataVersion(1), new DataVersion(2), context);
+        return context.getReport().warnings();
     }
 
     private static TaggedDynamic data(String type, String json) {

@@ -741,8 +741,8 @@ public final class DSL {
      * defined in the schema. This is essential for forward compatibility - it allows schemas to preserve unknown fields
      * during migrations rather than discarding them.</p>
      *
-     * <p>The remainder is typically placed at the end of a product (AND) type to
-     * capture any extra fields present in the data.</p>
+     * <p>The remainder is typically placed at the end of a product (AND) type. It holds the whole object, the declared
+     * fields included. When the product is written, the declared fields win over their copies in the remainder.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -787,8 +787,8 @@ public final class DSL {
      * in serialized data.</p>
      *
      * <p>When reading, the codec extracts the tag field value, looks up the
-     * corresponding type from the choices map, and parses the data using that type. When writing, the tag value is
-     * included alongside the serialized content.</p>
+     * corresponding type from the choices map, and returns the tag together with the whole object. The content is not
+     * checked against the type of the choice. When writing, the tag of the pair replaces the tag in the data.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -921,7 +921,8 @@ public final class DSL {
      *
      * <p>Recursive templates enable defining self-referential data structures
      * like linked lists, trees, or nested configurations. The definition function receives a template that represents
-     * "self" - a reference to the type being defined.</p>
+     * "self" - a reference to the type being defined. Each self reference has to stand below a field or a list, as in the
+     * examples, so that it reads a smaller part of the data.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -1708,7 +1709,7 @@ public final class DSL {
         public Type<?> apply(@NotNull final TypeFamily family) {
             Preconditions.checkNotNull(family, "family must not be null");
             // Create a self-referential type using TypeFamily.recursive
-            final TypeFamily recursiveFamily = TypeFamily.recursive(self -> {
+            final TypeFamily recursiveFamily = TypeFamily.recursive(this.name, self -> {
                 // Create a template that references the recursive type
                 final TypeTemplate selfRef = new TypeTemplate() {
                     /**

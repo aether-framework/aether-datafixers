@@ -52,7 +52,7 @@
         <code-block lang="java" src="regions/howto-typed-partial.java"/>
         <p>The method prints the message. The second line is the list it returns:</p>
         <code-block lang="plain text" src="samples/howto/typed/recent-output.txt"/>
-        <p>If the list is a field of a record, the partial result is the record with the shorter list. In both cases, the
+        <p>If the list is a field of a record and all other fields fit, the partial result is the record with the shorter list. In both cases, the
             skipped entry disappears from the file when you save.</p>
         <p>If the data is no list at all, there is no
             partial result, and the error stays an error.</p>

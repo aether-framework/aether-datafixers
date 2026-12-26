@@ -27,9 +27,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import org.junit.jupiter.api.BeforeEach;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -276,5 +281,42 @@ class XmlJacksonFormatHandlerTest {
             assertThat(reparsed.get("name").asText()).isEqualTo(parsed.get("name").asText());
             assertThat(reparsed.get("value").asText()).isEqualTo(parsed.get("value").asText());
         }
+    }
+
+    @Test
+    @DisplayName("refuses to write an element with text and attributes, whatever the method")
+    void refusesMixedContent() {
+        final XmlJacksonFormatHandler xml = new XmlJacksonFormatHandler();
+        final String source = "<world><name lang=\"de\">Al</name></world>";
+        final JsonNode data = xml.parse(source);
+
+        for (final ThrowingCallable call : List.<ThrowingCallable>of(
+                () -> xml.serialize(data), () -> xml.serializePretty(data), () -> xml.serialize(data, source, true))) {
+            assertThatThrownBy(call).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("both text and attributes or child elements");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"first name", "1st", "a><b"})
+    @DisplayName("refuses to write a field name that is no element name")
+    void refusesInvalidNames(final String name) {
+        final XmlJacksonFormatHandler xml = new XmlJacksonFormatHandler();
+        final JsonNode data = JacksonXmlOps.INSTANCE.set(xml.parse("<w><a>1</a></w>"), name,
+                JacksonXmlOps.INSTANCE.createString("x"));
+
+        assertThatThrownBy(() -> xml.serialize(data, "<w/>", false))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageStartingWith("Failed to serialize XML: ");
+    }
+
+    @Test
+    @DisplayName("writes the root element of the source")
+    void keepsRootElement() {
+        final XmlJacksonFormatHandler xml = new XmlJacksonFormatHandler();
+        final String source = "<?xml version=\"1.0\"?><!-- x --><spielstände><a>1</a></spielstände>";
+
+        assertThat(xml.serialize(xml.parse(source), source, false)).isEqualTo("<spielstände><a>1</a></spielstände>");
+        assertThat(xml.serialize(xml.parse(source), source, true)).startsWith("<spielstände>");
     }
 }

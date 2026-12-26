@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.schematools.diff;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.schematools.introspection.FieldInfo;
+import de.splatgames.aether.datafixers.schematools.introspection.TypeIntrospector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -190,7 +191,8 @@ public final class FieldDiff {
      * Compares two fields and creates an appropriate FieldDiff.
      *
      * <p>This method determines the diff kind by comparing the fields'
-     * types and optionality.</p>
+     * types and optionality. An alias counts as the type it stands for, and the order of the fields
+     * inside the type does not matter. A field is modified if something inside it is.</p>
      *
      * @param sourceField the field in the source schema, must not be {@code null}
      * @param targetField the field in the target schema, must not be {@code null}
@@ -210,8 +212,7 @@ public final class FieldDiff {
         );
 
         // Check if fields are structurally equal
-        final boolean sameType = sourceField.fieldType().reference()
-                .equals(targetField.fieldType().reference());
+        final boolean sameType = TypeIntrospector.hasSameStructure(sourceField.fieldType(), targetField.fieldType());
         final boolean sameOptional = sourceField.isOptional() == targetField.isOptional();
 
         if (sameType && sameOptional) {
@@ -313,12 +314,13 @@ public final class FieldDiff {
     /**
      * Returns a string representation of this field diff.
      *
-     * <p>The format uses prefixes to indicate the diff kind:</p>
+     * <p>The format uses prefixes to indicate the diff kind. The field is named by its full path:</p>
      * <ul>
-     *   <li>{@code +fieldName: type} for added fields</li>
-     *   <li>{@code -fieldName: type} for removed fields</li>
-     *   <li>{@code ~fieldName: oldType -> newType} for modified fields</li>
-     *   <li>{@code =fieldName} for unchanged fields</li>
+     *   <li>{@code +path: type} for added fields</li>
+     *   <li>{@code -path: type} for removed fields</li>
+     *   <li>{@code ~path: oldType -> newType} for modified fields, followed by {@code (required -> optional)} or
+     *       {@code (optional -> required)} if that changed</li>
+     *   <li>{@code =path} for unchanged fields</li>
      * </ul>
      *
      * @return a human-readable string representation, never {@code null}
@@ -327,11 +329,24 @@ public final class FieldDiff {
     @NotNull
     public String toString() {
         return switch (this.kind) {
-            case ADDED -> "+" + this.fieldName + ": " + Objects.requireNonNull(this.targetField, "ADDED has targetField").fieldType().describe();
-            case REMOVED -> "-" + this.fieldName + ": " + Objects.requireNonNull(this.sourceField, "REMOVED has sourceField").fieldType().describe();
-            case MODIFIED -> "~" + this.fieldName + ": " + Objects.requireNonNull(this.sourceField, "MODIFIED has sourceField").fieldType().describe()
-                    + " -> " + Objects.requireNonNull(this.targetField, "MODIFIED has targetField").fieldType().describe();
-            case UNCHANGED -> "=" + this.fieldName;
+            case ADDED -> {
+                final FieldInfo target = Objects.requireNonNull(this.targetField, "ADDED has targetField");
+                yield "+" + target.path() + ": " + target.fieldType().describe();
+            }
+            case REMOVED -> {
+                final FieldInfo source = Objects.requireNonNull(this.sourceField, "REMOVED has sourceField");
+                yield "-" + source.path() + ": " + source.fieldType().describe();
+            }
+            case MODIFIED -> {
+                final FieldInfo source = Objects.requireNonNull(this.sourceField, "MODIFIED has sourceField");
+                final FieldInfo target = Objects.requireNonNull(this.targetField, "MODIFIED has targetField");
+                final String presence = source.isOptional() == target.isOptional()
+                        ? ""
+                        : source.isOptional() ? " (optional -> required)" : " (required -> optional)";
+                yield "~" + target.path() + ": " + source.fieldType().describe()
+                        + " -> " + target.fieldType().describe() + presence;
+            }
+            case UNCHANGED -> "=" + Objects.requireNonNull(this.targetField, "UNCHANGED has targetField").path();
         };
     }
 }

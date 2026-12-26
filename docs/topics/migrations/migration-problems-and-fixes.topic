@@ -70,8 +70,9 @@
     </chapter>
     <chapter title="Some fields are new, others are still old" id="half-migrated">
         <p>A later fix ran and an earlier one did not. The fixer uses every fix that fits and does not insist on an
-            unbroken chain. If the fixes do not cover the whole way, it reports a warning. Run the check for unchanged data
-            and compare the names it prints with the fixes you expect.</p>
+            unbroken chain. If the fixes do not cover the whole way, it reports a warning, unless fixes for other types
+            cover the rest. Run the check for unchanged data and compare the names it prints with the fixes you
+            expect.</p>
         <p>If the first fixes are missing, the version you passed is probably too high for this data. If one is
             missing in the middle, ask whether that version changed the data. If it did, the fix is missing or not
             registered. If not, there is nothing to correct.</p>
@@ -90,9 +91,11 @@
     </chapter>
     <chapter title="A value was replaced by the value of another field" id="value-replaced">
         <p>The file already had a value under the name to which the fix writes. The value that arrives takes its place,
-            and the old one is lost. This happens with <code>Rules.moveField</code>, <code>copyField</code>, and
-            <code>flattenField</code>, and with <code>set</code> on a <code>Dynamic</code>. A rename and
-            <code>groupFields</code> cannot keep both values either.</p>
+            and the old one is lost. This happens with every rule that renames, moves, copies, groups, or flattens fields.
+            Each of them reports a warning that names the field:</p>
+        <code-block lang="plain text" src="samples/howto/trouble/replaced-warning.txt"/>
+        <p><code>Rules.setField</code>, <code>set</code> in a batch, and <code>set</code> on a <code>Dynamic</code>
+            replace a value too, but without a warning.</p>
         <p>To check this, look for both names in the old file. If they are there, this is the cause. Restore the value from
             a backup, because the new file does not have it anymore.</p>
         <p>The safe choice is a new name that no old file uses. If it is too late for that, decide in the fix
@@ -149,10 +152,10 @@
         <p>One line there is enough: <code>registerType(SETTINGS, DSL.remainder())</code>.</p>
     </chapter>
     <chapter title="No schema found for version: DataVersion{version=1}" id="missing-schema">
-        <p>A fix with rules asked for the schema of this version, and <code>registerSchemas</code> has none for it. Register
-            one for every data version, not only for the one in the message: a missing schema does not always lead to this
-            error. One class can serve several of them if you pass the version to its
-            constructor.</p>
+        <p>A fix with rules asked for the schema of this version, and <code>registerSchemas</code> has none for it or for a
+            lower version. If a lower version has one, the fix uses that one and reports nothing. So register a schema for
+            every data version, not only for the one in the message. One class can serve several of them if you pass the
+            version to its constructor.</p>
         <p>The fixer looks for schemas only when a fix runs. The program therefore starts, and the message appears with the
             first old file. Migrate one old file of every version in a test to find it earlier.</p>
     </chapter>
@@ -202,7 +205,7 @@
             <tr><td>Nested field, but no path</td><td>The nested field stays old</td></tr>
             <tr><td>Rule for another type in <code>Rules.seq</code></td><td>All changes of the fix are gone</td></tr>
             <tr><td><code>orElse</code> on an unexpected value</td><td>The default replaces the value</td></tr>
-            <tr><td>New name already used in old files</td><td>One of the two values is lost</td></tr>
+            <tr><td>New name already used in old files</td><td>The value stored there is lost, with a warning</td></tr>
             <tr><td>Data saved from a record</td><td>Fields that the record does not know are gone</td></tr>
             <tr><td>Rules with the ops of another format</td><td>The result has another format</td></tr>
         </table>

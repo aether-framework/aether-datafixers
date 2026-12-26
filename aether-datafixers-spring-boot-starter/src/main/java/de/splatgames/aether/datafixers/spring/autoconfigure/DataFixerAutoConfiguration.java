@@ -28,34 +28,42 @@ import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 import de.splatgames.aether.datafixers.spring.AetherDataFixersProperties;
 import de.splatgames.aether.datafixers.spring.config.DataFixerDomainProperties;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.BeanFactoryUtils;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.boot.LazyInitializationExcludeFilter;
+import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.Map;
 
 /**
  * Auto-configuration for {@link AetherDataFixer} beans from {@link DataFixerBootstrap} definitions.
  *
- * <p>This configuration class is responsible for creating and registering {@link AetherDataFixer}
- * instances based on discovered {@link DataFixerBootstrap} beans in the application context.
- * It supports both simple single-bootstrap setups and complex multi-domain configurations.</p>
+ * <p>This configuration class creates and registers the {@link AetherDataFixer} of an application
+ * with one {@link DataFixerBootstrap} bean. An application with several domains declares one
+ * {@link AetherDataFixer} bean per domain with {@link #createQualifiedFixer}.</p>
  *
  * <h2>Activation Conditions</h2>
  * <p>This auto-configuration is activated when all of the following conditions are met:</p>
  * <ul>
  *   <li>{@code aether.datafixers.enabled} is {@code true} (default)</li>
- *   <li>At least one {@link DataFixerBootstrap} bean is present in the context</li>
+ *   <li>At least one {@link DataFixerBootstrap} bean or one {@link AetherDataFixer} bean is present
+ *       in the context</li>
  * </ul>
  *
  * <h2>Single Bootstrap Setup</h2>
@@ -74,9 +82,10 @@ import java.util.Map;
  * }</pre>
  *
  * <h2>Multi-Domain Setup</h2>
- * <p>For applications managing multiple independent data types, define multiple qualified
- * bootstrap beans. Each will be registered in the {@link DataFixerRegistry} under its
- * qualifier name.</p>
+ * <p>For applications managing multiple independent data types, define one bootstrap bean and one
+ * {@link AetherDataFixer} bean per domain. {@link #createQualifiedFixer} creates the fixer and
+ * registers it in the {@link DataFixerRegistry} under the name of the domain. Bootstrap beans
+ * alone create no fixer: the application starts, and a warning in the log says so.</p>
  * <pre>{@code
  * @Configuration
  * public class DataFixerConfig {
@@ -92,8 +101,44 @@ import java.util.Map;
  *     public DataFixerBootstrap userBootstrap() {
  *         return new UserDataBootstrap();
  *     }
+ *
+ *     @Bean
+ *     @Qualifier("game")
+ *     public AetherDataFixer gameFixer(
+ *             @Qualifier("game") DataFixerBootstrap bootstrap,
+ *             AetherDataFixersProperties properties,
+ *             DataFixerRegistry registry) {
+ *         return DataFixerAutoConfiguration.createQualifiedFixer(
+ *             bootstrap, "game", properties, registry);
+ *     }
+ *
+ *     @Bean
+ *     @Qualifier("user")
+ *     public AetherDataFixer userFixer(
+ *             @Qualifier("user") DataFixerBootstrap bootstrap,
+ *             AetherDataFixersProperties properties,
+ *             DataFixerRegistry registry) {
+ *         return DataFixerAutoConfiguration.createQualifiedFixer(
+ *             bootstrap, "user", properties, registry);
+ *     }
  * }
  * }</pre>
+ * <p>A migration then names its domain:</p>
+ * <pre>{@code
+ * MigrationResult result = migrationService
+ *     .migrate(data)
+ *     .usingDomain("game")
+ *     .from(100)
+ *     .toLatest()
+ *     .execute();
+ * }</pre>
+ *
+ * <h2>Own DataFixer Bean</h2>
+ * <p>An {@link AetherDataFixer} bean of the application replaces the one of this configuration, with
+ * or without a bootstrap bean. It is not added to the {@link DataFixerRegistry} by itself, because
+ * the name of its domain is not known. Create it with {@link #createQualifiedFixer}, or call
+ * {@link DataFixerRegistry#register}, so that the
+ * {@link de.splatgames.aether.datafixers.spring.service.MigrationService} finds it.</p>
  *
  * <h2>Version Resolution</h2>
  * <p>The current version for each DataFixer is resolved in the following order:</p>
@@ -103,6 +148,8 @@ import java.util.Map;
  *       {@link DataVersion} in the bootstrap class</li>
  *   <li><strong>Default Version:</strong> {@code aether.datafixers.default-current-version}</li>
  * </ol>
+ * <p>A {@code CURRENT_VERSION} field that is not static, is {@code null}, or has another type, such as
+ * {@code int}, is ignored with a warning, and the next source counts.</p>
  * <p>If none of these sources provide a version, startup fails with an {@link IllegalStateException}.</p>
  *
  * <h2>Bootstrap Class with CURRENT_VERSION</h2>
@@ -171,7 +218,7 @@ import java.util.Map;
  * following order:</p>
  * <ol>
  *   <li>Create {@link DataFixerRegistry} bean</li>
- *   <li>Create {@link AetherDataFixer} beans from bootstraps</li>
+ *   <li>Create the {@link AetherDataFixer} beans, also with lazy initialization</li>
  *   <li>Register each fixer in the registry</li>
  * </ol>
  *
@@ -190,7 +237,7 @@ import java.util.Map;
         havingValue = "true",
         matchIfMissing = true
 )
-@ConditionalOnBean(DataFixerBootstrap.class)
+@Conditional(DataFixerAutoConfiguration.OnBootstrapOrFixer.class)
 @EnableConfigurationProperties(AetherDataFixersProperties.class)
 public class DataFixerAutoConfiguration {
 
@@ -218,15 +265,57 @@ public class DataFixerAutoConfiguration {
     }
 
     /**
+     * Keeps all {@link AetherDataFixer} beans out of the lazy initialization.
+     *
+     * <p>A fixer enters the {@link DataFixerRegistry} when its bean is created, and nothing else asks
+     * for that bean. With {@code spring.main.lazy-initialization=true}, the registry would stay empty
+     * without this filter.</p>
+     *
+     * @return the filter for beans of type {@link AetherDataFixer}
+     */
+    @Bean
+    @NotNull
+    static LazyInitializationExcludeFilter aetherDataFixerLazyInitializationExcludeFilter() {
+        return LazyInitializationExcludeFilter.forBeanTypes(AetherDataFixer.class);
+    }
+
+    /**
+     * Warns if there are several {@link DataFixerBootstrap} beans, but no {@link AetherDataFixer} bean.
+     *
+     * <p>The check runs before any other bean is created, so the warning is in the log even if the
+     * application does not start because a class needs the missing
+     * {@link de.splatgames.aether.datafixers.spring.service.MigrationService}. It reads only the names
+     * and types of the beans and creates none of them.</p>
+     *
+     * @return the post-processor that checks the bean definitions
+     */
+    @Bean
+    @NotNull
+    static BeanFactoryPostProcessor bootstrapsWithoutFixerCheck() {
+        return beanFactory -> {
+            final String[] bootstraps = BeanFactoryUtils.beanNamesForTypeIncludingAncestors(
+                    beanFactory, DataFixerBootstrap.class, true, false);
+            final String[] fixers = BeanFactoryUtils.beanNamesForTypeIncludingAncestors(
+                    beanFactory, AetherDataFixer.class, true, false);
+            if (bootstraps.length > 1 && fixers.length == 0) {
+                LOG.warn("Found {} DataFixerBootstrap beans {} but no AetherDataFixer bean. Declare one "
+                                + "AetherDataFixer bean per domain with "
+                                + "DataFixerAutoConfiguration.createQualifiedFixer(...).",
+                        bootstraps.length, List.of(bootstraps));
+            }
+        };
+    }
+
+    /**
      * Creates the primary {@link AetherDataFixer} bean for single-bootstrap setups.
      *
-     * <p>This bean is created when exactly one {@link DataFixerBootstrap} bean exists
-     * in the application context (detected by {@code @ConditionalOnSingleCandidate}).
+     * <p>This bean is created when the application context has one {@link DataFixerBootstrap}
+     * bean, or one that is primary (detected by {@code @ConditionalOnSingleCandidate}).
      * The fixer is marked as {@code @Primary} and registered under the default domain.</p>
      *
      * <p><b>Activation Conditions</b></p>
      * <ul>
-     *   <li>Exactly one DataFixerBootstrap bean in context</li>
+     *   <li>One DataFixerBootstrap bean in context, or several with one marked as {@code @Primary}</li>
      *   <li>No AetherDataFixer bean already defined</li>
      * </ul>
      *
@@ -347,10 +436,6 @@ public class DataFixerAutoConfiguration {
      * @return the resolved DataVersion
      * @throws IllegalStateException if version cannot be determined from any source
      */
-    @SuppressFBWarnings(
-            value = "NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE",
-            justification = "Null check for Field.get() result is performed before access via isAssignableFrom check."
-    )
     @NotNull
     private static DataVersion resolveVersion(@NotNull final DataFixerBootstrap bootstrap,
                                               @NotNull final AetherDataFixersProperties properties,
@@ -365,18 +450,11 @@ public class DataFixerAutoConfiguration {
         }
 
         // 2. Try to find CURRENT_VERSION constant via reflection
-        try {
-            final Field field = bootstrap.getClass().getField("CURRENT_VERSION");
-            if (DataVersion.class.isAssignableFrom(field.getType())) {
-                final DataVersion version = (DataVersion) field.get(null);
-                LOG.debug("Using CURRENT_VERSION constant from bootstrap for domain '{}': {}",
-                        domain, version.getVersion());
-                return version;
-            }
-        } catch (final NoSuchFieldException e) {
-            LOG.debug("No CURRENT_VERSION field found in bootstrap: {}", bootstrap.getClass().getName());
-        } catch (final IllegalAccessException e) {
-            LOG.warn("Cannot access CURRENT_VERSION field in bootstrap: {}", bootstrap.getClass().getName());
+        final DataVersion constant = readVersionConstant(bootstrap.getClass());
+        if (constant != null) {
+            LOG.debug("Using CURRENT_VERSION constant from bootstrap for domain '{}': {}",
+                    domain, constant.getVersion());
+            return constant;
         }
 
         // 3. Fall back to default version
@@ -393,5 +471,80 @@ public class DataFixerAutoConfiguration {
                 "or configure 'aether.datafixers.domains." + domain + ".current-version' " +
                 "or 'aether.datafixers.default-current-version' in your application properties."
         );
+    }
+
+    /**
+     * Reads the {@code CURRENT_VERSION} constant of a bootstrap class.
+     *
+     * <p>A public field with this name that cannot be used is reported with a warning.</p>
+     *
+     * @param bootstrapClass the class of the bootstrap
+     * @return the version, or {@code null} if the class has no usable constant
+     */
+    @Nullable
+    private static DataVersion readVersionConstant(@NotNull final Class<?> bootstrapClass) {
+        final String problem;
+        try {
+            final Field field = bootstrapClass.getField("CURRENT_VERSION");
+            if (!DataVersion.class.isAssignableFrom(field.getType())) {
+                problem = field.getType().getTypeName();
+            } else if (!Modifier.isStatic(field.getModifiers())) {
+                problem = "not static";
+            } else {
+                final DataVersion version = (DataVersion) field.get(null);
+                if (version != null) {
+                    return version;
+                }
+                problem = "null";
+            }
+        } catch (final NoSuchFieldException e) {
+            LOG.debug("No CURRENT_VERSION field found in bootstrap: {}", bootstrapClass.getName());
+            return null;
+        } catch (final IllegalAccessException e) {
+            LOG.warn("Cannot access CURRENT_VERSION field in bootstrap: {}", bootstrapClass.getName());
+            return null;
+        }
+        LOG.warn("Ignoring CURRENT_VERSION in {}: it must be a public static DataVersion, but is {}.",
+                bootstrapClass.getName(), problem);
+        return null;
+    }
+
+    /**
+     * Matches if the context has a {@link DataFixerBootstrap} bean or an {@link AetherDataFixer} bean.
+     *
+     * <p>The service and the actuator components need the {@link DataFixerRegistry} for every
+     * {@link AetherDataFixer} bean, also for one that the application creates without a bootstrap bean.</p>
+     *
+     * @author Erik Pförtner
+     * @since 1.0.0
+     */
+    static class OnBootstrapOrFixer extends AnyNestedCondition {
+
+        /**
+         * Creates the condition. It is evaluated when beans are registered, because it depends on beans.
+         */
+        OnBootstrapOrFixer() {
+            super(ConfigurationPhase.REGISTER_BEAN);
+        }
+
+        /**
+         * Matches if there is a bootstrap bean.
+         *
+         * @author Erik Pförtner
+         * @since 1.0.0
+         */
+        @ConditionalOnBean(DataFixerBootstrap.class)
+        static class OnBootstrap {
+        }
+
+        /**
+         * Matches if there is a fixer bean.
+         *
+         * @author Erik Pförtner
+         * @since 1.0.0
+         */
+        @ConditionalOnBean(AetherDataFixer.class)
+        static class OnFixer {
+        }
     }
 }

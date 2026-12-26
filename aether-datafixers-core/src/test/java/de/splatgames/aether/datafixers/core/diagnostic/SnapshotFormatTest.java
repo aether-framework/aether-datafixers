@@ -1,0 +1,151 @@
+/*
+ * Copyright (c) 2025 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package de.splatgames.aether.datafixers.core.diagnostic;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
+import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import de.splatgames.aether.datafixers.core.fix.DataFixerBuilder;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Tests the text of the snapshots in a migration report.
+ */
+@DisplayName("Snapshots of a migration report")
+class SnapshotFormatTest {
+
+    private static final String JSON = "{\"a\":1,\"b\":{\"c\":[2.5,true,null,\"x\\ny\"]},\"e\":{},\"f\":[]}";
+
+    private static final String PRETTY = """
+            {
+              "a": 1,
+              "b": {
+                "c": [
+                  2.5,
+                  true,
+                  null,
+                  "x\\ny"
+                ]
+              },
+              "e": {},
+              "f": []
+            }""";
+
+    @Test
+    @DisplayName("are printed over several lines with prettyPrintSnapshots")
+    void prettyPrinted() {
+        assertThat(snapshot(json(JSON), true, 0)).isEqualTo(PRETTY);
+        assertThat(snapshot(json(JSON), true, 10_000)).isEqualTo(PRETTY);
+    }
+
+    @Test
+    @DisplayName("stay in one line without prettyPrintSnapshots")
+    void compact() {
+        assertThat(snapshot(json(JSON), false, 0)).isEqualTo(JSON);
+    }
+
+    @Test
+    @DisplayName("look the same for another data format")
+    void otherFormat() {
+        final Map<String, Object> inner = new LinkedHashMap<>();
+        inner.put("c", List.of(true, "x\ny"));
+        final Map<String, Object> data = new LinkedHashMap<>();
+        data.put("a", 1);
+        data.put("b", inner);
+
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, (Object) data), true, 0)).isEqualTo("""
+                {
+                  "a": 1,
+                  "b": {
+                    "c": [
+                      true,
+                      "x\\ny"
+                    ]
+                  }
+                }""");
+    }
+
+    @Test
+    @DisplayName("of a value that cannot be printed name its class, and the migration goes on")
+    void unprintableValue() {
+        final Object broken = new Object() {
+            @Override
+            public String toString() {
+                throw new IllegalStateException("not printable");
+            }
+        };
+        final String text = "a value of " + broken.getClass().getName();
+        final Map<String, Object> data = new LinkedHashMap<>();
+        data.put("day", broken);
+
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, (Object) data), true, 0))
+                .isEqualTo("{\n  \"day\": " + text + "\n}");
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, broken), true, 0)).isEqualTo(text);
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, broken), false, 0)).isEqualTo(text);
+    }
+
+    @Test
+    @DisplayName("are cut at maxSnapshotLength of the printed text")
+    void truncated() {
+        for (int length = 1; length < PRETTY.length(); length++) {
+            assertThat(snapshot(json(JSON), true, length))
+                    .isEqualTo(PRETTY.substring(0, length) + "... (truncated)");
+        }
+        assertThat(snapshot(json(JSON), true, PRETTY.length())).isEqualTo(PRETTY);
+    }
+
+    @Test
+    @DisplayName("of deeply nested data do not consist of indentation")
+    void deeplyNested() {
+        final String nested = "[".repeat(200) + "]".repeat(200);
+
+        final String snapshot = snapshot(json(nested), true, 0);
+
+        assertThat(snapshot.replaceAll("\\s", "")).isEqualTo(nested);
+        assertThat(snapshot).hasSizeLessThan(20_000);
+    }
+
+    private static <T> String snapshot(final Dynamic<T> data, final boolean pretty, final int maxLength) {
+        final DiagnosticContextImpl context = new DiagnosticContextImpl(DiagnosticOptions.builder()
+                .prettyPrintSnapshots(pretty).maxSnapshotLength(maxLength).build());
+        new DataFixerBuilder(new DataVersion(2)).build().update(
+                new TypeReference("player"), data, new DataVersion(1), new DataVersion(2), context);
+        return context.getReport().inputSnapshot().orElseThrow();
+    }
+
+    private static Dynamic<JsonElement> json(final String json) {
+        return new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(json));
+    }
+}

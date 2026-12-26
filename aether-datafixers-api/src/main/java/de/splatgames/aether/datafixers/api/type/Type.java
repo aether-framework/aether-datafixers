@@ -28,6 +28,7 @@ import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.util.Either;
@@ -62,18 +63,16 @@ import java.util.stream.Stream;
  * <h2>Usage Example</h2>
  * <pre>{@code
  * // Define a type for a Person structure
- * Type<Dynamic<?>> personType = Type.taggedChoice("type",
- *     Map.of(
- *         "player", Type.STRING,
- *         "npc", Type.product(Type.STRING, Type.INT)
- *     )
+ * Type<Pair<String, Integer>> personType = Type.product(
+ *     Type.field("name", Type.STRING),
+ *     Type.field("age", Type.INT)
  * );
  *
  * // Read a typed value from dynamic data
- * DataResult<Typed<Dynamic<?>>> typed = personType.readTyped(dynamicData);
+ * DataResult<Typed<Pair<String, Integer>>> typed = personType.readTyped(dynamicData);
  *
  * // Write a value to dynamic format
- * DataResult<Dynamic<JsonElement>> encoded = personType.write(value, GsonOps.INSTANCE);
+ * DataResult<Dynamic<JsonElement>> encoded = personType.write(Pair.of("Alice", 30), GsonOps.INSTANCE);
  * }</pre>
  *
  * <h2>Integration with DataFixers</h2>
@@ -114,8 +113,8 @@ public interface Type<A> {
      * Primitive type representing Java {@code long} values (64-bit signed integer).
      *
      * <p>Serializes as a JSON number or the equivalent representation in other
-     * formats. Note that JSON has no distinct integer/long distinction, so precision may be lost for very large values
-     * in formats that use IEEE 754 floating-point numbers.</p>
+     * formats. Values outside the 64-bit range will cause a decode error. Note that precision may be lost for very large
+     * values in formats that use IEEE 754 floating-point numbers.</p>
      *
      * @see Codecs#LONG
      */
@@ -173,6 +172,9 @@ public interface Type<A> {
      * through unchanged. This is useful for data that should be preserved during migration without being parsed or
      * validated, such as opaque blobs, unknown extensions, or forward-compatible fields.</p>
      *
+     * <p>As a component of a {@link #product(Type, Type)}, the passthrough type reads the whole object, declared fields
+     * included. When the product is written, the declared fields win over their copies in the passthrough value.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Use PASSTHROUGH for fields whose structure is unknown or irrelevant
@@ -221,7 +223,7 @@ public interface Type<A> {
                     Preconditions.checkNotNull(input, "input must not be null");
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(prefix, "prefix must not be null");
-                    return DataResult.success(input.convert(ops).value());
+                    return Type.mergeBelow(ops, input.convert(ops).value(), prefix);
                 }
 
                 /**
@@ -237,7 +239,7 @@ public interface Type<A> {
                                                                   @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    return DataResult.success(Pair.of(new Dynamic<>(ops, input), ops.empty()));
+                    return DataResult.success(Pair.of(new Dynamic<>(ops, input), input));
                 }
             };
         }
@@ -426,53 +428,7 @@ public interface Type<A> {
     @NotNull
     static <A> Type<Optional<A>> optional(@NotNull final Type<A> elementType) {
         Preconditions.checkNotNull(elementType, "elementType must not be null");
-        return new Type<>() {
-            private final TypeReference ref = new TypeReference("optional[" + elementType.reference().getId() + "]");
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public TypeReference reference() {
-                return this.ref;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Codec<Optional<A>> codec() {
-                return Codecs.optional(elementType.codec());
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String describe() {
-                return "Optional<" + elementType.describe() + ">";
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public List<Type<?>> children() {
-                return List.of(elementType);
-            }
-        };
+        return new OptionalType<>(elementType);
     }
 
     /**
@@ -482,19 +438,33 @@ public interface Type<A> {
      * a first component and a second component. They are the algebraic dual of sum types and correspond to tuples or
      * pairs in most languages.</p>
      *
+     * <p>Both components read from and write to the same object, so they have to be field types, products of field
+     * types, or other types that work on objects. Writing two values that do not share an object, such as two
+     * primitives, is an error.</p>
+     *
+     * <p>Undeclared fields are dropped when the value is written, unless the product contains {@link #PASSTHROUGH}. That
+     * component holds the whole object. A value that was changed through a declared field wins over its old copy there,
+     * and an {@link #optionalField(String, Type)} that was set to {@link Optional#empty()} is removed. This also holds if
+     * {@link #PASSTHROUGH} stands inside {@link #named(String, Type)} or {@link #optional(Type)}.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Create a pair of name and age
-     * Type<Pair<String, Integer>> personType = Type.product(Type.STRING, Type.INT);
+     * Type<Pair<String, Integer>> personType = Type.product(
+     *     Type.field("name", Type.STRING),
+     *     Type.field("age", Type.INT)
+     * );
      *
-     * // Read from JSON: ["Alice", 30]
+     * // Read from JSON: {"name": "Alice", "age": 30}
      * Pair<String, Integer> person = personType.read(dynamic).result().orElseThrow();
      * String name = person.first();   // "Alice"
      * Integer age = person.second();  // 30
      *
      * // Nested products for multiple fields
-     * Type<Pair<String, Pair<Integer, Boolean>>> triple =
-     *     Type.product(Type.STRING, Type.product(Type.INT, Type.BOOL));
+     * Type<Pair<String, Pair<Integer, Boolean>>> triple = Type.product(
+     *     Type.field("name", Type.STRING),
+     *     Type.product(Type.field("age", Type.INT), Type.field("admin", Type.BOOL))
+     * );
      * }</pre>
      *
      * @param first  the type of the first component, must not be {@code null}
@@ -509,55 +479,7 @@ public interface Type<A> {
                                            @NotNull final Type<B> second) {
         Preconditions.checkNotNull(first, "first must not be null");
         Preconditions.checkNotNull(second, "second must not be null");
-        return new Type<>() {
-            private final TypeReference ref = new TypeReference(
-                    "(" + first.reference().getId() + " × " + second.reference().getId() + ")"
-            );
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public TypeReference reference() {
-                return this.ref;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Codec<Pair<A, B>> codec() {
-                return Codecs.pair(first.codec(), second.codec());
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String describe() {
-                return "(" + first.describe() + " × " + second.describe() + ")";
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public List<Type<?>> children() {
-                return List.of(first, second);
-            }
-        };
+        return new ProductType<>(first, second);
     }
 
     /**
@@ -575,9 +497,9 @@ public interface Type<A> {
      * // Parse could result in either type
      * Either<String, Integer> value = stringOrInt.read(dynamic).result().orElseThrow();
      *
-     * value.map(
-     *     str -> System.out.println("Got string: " + str),
-     *     num -> System.out.println("Got number: " + num)
+     * String text = value.fold(
+     *     str -> "Got string: " + str,
+     *     num -> "Got number: " + num
      * );
      *
      * // Check which side
@@ -719,53 +641,7 @@ public interface Type<A> {
                                                @NotNull final Type<A> fieldType) {
         Preconditions.checkNotNull(name, "name must not be null");
         Preconditions.checkNotNull(fieldType, "fieldType must not be null");
-        return new Type<>() {
-            private final TypeReference ref = new TypeReference("?" + name + ":" + fieldType.reference().getId());
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public TypeReference reference() {
-                return this.ref;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Codec<Optional<A>> codec() {
-                return fieldType.codec().optionalFieldOf(name).codec();
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String describe() {
-                return "?" + name + ": " + fieldType.describe();
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public List<Type<?>> children() {
-                return List.of(fieldType);
-            }
-        };
+        return new OptionalFieldType<>(name, fieldType);
     }
 
     /**
@@ -774,6 +650,9 @@ public interface Type<A> {
      * <p>Named types give an alias to another type, primarily for enabling recursive
      * type definitions where a type needs to reference itself. The name becomes the type's reference ID while
      * delegating to the target type's codec.</p>
+     *
+     * <p>A named type has the {@linkplain #children() children} of its target. The target itself is no child, because it
+     * describes the same value. So a traversal visits the value once, under the name of the alias.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -836,12 +715,26 @@ public interface Type<A> {
             /**
              * {@inheritDoc}
              *
+             * <p>An alias declares nothing itself, so this is the declared type of the target.</p>
+             *
+             * @return {@inheritDoc}
+             */
+            @NotNull
+            @Override
+            public Type<?> declaredType() {
+                return targetType.declaredType();
+            }
+
+            /**
+             * {@inheritDoc}
+             *
              * @return {@inheritDoc}
              */
             @NotNull
             @Override
             public List<Type<?>> children() {
-                return List.of(targetType);
+                // The alias and its target hold the same value, so the target itself is no child
+                return targetType.children();
             }
         };
     }
@@ -854,8 +747,12 @@ public interface Type<A> {
      * "oneOf" patterns in serialized data.</p>
      *
      * <p>When reading, the codec first extracts the tag field value, looks up the
-     * corresponding type from the choices map, and then parses the rest of the data using that type. When writing, the
-     * tag value is included alongside the serialized content.</p>
+     * corresponding type from the choices map, and returns the tag together with the whole object, tag field included. An
+     * unknown tag is an error. The content is not checked against the type of the choice: a field with a wrong type is
+     * passed on as it is.</p>
+     *
+     * <p>When writing, the first element of the pair decides about the variant: it replaces the tag that the data may
+     * contain. All other fields are written unchanged.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -883,9 +780,9 @@ public interface Type<A> {
      *
      * // Useful for version migration where entity types changed
      * TypeRewriteRule rule = Rules.transformField(
-     *     entityType.reference(),
+     *     GsonOps.INSTANCE,
      *     "name",
-     *     name -> name.toUpperCase()
+     *     name -> name.createString(name.asString().orElse("").toUpperCase())
      * );
      * }</pre>
      *
@@ -909,6 +806,28 @@ public interface Type<A> {
         Preconditions.checkNotNull(tagField, "tagField must not be null");
         Preconditions.checkNotNull(choices, "choices must not be null");
         return new TaggedChoiceType(tagField, choices);
+    }
+
+    /**
+     * Puts the fields of an object below the fields that a prefix already contains.
+     *
+     * <p>Fields of the prefix win. A value or prefix that is {@link DynamicOps#empty()} adds nothing. If one of the two
+     * is not an object, there is nothing to merge and the value is returned as it is.</p>
+     *
+     * @param ops    the dynamic operations of both values, must not be {@code null}
+     * @param value  the value to write, must not be {@code null}
+     * @param prefix the prefix that was written before, must not be {@code null}
+     * @param <T>    the underlying data format type
+     * @return a {@link DataResult} containing the merged object or an error, never {@code null}
+     */
+    @NotNull
+    private static <T> DataResult<T> mergeBelow(@NotNull final DynamicOps<T> ops,
+                                                @NotNull final T value,
+                                                @NotNull final T prefix) {
+        if (ops.isMap(value) && ops.isMap(prefix)) {
+            return ops.mergeToMap(value, prefix);
+        }
+        return DataResult.success(value.equals(ops.empty()) ? prefix : value);
     }
 
     /**
@@ -1029,6 +948,30 @@ public interface Type<A> {
     }
 
     /**
+     * Returns the type that declares the structure of this type.
+     *
+     * <p>Most types declare their structure themselves and return {@code this}. A type that only gives another type
+     * a different {@link TypeReference}, such as an alias created by {@link #named(String, Type)} or a type registered
+     * with {@link de.splatgames.aether.datafixers.api.schema.Schema}, returns the declared type of that other type.
+     * Tools that inspect the fields of a type start from the declared type, because {@link #children()} describes only
+     * what the traversal combinators visit.</p>
+     *
+     * <h4>Example</h4>
+     * <pre>{@code
+     * Type<?> registered = schema.require(new TypeReference("player"));
+     * registered.reference().getId();  // "player"
+     * registered.declaredType();       // the type built from the template, with its fields
+     * }</pre>
+     *
+     * @return the type that declares the structure, {@code this} by default, never {@code null}
+     * @since 1.0.0
+     */
+    @NotNull
+    default Type<?> declaredType() {
+        return this;
+    }
+
+    /**
      * Reads (deserializes) a value of this type from a dynamic representation.
      *
      * <p>This method uses the type's codec to parse the dynamic value into a
@@ -1047,7 +990,7 @@ public interface Type<A> {
      * });
      *
      * result.ifError(error -> {
-     *     System.err.println("Parse failed: " + error.message());
+     *     System.err.println("Parse failed: " + error);
      * });
      * }</pre>
      *
@@ -1150,8 +1093,8 @@ public interface Type<A> {
      *
      * <h2>Usage Example</h2>
      * <pre>{@code
-     * // Create a field type directly
-     * Type.FieldType<String> nameField = new Type.FieldType<>("name", Type.STRING, false);
+     * // Type.field returns a field type
+     * Type.FieldType<String> nameField = (Type.FieldType<String>) Type.field("name", Type.STRING);
      *
      * // Access field metadata
      * String fieldName = nameField.name();           // "name"
@@ -1161,7 +1104,7 @@ public interface Type<A> {
      * // Read from JSON: {"name": "Alice", "age": 30}
      * DataResult<String> name = nameField.read(dynamic);  // "Alice"
      *
-     * // Typically used via factory methods
+     * // The metadata is only needed for introspection
      * Type<String> nameType = Type.field("name", Type.STRING);
      * Type<Optional<String>> nickType = Type.optionalField("nickname", Type.STRING);
      * }</pre>
@@ -1264,7 +1207,7 @@ public interface Type<A> {
          *
          * <h4>Example</h4>
          * <pre>{@code
-         * Type.FieldType<String> nameField = new Type.FieldType<>("name", Type.STRING, false);
+         * Type.FieldType<String> nameField = (Type.FieldType<String>) Type.field("name", Type.STRING);
          * String fieldName = nameField.name();  // "name"
          * }</pre>
          *
@@ -1278,16 +1221,13 @@ public interface Type<A> {
         /**
          * Returns whether this field is optional.
          *
-         * <p>Optional fields return {@link Optional#empty()} when the field is
-         * missing from the input. Required fields produce an error on missing input.</p>
+         * <p>Fields created with {@link Type#field(String, Type)} are required and produce an error on missing input.
+         * {@link Type#optionalField(String, Type)} returns a different type, whose value is an {@link Optional}.</p>
          *
          * <h4>Example</h4>
          * <pre>{@code
-         * Type.FieldType<String> required = new Type.FieldType<>("name", Type.STRING, false);
-         * Type.FieldType<String> optional = new Type.FieldType<>("bio", Type.STRING, true);
-         *
+         * Type.FieldType<String> required = (Type.FieldType<String>) Type.field("name", Type.STRING);
          * required.isOptional();  // false
-         * optional.isOptional();  // true
          * }</pre>
          *
          * @return {@code true} if this field is optional, {@code false} if required
@@ -1301,7 +1241,7 @@ public interface Type<A> {
          *
          * <h4>Example</h4>
          * <pre>{@code
-         * Type.FieldType<Integer> ageField = new Type.FieldType<>("age", Type.INT, false);
+         * Type.FieldType<Integer> ageField = (Type.FieldType<Integer>) Type.field("age", Type.INT);
          * Type<Integer> innerType = ageField.fieldType();  // Type.INT
          *
          * // Use to access nested type information
@@ -1334,11 +1274,133 @@ public interface Type<A> {
     }
 
     /**
+     * Type implementation for a named field that may be missing from a map or object structure.
+     *
+     * <p>Reading a map without the field gives {@link Optional#empty()}. Writing an empty optional leaves the field
+     * out. Instances are created by {@link Type#optionalField(String, Type)}.</p>
+     *
+     * <h2>Example</h2>
+     * <pre>{@code
+     * Type<Optional<String>> field = Type.optionalField("nickname", Type.STRING);
+     *
+     * if (field instanceof Type.OptionalFieldType<?> optionalField) {
+     *     optionalField.name();       // "nickname"
+     *     optionalField.fieldType();  // Type.STRING
+     * }
+     * }</pre>
+     *
+     * @param <A> the Java type of the field's value when present
+     * @see Type#optionalField(String, Type)
+     * @see FieldType
+     * @since 1.0.0
+     */
+    final class OptionalFieldType<A> implements Type<Optional<A>> {
+        /**
+         * The name of the field in the map or object structure.
+         */
+        private final String name;
+
+        /**
+         * The type of the value when the field is present.
+         */
+        private final Type<A> fieldType;
+
+        /**
+         * The type reference of this field type.
+         */
+        private final TypeReference ref;
+
+        /**
+         * Creates a new optional field type.
+         *
+         * @param name      the name of the field, must not be {@code null}
+         * @param fieldType the type of the value when present, must not be {@code null}
+         * @throws NullPointerException if {@code name} or {@code fieldType} is {@code null}
+         */
+        OptionalFieldType(@NotNull final String name,
+                          @NotNull final Type<A> fieldType) {
+            Preconditions.checkNotNull(name, "name must not be null");
+            Preconditions.checkNotNull(fieldType, "fieldType must not be null");
+            this.name = name;
+            this.fieldType = fieldType;
+            this.ref = new TypeReference("?" + name + ":" + fieldType.reference().getId());
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public TypeReference reference() {
+            return this.ref;
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public Codec<Optional<A>> codec() {
+            return this.fieldType.codec().optionalFieldOf(this.name).codec();
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public String describe() {
+            return "?" + this.name + ": " + this.fieldType.describe();
+        }
+
+        /**
+         * Returns the name of the field.
+         *
+         * @return the field name, never {@code null}
+         */
+        @NotNull
+        public String name() {
+            return this.name;
+        }
+
+        /**
+         * Returns the type of the value when the field is present.
+         *
+         * @return the type of the value, never {@code null}
+         */
+        @NotNull
+        @SuppressFBWarnings(
+                value = "EI_EXPOSE_REP",
+                justification = "Type instances are immutable descriptors intended to be shared. Exposing the inner type is part of the API contract."
+        )
+        public Type<A> fieldType() {
+            return this.fieldType;
+        }
+
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
+        @NotNull
+        @Override
+        public List<Type<?>> children() {
+            return List.of(this.fieldType);
+        }
+    }
+
+    /**
      * A discriminated union type where a tag field determines the variant's structure.
      *
      * <p>{@code TaggedChoiceType} implements polymorphic serialization by using a
-     * discriminator field to identify which variant the data represents. The tag value is looked up in a choices map to
-     * determine the type to use for parsing the remaining data.</p>
+     * discriminator field to identify which variant the data represents. The tag value is looked up in a choices map. The
+     * data itself is passed on as a {@link Dynamic} and is not checked against the type of the variant.</p>
      *
      * <h2>Serialization Format</h2>
      * <p>The serialized form includes the tag field alongside the variant's data:</p>
@@ -1438,8 +1500,8 @@ public interface Type<A> {
         /**
          * {@inheritDoc}
          *
-         * <p>The codec reads the tag field to determine the variant, then parses
-         * the remaining data accordingly. When encoding, it includes the tag field alongside the variant's data.</p>
+         * <p>The codec reads the tag field to determine the variant and returns the whole object without checking it
+         * against the type of the variant. When encoding, it writes the tag of the pair into the variant's data.</p>
          *
          * @return the codec for this tagged choice type, never {@code null}
          */
@@ -1479,16 +1541,19 @@ public interface Type<A> {
                         return DataResult.error("Unknown tag: " + tag);
                     }
 
-                    // Create the output map with the tag and the value
-                    T result = ops.createMap(Stream.of(
-                            Pair.of(ops.createString(tagField), ops.createString(tag))
-                    ));
-
-                    // Merge the value's fields into the result
-                    final T convertedValue = value.convert(ops).value();
-                    result = ops.mergeToMap(result, convertedValue).result().orElse(result);
-
-                    return DataResult.success(result);
+                    // The tag of the pair decides: the value may contain the tag it was read with
+                    return Type.mergeBelow(ops, value.convert(ops).value(), prefix).flatMap(fields -> {
+                        if (!ops.isMap(fields) && !fields.equals(ops.empty())) {
+                            return DataResult.error("Value of tag '" + tag + "' is not an object: "
+                                    + ValueText.of(fields));
+                        }
+                        final T name = ops.createString(tagField);
+                        if (ops.has(fields, tagField)) {
+                            return ops.mergeToMap(fields, name, ops.createString(tag));
+                        }
+                        final T tagOnly = ops.createMap(Stream.of(Pair.of(name, ops.createString(tag))));
+                        return ops.isMap(fields) ? ops.mergeToMap(tagOnly, fields) : DataResult.success(tagOnly);
+                    });
                 }
 
                 /**
@@ -1521,12 +1586,12 @@ public interface Type<A> {
                         return DataResult.error("Unknown tag value: " + tag);
                     }
 
-                    // Create a Dynamic from the input (excluding the tag field)
+                    // Create a Dynamic from the input (including the tag field)
                     final Dynamic<T> dynamic = new Dynamic<>(ops, input);
 
                     return DataResult.success(Pair.of(
                             Pair.of(tag, dynamic),
-                            ops.empty()
+                            input
                     ));
                 }
             };

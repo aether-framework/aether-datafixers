@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
+import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import de.splatgames.aether.datafixers.cli.util.VersionExtractor;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
@@ -37,9 +38,6 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
@@ -70,7 +68,8 @@ import java.util.concurrent.Callable;
  * <h2>Exit Codes</h2>
  * <ul>
  *   <li>{@code 0} - All files are up-to-date (no migration needed)</li>
- *   <li>{@code 1} - An error occurred (e.g., file not found, parse error)</li>
+ *   <li>{@code 1} - An error occurred (e.g., file not found, parse error, unknown type or target
+ *       version, target version in the middle of a fix, wrong command line)</li>
  *   <li>{@code 2} - One or more files need migration</li>
  * </ul>
  *
@@ -90,7 +89,15 @@ import java.util.concurrent.Callable;
 @Command(
         name = "validate",
         description = "Check data file versions and report which files need migration (does not validate schema compliance).",
-        mixinStandardHelpOptions = true
+        mixinStandardHelpOptions = true,
+        versionProvider = CliVersionProvider.class,
+        exitCodeOnInvalidInput = 1,
+        exitCodeListHeading = "%nExit codes:%n",
+        exitCodeList = {
+                "0:No file needs a migration",
+                "1:At least one error, or a wrong command line",
+                "2:No errors, but at least one file needs a migration"
+        }
 )
 public class ValidateCommand implements Callable<Integer> {
 
@@ -114,9 +121,8 @@ public class ValidateCommand implements Callable<Integer> {
     /**
      * Type reference identifier for the data being validated.
      *
-     * <p>This ID identifies the type of data in the files. While not strictly
-     * necessary for version checking, it is required to properly initialize the
-     * data fixer infrastructure.</p>
+     * <p>This ID identifies the type of data in the files. It must be registered with a
+     * fix or a schema of the bootstrap.</p>
      *
      * <p>This is a required option.</p>
      *
@@ -133,7 +139,7 @@ public class ValidateCommand implements Callable<Integer> {
     private String typeId;
 
     /**
-     * JSON field path for extracting the data version from input files.
+     * Field path for extracting the data version from input files.
      *
      * <p>Supports dot notation for nested fields (e.g., "meta.version" to access
      * {@code {"meta": {"version": 100}}}). The extracted version is compared
@@ -147,7 +153,8 @@ public class ValidateCommand implements Callable<Integer> {
      */
     @Option(
             names = {"--version-field"},
-            description = "JSON field containing data version.",
+            description = "Path of the field that holds the data version, e.g. 'dataVersion' or 'meta.version' "
+                    + "(default: dataVersion).",
             defaultValue = "dataVersion"
     )
     @Nullable
@@ -163,6 +170,10 @@ public class ValidateCommand implements Callable<Integer> {
      * <ul>
      *   <li>{@code json-gson} - JSON using Google Gson (default)</li>
      *   <li>{@code json-jackson} - JSON using Jackson Databind</li>
+     *   <li>{@code yaml-snakeyaml} - YAML using SnakeYAML</li>
+     *   <li>{@code yaml-jackson} - YAML using Jackson</li>
+     *   <li>{@code toml-jackson} - TOML using Jackson</li>
+     *   <li>{@code xml-jackson} - XML using Jackson</li>
      * </ul>
      *
      * <p>CLI usage: {@code --format <format-id>}</p>
@@ -172,7 +183,8 @@ public class ValidateCommand implements Callable<Integer> {
      */
     @Option(
             names = {"--format"},
-            description = "Input format (default: json-gson).",
+            description = "Input format: json-gson, json-jackson, yaml-snakeyaml, yaml-jackson, "
+                    + "toml-jackson, xml-jackson (default: json-gson).",
             defaultValue = "json-gson"
     )
     @Nullable
@@ -208,7 +220,8 @@ public class ValidateCommand implements Callable<Integer> {
      *
      * <p>Files with a version number less than this value are reported as
      * needing migration. Files at or above this version are reported as
-     * up-to-date.</p>
+     * up-to-date. The value must not be above the highest version that the bootstrap
+     * registers.</p>
      *
      * <p>This is a required option.</p>
      *
@@ -228,6 +241,7 @@ public class ValidateCommand implements Callable<Integer> {
      * <ol>
      *   <li>Loads the {@link DataFixerBootstrap} from {@link #bootstrapClass}</li>
      *   <li>Creates an {@link AetherDataFixer} instance for the target version</li>
+     *   <li>Checks that the type and the target version are registered</li>
      *   <li>Resolves the {@link FormatHandler} for the specified {@link #format}</li>
      *   <li>Iterates through all {@link #inputFiles} and validates each one</li>
      *   <li>Prints the validation status for each file</li>
@@ -242,7 +256,7 @@ public class ValidateCommand implements Callable<Integer> {
      * </ul>
      *
      * @return exit code indicating validation result
-     * @see #validateFile(File, FormatHandler, DataVersion)
+     * @see #validateFile(File, FormatHandler, RecordingBootstrap, DataVersion)
      */
     @Override
     @NotNull
@@ -259,7 +273,14 @@ public class ValidateCommand implements Callable<Integer> {
             // Validate that the bootstrap configuration is correct by creating a DataFixer.
             // The instance itself is not needed for version checking, but creation verifies
             // that schemas and fixes register without errors.
-            new DataFixerRuntimeFactory().create(targetVersion, bootstrap);
+            final RecordingBootstrap recording = new RecordingBootstrap(bootstrap);
+            new DataFixerRuntimeFactory().create(targetVersion, recording);
+            final String problem = recording.findProblem(
+                    Objects.requireNonNull(this.typeId, "--type is required"), this.toVersion);
+            if (problem != null) {
+                System.err.println(problem);
+                return 1;
+            }
 
             final FormatHandler<?> handler = FormatRegistry.get(
                     Objects.requireNonNull(this.format, "--format has a default"));
@@ -275,7 +296,7 @@ public class ValidateCommand implements Callable<Integer> {
 
             final List<File> files = Objects.requireNonNull(this.inputFiles, "inputFiles positional arg required");
             for (final File file : files) {
-                final ValidationResult result = validateFile(file, handler, targetVersion);
+                final ValidationResult result = validateFile(file, handler, recording, targetVersion);
                 switch (result.status) {
                     case UP_TO_DATE -> {
                         upToDate++;
@@ -303,7 +324,7 @@ public class ValidateCommand implements Callable<Integer> {
             return needsMigration > 0 ? 2 : 0;
 
         } catch (final Exception e) {
-            System.err.println("Error: " + e.getMessage());
+            System.err.println("Error: " + ErrorMessages.of(e));
             return 1;
         }
     }
@@ -317,6 +338,7 @@ public class ValidateCommand implements Callable<Integer> {
      *   <li>Parses the content using the format handler</li>
      *   <li>Extracts the version from the specified {@link #versionField}</li>
      *   <li>Compares the extracted version against the target version</li>
+     *   <li>Checks that the migration would not stop in the middle of a fix</li>
      * </ol>
      *
      * <p>The method catches all exceptions and returns an error result rather
@@ -326,6 +348,7 @@ public class ValidateCommand implements Callable<Integer> {
      * @param <T>           the underlying data representation type (e.g., JsonElement, JsonNode)
      * @param file          the file to validate, must not be {@code null}
      * @param handler       the format handler for parsing, must not be {@code null}
+     * @param bootstrap     the bootstrap that knows the registered fixes, must not be {@code null}
      * @param targetVersion the target version to compare against, must not be {@code null}
      * @return a {@link ValidationResult} indicating the file's status
      * @see #call()
@@ -334,17 +357,10 @@ public class ValidateCommand implements Callable<Integer> {
     @NotNull
     private <T> ValidationResult validateFile(@NotNull final File file,
                                               @NotNull final FormatHandler<T> handler,
+                                              @NotNull final RecordingBootstrap bootstrap,
                                               @NotNull final DataVersion targetVersion) {
         try {
-            final long fileSize = Files.size(file.toPath());
-            if (fileSize > 100 * 1024 * 1024) {
-                throw new IOException("File exceeds maximum size (100MB): " + file);
-            }
-            String content = Files.readString(file.toPath(), StandardCharsets.UTF_8);
-            if (content.startsWith("\uFEFF")) {
-                content = content.substring(1);
-            }
-            final T data = handler.parse(content);
+            final T data = handler.parse(InputFiles.read(file));
 
             final DataVersion fileVersion = VersionExtractor.extract(
                     data, handler.ops(),
@@ -354,11 +370,17 @@ public class ValidateCommand implements Callable<Integer> {
                 return new ValidationResult(ValidationStatus.UP_TO_DATE,
                         fileVersion.getVersion(), null);
             } else {
+                final String cutFix = bootstrap.findCutFix(
+                        Objects.requireNonNull(this.typeId, "--type is required"),
+                        fileVersion.getVersion(), targetVersion.getVersion());
+                if (cutFix != null) {
+                    return new ValidationResult(ValidationStatus.ERROR, -1, cutFix);
+                }
                 return new ValidationResult(ValidationStatus.NEEDS_MIGRATION,
                         fileVersion.getVersion(), null);
             }
         } catch (final Exception e) {
-            return new ValidationResult(ValidationStatus.ERROR, -1, e.getMessage());
+            return new ValidationResult(ValidationStatus.ERROR, -1, ErrorMessages.of(e));
         }
     }
 
@@ -404,7 +426,7 @@ public class ValidateCommand implements Callable<Integer> {
      * @param version the detected data version, or {@code -1} if an error occurred
      * @param message the error message if status is {@link ValidationStatus#ERROR},
      *                otherwise {@code null}
-     * @see #validateFile(File, FormatHandler, DataVersion)
+     * @see #validateFile(File, FormatHandler, RecordingBootstrap, DataVersion)
      * @see ValidationStatus
      */
     private record ValidationResult(@NotNull ValidationStatus status, int version, @Nullable String message) {

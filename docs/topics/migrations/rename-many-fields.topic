@@ -17,8 +17,8 @@
     </compare>
     <p>An operation that finds nothing to do is skipped, and the others still run. A file without
         <code>colorScheme</code> still gets its new font name and its language.</p>
-    <p>Rename only to names that are free at that point, because two values cannot share one field. If old files can
-        have both names, <a href="rename-a-field.topic" anchor="both-names">decide which value wins</a>.</p>
+    <p>Rename only to names that are free at that point. Otherwise, the renamed value replaces the one stored there, and a
+        warning names the field. If old files can have both names, <a href="rename-a-field.topic" anchor="both-names">decide which value wins</a>.</p>
     <chapter title="Pick the operation" id="pick-the-operation">
         <p>A batch works on the fields at the top level of the data. It has five kinds of operations.</p>
         <table>

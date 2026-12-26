@@ -52,7 +52,7 @@ A migration that
             </def>
             <def id="missing-schema">
                 <title><code>No schema found for version: DataVersion{version=1}</code></title>
-                <p>No schema is registered for this version. Register one for
+                <p>No schema is registered for this version or a lower one. Register one for
                     <a href="migration-problems-and-fixes.topic" anchor="missing-schema">every data version</a>.</p>
             </def>
             <def id="no-type-registry">
@@ -133,8 +133,7 @@ A migration that
             </def>
             <def id="migration-started">
                 <title><code>Migration already started</code>, <code>Report already built</code></title>
-                <p>A <code>DiagnosticContext</code> records one migration. Create a new one for the next, or call
-                    <code>clear()</code> first.</p>
+                <p>A <code>DiagnosticContext</code> records one migration. Create a new one for the next.</p>
             </def>
             <def id="migration-not-started">
                 <title><code>Migration was not started. Call startMigration() first.</code></title>
@@ -146,10 +145,11 @@ A migration that
     <chapter title="Reading and writing Java objects" id="objects">
         <p><code>fixer.decode</code> puts <code>Failed to decode:</code> before the message of the codec, and
             <code>fixer.encode</code> puts <code>Failed to encode:</code> there. If you call a codec yourself, the
-            message is in the <code>DataResult</code>.</p>
+            message is in the <code>DataResult</code>. A record codec joins the messages of all its fields with a semicolon.</p>
         <table>
             <tr><td>Message</td><td>Cause</td></tr>
             <tr><td><code>Missing field: fontSize</code></td><td>A field without a default is not in the data</td></tr>
+            <tr><td><code>Expected an object, but found: 7</code></td><td>A record codec gets something else than an object</td></tr>
             <tr><td><code>Not a number: "big"</code></td><td>The value has another type</td></tr>
             <tr><td><code>Value 100 outside of range [6, 72]</code></td><td>A range codec rejects it</td></tr>
             <tr><td><code>String cannot be empty</code></td><td><code>nonEmptyString</code> rejects it</td></tr>
@@ -188,8 +188,33 @@ A migration that
                 <p>The version you pass to <code>create</code> has no schema. Register one, or check the number.</p>
             </def>
         </deflist>
-        <p>A migration also reports a warning if its fixes do not cover the whole way from the old version to the new one.
-            <a href="which-fixes-run.topic" anchor="gaps">Versions without a matching fix</a> says when it is harmless.</p>
+        <p>A migration reports its own warnings to its context, by default on the standard error output. The names and
+            versions in them are those of your data:</p>
+        <deflist type="full">
+            <def id="gap">
+                <title><code>no fix is registered for the part from version 2 to version 3</code></title>
+                <p>The fixes do not cover the whole way from the old version to the new one.
+                    <a href="which-fixes-run.topic" anchor="gaps">Versions without a matching fix</a> says when that is
+                    harmless.</p>
+            </def>
+            <def id="skipped-fix">
+                <title><code>no fix ran for the part from version 15 to version 20</code></title>
+                <p>A fix exists for this part, but it starts before the version of the data or ends after the target.</p>
+            </def>
+            <def id="rule-did-not-match">
+                <title><code>Fix 'rename-color-scheme' (1 -> 2) did not change the data of type 'settings': its rule did not match</code></title>
+                <p>The rule is made for another type, or one rule in a <code>Rules.seq</code> did not match.</p>
+            </def>
+            <def id="value-replaced">
+                <title><code>renameField(colorScheme -> theme): 'theme' already had another value, which was replaced and is lost</code></title>
+                <p>The file had both names.
+                    <a href="migration-problems-and-fixes.topic" anchor="value-replaced">Decide which value wins</a>.</p>
+            </def>
+            <def id="not-an-object">
+                <title><code>addFieldAt(window.width): nothing was changed, because 'window' is a text and not an object</code></title>
+                <p>The rule leaves such a value alone. Convert it into an object first if the field is needed.</p>
+            </def>
+        </deflist>
     </chapter>
     <seealso>
         <category ref="tasks">

@@ -1,0 +1,192 @@
+/*
+ * Copyright (c) 2025 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package de.splatgames.aether.datafixers.codec.types;
+
+import de.splatgames.aether.datafixers.api.dsl.DSL;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.rewrite.Rules;
+import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
+import de.splatgames.aether.datafixers.api.type.Type;
+import de.splatgames.aether.datafixers.api.type.Typed;
+import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
+import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@DisplayName("Recursive types")
+class RecursiveTypeTest {
+
+    private static final TypeTemplate NODE = DSL.recursive("node", self ->
+            DSL.and(DSL.field("value", DSL.string()), DSL.optionalField("next", self)));
+
+    @SuppressWarnings("unchecked")
+    private static <T> void assertRoundTrip(final Type<?> type, final Dynamic<T> data) {
+        final Object value = type.read(data).getOrThrow(AssertionError::new);
+        assertThat(((Type<Object>) type).write(value, data.ops()).getOrThrow(AssertionError::new).value())
+                .isEqualTo(data.value());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("de.splatgames.aether.datafixers.codec.types.Formats#all")
+    @DisplayName("a linked list is read and written")
+    void linkedList(final String format, final Function<String, Dynamic<?>> json) {
+        assertRoundTrip(NODE.apply(TypeFamily.empty()),
+                json.apply("{\"value\":\"a\",\"next\":{\"value\":\"b\",\"next\":{\"value\":\"c\"}}}"));
+    }
+
+    @Test
+    @DisplayName("an error inside a nested value is reported")
+    void nestedError() {
+        assertThat(NODE.apply(TypeFamily.empty())
+                .read(Formats.gson("{\"value\":\"a\",\"next\":{\"value\":7}}")).isError()).isTrue();
+    }
+
+    @Test
+    @DisplayName("descriptions name the self reference and end")
+    void describeEnds() {
+        final Type<?> type = NODE.apply(TypeFamily.empty());
+
+        assertThat(type.describe()).isEqualTo("(value: string × ?next: node)");
+        assertThat(type.reference().getId()).isEqualTo("(value:string × ?next:node)");
+        final Type<?> self = type.children().get(1).children().get(0);
+        assertThat(self.describe()).isEqualTo("node");
+        assertThat(self).hasToString("node");
+        assertThat(self.children()).isEqualTo(type.children());
+        assertThat(self.reference()).isEqualTo(type.reference());
+        assertThat(NODE.describe()).startsWith("µnode.");
+    }
+
+    @Test
+    @DisplayName("the examples of DSL.recursive work")
+    void dslExamples() {
+        assertRoundTrip(DSL.recursive("LinkedList", self -> DSL.optional(DSL.and(
+                DSL.field("value", DSL.intType()),
+                DSL.field("next", self)
+        ))).apply(TypeFamily.empty()),
+                Formats.gson("{\"value\":1,\"next\":{\"value\":2,\"next\":{\"value\":3,\"next\":null}}}"));
+        assertRoundTrip(DSL.recursive("BinaryTree", self -> DSL.and(
+                DSL.field("value", DSL.intType()),
+                DSL.optionalField("left", self),
+                DSL.optionalField("right", self)
+        )).apply(TypeFamily.empty()),
+                Formats.gson("{\"value\":5,\"left\":{\"value\":3},\"right\":{\"value\":7,\"left\":{\"value\":6}}}"));
+        assertRoundTrip(DSL.recursive("Comment", self -> DSL.and(
+                DSL.field("author", DSL.string()),
+                DSL.field("text", DSL.string()),
+                DSL.field("replies", DSL.list(self))
+        )).apply(TypeFamily.empty()), Formats.gson("{\"author\":\"a\",\"text\":\"t\",\"replies\":["
+                + "{\"author\":\"b\",\"text\":\"u\",\"replies\":[]}]}"));
+        assertRoundTrip(DSL.recursive("Tagged", self -> DSL.taggedChoice("type",
+                java.util.Map.of("leaf", DSL.remainder(), "node", DSL.field("child", self)))
+        ).apply(TypeFamily.empty()), Formats.gson("{\"type\":\"node\",\"child\":{\"type\":\"leaf\"}}"));
+    }
+
+    @Test
+    @DisplayName("the examples of TypeFamily.recursive work")
+    void typeFamilyExamples() {
+        final TypeFamily listFamily = TypeFamily.recursive(self -> {
+            final Type<?> listNode = Type.product(
+                    Type.field("value", Type.INT),
+                    Type.field("next", self.apply(0))
+            );
+            return Type.optional(listNode);
+        });
+        assertRoundTrip(listFamily.apply(0), Formats.gson("{\"value\":1,\"next\":{\"value\":2,\"next\":null}}"));
+
+        final TypeFamily treeFamily = TypeFamily.recursive(self -> Type.product(
+                Type.field("value", Type.STRING),
+                Type.product(
+                        Type.optionalField("left", self.apply(0)),
+                        Type.optionalField("right", self.apply(0))
+                )
+        ));
+        assertRoundTrip(treeFamily.apply(0),
+                Formats.gson("{\"value\":\"a\",\"left\":{\"value\":\"b\"},\"right\":{\"value\":\"c\"}}"));
+
+        final TypeFamily issue = TypeFamily.recursive(self -> Type.product(
+                Type.field("value", Type.STRING), Type.optional(Type.field("next", self.apply(0)))));
+        assertRoundTrip(issue.apply(0), Formats.gson("{\"value\":\"a\",\"next\":{\"value\":\"b\"}}"));
+    }
+
+    @Test
+    @DisplayName("a self reference inside another recursive type refers to its own definition")
+    void nestedDefinitions() {
+        final TypeTemplate outer = DSL.recursive("outer", o -> DSL.and(
+                DSL.optionalField("o", o),
+                DSL.optionalField("i", DSL.recursive("inner", i -> DSL.and(
+                        DSL.optionalField("i", i), DSL.optionalField("back", o))))));
+
+        assertRoundTrip(outer.apply(TypeFamily.empty()),
+                Formats.gson("{\"o\":{\"i\":{\"i\":{\"back\":{\"o\":{}}}}}}"));
+    }
+
+    @Test
+    @DisplayName("the self reference cannot read or write before the definition has returned")
+    void useBeforeDefinitionReturns() {
+        final AtomicReference<Type<?>> reference = new AtomicReference<>();
+
+        assertThatThrownBy(() -> TypeFamily.recursive(self -> {
+            reference.set(self.apply(0));
+            self.apply(0).read(Formats.gson("{}"));
+            return Type.STRING;
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(reference.get().describe()).isEqualTo("µ0");
+        assertThatThrownBy(() -> TypeFamily.recursive(self -> {
+            self.apply(0).children();
+            return Type.STRING;
+        })).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> TypeFamily.recursive(self -> self.apply(1)))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+    }
+
+    @Test
+    @DisplayName("a rule for the recursive type reaches every nested value")
+    void rulesReachNestedValues() {
+        final Type<?> type = NODE.apply(TypeFamily.empty());
+        final TypeRewriteRule upper = new TypeRewriteRule() {
+            @Override
+            public Optional<Typed<?>> rewrite(final Type<?> t, final Typed<?> input) {
+                return t.reference().equals(Type.STRING.reference())
+                        ? Optional.of(new Typed<>(Type.STRING, input.value().toString().toUpperCase()))
+                        : Optional.empty();
+            }
+        };
+        final Typed<?> input = type.readTyped(Formats.gson("{\"value\":\"a\",\"next\":{\"value\":\"b\"}}"))
+                .map(t -> (Typed<?>) t).result().orElseThrow();
+
+        final Typed<?> output = Rules.everywhere(GsonOps.INSTANCE, upper).apply(input);
+
+        assertThat(output.encode(GsonOps.INSTANCE).result().orElseThrow().value())
+                .hasToString("{\"value\":\"A\",\"next\":{\"value\":\"B\"}}");
+    }
+}

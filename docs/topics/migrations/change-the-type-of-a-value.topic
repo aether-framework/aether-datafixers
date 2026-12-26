@@ -59,7 +59,7 @@
         </table>
         <p>A value that stays as text reaches your program under the new version. The program must accept it or replace it
             when it reads the settings. If you prefer to notice such files during the migration,
-            <a href="log-a-migration.topic">log a warning</a> from a separate fix that implements <code>DataFix</code>.</p>
+            <a href="log-a-migration.topic" anchor="write-a-message">report a warning</a> from the function.</p>
         </chapter>
     <chapter title="Check the result" id="check-the-result">
         <p>Run the fix on <code>"14"</code> and on <code>"large"</code>, and

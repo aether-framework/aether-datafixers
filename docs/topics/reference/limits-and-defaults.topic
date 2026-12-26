@@ -45,8 +45,11 @@
         <table>
             <tr><td>Topic</td><td>Default</td></tr>
             <tr><td>Target equals the data version</td><td>The data comes back as it is</td></tr>
-            <tr><td>Unknown type name</td><td>The data comes back as it is</td></tr>
+            <tr><td>Unknown type name</td><td>The data comes back as it is, without a warning</td></tr>
             <tr><td>No fix for a part of the way</td><td>The other fixes run, with a warning</td></tr>
+            <tr><td>Only fixes for other types on a part of the way</td><td>The other fixes run, without a warning</td></tr>
+            <tr><td>Rule of a fix does not match</td><td>The data stays as it is, with a warning</td></tr>
+            <tr><td>Rule replaces the value of another field</td><td>The value that arrives wins, with a warning</td></tr>
             <tr><td>Two schemas for one version</td><td>The later one replaces the earlier</td></tr>
             <tr><td><code>context.info</code> in a fix</td><td>Standard output, with <code>[INFO]</code></td></tr>
             <tr><td><code>context.warn</code> in a fix</td><td>Standard error output, with <code>[WARN]</code></td></tr>

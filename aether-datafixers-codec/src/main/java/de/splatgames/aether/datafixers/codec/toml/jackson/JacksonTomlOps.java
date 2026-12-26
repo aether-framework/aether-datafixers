@@ -23,9 +23,12 @@
 package de.splatgames.aether.datafixers.codec.toml.jackson;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.google.common.base.Preconditions;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.BigIntegerNode;
 import com.fasterxml.jackson.databind.node.BooleanNode;
+import com.fasterxml.jackson.databind.node.DecimalNode;
 import com.fasterxml.jackson.databind.node.DoubleNode;
 import com.fasterxml.jackson.databind.node.FloatNode;
 import com.fasterxml.jackson.databind.node.IntNode;
@@ -35,14 +38,20 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ShortNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.fasterxml.jackson.dataformat.toml.TomlFactory;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
+import com.fasterxml.jackson.dataformat.toml.TomlWriteFeature;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Spliterator;
@@ -76,7 +85,7 @@ import java.util.stream.StreamSupport;
  * DataResult<JsonNode> encoded = configCodec.encodeStart(JacksonTomlOps.INSTANCE, config);
  *
  * // Decode TOML to a typed value
- * DataResult<Config> decoded = configCodec.decode(JacksonTomlOps.INSTANCE, tomlNode);
+ * DataResult<Config> decoded = configCodec.parse(JacksonTomlOps.INSTANCE, tomlNode);
  * }</pre>
  *
  * <h3>Creating Dynamic Wrappers</h3>
@@ -84,11 +93,11 @@ import java.util.stream.StreamSupport;
  * // Wrap existing TOML data for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonTomlOps.INSTANCE, existingToml);
  *
- * // Access nested fields
- * Optional<String> title = dynamic.get("package").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> title = dynamic.getOrEmpty("package").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonNode> updated = dynamic.set("version", JacksonTomlOps.INSTANCE.createString("2.0.0"));
+ * Dynamic<JsonNode> updated = dynamic.set("version", dynamic.createString("2.0.0"));
  * }</pre>
  *
  * <h3>Using a Custom TomlMapper</h3>
@@ -96,6 +105,7 @@ import java.util.stream.StreamSupport;
  * // Create a custom TomlMapper with specific configuration
  * TomlMapper customMapper = TomlMapper.builder()
  *     .enable(TomlWriteFeature.FAIL_ON_NULL_WRITE)
+ *     .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
  *     .build();
  * JacksonTomlOps customOps = new JacksonTomlOps(customMapper);
  *
@@ -119,19 +129,23 @@ import java.util.stream.StreamSupport;
  * <h3>Top-Level Must Be a Table</h3>
  * <p>TOML requires the root element to be a table (object). When serializing data to
  * TOML text format using the {@link TomlMapper}, ensure the root element is an
- * {@link ObjectNode}. Attempting to serialize a primitive or array at the root level
- * will result in serialization errors.</p>
+ * {@link ObjectNode}. The mapper of {@link #INSTANCE} fails for a primitive or array at
+ * the root level.</p>
  *
  * <h3>No Native Null Support</h3>
- * <p>TOML does not natively support null values. While this implementation uses
- * {@link NullNode} internally to represent absence of value (for API compatibility),
- * null values will be omitted or cause errors during TOML serialization. Consider
- * using optional fields or sentinel values when working with TOML.</p>
+ * <p>TOML has no null. {@link #empty()} returns {@link NullNode}, but it never gets into a table or
+ * an array:</p>
+ * <ul>
+ *   <li>A map entry with null is left out by {@link #convertTo}, {@link #createMap(Stream)},
+ *       {@link #set} and both {@code mergeToMap} methods. If the map already has the field, the field
+ *       is removed</li>
+ *   <li>Null in a list is an error, because leaving it out would move the other elements</li>
+ *   <li>The mapper of {@link #INSTANCE} fails if a tree from elsewhere contains null</li>
+ * </ul>
  *
- * <h3>Homogeneous Arrays</h3>
- * <p>Standard TOML requires arrays to contain elements of the same type. While the
- * internal {@link ArrayNode} representation allows heterogeneous arrays, serializing
- * such arrays to TOML text may fail or produce unexpected results.</p>
+ * <h3>Mixed Arrays</h3>
+ * <p>An array can contain values of different types, as TOML 1.0 allows. Before TOML 1.0, all
+ * elements had to be of the same type, so an old parser can reject a mixed array.</p>
  *
  * <h2>Type Mapping</h2>
  * <p>The following table shows how Java/abstract types map to Jackson TOML node types:</p>
@@ -145,9 +159,9 @@ import java.util.stream.StreamSupport;
  *   <tr><td>{@code double}</td><td>{@link DoubleNode}</td><td>Float</td><td>Native TOML type</td></tr>
  *   <tr><td>{@code byte, short}</td><td>{@link ShortNode}</td><td>Integer</td><td>Stored as short internally</td></tr>
  *   <tr><td>{@code String}</td><td>{@link TextNode}</td><td>String</td><td>Native TOML type</td></tr>
- *   <tr><td>{@code List/Stream}</td><td>{@link ArrayNode}</td><td>Array</td><td>Must be homogeneous for TOML</td></tr>
+ *   <tr><td>{@code List/Stream}</td><td>{@link ArrayNode}</td><td>Array</td><td>Can be mixed, cannot contain null</td></tr>
  *   <tr><td>{@code Map}</td><td>{@link ObjectNode}</td><td>Table</td><td>String keys only</td></tr>
- *   <tr><td>{@code null/empty}</td><td>{@link NullNode}</td><td>N/A</td><td>No TOML equivalent; omitted on serialization</td></tr>
+ *   <tr><td>{@code null/empty}</td><td>{@link NullNode}</td><td>N/A</td><td>No TOML equivalent; never part of a table or array</td></tr>
  * </table>
  *
  * <h2>Immutability Contract</h2>
@@ -165,6 +179,10 @@ import java.util.stream.StreamSupport;
  * concurrent access and functional programming patterns. The immutability guarantee
  * is essential for the data fixer pipeline where multiple transformations may be
  * applied to the same source data.</p>
+ *
+ * <p>{@code set}, {@code mergeToMap} and {@code mergeToList} also copy the value they insert.
+ * {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the
+ * given objects.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -213,11 +231,29 @@ import java.util.stream.StreamSupport;
 public final class JacksonTomlOps implements DynamicOps<JsonNode> {
 
     /**
-     * The singleton instance of {@code JacksonTomlOps} with a default {@link TomlMapper}.
+     * The singleton instance of {@code JacksonTomlOps} with a {@link TomlMapper} for exact round trips.
      *
      * <p>This instance should be used for standard TOML operations throughout the application
-     * when no custom mapper configuration is required. It uses a default {@code TomlMapper}
-     * with standard settings.</p>
+     * when no custom mapper configuration is required.</p>
+     *
+     * <p><b>Mapper Settings</b></p>
+     * <p>The mapper of this instance differs from {@code new TomlMapper()}, so that a file can be
+     * read, written and read again without a change of its numbers, booleans and strings. Dates and times
+     * become strings when they are read, and the sign of {@code -0.0} is lost. The settings are:</p>
+     * <ul>
+     *   <li>Integers with 19 or more digits are read correctly. Jackson reads them wrong</li>
+     *   <li>Decimals keep their digits: {@code 2.0} is not written as {@code 2}, nor {@code 1.0e1} as
+     *       {@code 10}</li>
+     *   <li>{@code inf}, {@code -inf} and {@code nan} are written in the spelling of TOML</li>
+     *   <li>An object without fields is written as an empty document</li>
+     *   <li>Writing null is an error, and so is writing a list or a single value at the root</li>
+     * </ul>
+     * <p>The readers and writers of the mapper, such as {@code mapper().writer()}, have the same
+     * settings. A copy reads long integers correctly, but does not have the other settings, because
+     * {@link TomlMapper#copy()} starts with the defaults of Jackson.</p>
+     *
+     * <p>Read a file as {@link JsonNode}, or into a class with typed fields. In a {@code Map<String, Object>}
+     * a negative integer with 19 or more digits is a {@link BigDecimal} with the same value.</p>
      *
      * <p>For custom {@link TomlMapper} configurations (e.g., custom date/time handling,
      * specific serialization features, or custom modules), create a new instance using
@@ -242,7 +278,30 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <p><strong>Thread Safety:</strong> This instance is thread-safe and can be safely
      * shared across multiple threads for concurrent operations.</p>
      */
-    public static final JacksonTomlOps INSTANCE = new JacksonTomlOps(new TomlMapper());
+    public static final JacksonTomlOps INSTANCE = new JacksonTomlOps(createMapper());
+
+    /**
+     * Creates the mapper of {@link #INSTANCE}.
+     *
+     * @return a mapper that writes valid TOML and keeps the digits of all numbers; never {@code null}
+     */
+    @NotNull
+    private static TomlMapper createMapper() {
+        final TomlFactory factory = new TomlFactory();
+        factory.setInputDecorator(new TomlLongIntegers());
+        final TomlMapper mapper = TomlMapper.builder(factory)
+                .nodeFactory(new TomlLongIntegers.Nodes())
+                .enable(TomlWriteFeature.FAIL_ON_NULL_WRITE)
+                .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+                .build();
+        mapper.setSerializerProvider(new TomlSerializerProvider());
+        return mapper;
+    }
+
+    /**
+     * The error for null in a list. Leaving it out would move the other elements.
+     */
+    private static final String NULL_IN_LIST = "TOML has no null, so a list cannot contain it";
 
     /**
      * The {@link TomlMapper} used for TOML-specific operations and node factory access.
@@ -274,7 +333,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * // Create with custom mapper configuration
      * TomlMapper customMapper = TomlMapper.builder()
      *     .enable(TomlWriteFeature.FAIL_ON_NULL_WRITE)
-     *     .addModule(new JavaTimeModule())
+     *     .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
      *     .build();
      * JacksonTomlOps customOps = new JacksonTomlOps(customMapper);
      *
@@ -339,17 +398,14 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <p>Returns the null node singleton, which represents the absence of a value.
      * This is the canonical "empty" value for the Jackson format.</p>
      *
-     * <p><strong>TOML Note:</strong> TOML does not natively support null values.
-     * While this method returns {@link NullNode#getInstance()} for API compatibility,
-     * null nodes will be omitted or cause errors when serialized to TOML text format
-     * using the {@link TomlMapper}. Consider using optional fields or sentinel values
-     * when the data will be serialized to TOML.</p>
+     * <p><strong>TOML Note:</strong> TOML has no null. A field that is set to this value is left
+     * out, and a list cannot contain it.</p>
      *
      * <p><b>Use Cases</b></p>
      * <ul>
      *   <li>Representing absent optional values in the internal tree model</li>
-     *   <li>Fallback return value when conversion cannot determine the type</li>
-     *   <li>Placeholder for values that will be filtered out before serialization</li>
+     *   <li>Result of converting the null of another format</li>
+     *   <li>Start value for {@code mergeToList} and {@code mergeToMap}, which treat it as empty</li>
      * </ul>
      *
      * @return {@link NullNode#getInstance()}, the singleton null node; never {@code null}
@@ -392,10 +448,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>TOML Context</b></p>
      * <p>TOML arrays can be defined using bracket notation {@code [1, 2, 3]} and
-     * support both inline and multiline formats. Standard TOML requires arrays to
-     * contain homogeneous types (except for arrays of tables). While the internal
-     * {@link ArrayNode} representation allows heterogeneous content, serialization
-     * to TOML may enforce type homogeneity.</p>
+     * support both inline and multiline formats. Since TOML 1.0, an array can contain
+     * values of different types.</p>
      *
      * @param value the node to check; must not be {@code null}
      * @return {@code true} if the value is an {@link ArrayNode} (TOML array),
@@ -425,6 +479,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * </ul>
      * <p>All are stored as {@link TextNode} in the Jackson tree model.</p>
      *
+     * <p>A binary value counts as a string, because it can be read as Base64 text.</p>
+     *
      * @param value the node to check; must not be {@code null}
      * @return {@code true} if the value is a {@link TextNode} (TOML string),
      *         {@code false} otherwise (including for numeric and boolean nodes)
@@ -432,7 +488,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     @Override
     public boolean isString(@NotNull final JsonNode value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value.isTextual();
+        return value.isTextual() || value.isBinary();
     }
 
     /**
@@ -578,7 +634,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <p><b>TOML Context</b></p>
      * <p>TOML floats follow IEEE 754 binary64 representation, which matches
      * Java's double precision. Special values ({@code inf}, {@code -inf},
-     * {@code nan}) are valid TOML and will be serialized correctly.</p>
+     * {@code nan}) are valid TOML, and the mapper of {@link #INSTANCE} writes them.</p>
      *
      * @param value the double value to wrap
      * @return a new {@link DoubleNode} containing the double value; never {@code null}
@@ -665,7 +721,11 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *   <li>{@link Double} -> {@link DoubleNode}</li>
      *   <li>{@link Short} -> {@link ShortNode}</li>
      *   <li>{@link Byte} -> {@link ShortNode}</li>
-     *   <li>Other {@link Number} subclasses -> {@link DoubleNode} (via {@link Number#doubleValue()})</li>
+     *   <li>{@link BigDecimal} -> {@link DecimalNode}, {@link BigInteger} ->
+     *       {@link BigIntegerNode}, both with all digits</li>
+     *   <li>Any other class is read from its text: without a decimal point and exponent it is an
+     *       {@link IntNode}, {@link LongNode} or {@link BigIntegerNode}, whichever fits first,
+     *       otherwise a {@link DoubleNode} or, if that would lose digits, a {@link DecimalNode}</li>
      * </ul>
      *
      * <p><b>TOML Context</b></p>
@@ -681,25 +741,26 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     @Override
     public JsonNode createNumeric(@NotNull final Number value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        if (value instanceof Integer) {
-            return IntNode.valueOf(value.intValue());
+        final Number number = Conversions.standardNumber(value);
+        if (number instanceof Integer) {
+            return IntNode.valueOf(number.intValue());
         }
-        if (value instanceof Long) {
-            return LongNode.valueOf(value.longValue());
+        if (number instanceof Long) {
+            return LongNode.valueOf(number.longValue());
         }
-        if (value instanceof Float) {
-            return FloatNode.valueOf(value.floatValue());
+        if (number instanceof Float) {
+            return FloatNode.valueOf(number.floatValue());
         }
-        if (value instanceof Double) {
-            return DoubleNode.valueOf(value.doubleValue());
+        if (number instanceof Short || number instanceof Byte) {
+            return ShortNode.valueOf(number.shortValue());
         }
-        if (value instanceof Short) {
-            return ShortNode.valueOf(value.shortValue());
+        if (number instanceof BigDecimal decimal) {
+            return DecimalNode.valueOf(decimal);
         }
-        if (value instanceof Byte) {
-            return ShortNode.valueOf(value.byteValue());
+        if (number instanceof BigInteger integer) {
+            return BigIntegerNode.valueOf(integer);
         }
-        return DoubleNode.valueOf(value.doubleValue());
+        return DoubleNode.valueOf(number.doubleValue());
     }
 
     /**
@@ -720,6 +781,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p>The error message includes the actual node value for debugging purposes.</p>
      *
+     * <p>A {@link com.fasterxml.jackson.databind.node.BinaryNode} is read as Base64 text.</p>
+     *
      * @param input the node to extract the string from; must not be {@code null}
      * @return a {@link DataResult} containing the string value on success, or an error
      *         message describing why extraction failed; never {@code null}
@@ -728,8 +791,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     @Override
     public DataResult<String> getStringValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!input.isTextual()) {
-            return DataResult.error("Not a string: " + input);
+        if (!input.isTextual() && !input.isBinary()) {
+            return DataResult.error("Not a string: " + ValueText.of(input));
         }
         return DataResult.success(input.asText());
     }
@@ -764,7 +827,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     public DataResult<Number> getNumberValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isNumber()) {
-            return DataResult.error("Not a number: " + input);
+            return DataResult.error("Not a number: " + ValueText.of(input));
         }
         return DataResult.success(input.numberValue());
     }
@@ -797,7 +860,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     public DataResult<Boolean> getBooleanValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isBoolean()) {
-            return DataResult.error("Not a boolean: " + input);
+            return DataResult.error("Not a boolean: " + ValueText.of(input));
         }
         return DataResult.success(input.asBoolean());
     }
@@ -810,8 +873,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>TOML Context</b></p>
      * <p>Empty arrays are valid TOML and serialize as {@code []}. The array can be
-     * populated with elements of any type, though standard TOML requires type
-     * homogeneity for serialization.</p>
+     * populated with elements of any type.</p>
      *
      * @return a new empty {@link ArrayNode}; never {@code null}
      */
@@ -829,22 +891,29 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * completely by this operation.</p>
      *
      * <p><b>TOML Context</b></p>
-     * <p>When serializing to TOML, ensure all elements are of the same type
-     * (or all are tables) to comply with TOML's homogeneous array requirement.
-     * The internal representation allows heterogeneous arrays, but serialization
-     * may fail.</p>
+     * <p>The elements can be of different types. Null is an error, because TOML has no null and
+     * leaving it out would move the other elements.</p>
+     *
+     * <p>The result holds the given elements themselves, not copies. This is the way to build a
+     * large list without copying it.</p>
      *
      * @param values a stream of nodes to include in the array; must not be {@code null};
-     *               may be empty; {@code null} elements in the stream will be added as-is
+     *               may be empty; must not contain {@code null} or {@link NullNode}
      * @return a new {@link ArrayNode} containing all stream elements in order;
      *         never {@code null}
+     * @throws IllegalArgumentException if an element is null
      */
     @NotNull
     @Override
     public JsonNode createList(@NotNull final Stream<JsonNode> values) {
         Preconditions.checkNotNull(values, "values must not be null");
         final ArrayNode array = this.nodeFactory.arrayNode();
-        values.forEach(array::add);
+        values.forEach(value -> {
+            if (value == null || value.isNull()) {
+                throw new IllegalArgumentException(NULL_IN_LIST);
+            }
+            array.add(value);
+        });
         return array;
     }
 
@@ -876,7 +945,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     public DataResult<Stream<JsonNode>> getList(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isArray()) {
-            return DataResult.error("Not an array: " + input);
+            return DataResult.error("Not an array: " + ValueText.of(input));
         }
         return DataResult.success(
                 StreamSupport.stream(
@@ -901,14 +970,16 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <p><b>Failure Conditions</b></p>
      * <ul>
      *   <li>Input list is not an array or null (e.g., object, primitive)</li>
+     *   <li>The value is null or has a list that contains null</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link ArrayNode#deepCopy()} before the new element is appended.</p>
+     * is created via {@link ArrayNode#deepCopy()} before the new element is appended. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * <p><b>TOML Context</b></p>
-     * <p>When building arrays for TOML serialization, ensure type consistency
-     * by only appending elements of the same type as existing elements.</p>
+     * <p>The value can be of another type than the existing elements. Null is an error, because
+     * TOML has no null.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty array)
@@ -923,16 +994,17 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!list.isArray() && !list.isNull()) {
-            return DataResult.error("Not an array: " + list);
+            return DataResult.error("Not an array: " + ValueText.of(list));
         }
         final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : ((ArrayNode) list).deepCopy();
-        // TOML requires homogeneous arrays — validate element type consistency
-        if (!result.isEmpty() && result.get(0).getNodeType() != value.getNodeType()) {
-            return DataResult.error(
-                    "TOML requires homogeneous arrays: expected "
-                            + result.get(0).getNodeType() + " but got " + value.getNodeType());
+        if (value.isNull()) {
+            return DataResult.error(NULL_IN_LIST);
         }
-        result.add(value);
+        try {
+            result.add(copyWithoutNull(value));
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
         return DataResult.success(result);
     }
 
@@ -944,8 +1016,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>TOML Context</b></p>
      * <p>Empty tables are valid TOML. When serialized as the root document, an empty
-     * table produces an empty TOML file. As a nested table, it may be omitted or
-     * represented as an empty inline table {@code {}} depending on mapper configuration.</p>
+     * table produces an empty TOML file. As a nested table, it is written as an empty inline
+     * table {@code {}}.</p>
      *
      * @return a new empty {@link ObjectNode}; never {@code null}
      */
@@ -970,8 +1042,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>Value Handling</b></p>
      * <ul>
-     *   <li>{@code null} values are converted to {@link NullNode#getInstance()}</li>
-     *   <li>All other values are added as-is</li>
+     *   <li>Entries with {@code null} or {@link NullNode} are left out, because TOML has no null</li>
+     *   <li>All other values are added as-is: the result holds the given objects, not copies</li>
      * </ul>
      *
      * <p><b>TOML Context</b></p>
@@ -994,7 +1066,11 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
                 return;
             }
             final String key = keyNode.asText();
-            object.set(key, valueNode != null ? valueNode : NullNode.getInstance());
+            if (valueNode == null || valueNode.isNull()) {
+                object.remove(key); // TOML has no null: leave the entry out
+            } else {
+                object.set(key, valueNode);
+            }
         });
         return object;
     }
@@ -1030,7 +1106,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     public DataResult<Stream<Pair<JsonNode, JsonNode>>> getMapEntries(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isObject()) {
-            return DataResult.error("Not an object: " + input);
+            return DataResult.error("Not an object: " + ValueText.of(input));
         }
         final Iterator<Map.Entry<String, JsonNode>> fields = input.fields();
         return DataResult.success(
@@ -1058,10 +1134,14 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <ul>
      *   <li>Input map is not an object or null (e.g., array, primitive)</li>
      *   <li>Key is not a textual node</li>
+     *   <li>The value has a list that contains null</li>
      * </ul>
      *
+     * <p>If the value is null, the result does not have the field, because TOML has no null.</p>
+     *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link ObjectNode#deepCopy()} before the entry is added.</p>
+     * is created via {@link ObjectNode#deepCopy()} before the entry is added. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty object)
@@ -1079,17 +1159,17 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!map.isObject() && !map.isNull()) {
-            return DataResult.error("Not an object: " + map);
+            return DataResult.error("Not an object: " + ValueText.of(map));
         }
         if (!key.isTextual()) {
-            return DataResult.error("Key is not a string: " + key);
-        }
-        // TOML does not support null values
-        if (value.isNull()) {
-            return DataResult.error("TOML does not support null values for key: " + key.asText());
+            return DataResult.error("Key is not a string: " + ValueText.of(key));
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
-        result.set(key.asText(), value);
+        try {
+            putWithoutNull(result, key.asText(), value);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
         return DataResult.success(result);
     }
 
@@ -1110,6 +1190,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <ul>
      *   <li>First input is not an object or null</li>
      *   <li>Second input is not an object or null</li>
+     *   <li>The second input has a list that contains null</li>
      * </ul>
      *
      * <p><b>Merge Behavior</b></p>
@@ -1117,10 +1198,12 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *   <li>Entries from the second object override entries with the same key in the first</li>
      *   <li>Entries unique to either object are included in the result</li>
      *   <li>The merge is shallow; nested objects are not recursively merged</li>
+     *   <li>A field that is null in the second object is missing in the result</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link ObjectNode#deepCopy()} before merging.</p>
+     * of the first map is created via {@link ObjectNode#deepCopy()} before merging. The values of
+     * the second one are copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link NullNode}
      * @param other the object to merge into the base; must not be {@code null}; may be
@@ -1135,17 +1218,17 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
         if (!map.isObject() && !map.isNull()) {
-            return DataResult.error("First argument is not an object: " + map);
+            return DataResult.error("First argument is not an object: " + ValueText.of(map));
         }
         if (!other.isObject() && !other.isNull()) {
-            return DataResult.error("Second argument is not an object: " + other);
+            return DataResult.error("Second argument is not an object: " + ValueText.of(other));
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
         if (!other.isNull()) {
-            final Iterator<Map.Entry<String, JsonNode>> fields = other.fields();
-            while (fields.hasNext()) {
-                final Map.Entry<String, JsonNode> entry = fields.next();
-                result.set(entry.getKey(), entry.getValue());
+            try {
+                other.fields().forEachRemaining(entry -> putWithoutNull(result, entry.getKey(), entry.getValue()));
+            } catch (final IllegalArgumentException e) {
+                return DataResult.error(String.valueOf(e.getMessage()));
             }
         }
         return DataResult.success(result);
@@ -1201,15 +1284,19 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * <ul>
      *   <li>If input is an {@link ObjectNode}: creates a deep copy and sets the field</li>
      *   <li>If input is not an {@link ObjectNode}: creates a new object with just the field</li>
+     *   <li>If the new value is null: the result does not have the field, because TOML has no null</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.</p>
+     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.
+     * The new value is copied as well, so a value that is set in several documents is not shared
+     * between them.</p>
      *
      * @param input    the node to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link ObjectNode} with the field set; never {@code null}
+     * @throws IllegalArgumentException if the new value has a list that contains null
      */
     @NotNull
     @Override
@@ -1221,11 +1308,11 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         if (!input.isObject()) {
             final ObjectNode result = this.nodeFactory.objectNode();
-            result.set(key, newValue);
+            putWithoutNull(result, key, newValue);
             return result;
         }
         final ObjectNode result = input.deepCopy();
-        result.set(key, newValue);
+        putWithoutNull(result, key, newValue);
         return result;
     }
 
@@ -1301,6 +1388,12 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * This method recursively converts all nested structures, handling primitives, lists,
      * and maps appropriately.</p>
      *
+     * <p>If the source has the same format, the result is an independent copy in which every value
+     * except null stays as it is.</p>
+     *
+     * <p>A value that is not null never becomes null: if it has no counterpart, the conversion
+     * fails.</p>
+     *
      * <p><b>Conversion Process</b></p>
      * <p>The conversion attempts to identify the input type in the following order:</p>
      * <ol>
@@ -1314,27 +1407,31 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *       creates an {@link ArrayNode} with recursively converted elements</li>
      *   <li><strong>Map:</strong> If {@link DynamicOps#getMapEntries} succeeds,
      *       creates an {@link ObjectNode} with recursively converted entries</li>
-     *   <li><strong>Fallback:</strong> Returns {@link NullNode#getInstance()} if no type matches</li>
+     *   <li><strong>Null:</strong> The null of the source format becomes {@link NullNode#getInstance()}</li>
+     *   <li><strong>Anything else:</strong> Throws an {@link IllegalArgumentException} that names
+     *       the class of the value</li>
      * </ol>
      *
      * <p><b>Edge Cases</b></p>
      * <ul>
      *   <li>Map entries with {@code null} keys are skipped</li>
-     *   <li>Map entries with {@code null} values are converted to {@link NullNode}</li>
+     *   <li>Map entries with null values are left out, because TOML has no null</li>
+     *   <li>Null in a list is an error</li>
      *   <li>Empty collections are preserved as empty arrays/objects</li>
      * </ul>
      *
      * <p><b>TOML Context</b></p>
      * <p>When converting data intended for TOML serialization, ensure the root element
-     * is an object (table) and arrays contain homogeneous types. Null values will be
-     * omitted during TOML serialization.</p>
+     * is an object (table).</p>
      *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
      * @param <U>       the type parameter of the source format
-     * @return the converted {@link JsonNode}; never {@code null}; returns
-     *         {@link NullNode#getInstance()} if conversion is not possible
+     * @return the converted {@link JsonNode}; never {@code null}; {@link NullNode#getInstance()} if the input
+     *         is the null of its format
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format,
+     *                                  or if a list contains null
      */
     @NotNull
     @Override
@@ -1342,6 +1439,9 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
                                   @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        if (sourceOps instanceof JacksonTomlOps && !Conversions.isNull(sourceOps, input)) {
+            return copyWithoutNull((JsonNode) input); // Same format: keep every other value as it is
+        }
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
         if (boolResult.isSuccess()) {
             return createBoolean(boolResult.result().orElseThrow());
@@ -1361,7 +1461,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         if (listResult.isSuccess()) {
             return createList(
                     listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
+                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
             );
         }
 
@@ -1380,7 +1480,55 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
             );
         }
 
-        return empty();
+        if (Conversions.isNull(sourceOps, input)) {
+            return empty();
+        }
+        throw Conversions.unsupported(sourceOps, input);
+    }
+
+    /**
+     * Copies a value and leaves out every field whose value is null.
+     *
+     * @param value the value to copy; must not be null in the sense of {@link JsonNode#isNull()}
+     * @return a deep copy without null; never {@code null}
+     * @throws IllegalArgumentException if a list contains null
+     */
+    @NotNull
+    private JsonNode copyWithoutNull(@NotNull final JsonNode value) {
+        if (value.isObject()) {
+            final ObjectNode copy = this.nodeFactory.objectNode();
+            value.fields().forEachRemaining(entry -> putWithoutNull(copy, entry.getKey(), entry.getValue()));
+            return copy;
+        }
+        if (value.isArray()) {
+            final ArrayNode copy = this.nodeFactory.arrayNode();
+            for (final JsonNode element : value) {
+                if (element.isNull()) {
+                    throw new IllegalArgumentException(NULL_IN_LIST);
+                }
+                copy.add(copyWithoutNull(element));
+            }
+            return copy;
+        }
+        return value.deepCopy();
+    }
+
+    /**
+     * Sets a field to a copy of the value, or removes the field if the value is null.
+     *
+     * @param target the object to change
+     * @param key    the name of the field
+     * @param value  the value to copy
+     * @throws IllegalArgumentException if a list in the value contains null
+     */
+    private void putWithoutNull(@NotNull final ObjectNode target,
+                                @NotNull final String key,
+                                @NotNull final JsonNode value) {
+        if (value.isNull()) {
+            target.remove(key);
+        } else {
+            target.set(key, copyWithoutNull(value));
+        }
     }
 
     /**

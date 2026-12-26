@@ -71,10 +71,10 @@ import org.jetbrains.annotations.NotNull;
  * <h2>Usage</h2>
  * <p>A bootstrap is consumed by
  * {@code de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory}
- * to assemble an executable {@link DataFixer}:</p>
+ * to assemble an {@code AetherDataFixer}, which wraps a {@link DataFixer}:</p>
  * <pre>{@code
  * DataFixerBootstrap bootstrap = new MyDataFixerBootstrap();
- * DataFixer fixer = new DataFixerRuntimeFactory()
+ * AetherDataFixer fixer = new DataFixerRuntimeFactory()
  *     .create(new DataVersion(200), bootstrap);
  * }</pre>
  *
@@ -126,8 +126,11 @@ public interface DataFixerBootstrap {
      *
      * <p><b>Thread Safety</b></p>
      * <p>This method is typically called once during initialization on a single thread.
-     * Implementations do not need to be thread-safe, but they should not retain references
-     * to the registry after the method returns.</p>
+     * Implementations do not need to be thread-safe.</p>
+     *
+     * <p>An implementation may keep the registry in a field and pass it to the fixes that it creates in
+     * {@link #registerFixes(FixRegistrar)}. A fix that works with schemas needs it. The registry is frozen after
+     * this method returns, so no more schemas can be added to it later.</p>
      *
      * @param schemas the schema registry to populate with version-specific schemas; must not be {@code null}
      * @throws NullPointerException if {@code schemas} is {@code null}

@@ -99,6 +99,8 @@ class SelectFixesTest {
                 .isEqualTo(JsonParser.parseString(DocsFiles.text("howto/select/in-between-after.json")));
         assertThat(ran(fixer, 5, 30)).containsExactly("rename-color-scheme", "group-window");
         assertThat(ran(fixer, 15, 30)).containsExactly("group-window");
+        assertThat(warnings(fixer, SETTINGS, 15, 30)).singleElement().asString()
+                .contains("no fix ran for the part from version 15 to version 20", "'rename-color-scheme' (10 -> 20)");
     }
 
     @Test
@@ -112,13 +114,45 @@ class SelectFixesTest {
 
     @Test
     void aMissingStepDoesNotStopTheOthers() {
-        assertThat(ran(fixer(4, RENAME, LANGUAGE), 1, 4))
-                .containsExactly("rename-color-scheme", "add-language");
+        AetherDataFixer fixer = fixer(4, RENAME, LANGUAGE);
+        assertThat(ran(fixer, 1, 4)).containsExactly("rename-color-scheme", "add-language");
+        assertThat(warnings(fixer, SETTINGS, 1, 4))
+                .containsExactly(DocsFiles.text("howto/select/gap-warning.txt").strip());
+        assertThat(warnings(fixer(4, RENAME, GROUP, LANGUAGE), SETTINGS, 1, 4)).isEmpty();
+    }
+
+    @Test
+    void noWarningWithoutAnyFixAndForAStepOfAnotherType() {
+        AetherDataFixer fixer = new DataFixerRuntimeFactory().create(new DataVersion(4), new DataFixerBootstrap() {
+            @Override
+            public void registerSchemas(SchemaRegistry schemas) {
+            }
+
+            @Override
+            public void registerFixes(FixRegistrar fixes) {
+                fixes.register(SETTINGS, RENAME);
+                fixes.register(SETTINGS, LANGUAGE);
+                fixes.register(new TypeReference("keymap"), GROUP);
+            }
+        });
+        assertThat(warnings(fixer, SETTINGS, 1, 4)).isEmpty();
+        assertThat(warnings(fixer, new TypeReference("Settings"), 1, 4)).isEmpty();
+        assertThat(warnings(fixer, new TypeReference("keymap"), 1, 4)).isEmpty();
+    }
+
+    @Test
+    void equalVersionsPrintNoFix() throws Exception {
+        AetherDataFixer fixer = fixer(4, RENAME, GROUP, LANGUAGE);
+        assertThat(DocsFiles.output(() -> SelectFixes.printFixes(fixer, settings("{}"), 4, 4)))
+                .isEqualTo("from 4 to 4:\n");
     }
 
     @Test
     void aFixThatEndsPastTheTargetDoesNotRun() {
-        assertThat(ran(fixer(3, step(RENAME, 1, 3)), 1, 2)).isEmpty();
+        AetherDataFixer fixer = fixer(3, step(RENAME, 1, 3));
+        assertThat(ran(fixer, 1, 2)).isEmpty();
+        assertThat(warnings(fixer, SETTINGS, 1, 2)).singleElement().asString()
+                .contains("no fix ran for the part from version 1 to version 2");
     }
 
     @Test
@@ -156,6 +190,13 @@ class SelectFixesTest {
         DiagnosticContext context = DiagnosticContext.create();
         fixer.update(settings("{}"), new DataVersion(from), new DataVersion(to), context);
         return context.getReport().fixExecutions().stream().map(FixExecution::fixName).toList();
+    }
+
+    private static List<String> warnings(AetherDataFixer fixer, TypeReference type, int from, int to) {
+        DiagnosticContext context = DiagnosticContext.create();
+        fixer.update(new TaggedDynamic(type, settings("{}").value()),
+                new DataVersion(from), new DataVersion(to), context);
+        return context.getReport().warnings();
     }
 
     private static Dynamic<JsonElement> rename(Dynamic<JsonElement> data) {

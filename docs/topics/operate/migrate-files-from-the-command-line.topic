@@ -19,8 +19,7 @@
         <code-block lang="shell">./aether-cli migrate --bootstrap com.example.editor.SettingsMigrations \
     --type settings --version-field version --to 4 anna.json</code-block>
         <p><code>--bootstrap</code> names your class with the fixes, and <code>--type</code> the name under which you
-            registered them. <code>--version-field</code> is the field that holds the version, and <code>--to</code> the
-            version you want. Write these four options into a text file called <path>settings.args</path>, and the
+            registered them. <code>--version-field</code> is the field that holds the version, and <code>--to</code> the version you want, usually the current one. Write these four options into a text file called <path>settings.args</path>, and the
             command gets short.</p>
         <warning><p>The tool replaces an existing file at <code>-o</code> without a backup. Never redirect the output with
             <code>></code> into the input file: the shell empties the file before the tool reads it.</p></warning>
@@ -41,9 +40,9 @@
             <p>Without <code>-o</code>, two or more files are replaced in place. A single file is printed instead and stays
                 unchanged, also if a pattern matches only one.</p>
             <code-block lang="shell">./aether-cli migrate @settings.args users/*.json</code-block>
-            <p>Before it replaces a file, the tool renames the old one to a name such as
-                <path>anna.json.bak.20261224T193126Z</path>. The end is the time in coordinated universal time (UTC). The
-                option <code>--no-backup</code> turns this off.</p>
+            <p>The tool keeps the old content under a name such as <path>anna.json.bak.20261224T193126Z</path>. The end is the time
+                in coordinated universal time (UTC). The option <code>--no-backup</code> turns this off.</p>
+            <p>A symbolic link stays a link: the tool replaces the file behind it and puts the backup next to that file.</p>
         </chapter>
         <chapter title="Read the summary" id="summary-line">
             <p>For several files, or with <code>-v</code> also for a single one, the last line counts what happened:</p>
@@ -108,7 +107,7 @@ done
         <p>The fixes must be written for the same format, here <code>SnakeYamlOps</code>. Otherwise, the tool reports an
             error and writes nothing. <a href="command-line-options.topic" anchor="formats">All format names</a> are
             listed with the <tooltip term="ops">ops</tooltip> they need.</p>
-        <p>Comments in a file are lost. In XML, attributes come back as elements, so read
+        <p>Comments in a file are lost. In XML, attributes come back as elements, and an element with both an attribute and text is an error. Read
             <a href="migrate-xml.topic">what happens to XML files</a> before you migrate them. The reference lists
             <a href="format-adapters-compared.topic" anchor="saving">the losses of every format</a>.</p>
     </chapter>

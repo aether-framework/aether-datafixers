@@ -22,9 +22,13 @@
 
 package de.splatgames.aether.datafixers.cli.command;
 
+import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.testkit.factory.MockSchemas;
+import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -364,12 +368,14 @@ class ValidateCommandTest {
 
         @Override
         public void registerSchemas(@NotNull final SchemaRegistry schemas) {
-            // Minimal bootstrap for testing
+            schemas.register(MockSchemas.minimal(10));
         }
 
         @Override
         public void registerFixes(@NotNull final FixRegistrar fixes) {
-            // No fixes needed for validate command tests
+            // The command only accepts registered types and versions
+            fixes.register(new TypeReference("test"), QuickFix.renameField(
+                    GsonOps.INSTANCE, "rename", 1, 10, "old", "new"));
         }
     }
 }

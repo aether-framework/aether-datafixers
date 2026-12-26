@@ -52,7 +52,7 @@ import java.util.List;
  *
  * <h2>Default Context</h2>
  * <p>By default, the builder uses {@link SimpleSystemDataFixerContext#INSTANCE}
- * which logs to {@code System.out}. Use {@link #withDefaultContext(DataFixerContext)}
+ * which logs to {@code System.out} and {@code System.err}. Use {@link #withDefaultContext(DataFixerContext)}
  * to provide a custom logging context.</p>
  *
  * <h2>Fix Registration</h2>

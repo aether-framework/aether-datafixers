@@ -73,9 +73,11 @@
             <tr><td>An <code>editor</code> with other fields</td>
                 <td>They stay, and <code>font</code> is added.</td></tr>
             <tr><td><code>"editor": "vim"</code></td>
-                <td>The text is not replaced by an object.</td></tr>
+                <td>Nothing changes, and a warning says why.</td></tr>
+            <tr><td><code>"editor": null</code></td>
+                <td>The <code>null</code> becomes an object with the new field.</td></tr>
             <tr><td>A value at <code>editor.font.size</code></td>
-                <td>The value of <code>fontSize</code> overwrites it.</td></tr>
+                <td>The value of <code>fontSize</code> overwrites it, with a warning.</td></tr>
         </table>
     </chapter>
     <chapter title="Keep a value at the new path" id="keep-existing">

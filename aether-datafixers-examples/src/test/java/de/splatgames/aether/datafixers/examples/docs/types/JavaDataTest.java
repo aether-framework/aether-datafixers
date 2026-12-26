@@ -172,6 +172,9 @@ class JavaDataTest {
                 SnakeYamlOps.INSTANCE, Map.of("day", LocalDate.of(2024, 1, 2))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Unsupported: class java.time.LocalDate");
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(
+                JavaOps.INSTANCE, Map.of("day", LocalDate.of(2024, 1, 2))))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -57,9 +57,9 @@ import java.util.stream.Stream;
  * // Create a Dynamic from a JSON element
  * Dynamic<JsonElement> dynamic = new Dynamic<>(GsonOps.INSTANCE, jsonElement);
  *
- * // Read values
- * String name = dynamic.get("name").asString().result().orElse("unknown");
- * int age = dynamic.get("age").asInt().result().orElse(0);
+ * // Read values. getOrEmpty makes the default apply to a missing field as well: get returns null for it
+ * String name = dynamic.getOrEmpty("name").asString().result().orElse("unknown");
+ * int age = dynamic.getOrEmpty("age").asInt().result().orElse(0);
  *
  * // Modify values (returns new Dynamic instances)
  * Dynamic<JsonElement> updated = dynamic
@@ -67,7 +67,7 @@ import java.util.stream.Stream;
  *     .set("age", dynamic.createInt(30));
  *
  * // Convert to a different format
- * Dynamic<JsonNode> jackson = dynamic.convert(JacksonOps.INSTANCE);
+ * Dynamic<JsonNode> jackson = dynamic.convert(JacksonJsonOps.INSTANCE);
  * }</pre>
  *
  * <h2>Immutability</h2>
@@ -115,7 +115,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      * if (dynamic.isMap()) {
-     *     String name = dynamic.get("name").asString().result().orElse("unknown");
+     *     String name = dynamic.getOrEmpty("name").asString().result().orElse("unknown");
      * }
      * }</pre>
      *
@@ -231,11 +231,11 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * // Safe extraction with default
-     * String name = dynamic.get("name").asString().result().orElse("unknown");
+     * // Safe extraction with default, also if the field is missing
+     * String name = dynamic.getOrEmpty("name").asString().result().orElse("unknown");
      *
      * // Throwing extraction
-     * String required = dynamic.get("id").asString().getOrThrow();
+     * String required = dynamic.getOrEmpty("id").asString().getOrThrow(IllegalStateException::new);
      * }</pre>
      *
      * @return a {@link DataResult} containing the string value on success, or an error describing why the value could
@@ -291,8 +291,8 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * int count = dynamic.get("count").asInt().result().orElse(0);
-     * int level = dynamic.get("level").asInt().getOrThrow();
+     * int count = dynamic.getOrEmpty("count").asInt().result().orElse(0);
+     * int level = dynamic.getOrEmpty("level").asInt().getOrThrow(IllegalStateException::new);
      * }</pre>
      *
      * @return a {@link DataResult} containing the integer value on success, or an error describing why the value could
@@ -302,7 +302,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Integer> asInt() {
-        return this.ops.getNumberValue(this.value).map(Number::intValue);
+        return converted(Number::intValue);
     }
 
     /**
@@ -315,8 +315,8 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * long timestamp = dynamic.get("timestamp").asLong().result().orElse(0L);
-     * long userId = dynamic.get("userId").asLong().getOrThrow();
+     * long timestamp = dynamic.getOrEmpty("timestamp").asLong().result().orElse(0L);
+     * long userId = dynamic.getOrEmpty("userId").asLong().getOrThrow(IllegalStateException::new);
      * }</pre>
      *
      * @return a {@link DataResult} containing the long value on success, or an error describing why the value could not
@@ -325,7 +325,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Long> asLong() {
-        return this.ops.getNumberValue(this.value).map(Number::longValue);
+        return converted(Number::longValue);
     }
 
     /**
@@ -338,7 +338,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * float alpha = dynamic.get("alpha").asFloat().result().orElse(1.0f);
+     * float alpha = dynamic.getOrEmpty("alpha").asFloat().result().orElse(1.0f);
      * }</pre>
      *
      * @return a {@link DataResult} containing the float value on success, or an error describing why the value could
@@ -347,7 +347,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Float> asFloat() {
-        return this.ops.getNumberValue(this.value).map(Number::floatValue);
+        return converted(Number::floatValue);
     }
 
     /**
@@ -361,9 +361,9 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * double x = dynamic.get("x").asDouble().result().orElse(0.0);
-     * double y = dynamic.get("y").asDouble().result().orElse(0.0);
-     * double z = dynamic.get("z").asDouble().result().orElse(0.0);
+     * double x = dynamic.getOrEmpty("x").asDouble().result().orElse(0.0);
+     * double y = dynamic.getOrEmpty("y").asDouble().result().orElse(0.0);
+     * double z = dynamic.getOrEmpty("z").asDouble().result().orElse(0.0);
      * }</pre>
      *
      * @return a {@link DataResult} containing the double value on success, or an error describing why the value could
@@ -372,7 +372,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Double> asDouble() {
-        return this.ops.getNumberValue(this.value).map(Number::doubleValue);
+        return converted(Number::doubleValue);
     }
 
     /**
@@ -386,7 +386,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * byte flags = dynamic.get("flags").asByte().result().orElse((byte) 0);
+     * byte flags = dynamic.getOrEmpty("flags").asByte().result().orElse((byte) 0);
      * }</pre>
      *
      * @return a {@link DataResult} containing the byte value on success, or an error describing why the value could not
@@ -396,7 +396,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Byte> asByte() {
-        return this.ops.getNumberValue(this.value).map(Number::byteValue);
+        return converted(Number::byteValue);
     }
 
     /**
@@ -409,7 +409,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * short port = dynamic.get("port").asShort().result().orElse((short) 8080);
+     * short port = dynamic.getOrEmpty("port").asShort().result().orElse((short) 8080);
      * }</pre>
      *
      * @return a {@link DataResult} containing the short value on success, or an error describing why the value could
@@ -419,7 +419,26 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Short> asShort() {
-        return this.ops.getNumberValue(this.value).map(Number::shortValue);
+        return converted(Number::shortValue);
+    }
+
+    /**
+     * Reads this value as a number and converts it.
+     *
+     * @param conversion the conversion to a number class of Java
+     * @param <N>        the number class
+     * @return the converted number, or an error if the value is no number or cannot be converted. The numbers that Gson
+     * parses throw an exception for an exponent such as in {@code 1e20000}
+     */
+    @NotNull
+    private <N extends Number> DataResult<N> converted(@NotNull final Function<Number, N> conversion) {
+        return this.ops.getNumberValue(this.value).flatMap(number -> {
+            try {
+                return DataResult.success(conversion.apply(number));
+            } catch (final NumberFormatException e) {
+                return DataResult.error("Number cannot be converted: " + number);
+            }
+        });
     }
 
     /**
@@ -433,8 +452,8 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * <pre>{@code
      * Dynamic<JsonElement> dynamic = ...;
      *
-     * boolean enabled = dynamic.get("enabled").asBoolean().result().orElse(false);
-     * boolean visible = dynamic.get("visible").asBoolean().getOrThrow();
+     * boolean enabled = dynamic.getOrEmpty("enabled").asBoolean().result().orElse(false);
+     * boolean visible = dynamic.getOrEmpty("visible").asBoolean().getOrThrow(IllegalStateException::new);
      * }</pre>
      *
      * @return a {@link DataResult} containing the boolean value on success, or an error describing why the value could
@@ -458,15 +477,15 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * Dynamic<JsonElement> dynamic = ...;
      *
      * // Process all elements
-     * dynamic.get("items").asListStream().result().ifPresent(stream ->
+     * dynamic.getOrEmpty("items").asListStream().result().ifPresent(stream ->
      *     stream.forEach(item -> {
-     *         String name = item.get("name").asString().result().orElse("unknown");
+     *         String name = item.getOrEmpty("name").asString().result().orElse("unknown");
      *         System.out.println("Item: " + name);
      *     })
      * );
      *
      * // Collect to list
-     * List<String> names = dynamic.get("tags").asListStream()
+     * List<String> names = dynamic.getOrEmpty("tags").asListStream()
      *     .result()
      *     .map(stream -> stream
      *         .flatMap(d -> d.asString().result().stream())
@@ -568,8 +587,8 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      *     String value = name.asString().result().orElse("unknown");
      * }
      *
-     * // Chained access for nested fields
-     * String city = dynamic.get("address").get("city").asString().result().orElse("unknown");
+     * // Chained access for nested fields that can be missing
+     * String city = dynamic.getOrEmpty("address").getOrEmpty("city").asString().result().orElse("unknown");
      * }</pre>
      *
      * @param key the field name to retrieve; must not be {@code null}
@@ -813,9 +832,8 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
     /**
      * Creates an empty Dynamic using the default empty representation for this ops.
      *
-     * <p>The exact representation of "empty" depends on the {@link DynamicOps} implementation.
-     * Typically, this returns an empty map/object, but some implementations may use a different default. Use
-     * {@link #emptyMap()} or {@link #emptyList()} for specific types.</p>
+     * <p>This is the null of the format, see {@link DynamicOps#empty()}, and not an empty map. Use
+     * {@link #emptyMap()} or {@link #emptyList()} for an empty container.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -1088,13 +1106,14 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      *
      * <p>This method enables converting data between different serialization formats
      * (e.g., from Gson JSON to Jackson JSON, or from JSON to YAML). The conversion preserves the logical structure
-     * while transforming the underlying representation.</p>
+     * while transforming the underlying representation. {@link DynamicOps#convertTo(DynamicOps, Object)} describes what
+     * happens to values that the target format does not have.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
      * // Convert from Gson to Jackson
      * Dynamic<JsonElement> gsonDynamic = new Dynamic<>(GsonOps.INSTANCE, jsonElement);
-     * Dynamic<JsonNode> jacksonDynamic = gsonDynamic.convert(JacksonOps.INSTANCE);
+     * Dynamic<JsonNode> jacksonDynamic = gsonDynamic.convert(JacksonJsonOps.INSTANCE);
      *
      * // Convert from JSON to YAML
      * Dynamic<JsonElement> jsonDynamic = ...;
@@ -1105,6 +1124,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * @param targetOps the DynamicOps for the target format; must not be {@code null}
      * @return a new Dynamic in the target format representation; never {@code null}
      * @throws NullPointerException if {@code targetOps} is {@code null}
+     * @throws IllegalArgumentException if a value has no counterpart in the target format
      */
     @NotNull
     public <U> Dynamic<U> convert(@NotNull final DynamicOps<U> targetOps) {

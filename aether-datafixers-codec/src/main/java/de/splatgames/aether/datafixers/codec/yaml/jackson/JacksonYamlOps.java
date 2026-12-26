@@ -25,7 +25,9 @@ package de.splatgames.aether.datafixers.codec.yaml.jackson;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.base.Preconditions;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.BigIntegerNode;
 import com.fasterxml.jackson.databind.node.BooleanNode;
+import com.fasterxml.jackson.databind.node.DecimalNode;
 import com.fasterxml.jackson.databind.node.DoubleNode;
 import com.fasterxml.jackson.databind.node.FloatNode;
 import com.fasterxml.jackson.databind.node.IntNode;
@@ -37,12 +39,16 @@ import com.fasterxml.jackson.databind.node.ShortNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Spliterator;
@@ -74,8 +80,10 @@ import java.util.stream.StreamSupport;
  * <ul>
  *   <li>The {@link YAMLMapper} handles YAML-specific serialization features such as
  *       document markers ({@code ---}), block vs. flow styles, and multi-line strings</li>
- *   <li>YAML's native support for comments, anchors, and aliases is handled at the
- *       mapper level during parsing/serialization</li>
+ *   <li>Comments are lost when a file is read</li>
+ *   <li>Anchors and aliases are not resolved: in a tree, the alias {@code *x} is the text {@code x},
+ *       and a merge key is a field with the name {@code <<}. Read files that use them with
+ *       SnakeYAML</li>
  *   <li>YAML's type inference (e.g., {@code yes/no} as booleans) is controlled by
  *       the mapper configuration</li>
  *   <li>Multi-document YAML files require special handling outside this class</li>
@@ -89,7 +97,7 @@ import java.util.stream.StreamSupport;
  * DataResult<JsonNode> encoded = playerCodec.encodeStart(JacksonYamlOps.INSTANCE, player);
  *
  * // Decode YAML to a typed value
- * DataResult<Player> decoded = playerCodec.decode(JacksonYamlOps.INSTANCE, yamlNode);
+ * DataResult<Player> decoded = playerCodec.parse(JacksonYamlOps.INSTANCE, yamlNode);
  *
  * // Serialize to YAML string
  * String yamlString = JacksonYamlOps.INSTANCE.mapper().writeValueAsString(encoded.result().get());
@@ -116,20 +124,20 @@ import java.util.stream.StreamSupport;
  * // Wrap existing YAML data for manipulation
  * Dynamic<JsonNode> dynamic = new Dynamic<>(JacksonYamlOps.INSTANCE, existingYaml);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<JsonNode> updated = dynamic.set("version", JacksonYamlOps.INSTANCE.createInt(2));
+ * Dynamic<JsonNode> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Format Conversion</h3>
  * <pre>{@code
  * // Convert from Gson JSON to Jackson YAML
- * JsonNode yamlNode = JacksonYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, gsonElement);
+ * JsonNode fromGson = JacksonYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, gsonElement);
  *
  * // Convert from Jackson JSON to Jackson YAML (different mappers)
- * JsonNode yamlNode = JacksonYamlOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, jsonNode);
+ * JsonNode fromJackson = JacksonYamlOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, jsonNode);
  *
  * // Convert from SnakeYAML to Jackson YAML
  * JsonNode jacksonYaml = JacksonYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, snakeYamlData);
@@ -165,6 +173,10 @@ import java.util.stream.StreamSupport;
  * <p>This ensures that original data structures are never modified, enabling safe concurrent
  * access and functional programming patterns. Deep copies are created using Jackson's
  * {@link JsonNode#deepCopy()} method, which recursively copies all nested structures.</p>
+ *
+ * <p>{@code set}, {@code mergeToMap} and {@code mergeToList} also copy the value they insert.
+ * {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the
+ * given objects.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -208,7 +220,7 @@ import java.util.stream.StreamSupport;
  * {@code JacksonJsonOps}, but differs in serialization behavior:</p>
  * <ul>
  *   <li>Uses {@link YAMLMapper} instead of {@code ObjectMapper} for YAML-specific output</li>
- *   <li>Supports YAML features like block scalars, anchors, and flow styles at the mapper level</li>
+ *   <li>Supports YAML features like block scalars and flow styles at the mapper level</li>
  *   <li>Data can be freely converted between the two formats since both use {@link JsonNode}</li>
  * </ul>
  *
@@ -223,14 +235,17 @@ import java.util.stream.StreamSupport;
 public final class JacksonYamlOps implements DynamicOps<JsonNode> {
 
     /**
-     * The singleton instance of {@code JacksonYamlOps} with a default {@link YAMLMapper}.
+     * The singleton instance of {@code JacksonYamlOps} with a {@link YAMLMapper} in default settings.
      *
-     * <p>This instance uses a standard {@link YAMLMapper} with default settings, which includes:</p>
+     * <p>This instance uses a {@link YAMLMapper} with default settings, which includes:</p>
      * <ul>
      *   <li>Document start markers ({@code ---}) enabled by default</li>
      *   <li>Default indentation (2 spaces)</li>
      *   <li>Standard YAML 1.1 compatibility mode</li>
      * </ul>
+     * <p>One thing differs from {@code new YAMLMapper()}: infinite numbers and NaN are read and written in
+     * the spelling of YAML, {@code .inf}, {@code -.inf} and {@code .nan}. Jackson fails to read them, and
+     * writes names that YAML reads as text.</p>
      *
      * <p>This instance should be used for most YAML operations throughout the application.
      * It is immutable after construction and thread-safe, making it suitable for use in any
@@ -254,7 +269,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * <p>For custom YAML configurations (e.g., disabling document markers, custom indentation),
      * create a new instance using {@link #JacksonYamlOps(YAMLMapper)}.</p>
      */
-    public static final JacksonYamlOps INSTANCE = new JacksonYamlOps(new YAMLMapper());
+    public static final JacksonYamlOps INSTANCE = new JacksonYamlOps(new YAMLMapper(new NonFiniteYamlFactory()));
 
     /**
      * The YAML mapper used for node creation and YAML-specific configuration.
@@ -456,6 +471,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *   <li>Folded block scalar: {@code >} followed by indented text</li>
      * </ul>
      *
+     * <p>A binary value counts as a string, because it can be read as Base64 text.</p>
+     *
      * @param value the node to check; must not be {@code null}
      * @return {@code true} if the value is a {@link TextNode}, {@code false} otherwise
      *         (including for numeric, boolean, and other node types)
@@ -463,7 +480,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     @Override
     public boolean isString(@NotNull final JsonNode value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value.isTextual();
+        return value.isTextual() || value.isBinary();
     }
 
     /**
@@ -688,7 +705,11 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *   <li>{@link Double} creates a {@link DoubleNode}</li>
      *   <li>{@link Short} creates a {@link ShortNode}</li>
      *   <li>{@link Byte} creates a {@link ShortNode}</li>
-     *   <li>Other {@link Number} types default to {@link DoubleNode}</li>
+     *   <li>{@link BigDecimal} creates a {@link DecimalNode}, {@link BigInteger} creates a
+     *       {@link BigIntegerNode}, both with all digits</li>
+     *   <li>Any other class is read from its text: without a decimal point and exponent it is an
+     *       {@link IntNode}, {@link LongNode} or {@link BigIntegerNode}, whichever fits first,
+     *       otherwise a {@link DoubleNode} or, if that would lose digits, a {@link DecimalNode}</li>
      * </ul>
      *
      * <p>This method preserves the numeric precision appropriate for the input type.</p>
@@ -701,25 +722,26 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     @Override
     public JsonNode createNumeric(@NotNull final Number value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        if (value instanceof Integer) {
-            return IntNode.valueOf(value.intValue());
+        final Number number = Conversions.standardNumber(value);
+        if (number instanceof Integer) {
+            return IntNode.valueOf(number.intValue());
         }
-        if (value instanceof Long) {
-            return LongNode.valueOf(value.longValue());
+        if (number instanceof Long) {
+            return LongNode.valueOf(number.longValue());
         }
-        if (value instanceof Float) {
-            return FloatNode.valueOf(value.floatValue());
+        if (number instanceof Float) {
+            return FloatNode.valueOf(number.floatValue());
         }
-        if (value instanceof Double) {
-            return DoubleNode.valueOf(value.doubleValue());
+        if (number instanceof Short || number instanceof Byte) {
+            return ShortNode.valueOf(number.shortValue());
         }
-        if (value instanceof Short) {
-            return ShortNode.valueOf(value.shortValue());
+        if (number instanceof BigDecimal decimal) {
+            return DecimalNode.valueOf(decimal);
         }
-        if (value instanceof Byte) {
-            return ShortNode.valueOf(value.byteValue());
+        if (number instanceof BigInteger integer) {
+            return BigIntegerNode.valueOf(integer);
         }
-        return DoubleNode.valueOf(value.doubleValue());
+        return DoubleNode.valueOf(number.doubleValue());
     }
 
     /**
@@ -738,6 +760,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *   <li>Input is not a text node (e.g., number, boolean, array, object, null)</li>
      * </ul>
      *
+     * <p>A {@link com.fasterxml.jackson.databind.node.BinaryNode} is read as Base64 text.</p>
+     *
      * @param input the YAML node to extract the string from; must not be {@code null}
      * @return a {@link DataResult} containing the string value on success, or an error
      *         message describing why extraction failed; never {@code null}
@@ -746,8 +770,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     @Override
     public DataResult<String> getStringValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!input.isTextual()) {
-            return DataResult.error("Not a string: " + input);
+        if (!input.isTextual() && !input.isBinary()) {
+            return DataResult.error("Not a string: " + ValueText.of(input));
         }
         return DataResult.success(input.asText());
     }
@@ -781,7 +805,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     public DataResult<Number> getNumberValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isNumber()) {
-            return DataResult.error("Not a number: " + input);
+            return DataResult.error("Not a number: " + ValueText.of(input));
         }
         return DataResult.success(input.numberValue());
     }
@@ -811,7 +835,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     public DataResult<Boolean> getBooleanValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isBoolean()) {
-            return DataResult.error("Not a boolean: " + input);
+            return DataResult.error("Not a boolean: " + ValueText.of(input));
         }
         return DataResult.success(input.asBoolean());
     }
@@ -841,6 +865,9 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *
      * <p><strong>Note:</strong> Elements in the stream should be valid {@link JsonNode}
      * instances. {@code null} elements may cause issues during serialization.</p>
+     *
+     * <p>The result holds the given elements themselves, not copies. This is the way to build a
+     * large list without copying it.</p>
      *
      * @param values a stream of nodes to include in the array; must not be {@code null};
      *               may be empty
@@ -885,7 +912,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     public DataResult<Stream<JsonNode>> getList(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isArray()) {
-            return DataResult.error("Not an array: " + input);
+            return DataResult.error("Not an array: " + ValueText.of(input));
         }
         return DataResult.success(
                 StreamSupport.stream(
@@ -913,7 +940,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link ArrayNode#deepCopy()} before the new element is appended.</p>
+     * is created via {@link ArrayNode#deepCopy()} before the new element is appended. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty array)
@@ -928,10 +956,10 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!list.isArray() && !list.isNull()) {
-            return DataResult.error("Not an array: " + list);
+            return DataResult.error("Not an array: " + ValueText.of(list));
         }
         final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : ((ArrayNode) list).deepCopy();
-        result.add(value);
+        result.add(value.<JsonNode>deepCopy());
         return DataResult.success(result);
     }
 
@@ -969,7 +997,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * <p><b>Value Handling</b></p>
      * <ul>
      *   <li>{@code null} values are converted to {@link NullNode}</li>
-     *   <li>All other values are added as-is</li>
+     *   <li>All other values are added as-is: the result holds the given objects, not copies</li>
      * </ul>
      *
      * @param entries a stream of key-value pairs; must not be {@code null}; may be empty
@@ -1025,7 +1053,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     public DataResult<Stream<Pair<JsonNode, JsonNode>>> getMapEntries(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isObject()) {
-            return DataResult.error("Not an object: " + input);
+            return DataResult.error("Not an object: " + ValueText.of(input));
         }
         final Iterator<Map.Entry<String, JsonNode>> fields = input.fields();
         return DataResult.success(
@@ -1056,7 +1084,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link ObjectNode#deepCopy()} before the entry is added.</p>
+     * is created via {@link ObjectNode#deepCopy()} before the entry is added. The value is
+     * copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty object)
@@ -1074,13 +1103,13 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!map.isObject() && !map.isNull()) {
-            return DataResult.error("Not an object: " + map);
+            return DataResult.error("Not an object: " + ValueText.of(map));
         }
         if (!key.isTextual()) {
-            return DataResult.error("Key is not a string: " + key);
+            return DataResult.error("Key is not a string: " + ValueText.of(key));
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
-        result.set(key.asText(), value);
+        result.set(key.asText(), value.<JsonNode>deepCopy());
         return DataResult.success(result);
     }
 
@@ -1111,7 +1140,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link ObjectNode#deepCopy()} before merging.</p>
+     * of the first map is created via {@link ObjectNode#deepCopy()} before merging. The values of
+     * the second one are copied as well, so the result shares no list or object with the arguments.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link NullNode}
      * @param other the object to merge into the base; must not be {@code null}; may be
@@ -1126,17 +1156,17 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
         if (!map.isObject() && !map.isNull()) {
-            return DataResult.error("First argument is not an object: " + map);
+            return DataResult.error("First argument is not an object: " + ValueText.of(map));
         }
         if (!other.isObject() && !other.isNull()) {
-            return DataResult.error("Second argument is not an object: " + other);
+            return DataResult.error("Second argument is not an object: " + ValueText.of(other));
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
         if (!other.isNull()) {
             final Iterator<Map.Entry<String, JsonNode>> fields = other.fields();
             while (fields.hasNext()) {
                 final Map.Entry<String, JsonNode> entry = fields.next();
-                result.set(entry.getKey(), entry.getValue());
+                result.set(entry.getKey(), entry.getValue().<JsonNode>deepCopy());
             }
         }
         return DataResult.success(result);
@@ -1190,7 +1220,9 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.</p>
+     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.
+     * The new value is copied as well, so a value that is set in several documents is not shared
+     * between them.</p>
      *
      * @param input    the YAML node to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
@@ -1207,11 +1239,11 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         if (!input.isObject()) {
             final ObjectNode result = this.nodeFactory.objectNode();
-            result.set(key, newValue);
+            result.set(key, newValue.<JsonNode>deepCopy());
             return result;
         }
         final ObjectNode result = input.deepCopy();
-        result.set(key, newValue);
+        result.set(key, newValue.<JsonNode>deepCopy());
         return result;
     }
 
@@ -1287,6 +1319,12 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * for YAML representation. This method recursively converts all nested structures,
      * handling primitives, lists, and maps appropriately.</p>
      *
+     * <p>If the source has the same format, the result is an independent copy in which every value
+     * stays as it is.</p>
+     *
+     * <p>A value that is not null never becomes null: if it has no counterpart, the conversion
+     * fails.</p>
+     *
      * <p><b>Conversion Process</b></p>
      * <p>The conversion attempts to identify the input type in the following order:</p>
      * <ol>
@@ -1300,7 +1338,9 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *       creates an {@link ArrayNode} with recursively converted elements</li>
      *   <li><strong>Map:</strong> If {@link DynamicOps#getMapEntries} succeeds,
      *       creates an {@link ObjectNode} with recursively converted entries</li>
-     *   <li><strong>Fallback:</strong> Returns {@link NullNode} if no type matches</li>
+     *   <li><strong>Null:</strong> The null of the source format becomes {@link NullNode}</li>
+     *   <li><strong>Anything else:</strong> Throws an {@link IllegalArgumentException} that names
+     *       the class of the value</li>
      * </ol>
      *
      * <p><b>Edge Cases</b></p>
@@ -1316,8 +1356,9 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
      * @param <U>       the type parameter of the source format
-     * @return the converted {@link JsonNode}; never {@code null}; returns
-     *         {@link NullNode} if conversion is not possible
+     * @return the converted {@link JsonNode}; never {@code null}; {@link NullNode#getInstance()} if the input
+     *         is the null of its format
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format
      */
     @NotNull
     @Override
@@ -1325,6 +1366,9 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
                                   @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        if (sourceOps instanceof JacksonYamlOps && !Conversions.isNull(sourceOps, input)) {
+            return ((JsonNode) input).<JsonNode>deepCopy(); // Same format: keep every value as it is
+        }
         // Check primitives via the source ops
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
         if (boolResult.isSuccess()) {
@@ -1346,7 +1390,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         if (listResult.isSuccess()) {
             return createList(
                     listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
+                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
             );
         }
 
@@ -1366,7 +1410,10 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
             );
         }
 
-        return empty();
+        if (Conversions.isNull(sourceOps, input)) {
+            return empty();
+        }
+        throw Conversions.unsupported(sourceOps, input);
     }
 
     /**

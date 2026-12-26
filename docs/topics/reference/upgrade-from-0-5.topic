@@ -29,6 +29,8 @@
             <tr><td><code>removeFieldAt</code>, <code>moveField</code> on a list entry</td><td>Left the entry in the list</td>
                 <td>Take it out</td></tr>
             <tr><td>Field name of digits in a path</td><td>Was not found</td><td>Is found</td></tr>
+            <tr><td>Rename, move, copy, group, or flatten onto an existing field</td><td>Replaced its value silently</td>
+                <td>Replace it and report a warning</td></tr>
             <tr><td><code>groupFields</code> without any of the fields</td><td>Wrote an empty object</td>
                 <td>Changes nothing</td></tr>
             <tr><td><code>ifFieldEquals</code> with <code>5</code></td><td>Accepted 5.7</td><td>Accepts 5 and 5.0</td></tr>
@@ -77,6 +79,9 @@
             <tr><td>Fixes that do not cover the whole way</td><td>No message</td><td>A warning</td></tr>
             <tr><td>Program without a logger</td><td>No message</td><td>A harmless SLF4J notice</td></tr>
             <tr><td>Schema checks</td><td>Missed changed fields in declared schemas</td><td>Find them</td></tr>
+            <tr><td><code>FixCoverage.isFullyCovered()</code>, a type without declared fields</td><td><code>true</code></td>
+                <td><code>false</code>, unless a fix covers the type</td></tr>
+            <tr><td>Snapshots in a diagnostic report</td><td>In one line</td><td>Over several lines</td></tr>
         </table>
         <p>A schema check can therefore fail after the upgrade although your schemas are the same.</p>
     </chapter>
@@ -102,6 +107,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
         </compare>
         <p>If you gave <code>JacksonOps</code> a mapper for YAML, TOML, or XML, use <code>JacksonYamlOps</code>,
             <code>JacksonTomlOps</code>, or <code>JacksonXmlOps</code>.</p>
+        <p>The BOM no longer sets versions of other libraries. If your build took the version of Gson or Jackson from it, name
+            the version yourself.</p>
     </chapter>
     <chapter title="Fixes.fixTypeEverywhere now changes data" id="fix-type-everywhere">
         <p>The compiler reports that <code>fixTypeEverywhere</code> cannot be applied to the given types. The method takes
@@ -150,8 +157,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
             <code>default-current-version</code>, and <code>domains.NAME.current-version</code>. The groups
             <code>actuator</code> and <code>metrics</code>, <code>default-format</code>, and the entries <code>primary</code>
             and <code>description</code> of a domain are gone. They had no effect in 0.5.</p>
-        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code>
-            no longer exists.</p>
+        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code> and the beans
+            <code>defaultGsonOps</code>, <code>defaultJacksonOps</code>, and so on no longer exist.</p>
         <p>Dashboards and alerts can show other values:</p>
         <table>
             <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>
@@ -180,6 +187,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
             <tr><td>Exit code 2</td><td>Files to migrate, or a wrong command line</td>
                 <td>Only files to migrate</td></tr>
             <tr><td>Unknown type, or a <code>--format</code> that does not fit the fixes</td><td>Exit code 0</td>
+                <td>Exit code 1, nothing written</td></tr>
+            <tr><td><code>--to</code> with a version in the middle of a fix</td><td>Exit code 0</td>
                 <td>Exit code 1, nothing written</td></tr>
             <tr><td>Single file that already has the target version</td><td>No output</td><td>Its unchanged content</td></tr>
             <tr><td>Summary of several files</td><td><code>2 migrated, 0 errors</code></td>
