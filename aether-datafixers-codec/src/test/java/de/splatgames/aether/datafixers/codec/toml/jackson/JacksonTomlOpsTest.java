@@ -40,6 +40,7 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -905,7 +906,7 @@ class JacksonTomlOpsTest {
                 "ratio = 2.0\nn = 2", "version = 1.10", "a = 1e3", "a = 1.0e1", "a = [5e0, -10.0e-1]", "big = 123456789012345678901234567890",
                 "[[recent]]\nname = 'x'\n[window]\nwidth = 800"})
         @DisplayName("can be read again and gives the same data")
-        void canBeReadAgain(final String toml) throws Exception {
+        void canBeReadAgain(@NotNull final String toml) throws Exception {
             final JsonNode data = this.mapper.readTree(toml);
 
             assertThat(this.mapper.readTree(this.mapper.writeValueAsString(data))).isEqualTo(data);
@@ -965,7 +966,7 @@ class JacksonTomlOpsTest {
                 "9223372036854775808", "-9223372036854775809", "9999999999999999999", "-12345678901234567890",
                 "-123456789012345678901", "123456789012345678901"})
         @DisplayName("are read with all digits and the sign, and written the same way")
-        void keepTheirValue(final String number) throws Exception {
+        void keepTheirValue(@NotNull final String number) throws Exception {
             final BigInteger value = new BigInteger(number);
             final Number expected = value.bitLength() < Long.SIZE ? (Number) value.longValueExact() : value;
 
@@ -980,7 +981,7 @@ class JacksonTomlOpsTest {
 
         @Test
         @DisplayName("are read from every source and into Java objects")
-        void areReadFromEverySource(@TempDir final Path directory) throws Exception {
+        void areReadFromEverySource(@TempDir @NotNull final Path directory) throws Exception {
             final String toml = "name = 'ä€😀'\nid = -1234567890123456789\nother = 1234567890123456789";
             final byte[] bytes = toml.getBytes(StandardCharsets.UTF_8);
             final Path file = Files.write(directory.resolve("data.toml"), bytes);
@@ -1056,9 +1057,22 @@ class JacksonTomlOpsTest {
                 "a = - 1234567890123456789",
                 "a = 1234567890123456789x",
                 "a = \"\"\"= -1234567890123456789",
-                "a = '= -1234567890123456789"})
+                "a = '= -1234567890123456789",
+                "a = -1234567890123456789.0000000000000000000000000000000000000000",
+                "a = -1234567890123456789.00000000000000000000000000000000000000000",
+                "a = -1234567890123456789.000000000000000000000000000000000000000",
+                "a = -1234567890123456789.0000000000000000000000000000000000000000e0",
+                "a = -12345678901234567890000000000000000000000000000000000000000e-40",
+                "a = -1_234_567_890_123_456_789.0000_0000_0000_0000_0000_0000_0000_0000_0000_0000",
+                "a = [-9223372036854775808.0000000000000000000000000000000000000000, 1.5]",
+                "a = {b = -123456789012345678901234567890.00000000000000000000000000000000000000000000}",
+                "a = -01234567890123456789.0000000000000000000000000000000000000000",
+                "a = -1234567890123456789.0000000000000000000000000000000000000000_",
+                "a = -1234567890123456789.0000000000000000000000000000000000000000e",
+                "'-1234567890123456789.0000000000000000000000000000000000000000' = 1",
+                "a = '-1234567890123456789.0000000000000000000000000000000000000000'"})
         @DisplayName("are only changed where the value is an integer")
-        void otherTextIsUntouched(final String toml) {
+        void otherTextIsUntouched(@NotNull final String toml) {
             assertThat(outcome(this.mapper, toml)).isEqualTo(outcome(TomlMapper.builder()
                     .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES).build(), toml));
         }
@@ -1073,7 +1087,7 @@ class JacksonTomlOpsTest {
                 "-1234567890123456789# comment",
                 "\t-1234567890123456789\r\nb = -1234567890123456789\r\n[c]\r\nd = [1]\r\ne=-1234567890123456789"})
         @DisplayName("are read at every place of a value")
-        void areReadAtEveryPlace(final String value) throws Exception {
+        void areReadAtEveryPlace(@NotNull final String value) throws Exception {
             final JsonNode expected = this.mapper.readTree("a = " + value.replace("1234567890123456789", "42"));
 
             assertThat(this.mapper.readTree("a = " + value).toString().replace("1234567890123456789", "42"))
@@ -1083,7 +1097,8 @@ class JacksonTomlOpsTest {
         /**
          * Returns the data, or only that reading failed: the text of an error can show another column.
          */
-        private static String outcome(final TomlMapper mapper, final String toml) {
+        @NotNull
+        private static String outcome(@NotNull final TomlMapper mapper, @NotNull final String toml) {
             try {
                 return mapper.readTree(toml).toString();
             } catch (final JsonProcessingException e) {
@@ -1092,6 +1107,127 @@ class JacksonTomlOpsTest {
         }
 
         record Ids(@JsonProperty("name") String name, @JsonProperty("id") long id, @JsonProperty("other") Long other) {
+        }
+    }
+
+    @Nested
+    @DisplayName("Decimals in the spelling of a long integer")
+    class DecimalsLikeLongIntegers {
+
+        /** A decimal with 19 digits before the point and 40 zeros after it. */
+        private static final String FORTY = "-1234567890123456789.0000000000000000000000000000000000000000";
+
+        private final TomlMapper mapper = JacksonTomlOps.INSTANCE.mapper();
+
+        @ParameterizedTest
+        @ValueSource(strings = {FORTY, FORTY + "0", FORTY + "00000000000000000000000000000000000000000",
+                "-9223372036854775808.0000000000000000000000000000000000000000",
+                "-9223372036854775809.0000000000000000000000000000000000000000",
+                "-123456789012345678901234567890.0000000000000000000000000000000000000000",
+                "-1000000000000000000.0000000000000000000000000000000000000000",
+                "-1234567890123456789.0000000000000000000000000000000000000001"})
+        @DisplayName("are read as the decimal that is written, with every zero, and written the same way")
+        void stayDecimals(@NotNull final String decimal) throws Exception {
+            final JsonNode data = this.mapper.readTree("a = " + decimal);
+
+            assertThat(data.get("a").isBigDecimal()).as(decimal).isTrue();
+            assertThat(data.get("a").decimalValue()).isEqualTo(new BigDecimal(decimal));
+            assertThat(data.get("a").decimalValue().scale()).isEqualTo(decimal.length() - decimal.indexOf('.') - 1);
+            assertThat(this.mapper.writeValueAsString(data)).isEqualToNormalizingNewlines("a = " + decimal + "\n");
+        }
+
+        @Test
+        @DisplayName("are read as decimals in exponent form and with underscores, keeping their scale")
+        void otherSpellings() throws Exception {
+            final JsonNode data = this.mapper.readTree("""
+                    a = -12345678901234567890000000000000000000000000000000000000000e-40
+                    b = -1_234_567_890_123_456_789.0000_0000_0000_0000_0000_0000_0000_0000_0000_0000
+                    c = -1234567890123456789.0000000000000000000000000000000000000000E+0
+                    d = -123456789012345678900000000000000000000000000000000000000000E-41
+                    """);
+
+            assertThat(data.get("a").decimalValue()).isEqualTo(new BigDecimal(FORTY));
+            assertThat(data.get("b").decimalValue()).isEqualTo(new BigDecimal(FORTY));
+            assertThat(data.get("c").decimalValue()).isEqualTo(new BigDecimal(FORTY));
+            assertThat(data.get("d").decimalValue()).isEqualTo(new BigDecimal(FORTY + "0"));
+        }
+
+        @Test
+        @DisplayName("stay decimals beside the integers they look like, in tables, inline tables and arrays")
+        void besideIntegers() throws Exception {
+            final JsonNode data = this.mapper.readTree("a = -1234567890123456789\nb = " + FORTY + "\n"
+                    + "c = [" + FORTY + ", -1234567890123456789, {d = " + FORTY + "}]\n[e]\nf = " + FORTY + "\n");
+
+            assertThat(data.toString()).isEqualTo("{\"a\":-1234567890123456789,\"b\":" + FORTY + ",\"c\":["
+                    + FORTY + ",-1234567890123456789,{\"d\":" + FORTY + "}],\"e\":{\"f\":" + FORTY + "}}");
+            assertThat(this.mapper.readTree(this.mapper.writeValueAsString(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("are kept as they are when a tree is built in Java with the mapper")
+        void javaTreesAreUntouched() {
+            final BigDecimal decimal = new BigDecimal(FORTY);
+            final BigDecimal longer = new BigDecimal(FORTY + "0");
+
+            assertThat(this.mapper.createObjectNode().put("a", decimal).get("a").decimalValue()).isEqualTo(decimal);
+            assertThat(this.mapper.<JsonNode>valueToTree(Map.of("a", longer)).get("a").decimalValue())
+                    .isEqualTo(longer);
+            assertThat(this.mapper.getNodeFactory().numberNode(decimal).decimalValue()).isEqualTo(decimal);
+            assertThat(this.mapper.convertValue(Map.of("a", decimal), JsonNode.class).get("a").decimalValue())
+                    .isEqualTo(decimal);
+        }
+
+        @Test
+        @DisplayName("are read the same way by a copy of the mapper, which also reads long integers")
+        void copyReadsTheSame() throws Exception {
+            final String toml = "a = -12345678901234567890\nb = -1234567890123456789\nc = " + FORTY + "\n";
+
+            final JsonNode data = this.mapper.copy().readTree(toml);
+
+            assertThat(data).isEqualTo(this.mapper.readTree(toml));
+            assertThat(data.toString())
+                    .isEqualTo("{\"a\":-12345678901234567890,\"b\":-1234567890123456789,\"c\":" + FORTY + "}");
+        }
+
+        @Test
+        @DisplayName("are read in fields of a tree type and through a reader that selects a part")
+        void treeFieldsAndPointers() throws Exception {
+            final String toml = "[n]\na = -12345678901234567890\nb = " + FORTY + "\nl = [-1234567890123456789, "
+                    + FORTY + "]\n";
+
+            final Holder holder = this.mapper.readValue(toml, Holder.class);
+
+            assertThat(holder.n().toString())
+                    .isEqualTo("{\"a\":-12345678901234567890,\"b\":" + FORTY + ",\"l\":[-1234567890123456789,"
+                            + FORTY + "]}");
+            assertThat(this.mapper.reader().at("/n").readTree(toml)).isEqualTo(holder.n());
+            assertThat(this.mapper.readValue(toml, ObjectNode.class).get("n")).isEqualTo(holder.n());
+        }
+
+        @Test
+        @DisplayName("keep their value in a map and in typed fields")
+        void keepTheirValueInJavaObjects() throws Exception {
+            final Map<?, ?> map = this.mapper.readValue("a = " + FORTY + "\nb = -12345678901234567890", Map.class);
+
+            assertThat((BigDecimal) map.get("a")).isEqualByComparingTo(FORTY);
+            assertThat(new BigDecimal(String.valueOf(map.get("b")))).isEqualByComparingTo("-12345678901234567890");
+        }
+
+        @Test
+        @DisplayName("are read up to the length of number that Jackson reads, although they are longer inside")
+        void longestNumbers() throws Exception {
+            final String integer = "-" + "9".repeat(1000);
+            final String decimal = "-" + "9".repeat(958) + "." + "0".repeat(40);
+
+            final JsonNode data = this.mapper.readTree("a = " + integer + "\nb = " + decimal);
+
+            assertThat(data.get("a").bigIntegerValue()).isEqualTo(new BigInteger(integer));
+            assertThat(data.get("b").decimalValue()).isEqualTo(new BigDecimal(decimal));
+            assertThatThrownBy(() -> this.mapper.readTree("a = -" + "9".repeat(1100)))
+                    .isInstanceOf(JsonProcessingException.class);
+        }
+
+        record Holder(@JsonProperty("n") ObjectNode n) {
         }
     }
 }
