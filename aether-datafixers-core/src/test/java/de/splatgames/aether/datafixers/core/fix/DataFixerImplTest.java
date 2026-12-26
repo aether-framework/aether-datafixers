@@ -41,6 +41,7 @@ import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.testsupport.RecordingContext;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -58,6 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Unit tests for {@link DataFixerImpl}.
  */
+@SuppressWarnings("NullAway") // some tests pass null on purpose
 @DisplayName("DataFixerImpl")
 class DataFixerImplTest {
 
@@ -68,16 +70,18 @@ class DataFixerImplTest {
 
     @BeforeEach
     void setUp() {
-        builder = new DataFixerBuilder(new DataVersion(5));
+        this.builder = new DataFixerBuilder(new DataVersion(5));
     }
 
-    private Dynamic<JsonElement> createDynamic(String key, String value) {
+    @NotNull
+    private Dynamic<JsonElement> createDynamic(@NotNull final String key, @NotNull final String value) {
         JsonObject obj = new JsonObject();
         obj.addProperty(key, value);
         return new Dynamic<>(GsonOps.INSTANCE, obj);
     }
 
-    private Dynamic<JsonElement> createDynamic(String key, int value) {
+    @NotNull
+    private Dynamic<JsonElement> createDynamic(@NotNull final String key, final int value) {
         JsonObject obj = new JsonObject();
         obj.addProperty(key, value);
         return new Dynamic<>(GsonOps.INSTANCE, obj);
@@ -150,9 +154,9 @@ class DataFixerImplTest {
 
                 @Override
                 public @NotNull Dynamic<JsonElement> apply(
-                        @NotNull TypeReference type,
-                        @NotNull Dynamic<JsonElement> input,
-                        @NotNull DataFixerContext context
+                        @NotNull final TypeReference type,
+                        @NotNull final Dynamic<JsonElement> input,
+                        @NotNull final DataFixerContext context
                 ) {
                     Dynamic<JsonElement> playerName = input.get("playerName");
                     if (playerName != null) {
@@ -240,7 +244,9 @@ class DataFixerImplTest {
             assertThat(appliedFixes).containsExactly("fix2", "fix3");
         }
 
-        private DataFix<JsonElement> createTrackingFix(String name, int from, int to, List<String> tracker) {
+        @NotNull
+        private DataFix<JsonElement> createTrackingFix(@NotNull final String name, final int from, final int to,
+                                                       @NotNull final List<String> tracker) {
             return new DataFix<>() {
                 @Override
                 public @NotNull String name() {
@@ -259,9 +265,9 @@ class DataFixerImplTest {
 
                 @Override
                 public @NotNull Dynamic<JsonElement> apply(
-                        @NotNull TypeReference type,
-                        @NotNull Dynamic<JsonElement> input,
-                        @NotNull DataFixerContext context
+                        @NotNull final TypeReference type,
+                        @NotNull final Dynamic<JsonElement> input,
+                        @NotNull final DataFixerContext context
                 ) {
                     tracker.add(name);
                     return input;
@@ -295,9 +301,9 @@ class DataFixerImplTest {
 
                 @Override
                 public @NotNull Dynamic<JsonElement> apply(
-                        @NotNull TypeReference type,
-                        @NotNull Dynamic<JsonElement> input,
-                        @NotNull DataFixerContext context
+                        @NotNull final TypeReference type,
+                        @NotNull final Dynamic<JsonElement> input,
+                        @NotNull final DataFixerContext context
                 ) {
                     throw new RuntimeException("Intentional failure");
                 }
@@ -352,12 +358,12 @@ class DataFixerImplTest {
             List<String> loggedMessages = new ArrayList<>();
             DataFixerContext testContext = new DataFixerContext() {
                 @Override
-                public void info(@NotNull String message, Object... args) {
+                public void info(@NotNull final String message, @Nullable final Object... args) {
                     loggedMessages.add(String.format(message, args));
                 }
 
                 @Override
-                public void warn(@NotNull String message, Object... args) {
+                public void warn(@NotNull final String message, @Nullable final Object... args) {
                     loggedMessages.add("WARN: " + String.format(message, args));
                 }
             };
@@ -380,9 +386,9 @@ class DataFixerImplTest {
 
                 @Override
                 public @NotNull Dynamic<JsonElement> apply(
-                        @NotNull TypeReference type,
-                        @NotNull Dynamic<JsonElement> input,
-                        @NotNull DataFixerContext context
+                        @NotNull final TypeReference type,
+                        @NotNull final Dynamic<JsonElement> input,
+                        @NotNull final DataFixerContext context
                 ) {
                     context.info("Processing %s data", type.getId());
                     return input;
@@ -434,6 +440,7 @@ class DataFixerImplTest {
 
     @Nested
     @DisplayName("Argument checks")
+    @SuppressWarnings("NullAway") // passes null on purpose
     class ArgumentChecks {
 
         @Test

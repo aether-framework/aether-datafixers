@@ -206,7 +206,7 @@ class DataFixerChainPropertyTest {
 
     @FunctionalInterface
     private interface StepTest {
-        boolean covered(int step);
+        boolean covered(final int step);
     }
 
     /**

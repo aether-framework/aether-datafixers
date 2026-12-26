@@ -59,6 +59,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Unit tests for {@link SchemaDataFix}.
  */
+@SuppressWarnings("NullAway") // some tests pass null on purpose
 @DisplayName("SchemaDataFix")
 class SchemaDataFixTest {
 
@@ -70,19 +71,19 @@ class SchemaDataFixTest {
 
     @BeforeEach
     void setUp() {
-        schemaRegistry = new SimpleSchemaRegistry();
+        this.schemaRegistry = new SimpleSchemaRegistry();
 
         SimpleTypeRegistry types1 = new SimpleTypeRegistry();
         types1.register(Type.named(PLAYER.getId(), Type.PASSTHROUGH));
         Schema schemaV1 = new Schema(VERSION_1, types1);
-        schemaRegistry.register(schemaV1);
+        this.schemaRegistry.register(schemaV1);
 
         SimpleTypeRegistry types2 = new SimpleTypeRegistry();
         types2.register(Type.named(PLAYER.getId(), Type.PASSTHROUGH));
         Schema schemaV2 = new Schema(VERSION_2, types2);
-        schemaRegistry.register(schemaV2);
+        this.schemaRegistry.register(schemaV2);
 
-        schemaRegistry.freeze();
+        this.schemaRegistry.freeze();
     }
 
     @Nested
@@ -221,18 +222,18 @@ class SchemaDataFixTest {
     private static class TestSchemaDataFix extends SchemaDataFix {
 
         protected TestSchemaDataFix(
-                String name,
-                DataVersion from,
-                DataVersion to,
-                SimpleSchemaRegistry schemas
+                @NotNull final String name,
+                @NotNull final DataVersion from,
+                @NotNull final DataVersion to,
+                @NotNull final SimpleSchemaRegistry schemas
         ) {
             super(name, from, to, schemas);
         }
 
         @Override
         protected @NotNull TypeRewriteRule makeRule(
-                @NotNull Schema inputSchema,
-                @NotNull Schema outputSchema
+                @NotNull final Schema inputSchema,
+                @NotNull final Schema outputSchema
         ) {
             return Rules.noop();
         }

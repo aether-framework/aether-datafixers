@@ -56,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
  * @since 1.0.0
  */
 @DisplayName("Rules and Fixes reject wrong arguments where the rule is built")
+@SuppressWarnings("NullAway") // passes null on purpose
 class RulesContractTest {
 
     private static final DynamicOps<Object> OPS = TestOps.INSTANCE;
@@ -237,7 +238,7 @@ class RulesContractTest {
     @FunctionalInterface
     private interface PathRule {
         @NotNull
-        TypeRewriteRule build(@NotNull String path);
+        TypeRewriteRule build(@NotNull final String path);
     }
 
     @ParameterizedTest(name = "{0}")

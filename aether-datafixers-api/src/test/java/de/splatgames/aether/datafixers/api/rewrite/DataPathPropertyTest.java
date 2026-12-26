@@ -196,7 +196,7 @@ class DataPathPropertyTest {
                     assertThat(walk(removed, other)).as("other " + other + ": " + label).isEqualTo(walk(root, other));
                 }
             } else {
-                final List<?> before = (List<?>) parent;
+                final List<?> before = (List<?>) java.util.Objects.requireNonNull(parent);
                 final Object after = walk(removed, segments.subList(0, segments.size() - 1));
                 assertThat((List<?>) after).as("one entry less: " + label).hasSize(before.size() - 1);
             }

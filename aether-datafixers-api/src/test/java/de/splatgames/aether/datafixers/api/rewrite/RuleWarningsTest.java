@@ -143,6 +143,7 @@ class RuleWarningsTest {
 
     @Test
     @DisplayName("null arguments are rejected with their names")
+    @SuppressWarnings("NullAway") // passes null on purpose
     void rejectsNull() {
         assertThatNullPointerException().isThrownBy(() -> RuleWarnings.callWith(null, () -> 1))
                 .withMessage("context must not be null");

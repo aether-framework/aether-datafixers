@@ -104,6 +104,7 @@ class SimpleSystemDataFixerContextTest {
 
     @Test
     @DisplayName("a null argument prints as null, and no arguments leave the message as it is")
+    @SuppressWarnings("NullAway") // passes null on purpose
     void nullAndMissingArguments() {
         final String[] printed = captured(() -> {
             SimpleSystemDataFixerContext.INSTANCE.info("value {}", (Object) null);

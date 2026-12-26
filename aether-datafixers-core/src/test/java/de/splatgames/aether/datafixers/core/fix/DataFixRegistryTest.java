@@ -41,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Unit tests for {@link DataFixRegistry}.
  */
+@SuppressWarnings("NullAway") // some tests pass null on purpose
 @DisplayName("DataFixRegistry")
 class DataFixRegistryTest {
 
@@ -48,11 +49,12 @@ class DataFixRegistryTest {
 
     @BeforeEach
     void setUp() {
-        registry = new DataFixRegistry();
+        this.registry = new DataFixRegistry();
     }
 
     @SuppressWarnings("unchecked")
-    private <T> DataFix<T> createFix(String name, int fromVersion, int toVersion) {
+    @NotNull
+    private <T> DataFix<T> createFix(@NotNull final String name, final int fromVersion, final int toVersion) {
         return new DataFix<>() {
             @Override
             @NotNull
@@ -74,9 +76,9 @@ class DataFixRegistryTest {
 
             @Override
             @NotNull
-            public Dynamic<T> apply(@NotNull TypeReference type,
-                                    @NotNull Dynamic<T> input,
-                                    @NotNull DataFixerContext context) {
+            public Dynamic<T> apply(@NotNull final TypeReference type,
+                                    @NotNull final Dynamic<T> input,
+                                    @NotNull final DataFixerContext context) {
                 return input;
             }
         };

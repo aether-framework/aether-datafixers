@@ -98,7 +98,7 @@ class RulesModelPropertyTest {
 
     @FunctionalInterface
     private interface CaseBody {
-        void run(@NotNull SplittableRandom random, @NotNull String label);
+        void run(@NotNull final SplittableRandom random, @NotNull final String label);
     }
 
     @ParameterizedTest(name = "seed {0}")
