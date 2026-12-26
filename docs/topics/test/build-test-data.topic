@@ -49,11 +49,11 @@
             <tr><td><code>JacksonXmlOps</code></td><td><code>TestData.jacksonXml()</code></td></tr>
             <tr><td>Your own</td><td><code>TestData.using(ops)</code></td></tr>
         </table>
-        <p>With Jackson and SnakeYAML, <code>14</code> and <code>14L</code> are different values in a comparison, although
-            both print as 14. A parsed small number is an <code>int</code>, so build it with <code>put("fontSize", 14)</code>.
-            XML has no numbers or booleans. Build them as text there: <code>put("fontSize", "14")</code>.</p>
-        <p>Gson compares by value, also across types: <code>14</code> equals <code>14.0</code>. Such a test does not notice that
-            a whole number became a decimal.</p>
+        <p>The checks of the testkit compare numbers by value with every adapter: <code>put("fontSize", 14)</code>,
+            <code>put("fontSize", 14L)</code>, and <code>put("fontSize", 14.0)</code> build equal data. Such a test does
+            not notice that a whole number became a decimal. A text is never a number: <code>put("fontSize", "14")</code> is
+            not equal to any of them.</p>
+        <p>XML has no numbers or booleans. Build them as text there: <code>put("fontSize", "14")</code>.</p>
     </chapter>
     <seealso>
         <category ref="reference">

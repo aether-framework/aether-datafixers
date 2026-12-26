@@ -40,6 +40,7 @@ Some results change without a compiler error:
 - `Rules.seq`, `seqAll`, `choice`, `Fixes.composite`, `DSL.and`, and `DSL.or` reject a `null` element when they are built, and `Iso.set` rejects a `null` source.
 - `DataFixRegistry.getFixes` and `hasFixesInRange` return an empty result for a range whose start lies after its end, instead of throwing.
 - `help` with a wrong command line ends with exit code 1, like every other command.
+- The testkit compares numbers by value in all six formats: with Jackson, SnakeYAML, TOML, and XML data, a comparison of 5 with 5L or 5.0 passes instead of failing. A text is still never equal to a number.
 
 ### Fixed
 
@@ -119,6 +120,7 @@ Some results change without a compiler error:
 - Two `FieldInfo`s of the same field are equal, also if its type builds a new codec on each call.
 - `RecordingContext` and `AssertingContext` fill each `{}` with the next argument, and never a `{}` inside an argument.
 - `DynamicAssert.atPath` fails for an empty part at the end of a path, such as `window.`.
+- `DynamicAssert.isEqualTo`, `DataFixTester.verify`, and `MigrationTester.verify` compare numbers by value and exactly in all six formats: 5, 5L, 5.0, and `BigDecimal("5.00")` are equal, 1 and 1.000001 are not, and NaN equals NaN. Before, only Gson compared by value. The message names the first difference. `DataResultAssert.hasValue` and `TypedAssert.hasValue` compare a `Dynamic` the same way.
 
 #### Build
 

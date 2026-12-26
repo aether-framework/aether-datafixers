@@ -15,7 +15,8 @@
         <table>
             <tr><td>Check</td><td>Passes if</td></tr>
             <tr><td><code>isEqualTo(data)</code></td><td>The complete data is equal, in any order of fields, with numbers
-                compared <a href="format-adapters-compared.topic" anchor="tests">as their format does</a>.</td></tr>
+                compared <a href="format-adapters-compared.topic" anchor="tests">by value</a>, so <code>5L</code> equals
+                <code>5</code> but not <code>"5"</code>.</td></tr>
             <tr><td><code>isMap()</code>, <code>isList()</code>, <code>isString()</code>, <code>isNumber()</code>,
                 <code>isBoolean()</code></td><td>The value has this type.</td></tr>
             <tr><td><code>hasField(key)</code>, <code>hasFields(keys)</code></td><td>The fields exist, even if their value is
@@ -24,7 +25,7 @@
             <tr><td><code>doesNotHaveField(key)</code></td><td>The field is missing.</td></tr>
             <tr><td><code>hasStringField(key, value)</code></td><td>The field holds this text.</td></tr>
             <tr><td><code>hasIntField(key, value)</code>, <code>hasLongField(key, value)</code></td><td>The field holds this
-                number.</td></tr>
+                number, also as <code>5.0</code>, compared exactly.</td></tr>
             <tr><td><code>hasDoubleField(key, value, epsilon)</code></td><td>The number differs by at most
                 <code>epsilon</code>.</td></tr>
             <tr><td><code>hasBooleanField(key, value)</code></td><td>The field holds this boolean.</td></tr>
