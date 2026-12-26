@@ -100,8 +100,9 @@ final class SnapshotPrinter {
         } else if (depth < MAX_DEPTH && ops.isMap(value)) {
             final List<Pair<T, T>> entries = ops.getMapEntries(value).result().orElseGet(Stream::empty).toList();
             printBlock('{', '}', entries, depth, limit, out, entry -> {
-                printText(ops.getStringValue(entry.first()).result()
-                        .orElseGet(() -> String.valueOf(entry.first())), out);
+                final T key = entry.first();
+                printText(key == null ? "null" : ops.getStringValue(key).result()
+                        .orElseGet(() -> String.valueOf(key)), out);
                 out.append(": ");
                 print(ops, entry.second(), depth + 1, limit, out);
             });
