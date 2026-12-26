@@ -29,7 +29,9 @@ import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -465,6 +467,9 @@ public final class DSL {
         if (elements.length < 2) {
             throw new IllegalArgumentException("Product requires at least 2 elements");
         }
+        for (int i = 0; i < elements.length; i++) {
+            Preconditions.checkNotNull(elements[i], "elements[%s] must not be null", i);
+        }
         TypeTemplate result = elements[elements.length - 1];
         for (int i = elements.length - 2; i >= 0; i--) {
             result = new ProductTemplate(elements[i], result);
@@ -545,6 +550,9 @@ public final class DSL {
         Preconditions.checkNotNull(alternatives, "alternatives must not be null");
         if (alternatives.length < 2) {
             throw new IllegalArgumentException("Sum requires at least 2 alternatives");
+        }
+        for (int i = 0; i < alternatives.length; i++) {
+            Preconditions.checkNotNull(alternatives[i], "alternatives[%s] must not be null", i);
         }
         TypeTemplate result = alternatives[alternatives.length - 1];
         for (int i = alternatives.length - 2; i >= 0; i--) {
@@ -1623,7 +1631,8 @@ public final class DSL {
         TaggedChoiceTemplate(@NotNull final String tagField,
                              @NotNull final Map<String, TypeTemplate> choices) {
             this.tagField = tagField;
-            this.choices = Map.copyOf(choices);
+            // Sorted by tag: Map.copyOf rejects nulls, but its order changes from run to run
+            this.choices = Collections.unmodifiableMap(new TreeMap<>(Map.copyOf(choices)));
         }
 
         /**
