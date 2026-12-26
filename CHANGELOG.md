@@ -97,7 +97,7 @@ Some results change without a compiler error:
 - `json-gson` keeps fields with `null` and writes characters such as `<` unescaped (#384).
 - `yaml-snakeyaml` keeps `null` values and keys that are numbers (#376). `json-jackson` and `yaml-jackson` keep all digits of decimals (#369).
 - `yaml-snakeyaml` writes text with control characters, NEL, U+2028, or U+2029 so that it is read back unchanged, and keeps a U+FEFF at the start. `yaml-jackson` writes a zero with an exponent the same way each time.
-- `yaml-snakeyaml` keeps all digits of a decimal that a `double` cannot hold, such as `1.0e+20000` or `0.1000000000000000000001`. A decimal beyond the range of Java, such as `1.0e-9999999999`, is an error instead of zero or infinity (#405). `yaml-jackson` keeps the digits of a decimal after `.nan` or `.inf`.
+- `yaml-snakeyaml` keeps all digits of a decimal that a `double` cannot hold, such as `1.0e+20000` or `0.1000000000000000000001`. A decimal beyond the range of Java, such as `1.0e-9999999999`, is an error instead of zero or infinity (#405). `yaml-jackson` keeps the digits of a decimal after `.nan` or `.inf`, and writes a decimal such as `6E1` as `60.0` at once, so a second run writes the same text.
 - `toml-jackson` reads an empty file, or one with only comments, as a table without fields, so a file that `migrate` wrote empty can be migrated again (#414).
 - `--from` with a `--version-field` that is no valid path is an error, as it is for reading.
 - The version of a file is read exactly, and a whole number written as text is accepted (#390).

@@ -348,6 +348,16 @@ class YamlJacksonFormatHandlerTest {
         }
 
         @ParameterizedTest
+        @CsvSource({"06E1,60.0", "6E+1,60.0", "-9.e1,-90.0", "1E+2,1.0E+2", "25E1,2.5E+2"})
+        @DisplayName("a decimal with an exponent is written so that writing it again gives the same text")
+        void exponentSpellingIsStable(@NotNull final String number, @NotNull final String written) {
+            final String once = handler.serialize(handler.parse("--- " + number + "\n"));
+
+            assertThat(once).isEqualToNormalizingNewlines("--- " + written + "\n");
+            assertThat(handler.serialize(handler.parse(once))).isEqualTo(once);
+        }
+
+        @ParameterizedTest
         @CsvSource({"0.0000001,1.0E-7", "1E+5,1.0E+5", "5.,5.0", "-3e5,-3.0E+5"})
         @DisplayName("a decimal always has a point, so every YAML parser reads a decimal")
         void writesDecimalPoint(@NotNull final String number, @NotNull final String written) {
