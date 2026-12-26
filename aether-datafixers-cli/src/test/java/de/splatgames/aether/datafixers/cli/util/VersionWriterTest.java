@@ -74,6 +74,33 @@ class VersionWriterTest {
                 .hasMessageStartingWith("Cannot write the version to m.v");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {".v", "v.", "m..v", ".", ".."})
+    @DisplayName("refuses a path that VersionExtractor refuses, also when the data has such a field")
+    void refusesInvalidPath(@NotNull final String path) {
+        final Dynamic<JsonElement> data = data("{\"\":{\"v\":1,\"\":{\"v\":1}},\"v\":1,\"m\":{\"\":{\"v\":1}}}");
+
+        assertThatThrownBy(() -> VersionWriter.write(data, path, TARGET, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid field path format: " + path);
+        assertThatThrownBy(() -> VersionWriter.writeIfPresent(data, path, TARGET))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid field path format: " + path);
+    }
+
+    @Test
+    @DisplayName("refuses an empty path like VersionExtractor")
+    void refusesEmptyPath() {
+        final Dynamic<JsonElement> data = data("{\"\":1}");
+
+        assertThatThrownBy(() -> VersionWriter.write(data, "", TARGET, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Field path cannot be empty");
+        assertThatThrownBy(() -> VersionWriter.writeIfPresent(data, "", TARGET))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Field path cannot be empty");
+    }
+
     @NotNull
     private static Dynamic<JsonElement> data(@NotNull final String json) {
         return new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(json));

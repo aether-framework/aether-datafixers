@@ -143,10 +143,7 @@ public final class VersionExtractor {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(fieldPath, "fieldPath must not be null");
 
-        // Validate field path
-        if (fieldPath.isEmpty()) {
-            throw new IllegalArgumentException("Field path cannot be empty");
-        }
+        checkPath(fieldPath);
         final Dynamic<T> finalDynamic = getDynamic(data, ops, fieldPath);
         try {
             return new DataVersion(toInt(finalDynamic));
@@ -178,6 +175,25 @@ public final class VersionExtractor {
         Preconditions.checkNotNull(fieldPath, "fieldPath must not be null");
 
         return getDynamic(data, ops, fieldPath).isString();
+    }
+
+    /**
+     * Checks that a field path consists of names joined by single dots.
+     *
+     * <p>{@link VersionWriter} checks with this method too, so that both accept the same paths.</p>
+     *
+     * @param fieldPath the dot-separated path, must not be {@code null}
+     * @throws IllegalArgumentException if the path is empty, starts or ends with a dot, or contains
+     *                                  two dots in a row
+     */
+    static void checkPath(@NotNull final String fieldPath) {
+        Preconditions.checkNotNull(fieldPath, "fieldPath must not be null");
+        if (fieldPath.isEmpty()) {
+            throw new IllegalArgumentException("Field path cannot be empty");
+        }
+        if (fieldPath.startsWith(".") || fieldPath.endsWith(".") || fieldPath.contains("..")) {
+            throw new IllegalArgumentException("Invalid field path format: " + fieldPath);
+        }
     }
 
     /**

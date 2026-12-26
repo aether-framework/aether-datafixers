@@ -156,6 +156,20 @@ class MigrateWorkflowTest {
         assertThat(run("validate", MovesName.class, a, b)).isZero();
     }
 
+    @Test
+    @DisplayName("--from with a version field that is no valid path is an error, and nothing is written")
+    void fromWithInvalidField() throws IOException {
+        final Path a = write("a.json", OLD);
+        final Path b = write("b.json", OLD);
+
+        assertThat(migrate(a, b, "--from", "1", "--version-field", "meta..version")).isEqualTo(1);
+
+        assertThat(err()).contains("Error processing " + a + ": Invalid field path format: meta..version",
+                "Completed: 0 migrated, 0 skipped, 2 errors");
+        assertThat(a).hasContent(OLD);
+        assertThat(backups()).isEmpty();
+    }
+
     // Backup and pretty
 
     @ParameterizedTest(name = "\"{0}\" gives {1} backups")
