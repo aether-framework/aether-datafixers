@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.spring.autoconfigure;
 
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
+import de.splatgames.aether.datafixers.spring.testsupport.TestFixers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -33,7 +34,6 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for {@link DataFixerRegistry}.
@@ -55,7 +55,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("register() stores fixer by domain")
         void registerStoresFixerByDomain() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
 
             registry.register("game", fixer);
 
@@ -65,8 +65,8 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("register() throws for duplicate domain")
         void registerThrowsForDuplicateDomain() {
-            AetherDataFixer fixer1 = mock(AetherDataFixer.class);
-            AetherDataFixer fixer2 = mock(AetherDataFixer.class);
+            AetherDataFixer fixer1 = TestFixers.fixer(1);
+            AetherDataFixer fixer2 = TestFixers.fixer(1);
 
             registry.register("game", fixer1);
 
@@ -78,8 +78,8 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("register() allows multiple domains")
         void registerAllowsMultipleDomains() {
-            AetherDataFixer gameFixer = mock(AetherDataFixer.class);
-            AetherDataFixer userFixer = mock(AetherDataFixer.class);
+            AetherDataFixer gameFixer = TestFixers.fixer(1);
+            AetherDataFixer userFixer = TestFixers.fixer(1);
 
             registry.register("game", gameFixer);
             registry.register("user", userFixer);
@@ -102,7 +102,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("get() returns registered fixer")
         void getReturnsRegisteredFixer() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
             registry.register("game", fixer);
 
             assertThat(registry.get("game")).isSameAs(fixer);
@@ -119,7 +119,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("require() returns registered fixer")
         void requireReturnsRegisteredFixer() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
             registry.register("game", fixer);
 
             assertThat(registry.require("game")).isSameAs(fixer);
@@ -128,7 +128,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("getDefault() returns fixer for default domain")
         void getDefaultReturnsFixerForDefaultDomain() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
             registry.register(DataFixerRegistry.DEFAULT_DOMAIN, fixer);
 
             assertThat(registry.getDefault()).isSameAs(fixer);
@@ -148,21 +148,21 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("getAll() returns immutable copy")
         void getAllReturnsImmutableCopy() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
             registry.register("game", fixer);
 
             Map<String, AetherDataFixer> all = registry.getAll();
 
             assertThat(all).containsEntry("game", fixer);
-            assertThatThrownBy(() -> all.put("new", mock(AetherDataFixer.class)))
+            assertThatThrownBy(() -> all.put("new", TestFixers.fixer(1)))
                     .isInstanceOf(UnsupportedOperationException.class);
         }
 
         @Test
         @DisplayName("getDomains() returns all registered domains")
         void getDomainsReturnsAllDomains() {
-            registry.register("game", mock(AetherDataFixer.class));
-            registry.register("user", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
+            registry.register("user", TestFixers.fixer(1));
 
             Set<String> domains = registry.getDomains();
 
@@ -172,7 +172,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("getDomains() returns immutable set")
         void getDomainsReturnsImmutableSet() {
-            registry.register("game", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
 
             Set<String> domains = registry.getDomains();
 
@@ -183,7 +183,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("contains() returns true for registered domain")
         void containsReturnsTrueForRegisteredDomain() {
-            registry.register("game", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
 
             assertThat(registry.contains("game")).isTrue();
         }
@@ -199,10 +199,10 @@ class DataFixerRegistryTest {
         void sizeReturnsNumberOfFixers() {
             assertThat(registry.size()).isZero();
 
-            registry.register("game", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
             assertThat(registry.size()).isEqualTo(1);
 
-            registry.register("user", mock(AetherDataFixer.class));
+            registry.register("user", TestFixers.fixer(1));
             assertThat(registry.size()).isEqualTo(2);
         }
 
@@ -215,7 +215,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("isEmpty() returns false when not empty")
         void isEmptyReturnsFalseWhenNotEmpty() {
-            registry.register("game", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
 
             assertThat(registry.isEmpty()).isFalse();
         }
@@ -250,7 +250,7 @@ class DataFixerRegistryTest {
                 executor.submit(() -> {
                     try {
                         startLatch.await();
-                        registry.register("domain-" + index, mock(AetherDataFixer.class));
+                        registry.register("domain-" + index, TestFixers.fixer(1));
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     } finally {
@@ -272,7 +272,7 @@ class DataFixerRegistryTest {
         void handlesConcurrentReadsSafely() throws Exception {
             // Pre-register some fixers
             for (int i = 0; i < 5; i++) {
-                registry.register("domain-" + i, mock(AetherDataFixer.class));
+                registry.register("domain-" + i, TestFixers.fixer(1));
             }
 
             int readerCount = 20;
@@ -316,7 +316,7 @@ class DataFixerRegistryTest {
                 executor.submit(() -> {
                     try {
                         startLatch.await();
-                        registry.register("write-domain-" + index, mock(AetherDataFixer.class));
+                        registry.register("write-domain-" + index, TestFixers.fixer(1));
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     } finally {
@@ -357,7 +357,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("handles empty string domain")
         void handlesEmptyStringDomain() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
 
             registry.register("", fixer);
 
@@ -368,7 +368,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("handles domain with special characters")
         void handlesDomainWithSpecialCharacters() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
 
             registry.register("game-v2.1_test@prod", fixer);
 
@@ -378,7 +378,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("handles unicode domain name")
         void handlesUnicodeDomainName() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
 
             registry.register("游戏数据", fixer);
 
@@ -388,7 +388,7 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("handles very long domain name")
         void handlesVeryLongDomainName() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
+            AetherDataFixer fixer = TestFixers.fixer(1);
             String longDomain = "a".repeat(1000);
 
             registry.register(longDomain, fixer);
@@ -399,8 +399,8 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("require message includes available domains")
         void requireMessageIncludesAvailableDomains() {
-            registry.register("game", mock(AetherDataFixer.class));
-            registry.register("user", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
+            registry.register("user", TestFixers.fixer(1));
 
             assertThatThrownBy(() -> registry.require("unknown"))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -411,9 +411,9 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("register error message includes domain name")
         void registerErrorMessageIncludesDomainName() {
-            registry.register("existing", mock(AetherDataFixer.class));
+            registry.register("existing", TestFixers.fixer(1));
 
-            assertThatThrownBy(() -> registry.register("existing", mock(AetherDataFixer.class)))
+            assertThatThrownBy(() -> registry.register("existing", TestFixers.fixer(1)))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("existing");
         }
@@ -429,7 +429,7 @@ class DataFixerRegistryTest {
             int domainCount = 1000;
 
             for (int i = 0; i < domainCount; i++) {
-                registry.register("domain-" + i, mock(AetherDataFixer.class));
+                registry.register("domain-" + i, TestFixers.fixer(1));
             }
 
             assertThat(registry.size()).isEqualTo(domainCount);
@@ -439,10 +439,10 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("getAll returns copy even after modifications")
         void getAllReturnsCopyEvenAfterModifications() {
-            registry.register("game", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
             Map<String, AetherDataFixer> allBefore = registry.getAll();
 
-            registry.register("user", mock(AetherDataFixer.class));
+            registry.register("user", TestFixers.fixer(1));
             Map<String, AetherDataFixer> allAfter = registry.getAll();
 
             assertThat(allBefore).hasSize(1);
@@ -452,10 +452,10 @@ class DataFixerRegistryTest {
         @Test
         @DisplayName("getDomains returns copy even after modifications")
         void getDomainsReturnsCopyEvenAfterModifications() {
-            registry.register("game", mock(AetherDataFixer.class));
+            registry.register("game", TestFixers.fixer(1));
             Set<String> domainsBefore = registry.getDomains();
 
-            registry.register("user", mock(AetherDataFixer.class));
+            registry.register("user", TestFixers.fixer(1));
             Set<String> domainsAfter = registry.getDomains();
 
             assertThat(domainsBefore).hasSize(1);
