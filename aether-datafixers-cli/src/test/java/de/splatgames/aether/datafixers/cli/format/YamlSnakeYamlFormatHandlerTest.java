@@ -377,6 +377,30 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("Unicode line breaks")
+    class UnicodeLineBreaks {
+
+        @Test
+        @DisplayName("U+0085, U+2028 and U+2029 in values and keys are written escaped and read back unchanged")
+        void unicodeBreaksStay() {
+            final Object data = handler.parse("a: \"nel\\Nnel\"\n\"b\\Nk\": \"x\\Ly\\Pz\"\nc: [\"\\N\"]\n");
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(pretty).isEqualTo("a: \"nel\\Nnel\"\n? \"b\\Nk\"\n: \"x\\Ly\\Pz\"\nc:\n- \"\\N\"\n");
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a line feed still gives a literal block in the indented form")
+        void lineFeedStaysLiteral() {
+            assertThat(handler.serializePretty(handler.parse("d: \"line\\nbreak\"\n")))
+                    .isEqualTo("d: |-\n  line\n  break\n");
+        }
+    }
+
+    @Nested
     @DisplayName("Byte order mark")
     class ByteOrderMark {
 

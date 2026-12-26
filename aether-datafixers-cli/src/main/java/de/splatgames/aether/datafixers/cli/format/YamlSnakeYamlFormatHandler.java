@@ -29,6 +29,9 @@ import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.representer.Representer;
 
 /**
  * Format handler for YAML using the SnakeYAML library.
@@ -95,14 +98,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         compactOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
         // Without it, text with a control character is written as !!binary and read back as Base64 text
         compactOptions.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
-        this.compactYaml = new Yaml(compactOptions);
+        this.compactYaml = new Yaml(new LineBreakRepresenter(compactOptions), compactOptions);
 
         final DumperOptions prettyOptions = new DumperOptions();
         prettyOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
         prettyOptions.setIndent(2);
         prettyOptions.setPrettyFlow(true);
         prettyOptions.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
-        this.prettyYaml = new Yaml(prettyOptions);
+        this.prettyYaml = new Yaml(new LineBreakRepresenter(prettyOptions), prettyOptions);
     }
 
     /**
@@ -236,5 +239,33 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     @NotNull
     private static String keepLeadingByteOrderMark(@NotNull final String yaml) {
         return yaml.startsWith("\uFEFF") ? "---\n" + yaml : yaml;
+    }
+
+    /**
+     * Writes text with U+0085, U+2028 or U+2029 in double quotes.
+     *
+     * <p>YAML counts these characters as line breaks. Without quotes, SnakeYAML writes them raw, in a literal block
+     * or a plain key, and a reader turns them into a line feed or a space. In double quotes they are escaped as
+     * {@code \\N}, {@code \\L} and {@code \\P}.</p>
+     */
+    private static final class LineBreakRepresenter extends Representer {
+
+        /**
+         * Creates the representer.
+         *
+         * @param options the options of the writer
+         */
+        LineBreakRepresenter(@NotNull final DumperOptions options) {
+            super(options);
+        }
+
+        @Override
+        @NotNull
+        protected Node representScalar(@NotNull final Tag tag, @NotNull final String value,
+                                       @NotNull final DumperOptions.ScalarStyle style) {
+            final boolean unicodeBreak = value.indexOf('\u0085') >= 0 || value.indexOf('\u2028') >= 0
+                    || value.indexOf('\u2029') >= 0;
+            return super.representScalar(tag, value, unicodeBreak ? DumperOptions.ScalarStyle.DOUBLE_QUOTED : style);
+        }
     }
 }
