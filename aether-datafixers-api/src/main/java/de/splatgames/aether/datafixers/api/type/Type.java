@@ -38,7 +38,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.Collections;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -1438,7 +1440,8 @@ public interface Type<A> {
      *
      * <h2>Thread Safety</h2>
      * <p>This class is immutable and thread-safe. The choices map is defensively
-     * copied during construction.</p>
+     * copied during construction. {@link #choices()}, {@link #children()} and {@link #describe()} list the variants
+     * sorted by tag, so that they do not depend on the order of the given map.</p>
      *
      * @see Type#taggedChoice(String, Map)
      */
@@ -1482,7 +1485,8 @@ public interface Type<A> {
             Preconditions.checkNotNull(tagField, "tagField must not be null");
             Preconditions.checkNotNull(choices, "choices must not be null");
             this.tagField = tagField;
-            this.choices = Map.copyOf(choices);
+            // Sorted by tag: Map.copyOf rejects nulls, but its order changes from run to run
+            this.choices = Collections.unmodifiableMap(new TreeMap<>(Map.copyOf(choices)));
             this.ref = new TypeReference("TaggedChoice<" + tagField + ">");
         }
 
@@ -1657,13 +1661,13 @@ public interface Type<A> {
          * ));
          *
          * Map<String, Type<?>> variants = messageType.choices();
-         * System.out.println(variants.keySet());  // [text, image, audio]
+         * System.out.println(variants.keySet());  // [audio, image, text]
          *
          * // Check if a variant exists
          * boolean hasVideo = variants.containsKey("video");  // false
          * }</pre>
          *
-         * @return an unmodifiable map of tag values to types, never {@code null}
+         * @return an unmodifiable map of tag values to types, sorted by tag, never {@code null}
          */
         @NotNull
         public Map<String, Type<?>> choices() {

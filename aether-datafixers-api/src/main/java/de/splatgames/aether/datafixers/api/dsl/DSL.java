@@ -29,7 +29,9 @@ import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -1623,7 +1625,8 @@ public final class DSL {
         TaggedChoiceTemplate(@NotNull final String tagField,
                              @NotNull final Map<String, TypeTemplate> choices) {
             this.tagField = tagField;
-            this.choices = Map.copyOf(choices);
+            // Sorted by tag: Map.copyOf rejects nulls, but its order changes from run to run
+            this.choices = Collections.unmodifiableMap(new TreeMap<>(Map.copyOf(choices)));
         }
 
         /**
