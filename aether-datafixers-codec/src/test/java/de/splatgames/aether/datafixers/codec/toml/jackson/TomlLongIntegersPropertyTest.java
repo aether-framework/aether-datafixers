@@ -50,8 +50,10 @@ import static org.junit.jupiter.api.Assertions.fail;
  *
  * <p>Each document holds integers of every length and sign, written with underscores and a plus sign, in tables,
  * inline tables, arrays of tables, nested arrays with comments and line breaks, beside text in all four kinds of
- * quotes that contains the same digits, equals signs, brackets and quotes. The oracle is the model the text was
- * written from: every integer keeps its exact value, every other value its text. Each failure names the seed.</p>
+ * quotes that contains the same digits, equals signs, brackets and quotes, and beside decimals in the spelling the
+ * mapper gives a negative long integer inside (19 or more digits, about 40 zeros after the point). The oracle is the
+ * model the text was written from: every integer keeps its exact value, every decimal its digits and scale, every
+ * other value its text. Each failure names the seed.</p>
  *
  * @author Erik Pförtner
  * @since 1.0.0
@@ -81,10 +83,43 @@ class TomlLongIntegersPropertyTest {
                 throw new AssertionError("seed " + seed + ": " + e.getOriginalMessage() + "\n" + text, e);
             }
             final String mismatch = Trees.mismatch(sorted(model), sorted(Trees.read(Format.JACKSON_TOML.ops(), read)));
-            if (mismatch != null) {
-                fail("seed " + seed + ": " + mismatch + "\n--- text ---\n" + text);
+            final String scale = exactDecimals(model, read);
+            if (mismatch != null || scale != null) {
+                fail("seed " + seed + ": " + (mismatch != null ? mismatch : scale) + "\n--- text ---\n" + text);
             }
         });
+    }
+
+    /**
+     * Finds a decimal of the model that is read with another scale, which {@link Trees#mismatch} does not compare.
+     *
+     * @param model the model
+     * @param read  the tree read from the text
+     * @return {@code null} if every decimal has its scale, otherwise the first difference
+     */
+    @Nullable
+    private static String exactDecimals(@NotNull final Object model, @Nullable final JsonNode read) {
+        if (model instanceof BigDecimal decimal) {
+            return read != null && read.isBigDecimal() && read.decimalValue().equals(decimal) ? null
+                    : "decimal " + decimal + " read as " + read;
+        }
+        if (model instanceof Map<?, ?> map && read != null) {
+            for (final Map.Entry<?, ?> entry : map.entrySet()) {
+                final String inner = exactDecimals(entry.getValue(), read.get((String) entry.getKey()));
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        if (model instanceof List<?> list && read != null) {
+            for (int i = 0; i < list.size(); i++) {
+                final String inner = exactDecimals(list.get(i), read.get(i));
+                if (inner != null) {
+                    return inner;
+                }
+            }
+        }
+        return null;
     }
 
     /** Puts the keys of every map into a fixed order: TOML tables have none, and headers move a table to the end. */
@@ -152,6 +187,12 @@ class TomlLongIntegersPropertyTest {
 
         @NotNull
         private BigDecimal decimal() {
+            if (this.random.nextInt(3) == 0) {
+                final TomlSpellings.Spelling marked = TomlSpellings.marked(this.random::nextInt);
+                final BigDecimal decimal = (BigDecimal) marked.expected();
+                this.decimals.put(decimal, marked.text());
+                return decimal;
+            }
             final String digits = DIGITS[this.random.nextInt(DIGITS.length)];
             final String text = switch (this.random.nextInt(3)) {
                 case 0 -> digits + "." + DIGITS[this.random.nextInt(DIGITS.length)];

@@ -314,6 +314,16 @@ class TomlJacksonFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("keeps a decimal that is written like a long negative integer inside the mapper")
+        void keepsDecimalLikeLongInteger() {
+            final String toml = "a = -1234567890123456789.0000000000000000000000000000000000000000\n"
+                    + "b = -1234567890123456789\n";
+
+            assertThat(handler.serialize(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+            assertThat(handler.serializePretty(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+        }
+
+        @Test
         @DisplayName("a decimal stays a decimal")
         void decimalStaysADecimal() {
             assertThat(handler.serialize(handler.parse("a = 1.0e1\nb = [5e0]\nc = 1E+5")))

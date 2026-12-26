@@ -22,8 +22,12 @@
         <p>Pass your own mapper to the constructor, for example <code>new JacksonYamlOps(mapper)</code>, and get it back
             with <code>mapper()</code>. It matters only where you read and write text. The four Jackson
             adapters share one data type, so the compiler does not notice if you mix them.</p>
-        <p>For TOML, use the mapper of <code>INSTANCE</code>. A new <code>TomlMapper</code> reads whole numbers with 19 or
-            more digits wrong, writes 2.0 as <code>2</code>, and writes an empty document as invalid text. For YAML, only
+        <p>For TOML, use the mapper of <code>INSTANCE</code>. Read into a <code>JsonNode</code>, it gives every number
+            as the file writes it, also a decimal such as
+            <code>-1234567890123456789.0000000000000000000000000000000000000000</code>. A <code>copy()</code> of it
+            reads the same way, but writes like a new <code>TomlMapper</code>.</p>
+        <p>A new <code>TomlMapper</code> reads whole numbers with 19 or more digits wrong, writes 2.0 as <code>2</code>,
+            and writes an empty document as invalid text. For YAML, only
             the mapper of <code>INSTANCE</code> reads and writes <code>.inf</code> and <code>.nan</code>.</p>
     </chapter>
     <chapter title="What reading a file changes" id="reading">
