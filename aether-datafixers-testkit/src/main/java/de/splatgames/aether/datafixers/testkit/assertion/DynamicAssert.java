@@ -508,13 +508,17 @@ public final class DynamicAssert<T> extends AbstractAssert<DynamicAssert<T>, Dyn
      * assertThat(data).atPath("user.address.city").hasStringValue("Berlin");
      * }</pre>
      *
+     * <p>Each part between two dots names a field, an empty part a field with the empty name. The path fails at the
+     * first part that is not a field of the object reached so far.</p>
+     *
      * @param dotPath the dot-separated path
      * @return a new assertion for the value at the path
      */
     @NotNull
     public DynamicAssert<T> atPath(@NotNull final String dotPath) {
         isNotNull();
-        final String[] parts = dotPath.split("\\.");
+        // Every part counts, an empty one at the end as well: "window." names a field without a name
+        final String[] parts = dotPath.split("\\.", -1);
         Dynamic<T> current = this.actual;
         final StringBuilder currentPath = new StringBuilder(this.path);
 

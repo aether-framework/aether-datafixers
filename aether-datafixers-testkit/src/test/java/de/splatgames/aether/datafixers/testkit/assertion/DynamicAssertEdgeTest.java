@@ -123,6 +123,24 @@ class DynamicAssertEdgeTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("formats")
+    @DisplayName("atPath reads an empty part of the path as a field without a name, at the end as well")
+    void atPathKeepsEmptyParts(@NotNull final String format) {
+        emptyParts(ops(format));
+    }
+
+    private static <T> void emptyParts(@NotNull final DynamicOps<T> ops) {
+        final Dynamic<T> data = object(ops, "window", object(ops, "width", ops.createInt(800)).value());
+
+        assertThatThrownBy(() -> assertThat(data).atPath("window.")).isInstanceOf(AssertionError.class)
+                .hasMessage("Path 'window.' not found: field '' does not exist at 'window'. Available fields: width");
+        assertThatThrownBy(() -> assertThat(data).atPath("window.width..")).isInstanceOf(AssertionError.class)
+                .hasMessageStartingWith("Path 'window.width..' not found: field '' does not exist at 'window.width'.");
+        assertThatThrownBy(() -> assertThat(data).atPath(".window")).isInstanceOf(AssertionError.class)
+                .hasMessage("Path '.window' not found: field '' does not exist at ''. Available fields: window");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("formats")
     @DisplayName("a list check names an entry of another type")
     void listCheckNamesWrongEntry(@NotNull final String format) {
         mixedList(ops(format));
