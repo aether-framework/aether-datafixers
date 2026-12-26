@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.cli.testsupport;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -179,6 +180,72 @@ public final class Trees {
         } else if (tree instanceof List<?> list) {
             list.forEach(element -> collectKeys(element, keys));
         }
+    }
+
+    /**
+     * Describes the first difference of two canonical trees, with text spelled out as code points.
+     *
+     * @param expected the expected tree
+     * @param actual   the actual tree
+     * @return the path and both values, or {@code "equal"}
+     */
+    @NotNull
+    public static String mismatch(@NotNull final Object expected, @NotNull final Object actual) {
+        final String found = mismatch("$", expected, actual);
+        return found != null ? found : "equal";
+    }
+
+    @Nullable
+    private static String mismatch(@NotNull final String path, @NotNull final Object expected,
+                                   @NotNull final Object actual) {
+        if (expected instanceof Map<?, ?> left && actual instanceof Map<?, ?> right) {
+            for (final Map.Entry<?, ?> entry : left.entrySet()) {
+                final String child = path + "." + spell(String.valueOf(entry.getKey()));
+                if (!right.containsKey(entry.getKey())) {
+                    return child + " is missing; keys there: "
+                            + right.keySet().stream().map(key -> spell(String.valueOf(key))).toList();
+                }
+                final String found = mismatch(child, entry.getValue(), right.get(entry.getKey()));
+                if (found != null) {
+                    return found;
+                }
+            }
+            return left.size() == right.size() ? null : path + " has more keys: " + right.keySet().stream()
+                    .filter(key -> !left.containsKey(key)).map(key -> spell(String.valueOf(key))).toList();
+        }
+        if (expected instanceof List<?> left && actual instanceof List<?> right) {
+            if (left.size() != right.size()) {
+                return path + " has " + right.size() + " elements instead of " + left.size();
+            }
+            for (int i = 0; i < left.size(); i++) {
+                final String found = mismatch(path + "[" + i + "]", left.get(i), right.get(i));
+                if (found != null) {
+                    return found;
+                }
+            }
+            return null;
+        }
+        return expected.equals(actual) ? null
+                : path + ": expected " + describe(expected) + " but was " + describe(actual);
+    }
+
+    @NotNull
+    private static String describe(@NotNull final Object value) {
+        return value instanceof String text ? "text " + spell(text) : value.getClass().getSimpleName() + " " + value;
+    }
+
+    /**
+     * Spells text with every character outside printable ASCII as {@code \\uXXXX}.
+     *
+     * @param text the text
+     * @return the spelled text in quotes
+     */
+    @NotNull
+    public static String spell(@NotNull final String text) {
+        final StringBuilder out = new StringBuilder("\"");
+        text.chars().forEach(c -> out.append(c >= 0x20 && c < 0x7F ? String.valueOf((char) c)
+                : String.format("\\u%04X", c)));
+        return out.append('"').toString();
     }
 
     /**

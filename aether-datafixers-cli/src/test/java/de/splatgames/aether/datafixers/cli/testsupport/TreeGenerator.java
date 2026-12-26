@@ -52,7 +52,7 @@ public final class TreeGenerator {
             "", "a", "Steve", "Jürgen", "日本語", "🎮", "a🎮b", "e\u0301", "\u202Eabc", "line\nbreak", "cr\r\nlf",
             "tab\there", "quote\"", "back\\slash", "<&>", "it's", "null", "true", "false", "123", "-1", "1.5",
             "1e5", "yes", "no", "~", "- dash", "key: value", "#hash", "[1]", "{a}", "*alias", "&anchor", "%",
-            "\uFEFFbom", "2026-12-24", "12:30", "0x1F", ".inf", ".nan", "\u00A0nbsp", "\u2028sep");
+            "\uFEFFbom", "2026-12-24", "12:30", "0x1F", ".inf", ".nan", "\u00A0nbsp", "\u2028sep", "\u2029para", "nel\u0085nel", "\u0085");
 
     /** Text with control characters, which XML cannot hold. */
     private static final List<String> CONTROL = List.of("\u0001", "nul\u0000nul", "\u007F", "bell\u0007");
@@ -166,7 +166,10 @@ public final class TreeGenerator {
         if (!this.profile.has(Feature.ANY_KEYS)) {
             return "k" + this.random.nextInt(1000);
         }
-        final String text = text();
+        String text = text();
+        while (text.indexOf('\u0085') >= 0 && !this.profile.has(Feature.NEXT_LINE_IN_KEYS)) {
+            text = text();
+        }
         return text.isEmpty() ? "empty" : text;
     }
 
@@ -214,7 +217,9 @@ public final class TreeGenerator {
         /** Text can hold control characters. */
         CONTROL_CHARACTERS,
         /** Keys can be any text, not only simple names. */
-        ANY_KEYS
+        ANY_KEYS,
+        /** Keys can hold U+0085 (next line), which Jackson writes raw in a plain key and reads back as a space. */
+        NEXT_LINE_IN_KEYS
     }
 
     /**
