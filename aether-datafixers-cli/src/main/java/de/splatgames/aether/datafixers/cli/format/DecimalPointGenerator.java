@@ -76,6 +76,11 @@ final class DecimalPointGenerator extends JsonGeneratorDelegate {
             super.writeNumber(text);
             return;
         }
+        if (value.signum() == 0) {
+            // 0.0E+6 would be read as 0E+5: each round would move the exponent
+            super.writeNumber("0.0");
+            return;
+        }
         super.writeNumber(exponent < 0
                 ? text + ".0"
                 : text.substring(0, exponent) + ".0" + text.substring(exponent));

@@ -341,5 +341,16 @@ class YamlJacksonFormatHandlerTest {
             assertThat(text).isEqualToNormalizingNewlines("---\nd: " + written + "\n");
             assertThat(new Yaml().<Map<String, Object>>load(text).get("d")).isEqualTo(Double.valueOf(number));
         }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0E6", "0E-7", "0.0E+6", "-0E+3", "0e0"})
+        @DisplayName("a zero with an exponent is written as 0.0, so writing it again gives the same text")
+        void zeroWithExponentIsStable(final String number) {
+            final String once = handler.serialize(handler.parse("d: " + number));
+            final String twice = handler.serialize(handler.parse(once));
+
+            assertThat(once).isEqualToNormalizingNewlines(number.startsWith("-") ? "---\nd: -0.0\n" : "---\nd: 0.0\n");
+            assertThat(twice).isEqualTo(once);
+        }
     }
 }
