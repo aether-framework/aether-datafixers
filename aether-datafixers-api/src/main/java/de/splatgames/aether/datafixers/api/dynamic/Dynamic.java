@@ -302,7 +302,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Integer> asInt() {
-        return this.ops.getNumberValue(this.value).map(Number::intValue);
+        return converted(Number::intValue);
     }
 
     /**
@@ -325,7 +325,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Long> asLong() {
-        return this.ops.getNumberValue(this.value).map(Number::longValue);
+        return converted(Number::longValue);
     }
 
     /**
@@ -347,7 +347,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Float> asFloat() {
-        return this.ops.getNumberValue(this.value).map(Number::floatValue);
+        return converted(Number::floatValue);
     }
 
     /**
@@ -372,7 +372,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Double> asDouble() {
-        return this.ops.getNumberValue(this.value).map(Number::doubleValue);
+        return converted(Number::doubleValue);
     }
 
     /**
@@ -396,7 +396,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Byte> asByte() {
-        return this.ops.getNumberValue(this.value).map(Number::byteValue);
+        return converted(Number::byteValue);
     }
 
     /**
@@ -419,7 +419,26 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Short> asShort() {
-        return this.ops.getNumberValue(this.value).map(Number::shortValue);
+        return converted(Number::shortValue);
+    }
+
+    /**
+     * Reads this value as a number and converts it.
+     *
+     * @param conversion the conversion to a number class of Java
+     * @param <N>        the number class
+     * @return the converted number, or an error if the value is no number or cannot be converted. The numbers that Gson
+     * parses throw an exception for an exponent such as in {@code 1e20000}
+     */
+    @NotNull
+    private <N extends Number> DataResult<N> converted(@NotNull final Function<Number, N> conversion) {
+        return this.ops.getNumberValue(this.value).flatMap(number -> {
+            try {
+                return DataResult.success(conversion.apply(number));
+            } catch (final NumberFormatException e) {
+                return DataResult.error("Number cannot be converted: " + number);
+            }
+        });
     }
 
     /**

@@ -32,6 +32,7 @@ import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
@@ -139,6 +140,43 @@ class AllFormatsTest {
             final T back = ops.convertTo(other, other.convertTo(ops, ops.createNumeric(number)));
 
             assertThat(ops.getNumberValue(back).result()).as("%s via %s", ops, other).contains(number);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("opsWithNumberClasses")
+    @DisplayName("an exponent that no decimal can hold is an error, never infinity or zero")
+    <T> void hugeExponentIsAnError(final DynamicOps<T> ops) {
+        for (final String number : List.of("1e99999999999", "-1.5e99999999999", "1e-99999999999")) {
+            assertThatThrownBy(() -> ops.convertTo(GsonOps.INSTANCE, JsonParser.parseString(number))).as(number)
+                    .isInstanceOf(NumberFormatException.class);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("opsWithNumberClasses")
+    @DisplayName("a negative zero of parsed Gson data keeps its sign")
+    <T> void negativeZeroKeepsItsSign(final DynamicOps<T> ops) {
+        for (final String number : List.of("-0.0", "-0e0")) {
+            final T converted = ops.convertTo(GsonOps.INSTANCE, JsonParser.parseString(number));
+
+            assertThat(ops.getNumberValue(converted).result()).as(number).contains(-0.0d);
+        }
+    }
+
+    @Test
+    @DisplayName("Dynamic returns an error for a Gson number that Java cannot convert")
+    void dynamicReturnsAnErrorForAHugeExponent() {
+        for (final String number : List.of("1e20000", "1e99999999999")) {
+            final Dynamic<JsonElement> dynamic = new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(number));
+
+            for (final DataResult<? extends Number> result : List.of(dynamic.asInt(), dynamic.asLong(),
+                    dynamic.asByte(), dynamic.asShort())) {
+                assertThat(result.error()).as(number).hasValueSatisfying(error -> assertThat(error).contains(number));
+            }
+            assertThat(dynamic.asNumber().isSuccess()).isTrue();
+            assertThat(dynamic.asDouble().result()).contains(Double.POSITIVE_INFINITY);
+            assertThat(dynamic.asFloat().result()).contains(Float.POSITIVE_INFINITY);
         }
     }
 
