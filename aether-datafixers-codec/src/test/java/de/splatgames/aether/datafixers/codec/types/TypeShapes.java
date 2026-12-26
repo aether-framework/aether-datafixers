@@ -68,6 +68,11 @@ final class TypeShapes {
     record Schema(@NotNull TypeTemplate template, @NotNull Function<Gen, JsonElement> data, @NotNull Kind kind,
                   @NotNull String text) {
 
+        /**
+         * Describes the shape, so that a failure names it.
+         *
+         * @return the description, never {@code null}
+         */
         @NotNull
         @Override
         public String toString() {
@@ -297,6 +302,11 @@ final class TypeShapes {
                              @NotNull java.util.function.BiConsumer<Gen, JsonObject> write,
                              @NotNull String text) {
 
+        /**
+         * Describes the shape, so that a failure names it.
+         *
+         * @return the description, never {@code null}
+         */
         @NotNull
         @Override
         public String toString() {

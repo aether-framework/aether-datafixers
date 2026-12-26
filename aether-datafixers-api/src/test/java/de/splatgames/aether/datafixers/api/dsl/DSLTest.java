@@ -803,6 +803,7 @@ class DSLTest {
 
         @Test
         @DisplayName("and() and or() with a null element throw NullPointerException at once, naming the position")
+        @SuppressWarnings("NullAway")
         void nullElementsRejectedAtOnce() {
             assertThatThrownBy(() -> DSL.and(DSL.intType(), null, DSL.string()))
                     .isInstanceOf(NullPointerException.class).hasMessage("elements[1] must not be null");

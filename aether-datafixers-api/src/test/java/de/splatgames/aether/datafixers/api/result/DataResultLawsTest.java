@@ -409,12 +409,23 @@ class DataResultLawsTest {
      */
     private record Named<A, B>(@NotNull String name, @NotNull Function<A, B> function) implements Function<A, B> {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @param a {@inheritDoc}
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public B apply(@NotNull final A a) {
             return this.function.apply(a);
         }
 
+        /**
+         * Returns the name of the function.
+         *
+         * @return the name, never {@code null}
+         */
         @Override
         @NotNull
         public String toString() {

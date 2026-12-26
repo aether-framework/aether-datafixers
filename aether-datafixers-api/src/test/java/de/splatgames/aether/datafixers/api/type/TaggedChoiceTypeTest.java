@@ -82,7 +82,7 @@ class TaggedChoiceTypeTest {
             final Pair<String, Dynamic<?>> read = entity().read(dynamic(data)).result().orElseThrow();
 
             assertThat(read.first()).isEqualTo("player");
-            assertThat(read.second().value()).isEqualTo(data);
+            assertThat(java.util.Objects.requireNonNull(read.second()).value()).isEqualTo(data);
         }
 
         @Test
@@ -142,6 +142,7 @@ class TaggedChoiceTypeTest {
 
         @Test
         @DisplayName("rejects null arguments and copies the map")
+        @SuppressWarnings("NullAway")
         void rejectsNullAndCopies() {
             final Map<String, Type<?>> choices = new LinkedHashMap<>();
             choices.put("a", Type.INT);

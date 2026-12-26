@@ -78,7 +78,7 @@ final class CodecShapes {
          * @return the value, never {@code null}
          */
         @NotNull
-        Object value(@NotNull Gen gen);
+        Object value(@NotNull final Gen gen);
 
         /**
          * Returns what a written value looks like.
@@ -106,24 +106,45 @@ final class CodecShapes {
                                @NotNull final Function<Gen, Object> values) {
         final Codec<Object> erased = erase(codec);
         return new Shape() {
+            /**
+             * Returns the codec of this shape.
+             *
+             * @return the codec, never {@code null}
+             */
             @NotNull
             @Override
             public Codec<Object> codec() {
                 return erased;
             }
 
+            /**
+             * Generates a value the codec can write.
+             *
+             * @param gen the generator to draw from, never {@code null}
+             * @return the value, never {@code null}
+             */
             @NotNull
             @Override
             public Object value(@NotNull final Gen gen) {
                 return values.apply(gen);
             }
 
+            /**
+             * Returns what the codec writes.
+             *
+             * @return the kind, never {@code null}
+             */
             @NotNull
             @Override
             public Kind kind() {
                 return kind;
             }
 
+            /**
+             * Describes the shape, so that a failure names it.
+             *
+             * @return the description, never {@code null}
+             */
             @NotNull
             @Override
             public String toString() {
@@ -311,6 +332,11 @@ final class CodecShapes {
             };
         }
 
+        /**
+         * Describes the shape, so that a failure names it.
+         *
+         * @return the description, never {@code null}
+         */
         @NotNull
         @Override
         public String toString() {
@@ -351,12 +377,23 @@ final class CodecShapes {
             };
         }
 
+        /**
+         * Returns the codec of this shape.
+         *
+         * @return the codec, never {@code null}
+         */
         @NotNull
         @Override
         public Codec<Object> codec() {
             return mapCodec().codec();
         }
 
+        /**
+         * Generates a value the codec can write.
+         *
+         * @param gen the generator to draw from, never {@code null}
+         * @return the value, never {@code null}
+         */
         @NotNull
         @Override
         public Object value(@NotNull final Gen gen) {
@@ -367,12 +404,22 @@ final class CodecShapes {
             return List.copyOf(values);
         }
 
+        /**
+         * Returns what the codec writes.
+         *
+         * @return the kind, never {@code null}
+         */
         @NotNull
         @Override
         public Kind kind() {
             return Kind.OBJECT;
         }
 
+        /**
+         * Describes the shape, so that a failure names it.
+         *
+         * @return the description, never {@code null}
+         */
         @NotNull
         @Override
         public String toString() {

@@ -360,8 +360,9 @@ class OpticLawsTest {
             Gen.forAll(seed, CASES, (gen, i) -> {
                 final Iso<String, String, String, String> trim = Iso.of("rev",
                         s -> new StringBuilder(s).reverse().toString(), s -> new StringBuilder(s).reverse().toString());
-                final Prism<String, String, Integer, Integer> reversedDecimal = (Prism<String, String, Integer, Integer>)
-                        trim.compose((Optic<String, String, Integer, Integer>) DECIMAL);
+                final Prism<String, String, Integer, Integer> reversedDecimal =
+                        (Prism<String, String, Integer, Integer>) trim.compose(
+                                (Optic<String, String, Integer, Integer>) DECIMAL);
                 final String source = gen.nextBoolean()
                         ? new StringBuilder(String.valueOf(gen.anyInt())).reverse().toString()
                         : text(gen);

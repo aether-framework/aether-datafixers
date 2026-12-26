@@ -211,6 +211,7 @@ class NullRejectionContractTest {
 
     @TestFactory
     @DisplayName("each reference parameter rejects null with a message that names it")
+    @NotNull
     Stream<DynamicTest> nullIsRejected() {
         final List<DynamicTest> tests = new ArrayList<>();
         for (final Object[] receiver : receivers()) {

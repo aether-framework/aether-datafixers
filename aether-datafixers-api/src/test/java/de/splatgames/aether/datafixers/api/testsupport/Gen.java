@@ -137,7 +137,8 @@ public final class Gen {
      */
     public int anyInt() {
         return switch (this.random.nextInt(8)) {
-            case 0 -> pick(Integer.MIN_VALUE, Integer.MAX_VALUE, 0, -1, 1, Integer.MIN_VALUE + 1, Integer.MAX_VALUE - 1);
+            case 0 -> pick(Integer.MIN_VALUE, Integer.MAX_VALUE, 0, -1, 1, Integer.MIN_VALUE + 1,
+                    Integer.MAX_VALUE - 1);
             case 1, 2 -> this.random.nextInt(-100, 101);
             default -> this.random.nextInt();
         };
@@ -294,6 +295,6 @@ public final class Gen {
          * @param index the number of the case
          * @throws Exception if the check fails with an exception
          */
-        void check(@NotNull Gen gen, int index) throws Exception;
+        void check(@NotNull final Gen gen, final int index) throws Exception;
     }
 }

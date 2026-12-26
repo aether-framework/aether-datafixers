@@ -215,7 +215,7 @@ class FinderLawsTest {
             final Map<Object, Object> expected = new LinkedHashMap<>(map);
             expected.keySet().removeAll(List.of(excluded));
             assertThat(value(rest)).isEqualTo(expected);
-            assertThat(value(remainder.set(dynamic(root), rest))).isEqualTo(root);
+            assertThat(value(remainder.set(dynamic(root), java.util.Objects.requireNonNull(rest)))).isEqualTo(root);
         });
     }
 
