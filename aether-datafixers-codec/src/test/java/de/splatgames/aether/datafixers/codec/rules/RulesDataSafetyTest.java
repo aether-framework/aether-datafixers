@@ -334,6 +334,8 @@ class RulesDataSafetyTest {
             checkQuiet("{'old':1}", "{'old':1}", (ops, seven) -> Rules.moveField(ops, "old", "old"));
             checkQuiet("{'a':{'b':1}}", "{'a':1}", (ops, seven) -> Rules.moveField(ops, "a.b", "a"));
             checkQuiet("{'a':1}", "{'a':{'b':1}}", (ops, seven) -> Rules.moveField(ops, "a", "a.b"));
+            checkQuiet("{'a':{'x':1}}", "{'a':{'b':{'x':1}}}", (ops, seven) -> Rules.moveField(ops, "a", "a.b"));
+            checkQuiet("{'a':[1,2]}", "{'a':{'0':[1,2]}}", (ops, seven) -> Rules.moveField(ops, "a", "a.0"));
         }
 
         @Test

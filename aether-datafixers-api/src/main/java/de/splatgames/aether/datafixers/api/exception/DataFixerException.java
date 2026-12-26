@@ -40,7 +40,7 @@ import java.io.Serial;
  * ├── EncodeException    - Serialization failures
  * ├── DecodeException    - Deserialization failures
  * ├── FixException       - Migration/fix failures
- * └── RegistryException  - Registry lookup failures
+ * └── RegistryException  - Lookup failures in registries of your own, never thrown by this library
  * </pre>
  *
  * <h2>Context Information</h2>

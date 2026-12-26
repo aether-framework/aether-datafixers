@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.core.fix;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -102,7 +103,7 @@ final class SnapshotPrinter {
             printBlock('{', '}', entries, depth, limit, out, entry -> {
                 final T key = entry.first();
                 printText(key == null ? "null" : ops.getStringValue(key).result()
-                        .orElseGet(() -> String.valueOf(key)), out);
+                        .orElseGet(() -> ValueText.of(key)), out);
                 out.append(": ");
                 print(ops, entry.second(), depth + 1, limit, out);
             });
@@ -111,9 +112,9 @@ final class SnapshotPrinter {
             printBlock('[', ']', elements, depth, limit, out,
                     element -> print(ops, element, depth + 1, limit, out));
         } else if (ops.isString(value)) {
-            printText(ops.getStringValue(value).result().orElseGet(() -> String.valueOf(value)), out);
+            printText(ops.getStringValue(value).result().orElseGet(() -> ValueText.of(value)), out);
         } else {
-            out.append(value);
+            out.append(ValueText.of(value));
         }
     }
 

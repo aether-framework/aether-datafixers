@@ -34,8 +34,7 @@ import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -99,7 +98,12 @@ import org.springframework.context.annotation.Configuration;
  * <h2>Spring ObjectMapper Integration</h2>
  * <p>The bean for Jackson JSON uses Spring's {@link ObjectMapper} bean if one exists.
  * This ensures consistent JSON serialization settings (date formats, naming strategies, etc.)
- * across the application.</p>
+ * across the application. A mapper of another format, such as a {@link YAMLMapper}, is an
+ * {@code ObjectMapper} too, but it is never used for JSON.</p>
+ *
+ * <p>The beans for YAML, TOML and XML use a bean of their own mapper class in the same way. If there
+ * are several mapper beans for a format, the primary one is used. Without a primary one, the ops bean
+ * uses its default mapper, and a warning in the log says so.</p>
  *
  * <h2>Bean Injection</h2>
  * <p>Inject the concrete type. An application often has several format libraries on the classpath,
@@ -200,18 +204,20 @@ public class DynamicOpsAutoConfiguration {
          * </ul>
          * <p>are shared between JacksonJsonOps and other Jackson-based components.</p>
          *
-         * <p>If no ObjectMapper bean exists, falls back to {@link JacksonJsonOps#INSTANCE}.</p>
+         * <p>Only a mapper for JSON is used, not one for another format such as a {@link YAMLMapper}. If there is no
+         * such bean, or several without a primary one, falls back to {@link JacksonJsonOps#INSTANCE}.</p>
          *
-         * @param objectMapper Spring's configured ObjectMapper, may be {@code null}
+         * @param objectMapper the {@link ObjectMapper} beans of the application, must not be {@code null}
          * @return the JacksonJsonOps instance configured with the appropriate ObjectMapper
          */
         @Bean
         @ConditionalOnMissingBean(name = "jacksonOps")
         @NotNull
-        public JacksonJsonOps jacksonOps(@Autowired(required = false) @Nullable final ObjectMapper objectMapper) {
+        public JacksonJsonOps jacksonOps(@NotNull final ObjectProvider<ObjectMapper> objectMapper) {
             // Use Spring's ObjectMapper if available for consistent configuration
-            return objectMapper != null
-                    ? new JacksonJsonOps(objectMapper)
+            final ObjectMapper mapper = JacksonMappers.find(objectMapper, JacksonMappers::isJson, "JSON");
+            return mapper != null
+                    ? new JacksonJsonOps(mapper)
                     : JacksonJsonOps.INSTANCE;
         }
     }
@@ -232,18 +238,19 @@ public class DynamicOpsAutoConfiguration {
          * Provides the {@link JacksonYamlOps} instance with optional YAMLMapper integration.
          *
          * <p>If a Spring-managed {@link YAMLMapper} bean exists, it will be used to
-         * ensure consistent YAML configuration. If not, falls back to the default
-         * {@link JacksonYamlOps#INSTANCE}.</p>
+         * ensure consistent YAML configuration. If there is none, or several without a primary
+         * one, falls back to the default {@link JacksonYamlOps#INSTANCE}.</p>
          *
-         * @param yamlMapper Spring's configured YAMLMapper, may be {@code null}
+         * @param yamlMapper the {@link YAMLMapper} beans of the application, must not be {@code null}
          * @return the JacksonYamlOps instance configured with the appropriate YAMLMapper
          */
         @Bean
         @ConditionalOnMissingBean(name = "jacksonYamlOps")
         @NotNull
-        public JacksonYamlOps jacksonYamlOps(@Autowired(required = false) @Nullable final YAMLMapper yamlMapper) {
-            return yamlMapper != null
-                    ? new JacksonYamlOps(yamlMapper)
+        public JacksonYamlOps jacksonYamlOps(@NotNull final ObjectProvider<YAMLMapper> yamlMapper) {
+            final YAMLMapper mapper = JacksonMappers.find(yamlMapper, candidate -> true, "YAML");
+            return mapper != null
+                    ? new JacksonYamlOps(mapper)
                     : JacksonYamlOps.INSTANCE;
         }
     }
@@ -293,18 +300,19 @@ public class DynamicOpsAutoConfiguration {
          * Provides the {@link JacksonTomlOps} instance with optional TomlMapper integration.
          *
          * <p>If a Spring-managed {@link TomlMapper} bean exists, it will be used to
-         * ensure consistent TOML configuration. If not, falls back to the default
-         * {@link JacksonTomlOps#INSTANCE}.</p>
+         * ensure consistent TOML configuration. If there is none, or several without a primary
+         * one, falls back to the default {@link JacksonTomlOps#INSTANCE}.</p>
          *
-         * @param tomlMapper Spring's configured TomlMapper, may be {@code null}
+         * @param tomlMapper the {@link TomlMapper} beans of the application, must not be {@code null}
          * @return the JacksonTomlOps instance configured with the appropriate TomlMapper
          */
         @Bean
         @ConditionalOnMissingBean(name = "jacksonTomlOps")
         @NotNull
-        public JacksonTomlOps jacksonTomlOps(@Autowired(required = false) @Nullable final TomlMapper tomlMapper) {
-            return tomlMapper != null
-                    ? new JacksonTomlOps(tomlMapper)
+        public JacksonTomlOps jacksonTomlOps(@NotNull final ObjectProvider<TomlMapper> tomlMapper) {
+            final TomlMapper mapper = JacksonMappers.find(tomlMapper, candidate -> true, "TOML");
+            return mapper != null
+                    ? new JacksonTomlOps(mapper)
                     : JacksonTomlOps.INSTANCE;
         }
     }
@@ -325,18 +333,19 @@ public class DynamicOpsAutoConfiguration {
          * Provides the {@link JacksonXmlOps} instance with optional XmlMapper integration.
          *
          * <p>If a Spring-managed {@link XmlMapper} bean exists, it will be used to
-         * ensure consistent XML configuration. If not, falls back to the default
-         * {@link JacksonXmlOps#INSTANCE}.</p>
+         * ensure consistent XML configuration. If there is none, or several without a primary
+         * one, falls back to the default {@link JacksonXmlOps#INSTANCE}.</p>
          *
-         * @param xmlMapper Spring's configured XmlMapper, may be {@code null}
+         * @param xmlMapper the {@link XmlMapper} beans of the application, must not be {@code null}
          * @return the JacksonXmlOps instance configured with the appropriate XmlMapper
          */
         @Bean
         @ConditionalOnMissingBean(name = "jacksonXmlOps")
         @NotNull
-        public JacksonXmlOps jacksonXmlOps(@Autowired(required = false) @Nullable final XmlMapper xmlMapper) {
-            return xmlMapper != null
-                    ? new JacksonXmlOps(xmlMapper)
+        public JacksonXmlOps jacksonXmlOps(@NotNull final ObjectProvider<XmlMapper> xmlMapper) {
+            final XmlMapper mapper = JacksonMappers.find(xmlMapper, candidate -> true, "XML");
+            return mapper != null
+                    ? new JacksonXmlOps(mapper)
                     : JacksonXmlOps.INSTANCE;
         }
     }

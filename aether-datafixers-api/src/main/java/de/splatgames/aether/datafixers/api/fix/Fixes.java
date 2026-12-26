@@ -128,6 +128,9 @@ public final class Fixes {
      * <p>The rule looks only at the value that it is applied to. Wrap it in
      * {@link Rules#everywhere(DynamicOps, TypeRewriteRule)} to reach the children as well.</p>
      *
+     * <p>In a {@code SchemaDataFix} the value is the raw data as a {@link Dynamic}, whatever type the schema declares.
+     * Return it with {@link Typed#withValue(Object)} there, so that the next rule can go on with it.</p>
+     *
      * @param name       the descriptive name of this fix for logging and debugging; must not be {@code null}
      * @param inputType  the type that this rule matches against; must not be {@code null}
      * @param outputType the expected output type after transformation; must not be {@code null}
@@ -183,9 +186,9 @@ public final class Fixes {
      * Creates a rule that transforms the dynamic representation of a type.
      *
      * <p>This method creates a {@link TypeRewriteRule} that matches values of the specified
-     * type and transforms them by encoding to {@link Dynamic}, applying the rewrite function, and decoding back. The
-     * rule only matches types with the same {@link de.splatgames.aether.datafixers.api.TypeReference} as the target
-     * type.</p>
+     * type and transforms them by encoding to {@link Dynamic}, applying the rewrite function, and decoding back with the
+     * type of the input. The rule only matches types with the same
+     * {@link de.splatgames.aether.datafixers.api.TypeReference} as the target type.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -229,7 +232,6 @@ public final class Fixes {
              */
             @NotNull
             @Override
-            @SuppressWarnings({"unchecked", "rawtypes"})
             public Optional<Typed<?>> rewrite(@NotNull final Type<?> inputType,
                                               @NotNull final Typed<?> input) {
                 Preconditions.checkNotNull(inputType, "inputType must not be null");
@@ -238,11 +240,7 @@ public final class Fixes {
                     return Optional.empty();
                 }
 
-                final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
-                return encodeResult.flatMap(dynamic -> {
-                    final Dynamic<?> transformed = rewrite.apply(dynamic);
-                    return ((Type) type).read(transformed);
-                }).map(newValue -> new Typed<>((Type) type, newValue)).result();
+                return rewriteDynamic(input, ops, dynamic -> DataResult.success(rewrite.apply(dynamic)));
             }
 
             /**
@@ -334,7 +332,6 @@ public final class Fixes {
              * @return {@inheritDoc}
              */
             @Override
-            @SuppressWarnings({"unchecked", "rawtypes"})
             public @NotNull Optional<Typed<?>> rewrite(@NotNull final Type<?> type,
                                                        @NotNull final Typed<?> input) {
                 Preconditions.checkNotNull(type, "type must not be null");
@@ -343,21 +340,19 @@ public final class Fixes {
                     return Optional.empty();
                 }
 
-                final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
-                return encodeResult.flatMap(dynamic -> {
+                return rewriteDynamic(input, ops, dynamic -> {
                     // Only add if field doesn't exist
                     if (dynamic.get(fieldName) != null) {
-                        return ((Type) containerType).read(dynamic);
+                        return DataResult.success(dynamic);
                     }
                     // Encode the default value
                     return fieldType.codec().encodeStart(ops, defaultValue.get())
-                            .flatMap(encoded -> {
+                            .map(encoded -> {
                                 // Rules.addField leaves data alone that is no object
                                 final TypeRewriteRule add = Rules.addField(ops, fieldName, new Dynamic<>(ops, encoded));
-                                return ((Type) containerType).read(
-                                        (Dynamic<?>) add.apply(new Typed<>(Type.PASSTHROUGH, dynamic)).value());
+                                return (Dynamic<?>) add.apply(new Typed<>(Type.PASSTHROUGH, dynamic)).value();
                             });
-                }).map(newValue -> new Typed<>((Type) containerType, newValue)).result();
+                });
             }
 
             /**
@@ -424,7 +419,6 @@ public final class Fixes {
              * @return {@inheritDoc}
              */
             @Override
-            @SuppressWarnings({"unchecked", "rawtypes"})
             public @NotNull Optional<Typed<?>> rewrite(@NotNull final Type<?> inputType,
                                                        @NotNull final Typed<?> input) {
                 Preconditions.checkNotNull(inputType, "inputType must not be null");
@@ -433,24 +427,19 @@ public final class Fixes {
                     return Optional.empty();
                 }
 
-                final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
-                return encodeResult.flatMap(dynamic -> {
+                return rewriteDynamic(input, ops, dynamic -> {
                     // Get the tag value
                     final Dynamic<?> tagValue = dynamic.get(tagField);
                     if (tagValue == null) {
-                        return ((Type) type).read(dynamic);
+                        return DataResult.success(dynamic);
                     }
 
-                    return tagValue.asString().flatMap(tag -> {
+                    return tagValue.asString().map(tag -> {
                         final Function<Dynamic<?>, Dynamic<?>> fix = fixByTag.get(tag);
-                        if (fix == null) {
-                            // No fix for this tag, return unchanged
-                            return ((Type) type).read(dynamic);
-                        }
-                        final Dynamic<?> transformed = fix.apply(dynamic);
-                        return ((Type) type).read(transformed);
+                        // No fix for this tag, return unchanged
+                        return fix == null ? dynamic : fix.apply(dynamic);
                     });
-                }).map(newValue -> new Typed<>((Type) type, newValue)).result();
+                });
             }
 
             /**
@@ -497,7 +486,6 @@ public final class Fixes {
              * @return {@inheritDoc}
              */
             @Override
-            @SuppressWarnings({"unchecked", "rawtypes"})
             public @NotNull Optional<Typed<?>> rewrite(@NotNull final Type<?> inputType,
                                                        @NotNull final Typed<?> input) {
                 Preconditions.checkNotNull(inputType, "inputType must not be null");
@@ -506,21 +494,15 @@ public final class Fixes {
                     return Optional.empty();
                 }
 
-                final DataResult<Dynamic<T>> encodeResult = input.encode(ops);
-                return encodeResult.flatMap(dynamic -> {
+                return rewriteDynamic(input, ops, dynamic -> {
                     final Dynamic<?> tagValue = dynamic.get(tagField);
                     if (tagValue == null) {
-                        return ((Type) type).read(dynamic);
+                        return DataResult.success(dynamic);
                     }
 
-                    return tagValue.asString().flatMap(tag -> {
-                        if (!tag.equals(oldTag)) {
-                            return ((Type) type).read(dynamic);
-                        }
-                        final Dynamic<T> updated = dynamic.set(tagField, dynamic.createString(newTag));
-                        return ((Type) type).read(updated);
-                    });
-                }).map(newValue -> new Typed<>((Type) type, newValue)).result();
+                    return tagValue.asString().map(tag ->
+                            tag.equals(oldTag) ? dynamic.set(tagField, dynamic.createString(newTag)) : dynamic);
+                });
             }
 
             /**
@@ -608,12 +590,66 @@ public final class Fixes {
      * @return a rule for one value, never {@code null}
      */
     @NotNull
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private static TypeRewriteRule walkerRule(@NotNull final String name,
                                               @NotNull final Type<?> type,
                                               @NotNull final Function<Typed<?>, Typed<?>> walker) {
-        return TypeRewriteRule.forType(name, (Type) type,
-                value -> walker.apply(new Typed<>((Type) type, value)).value());
+        return new TypeRewriteRule() {
+            /**
+             * {@inheritDoc}
+             *
+             * @param inputType {@inheritDoc}
+             * @param input {@inheritDoc}
+             * @return {@inheritDoc}
+             */
+            @NotNull
+            @Override
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            public Optional<Typed<?>> rewrite(@NotNull final Type<?> inputType,
+                                              @NotNull final Typed<?> input) {
+                Preconditions.checkNotNull(inputType, "inputType must not be null");
+                Preconditions.checkNotNull(input, "input must not be null");
+                if (!inputType.reference().equals(type.reference())) {
+                    return Optional.empty();
+                }
+                return Optional.of(((Typed) input).withValue(walker.apply(input).value()));
+            }
+
+            /**
+             * {@inheritDoc}
+             *
+             * @return {@inheritDoc}
+             */
+            @Override
+            @NotNull
+            public String toString() {
+                return name + "[" + type.describe() + "]";
+            }
+        };
+    }
+
+    /**
+     * Changes the dynamic representation of a value and reads it back with the type of the value.
+     *
+     * <p>The type of the input decides, not the type that a rule was created for. Both have the same reference, but the
+     * input can hold the raw data of a migration, which does not have to fit the declared type.</p>
+     *
+     * @param input  the value to change, must not be {@code null}
+     * @param ops    the dynamic ops, must not be {@code null}
+     * @param change returns the changed data or an error, must not be {@code null}
+     * @param <T>    the dynamic type
+     * @return the changed value, or empty if it cannot be written, changed, or read back; never {@code null}
+     */
+    @NotNull
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <T> Optional<Typed<?>> rewriteDynamic(
+            @NotNull final Typed<?> input,
+            @NotNull final DynamicOps<T> ops,
+            @NotNull final Function<Dynamic<T>, DataResult<? extends Dynamic<?>>> change) {
+        final Type type = input.type();
+        final DataResult<Dynamic<T>> encoded = input.encode(ops);
+        return encoded.flatMap(dynamic -> change.apply(dynamic).flatMap(changed -> (DataResult<Object>) type.read(changed)))
+                .<Typed<?>>map(value -> new Typed<>(type, value))
+                .result();
     }
 
     /**

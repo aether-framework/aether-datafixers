@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.codec;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
@@ -33,6 +34,10 @@ import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
+import de.splatgames.aether.datafixers.api.rewrite.Rules;
+import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
+import de.splatgames.aether.datafixers.api.type.Type;
+import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
@@ -271,6 +276,47 @@ class AllFormatsTest {
         assertThat(ops.has(converted, "a")).isTrue();
     }
 
+    // ==================== Messages ====================
+
+    static Stream<DynamicOps<JsonNode>> jacksonOps() {
+        return Stream.of(JacksonJsonOps.INSTANCE, JacksonYamlOps.INSTANCE, JacksonXmlOps.INSTANCE,
+                JacksonTomlOps.INSTANCE);
+    }
+
+    @ParameterizedTest
+    @MethodSource("jacksonOps")
+    @DisplayName("a Java object that Jackson cannot print gives an error and no exception")
+    void unprintableJavaObject(final DynamicOps<JsonNode> ops) {
+        final JsonNode day = JsonNodeFactory.instance.pojoNode(LocalDate.EPOCH);
+        final JsonNode object = JsonNodeFactory.instance.objectNode().set("day", day);
+        final JsonNode list = JsonNodeFactory.instance.arrayNode().add(day);
+        final JsonNode text = ops.createString("a");
+
+        assertThat(List.of(ops.getStringValue(day), ops.getNumberValue(day), ops.getBooleanValue(day),
+                ops.getList(day), ops.getMapEntries(day), ops.mergeToList(day, text), ops.mergeToMap(day, text, text),
+                ops.mergeToMap(ops.emptyMap(), day, text), ops.mergeToMap(day, object), ops.mergeToMap(object, day)))
+                .allSatisfy(result -> assertThat(result.error().orElseThrow())
+                        .endsWith(": a value of com.fasterxml.jackson.databind.node.POJONode"));
+        assertThat(ops.getBooleanValue(object).isError()).isTrue();
+        assertThat(ops.getBooleanValue(list).isError()).isTrue();
+        assertThat(ops.getBooleanValue(text).error()).contains("Not a boolean: \"a\"");
+    }
+
+    @ParameterizedTest
+    @MethodSource("jacksonOps")
+    @DisplayName("codecs and types report a Java object that Jackson cannot print as an error")
+    void unprintableJavaObjectInACodec(final DynamicOps<JsonNode> ops) {
+        final JsonNode day = JsonNodeFactory.instance.pojoNode(LocalDate.EPOCH);
+        final Dynamic<JsonNode> data = new Dynamic<>(ops, day);
+        final Type<Integer> field = Type.field("a", Type.INT);
+
+        assertThat(field.read(data).isError()).isTrue();
+        assertThat(field.codec().encode(1, ops, day).isError()).isTrue();
+        assertThat(Type.product(Type.PASSTHROUGH, Type.INT).write(Pair.of(data, 1), ops).isError()).isTrue();
+        assertThat(Type.taggedChoice("kind", Map.of("k", Type.PASSTHROUGH)).write(Pair.of("k", data), ops).isError())
+                .isTrue();
+    }
+
     // ==================== Merging ====================
 
     @ParameterizedTest
@@ -400,5 +446,28 @@ class AllFormatsTest {
         final T value = field(ops, map, key);
         assertThat(ops.isString(value)).isTrue();
         return ops.getStringValue(value).result().orElseThrow();
+    }
+
+    // ==================== Lists as the root ====================
+
+    @ParameterizedTest
+    @MethodSource("allOps")
+    @DisplayName("a rule copies the value that it puts into a list at the root")
+    <T> void valueInRootListIsCopied(final DynamicOps<T> ops) {
+        final T object = ops.set(ops.emptyMap(), "a", ops.createInt(1));
+        final Dynamic<T> list = new Dynamic<>(ops, ops.createList(Stream.of(ops.createInt(0), ops.createInt(1))));
+        final Dynamic<T> source = new Dynamic<>(ops, ops.createList(Stream.of(object, ops.createInt(1))));
+
+        final TypeRewriteRule set = Rules.transformFieldAt(ops, "0", old -> new Dynamic<>(ops, object));
+        assertThat(entries(set, list).get(0)).isEqualTo(object).isNotSameAs(object);
+
+        final List<T> copied = entries(Rules.copyField(ops, "0", "1"), source);
+        assertThat(copied.get(1)).isEqualTo(copied.get(0)).isNotSameAs(copied.get(0));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> List<T> entries(final TypeRewriteRule rule, final Dynamic<T> list) {
+        final Dynamic<T> result = (Dynamic<T>) rule.apply(new Typed<>(Type.PASSTHROUGH, list)).value();
+        return list.ops().getList(result.value()).result().orElseThrow().toList();
     }
 }

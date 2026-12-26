@@ -283,7 +283,7 @@ public interface TypeRewriteRule {
                     return Optional.empty();
                 }
                 final Typed<A> typed = (Typed<A>) input;
-                return Optional.of(new Typed<>(targetType, transformer.apply(typed.value())));
+                return Optional.of(typed.withValue(transformer.apply(typed.value())));
             }
 
             /**
