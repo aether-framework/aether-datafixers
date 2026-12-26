@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
@@ -287,7 +288,7 @@ class TomlJacksonFormatHandlerTest {
         @ValueSource(strings = {"# only a comment\n", "a = inf", "a = -inf", "a = nan", "ratio = 2.0\nn = 2",
                 "version = 1.10"})
         @DisplayName("can be read again and gives the same data")
-        void canBeReadAgain(final String toml) throws Exception {
+        void canBeReadAgain(@NotNull final String toml) throws Exception {
             final JsonNode data = handler.parse(toml);
 
             assertThat(MAPPER.readTree(handler.serialize(data))).isEqualTo(MAPPER.readTree(toml));

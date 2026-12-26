@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli;
 
+import org.jetbrains.annotations.NotNull;
 import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,18 +49,18 @@ class AetherCliTest {
 
     @BeforeEach
     void setUp() {
-        originalOut = System.out;
-        originalErr = System.err;
-        outContent = new ByteArrayOutputStream();
-        errContent = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(outContent));
-        System.setErr(new PrintStream(errContent));
+        this.originalOut = System.out;
+        this.originalErr = System.err;
+        this.outContent = new ByteArrayOutputStream();
+        this.errContent = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(this.outContent));
+        System.setErr(new PrintStream(this.errContent));
     }
 
     @AfterEach
     void tearDown() {
-        System.setOut(originalOut);
-        System.setErr(originalErr);
+        System.setOut(this.originalOut);
+        System.setErr(this.originalErr);
     }
 
     @Nested
@@ -192,7 +193,7 @@ class AetherCliTest {
         @ValueSource(strings = {"--nope", "nope", "migrate", "migrate --nope", "validate", "validate --nope",
                 "info --nope", "info --to x", "help nope"})
         @DisplayName("gives exit code 1 for every command")
-        void givesExitCodeOne(final String line) {
+        void givesExitCodeOne(@NotNull final String line) {
             assertThat(new CommandLine(new AetherCli()).execute(line.split(" "))).isEqualTo(1);
             assertThat(errContent.toString()).isNotBlank();
         }

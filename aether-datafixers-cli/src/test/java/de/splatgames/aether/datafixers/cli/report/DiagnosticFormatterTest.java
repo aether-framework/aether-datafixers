@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.report;
 
+import org.jetbrains.annotations.NotNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
@@ -58,7 +59,8 @@ class DiagnosticFormatterTest {
      * @param fieldOps the field operations to include in the rule application
      * @return a migration report with one fix and one rule
      */
-    private static MigrationReport createTestReport(final List<FieldOperation> fieldOps) {
+    @NotNull
+    private static MigrationReport createTestReport(@NotNull final List<FieldOperation> fieldOps) {
         final DiagnosticContext ctx = DiagnosticContext.create(
                 DiagnosticOptions.builder()
                         .captureSnapshots(false)
@@ -97,32 +99,36 @@ class DiagnosticFormatterTest {
         private final DataVersion fromVersion;
         private final DataVersion toVersion;
 
-        FakeDataFix(final String name, final DataVersion from, final DataVersion to) {
+        FakeDataFix(@NotNull final String name, @NotNull final DataVersion from, @NotNull final DataVersion to) {
             this.name = name;
             this.fromVersion = from;
             this.toVersion = to;
         }
 
         @Override
+        @NotNull
         public String name() {
             return this.name;
         }
 
         @Override
+        @NotNull
         public DataVersion fromVersion() {
             return this.fromVersion;
         }
 
         @Override
+        @NotNull
         public DataVersion toVersion() {
             return this.toVersion;
         }
 
         @Override
+        @NotNull
         public de.splatgames.aether.datafixers.api.dynamic.Dynamic<Object> apply(
-                final de.splatgames.aether.datafixers.api.TypeReference type,
-                final de.splatgames.aether.datafixers.api.dynamic.Dynamic<Object> input,
-                final de.splatgames.aether.datafixers.api.fix.DataFixerContext context
+                @NotNull final de.splatgames.aether.datafixers.api.TypeReference type,
+                @NotNull final de.splatgames.aether.datafixers.api.dynamic.Dynamic<Object> input,
+                @NotNull final de.splatgames.aether.datafixers.api.fix.DataFixerContext context
         ) {
             return input;
         }
@@ -140,7 +146,7 @@ class DiagnosticFormatterTest {
             final MigrationReport report = createTestReport(List.of(
                     FieldOperation.rename("oldName", "newName")));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
 
             assertThat(result).contains("Diagnostic Report:");
             assertThat(result).contains("player.json");
@@ -155,7 +161,7 @@ class DiagnosticFormatterTest {
             final MigrationReport report = createTestReport(List.of(
                     FieldOperation.rename("oldName", "newName")));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
 
             assertThat(result).contains("Fix: TestFix");
             assertThat(result).contains("Rule: renameField");
@@ -171,7 +177,7 @@ class DiagnosticFormatterTest {
                     FieldOperation.add("health")
             ));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
 
             assertThat(result).contains("RENAME(oldName -> newName)");
             assertThat(result).contains("REMOVE(deprecated)");
@@ -186,7 +192,7 @@ class DiagnosticFormatterTest {
                     FieldOperation.remove("c")
             ));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
 
             assertThat(result).contains("Fixes applied: 1");
             assertThat(result).contains("Rules: 1");
@@ -198,7 +204,7 @@ class DiagnosticFormatterTest {
         void handlesEmptyFieldOps() {
             final MigrationReport report = createTestReport(List.of());
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
 
             assertThat(result).contains("Field operations: 0");
         }
@@ -208,11 +214,11 @@ class DiagnosticFormatterTest {
         void rejectsNullArguments() {
             final MigrationReport report = createTestReport(List.of());
 
-            assertThatThrownBy(() -> formatter.formatDiagnostic(null, "player", report))
+            assertThatThrownBy(() -> this.formatter.formatDiagnostic(null, "player", report))
                     .isInstanceOf(NullPointerException.class);
-            assertThatThrownBy(() -> formatter.formatDiagnostic("file", null, report))
+            assertThatThrownBy(() -> this.formatter.formatDiagnostic("file", null, report))
                     .isInstanceOf(NullPointerException.class);
-            assertThatThrownBy(() -> formatter.formatDiagnostic("file", "player", null))
+            assertThatThrownBy(() -> this.formatter.formatDiagnostic("file", "player", null))
                     .isInstanceOf(NullPointerException.class);
         }
     }
@@ -229,7 +235,7 @@ class DiagnosticFormatterTest {
             final MigrationReport report = createTestReport(List.of(
                     FieldOperation.rename("oldName", "newName")));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
 
             final JsonObject json = JsonParser.parseString(result).getAsJsonObject();
             assertThat(json).isNotNull();
@@ -241,7 +247,7 @@ class DiagnosticFormatterTest {
             final MigrationReport report = createTestReport(List.of(
                     FieldOperation.rename("oldName", "newName")));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
             final JsonObject json = JsonParser.parseString(result).getAsJsonObject();
 
             assertThat(json.get("file").getAsString()).isEqualTo("player.json");
@@ -261,7 +267,7 @@ class DiagnosticFormatterTest {
                     FieldOperation.remove("deprecated")
             ));
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
             final JsonObject json = JsonParser.parseString(result).getAsJsonObject();
 
             final var fixes = json.getAsJsonArray("fixes");
@@ -288,7 +294,7 @@ class DiagnosticFormatterTest {
         void includesWarnings() {
             final MigrationReport report = createTestReport(List.of());
 
-            final String result = formatter.formatDiagnostic("player.json", "player", report);
+            final String result = this.formatter.formatDiagnostic("player.json", "player", report);
             final JsonObject json = JsonParser.parseString(result).getAsJsonObject();
 
             assertThat(json.getAsJsonArray("warnings")).isNotNull();
@@ -299,11 +305,11 @@ class DiagnosticFormatterTest {
         void rejectsNullArguments() {
             final MigrationReport report = createTestReport(List.of());
 
-            assertThatThrownBy(() -> formatter.formatDiagnostic(null, "player", report))
+            assertThatThrownBy(() -> this.formatter.formatDiagnostic(null, "player", report))
                     .isInstanceOf(NullPointerException.class);
-            assertThatThrownBy(() -> formatter.formatDiagnostic("file", null, report))
+            assertThatThrownBy(() -> this.formatter.formatDiagnostic("file", null, report))
                     .isInstanceOf(NullPointerException.class);
-            assertThatThrownBy(() -> formatter.formatDiagnostic("file", "player", null))
+            assertThatThrownBy(() -> this.formatter.formatDiagnostic("file", "player", null))
                     .isInstanceOf(NullPointerException.class);
         }
     }

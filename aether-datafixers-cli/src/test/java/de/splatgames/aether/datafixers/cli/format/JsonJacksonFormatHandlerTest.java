@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -45,7 +46,7 @@ class JsonJacksonFormatHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new JsonJacksonFormatHandler();
+        this.handler = new JsonJacksonFormatHandler();
     }
 
     @Nested
@@ -152,7 +153,7 @@ class JsonJacksonFormatHandlerTest {
         @ParameterizedTest
         @ValueSource(strings = {"{\"a\":1}{\"b\":2}", "{\"a\":1} x", "{\"a\":1}}"})
         @DisplayName("throws FormatParseException on content that would be lost")
-        void throwsOnMoreContent(final String content) {
+        void throwsOnMoreContent(@NotNull final String content) {
             assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
         }
 
@@ -267,7 +268,7 @@ class JsonJacksonFormatHandlerTest {
                 "1.0E+400", "-2.50", "7", "12345678901234567890",
                 "1E+5", "-0.0", "0.0", "-1E-400"})
         @DisplayName("numbers keep all their digits")
-        void keepsDigits(final String number) {
+        void keepsDigits(@NotNull final String number) {
             final JsonNode data = handler.parse("{\"d\":" + number + "}");
 
             assertThat(handler.serialize(data)).isEqualTo("{\"d\":" + number + "}");
@@ -277,7 +278,7 @@ class JsonJacksonFormatHandlerTest {
         @ParameterizedTest
         @CsvSource({"1.0e1,10.0", "5e0,5.0", "-12.5e1,-125.0", "0e0,0.0", "-0e5,-0.0", "-0.00,-0.0"})
         @DisplayName("a decimal stays a decimal")
-        void decimalStaysADecimal(final String number, final String written) {
+        void decimalStaysADecimal(@NotNull final String number, @NotNull final String written) {
             final JsonNode data = handler.parse("{\"d\":[" + number + "]}");
 
             assertThat(handler.serialize(data)).isEqualTo("{\"d\":[" + written + "]}");

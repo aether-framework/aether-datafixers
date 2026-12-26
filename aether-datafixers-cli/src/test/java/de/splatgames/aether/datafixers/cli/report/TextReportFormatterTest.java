@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.report;
 
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,7 +40,7 @@ class TextReportFormatterTest {
 
     @BeforeEach
     void setUp() {
-        formatter = new TextReportFormatter();
+        this.formatter = new TextReportFormatter();
     }
 
     @Nested

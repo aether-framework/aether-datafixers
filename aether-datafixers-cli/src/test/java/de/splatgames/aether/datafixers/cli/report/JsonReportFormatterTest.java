@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.report;
 
+import org.jetbrains.annotations.NotNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +41,7 @@ class JsonReportFormatterTest {
 
     @BeforeEach
     void setUp() {
-        formatter = new JsonReportFormatter();
+        this.formatter = new JsonReportFormatter();
     }
 
     @Nested
