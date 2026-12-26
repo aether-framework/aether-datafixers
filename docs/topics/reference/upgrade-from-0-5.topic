@@ -11,8 +11,7 @@
         <step><p>With 0.5, migrate one old file of every data version and save the results.</p></step>
         <step><p>In the tables of silent changes, mark the rows that concern you.</p></step>
         <step><p>Change the imports of the moved classes. They work in 0.5 too.</p></step>
-        <step><p>Set all Datafixers modules to version %version%, and compile. The BOM no longer sets versions
-                of other libraries.</p></step>
+        <step><p>Set all Datafixers modules to version %version%, and compile.</p></step>
         <step><p>Correct the remaining errors, in calls of <code>fixTypeEverywhere</code> or in your own extensions.</p></step>
         <step><p>With Spring Boot, delete the removed properties.</p></step>
         <step><p>Adapt scripts that call the command-line tool.</p></step>
@@ -108,6 +107,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
         </compare>
         <p>If you gave <code>JacksonOps</code> a mapper for YAML, TOML, or XML, use <code>JacksonYamlOps</code>,
             <code>JacksonTomlOps</code>, or <code>JacksonXmlOps</code>.</p>
+        <p>The BOM no longer sets versions of other libraries. If your build took the version of Gson or Jackson from it, name
+            the version yourself.</p>
     </chapter>
     <chapter title="Fixes.fixTypeEverywhere now changes data" id="fix-type-everywhere">
         <p>The compiler reports that <code>fixTypeEverywhere</code> cannot be applied to the given types. The method takes
