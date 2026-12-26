@@ -28,6 +28,11 @@ import de.splatgames.aether.datafixers.spring.service.DefaultMigrationService;
 import de.splatgames.aether.datafixers.spring.service.MigrationService;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeansException;
+import org.springframework.beans.factory.BeanCurrentlyInCreationException;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -135,6 +140,11 @@ import org.springframework.context.annotation.Configuration;
 public class MigrationServiceAutoConfiguration {
 
     /**
+     * Logger for this configuration class.
+     */
+    private static final Logger LOG = LoggerFactory.getLogger(MigrationServiceAutoConfiguration.class);
+
+    /**
      * Creates the {@link MigrationService} bean with optional metrics integration.
      *
      * <p>The service is configured with:</p>
@@ -147,16 +157,45 @@ public class MigrationServiceAutoConfiguration {
      * <p>This bean is only created if no other MigrationService bean is defined,
      * allowing users to provide custom implementations.</p>
      *
-     * @param registry the DataFixer registry for domain resolution
-     * @param metrics  the migration metrics recorder, may be {@code null} if actuator or a
-     *                 {@code MeterRegistry} bean is missing
+     * <p>All {@link AetherDataFixer} beans are created first, because a fixer enters the registry when its
+     * bean is created. A bean that gets the service can therefore migrate while the application starts, for
+     * example in a {@code @PostConstruct} method. The exception is a fixer that needs the service itself: it
+     * enters the registry later.</p>
+     *
+     * @param registry    the DataFixer registry for domain resolution
+     * @param metrics     the migration metrics recorder, may be {@code null} if actuator or a
+     *                    {@code MeterRegistry} bean is missing
+     * @param beanFactory the factory that creates the fixers
      * @return a new DefaultMigrationService instance
      */
     @Bean
     @ConditionalOnMissingBean
     @NotNull
     public MigrationService migrationService(@NotNull final DataFixerRegistry registry,
-                                             @Autowired(required = false) @Nullable final MigrationMetrics metrics) {
+                                             @Autowired(required = false) @Nullable final MigrationMetrics metrics,
+                                             @NotNull final ListableBeanFactory beanFactory) {
+        createFixers(beanFactory);
         return new DefaultMigrationService(registry, metrics);
+    }
+
+    /**
+     * Creates the {@link AetherDataFixer} beans that do not exist yet.
+     *
+     * <p>A fixer that is being created, or that needs a bean that is being created, is left out: it is the
+     * reason why the service is created, so waiting for it would be a circular dependency.</p>
+     *
+     * @param beanFactory the factory that creates the fixers
+     */
+    private static void createFixers(@NotNull final ListableBeanFactory beanFactory) {
+        for (final String name : beanFactory.getBeanNamesForType(AetherDataFixer.class, false, true)) {
+            try {
+                beanFactory.getBean(name);
+            } catch (final BeansException e) {
+                if (!e.contains(BeanCurrentlyInCreationException.class)) {
+                    throw e;
+                }
+                LOG.debug("The AetherDataFixer bean '{}' needs the MigrationService and is created after it", name);
+            }
+        }
     }
 }

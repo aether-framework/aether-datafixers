@@ -41,13 +41,17 @@ import de.splatgames.aether.datafixers.spring.docs.settings.MigrationConfigurati
 import de.splatgames.aether.datafixers.spring.docs.settings.SettingsMigrations;
 import de.splatgames.aether.datafixers.spring.metrics.MigrationMetrics;
 import de.splatgames.aether.datafixers.spring.service.DefaultMigrationService;
+import de.splatgames.aether.datafixers.spring.service.MigrationResult;
 import de.splatgames.aether.datafixers.spring.service.MigrationService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import jakarta.annotation.PostConstruct;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration;
 import org.springframework.boot.actuate.autoconfigure.metrics.MetricsAutoConfiguration;
@@ -62,6 +66,10 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -208,6 +216,68 @@ class StarterStartupTest {
                         .containsExactlyInAnyOrder("settings", "profile");
                 migrate(context, "settings");
             });
+        }
+    }
+
+    @Nested
+    @DisplayName("Migration while the application starts")
+    class MigrationDuringStartup {
+
+        private void assertMigrated(final ApplicationContextRunner contextRunner, final String domain) {
+            contextRunner.withPropertyValues("test.domain=" + domain).run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context.getBean(StartupMigration.class).results).hasSize(2)
+                        .allMatch(MigrationResult::isSuccess);
+            });
+        }
+
+        @Test
+        @DisplayName("works with one bootstrap, eager and lazy")
+        void oneBootstrap() {
+            assertMigrated(runner.withUserConfiguration(StartupMigration.class, MigrationConfiguration.class),
+                    "default");
+            assertMigrated(lazyRunner.withUserConfiguration(StartupMigration.class, MigrationConfiguration.class),
+                    "default");
+        }
+
+        @Test
+        @DisplayName("works with two domains, eager and lazy")
+        void twoDomains() {
+            assertMigrated(runner.withUserConfiguration(StartupMigration.class, UserDataConfiguration.class),
+                    "settings");
+            assertMigrated(lazyRunner.withUserConfiguration(StartupMigration.class, UserDataConfiguration.class),
+                    "settings");
+            runner.withUserConfiguration(StartupMigration.class, UserDataConfiguration.class)
+                    .withPropertyValues("test.domain=settings").run(context ->
+                            assertThat(context.getBean(StartupMigration.class).domains)
+                                    .containsExactlyInAnyOrder("settings", "profile"));
+        }
+
+        @Test
+        @DisplayName("works with an own fixer, eager and lazy")
+        void ownFixer() {
+            assertMigrated(runner.withUserConfiguration(StartupMigration.class, QualifiedFixer.class), "settings");
+            assertMigrated(lazyRunner.withUserConfiguration(StartupMigration.class, QualifiedFixer.class), "settings");
+        }
+
+        @Test
+        @DisplayName("a configuration that gets the service and declares a fixer still starts")
+        void fixerNeedsService() {
+            runner.withUserConfiguration(FixerBesideService.class).run(context -> {
+                assertThat(context).hasNotFailed();
+                migrate(context, "settings");
+            });
+            lazyRunner.withUserConfiguration(FixerBesideService.class).run(context -> migrate(context, "settings"));
+        }
+
+        @Test
+        @DisplayName("a fixer that cannot be created stops the application with its reason")
+        void brokenFixer() {
+            runner.withUserConfiguration(StartupMigration.class)
+                    .withBean(DataFixerBootstrap.class, WithoutVersion::new)
+                    .withPropertyValues("test.domain=default")
+                    .run(context -> assertThat(context).getFailure().rootCause()
+                            .hasMessageContaining("Cannot determine current version for domain 'default'"));
         }
     }
 
@@ -464,6 +534,46 @@ class StarterStartupTest {
 
     @Configuration
     static class QualifiedFixer {
+        @Bean
+        AetherDataFixer settingsFixer(final AetherDataFixersProperties properties,
+                                      final DataFixerRegistry registry) {
+            return DataFixerAutoConfiguration.createQualifiedFixer(
+                    new SettingsMigrations(), "settings", properties, registry);
+        }
+    }
+
+    /** Migrates as soon as it has its dependencies. */
+    static class StartupMigration implements InitializingBean {
+
+        private final MigrationService service;
+        private final String domain;
+        private final List<MigrationResult> results = new ArrayList<>();
+        private Set<String> domains = Set.of();
+
+        StartupMigration(final MigrationService service, @Value("${test.domain}") final String domain) {
+            this.service = service;
+            this.domain = domain;
+        }
+
+        @PostConstruct
+        void migrateOnce() {
+            this.domains = Set.copyOf(this.service.getAvailableDomains());
+            this.results.add(this.service.migrate(settings()).usingDomain(this.domain).from(1).toLatest().execute());
+        }
+
+        @Override
+        public void afterPropertiesSet() {
+            migrateOnce();
+        }
+    }
+
+    @Configuration
+    static class FixerBesideService {
+
+        FixerBesideService(final MigrationService service) {
+            assertThat(service.getAvailableDomains()).isEmpty();
+        }
+
         @Bean
         AetherDataFixer settingsFixer(final AetherDataFixersProperties properties,
                                       final DataFixerRegistry registry) {
