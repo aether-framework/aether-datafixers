@@ -36,6 +36,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -312,6 +313,19 @@ class YamlJacksonFormatHandlerTest {
 
             assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
             assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {".nan", ".inf", "-.inf", ".NaN"})
+        @DisplayName("a decimal after infinity or NaN keeps all its digits")
+        void keepsDigitsAfterNonFinite(@NotNull final String before) {
+            final String yaml = "---\na: " + before + "\nb: 3.14159265358979323846264338327950288\n"
+                    + "c: [" + before + ", 0.10000000000000000001]\n";
+
+            final String written = before.toLowerCase(Locale.ROOT);
+
+            assertThat(handler.serialize(handler.parse(yaml))).isEqualToNormalizingNewlines("---\na: " + written
+                    + "\nb: 3.14159265358979323846264338327950288\nc:\n- " + written + "\n- 0.10000000000000000001\n");
         }
 
         @Test
