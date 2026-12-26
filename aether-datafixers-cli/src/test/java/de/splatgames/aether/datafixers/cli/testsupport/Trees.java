@@ -285,7 +285,13 @@ public final class Trees {
                     // A BigDecimal is a decimal even if it has no point, as YAML's "1._" is read as BigDecimal 1
                     final boolean floating = number instanceof BigDecimal || !(number instanceof BigInteger)
                             && text.chars().anyMatch(c -> c == '.' || c == 'e' || c == 'E');
-                    final BigDecimal decimal = new BigDecimal(text);
+                    final BigDecimal decimal;
+                    try {
+                        decimal = new BigDecimal(text);
+                    } catch (final NumberFormatException beyondBigDecimal) {
+                        // Gson keeps the text of a number such as 1E99999999999, which no BigDecimal holds
+                        return new Num(text, floating);
+                    }
                     if (floating && decimal.signum() == 0 && text.startsWith("-")) {
                         return new Num("-0.0", true);
                     }
