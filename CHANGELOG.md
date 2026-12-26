@@ -137,7 +137,7 @@ Some results change without a compiler error:
 - `MigrationPath.fixCount()` counts fixes, not the steps that have one (#372).
 - `FieldDiff.toString()` shows the full path of the field (#371).
 - Libraries: Jackson 2.22.2, Gson 2.15.0, Guava 33.7.2, SnakeYAML 2.7, SLF4J 2.0.20, and Spring Boot 3.5.16.
-- The JavaDoc examples of all modules compile, and the texts match the code (#345, #367, #382).
+- The JavaDoc of all modules is corrected: examples, defaults, and descriptions that did not match the code (#345, #367, #382).
 
 ---
 
