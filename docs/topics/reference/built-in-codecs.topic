@@ -67,8 +67,8 @@
             file. If a later release changes the default,
             <a href="how-codecs-work.topic" anchor="what-is-lost">old files get the new one</a>.</p>
         <p>To accept <code>null</code> as well as a missing field, write
-            <code>INT.optionalOf().optionalFieldOf("fontSize", Optional.empty())</code>. It also
-            reads a wrong value such as <code>"14"</code> as empty, and the next save removes that value.</p>
+            <code>INT.optionalOf().optionalFieldOf("fontSize", Optional.empty())</code>. A wrong value such as
+            <code>"14"</code> is still an error.</p>
         <p><code>codec()</code> turns a single <code>MapCodec</code> into a codec for an object with this one field.</p>
     </chapter>
     <chapter title="Codecs made of other codecs" id="combined-codecs">
@@ -87,16 +87,16 @@
                 <td>Two values from one object</td>
                 <td>One of them fails</td></tr>
             <tr><td><code>optional(codec)</code>, <code>codec.optionalOf()</code></td>
-                <td>A value, or empty for anything else</td>
-                <td>Never</td></tr>
+                <td>Empty for <code>null</code>, otherwise the value</td>
+                <td>The codec fails on a value that is not <code>null</code></td></tr>
             <tr><td><code>Codec.unit(value)</code></td>
                 <td>Always the same value, for a type without data</td>
                 <td>Never</td></tr>
         </table>
-        <warning>
-            <p><code>optionalOf()</code> also reads a wrong value as empty. If you then save, the original value is
-                lost.</p>
-        </warning>
+        <note>
+            <p><code>optionalOf()</code> reads a wrong value such as <code>"large"</code> for a number as an error, not
+                as empty, so that saving never loses it.</p>
+        </note>
         <p>A list with a bad entry is an error, but it carries the good entries as
             <a href="results-and-errors.topic" anchor="partial-results">a partial result</a>. The message lists all bad
             entries.</p>

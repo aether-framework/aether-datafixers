@@ -101,12 +101,12 @@ class BuiltInCodecsTest {
     }
 
     @Test
-    void optionalHidesAnError() {
+    void optionalReadsNullAsEmptyAndAWrongValueAsAnError() {
         Codec<Optional<Integer>> size = Codecs.INT.optionalOf();
 
         assertThat(read(size, "14").result()).contains(Optional.of(14));
         assertThat(read(size, "null").result()).contains(Optional.empty());
-        assertThat(read(size, "'large'").result()).contains(Optional.empty());
+        assertThat(read(size, "'large'").error()).contains("Not a number: \"large\"");
         assertThat(write(size, Optional.empty()).result()).contains(json("null"));
     }
 
@@ -169,7 +169,7 @@ class BuiltInCodecsTest {
 
         assertThat(read(size, "{}").result()).contains(Optional.empty());
         assertThat(read(size, "{'size':null}").result()).contains(Optional.empty());
-        assertThat(read(size, "{'size':'large'}").result()).contains(Optional.empty());
+        assertThat(read(size, "{'size':'large'}").error()).contains("Not a number: \"large\"");
         assertThat(read(size, "{'size':14}").result()).contains(Optional.of(14));
         assertThat(write(size, Optional.empty()).result()).contains(json("{}"));
     }

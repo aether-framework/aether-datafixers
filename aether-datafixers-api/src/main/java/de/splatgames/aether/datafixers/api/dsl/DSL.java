@@ -566,7 +566,9 @@ public final class DSL {
      *
      * <p>Optional templates wrap another type to indicate that the value may be
      * absent. In JSON, this typically means the value can be {@code null} or missing entirely. When reading, absent
-     * values result in {@code Optional.empty()}.</p>
+     * values result in {@code Optional.empty()}. A value that is there has to fit the element: a value of the wrong
+     * type is an error, not an absent value. An optional group of fields is absent while none of its fields is there;
+     * see {@link Type#optional(Type)}.</p>
      *
      * <p><b>Note:</b> For optional fields in a record, prefer {@link #optionalField(String, TypeTemplate)}
      * which handles field absence directly. Use this method for optional values within lists or other contexts.</p>
@@ -575,13 +577,14 @@ public final class DSL {
      * <pre>{@code
      * // A list where elements may be null
      * TypeTemplate sparseList = DSL.list(DSL.optional(DSL.intType()));
-     * // JSON: [1, null, 3, null, 5]
+     * // JSON: [1, null, 3, null, 5]; [1, "x"] is an error
      *
      * // Optional nested structure
      * TypeTemplate optionalAddress = DSL.optional(DSL.and(
      *     DSL.field("street", DSL.string()),
      *     DSL.field("city", DSL.string())
      * ));
+     * // null and {} are absent; {"street": "s"} is an error, because "city" is missing
      *
      * // Compare with optionalField for record fields
      * TypeTemplate person = DSL.and(

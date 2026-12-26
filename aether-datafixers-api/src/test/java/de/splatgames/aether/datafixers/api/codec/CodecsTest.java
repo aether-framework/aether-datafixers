@@ -405,14 +405,23 @@ class CodecsTest {
         }
 
         @Test
-        @DisplayName("decodes to empty on failure")
-        void decodesToEmptyOnFailure() {
+        @DisplayName("decodes the missing value to empty")
+        void decodesMissingValueToEmpty() {
+            final Codec<Optional<String>> optCodec = Codecs.optional(Codecs.STRING);
+
+            final DataResult<Optional<String>> result = optCodec.parse(ops, ops.empty());
+
+            assertThat(result.result()).contains(Optional.empty());
+        }
+
+        @Test
+        @DisplayName("returns the error of the base codec for a value of the wrong type")
+        void returnsErrorForWrongValue() {
             final Codec<Optional<String>> optCodec = Codecs.optional(Codecs.STRING);
 
             final DataResult<Optional<String>> result = optCodec.parse(ops, 42);
 
-            assertThat(result.isSuccess()).isTrue();
-            assertThat(result.result().orElseThrow()).isEmpty();
+            assertThat(result.error()).isEqualTo(Codecs.STRING.parse(ops, 42).error());
         }
     }
 

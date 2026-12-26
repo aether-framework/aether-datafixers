@@ -28,21 +28,26 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -204,6 +209,68 @@ class TypeReadWritePropertyTest {
             assertThat(read.isSuccess() || read.error().isPresent()).isTrue();
             read.result().ifPresent(value -> assertThat(type.write(value, GsonOps.INSTANCE).error())
                     .as("%s read %s", schema, foreign).isEmpty());
+        });
+    }
+
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource(SEEDS)
+    @DisplayName("an optional of a generated schema reads null as empty and every other value as the schema does")
+    void optionalReadsWhatItsElementReads(final long seed) {
+        Gen.forAll(seed, CASES, (gen, i) -> {
+            final TypeShapes.Schema schema = TypeShapes.any(gen, DEPTH);
+            final Type<Object> element = type(schema);
+            final Type<Optional<Object>> optional = Type.optional(element);
+            final JsonElement data = gen.chance(0.3)
+                    ? TypeShapes.json(gen, 3)
+                    : (gen.nextBoolean() ? schema : TypeShapes.any(gen, DEPTH)).data().apply(gen);
+            final Dynamic<JsonElement> dynamic = new Dynamic<>(GsonOps.INSTANCE, data);
+
+            final DataResult<Optional<Object>> read = optional.read(dynamic);
+
+            final DataResult<Object> inner = element.read(dynamic);
+            if (data.isJsonNull()) {
+                assertThat(read.result()).as("%s reading null", schema).contains(Optional.empty());
+            } else if (read.result().filter(Optional::isEmpty).isPresent()) {
+                // Only a part of an object reads an object without any of its fields as empty
+                assertThat(data.isJsonObject()).as("%s read %s as empty", schema, data).isTrue();
+            } else {
+                assertThat(read.isSuccess()).as("%s reading %s", schema, data).isEqualTo(inner.isSuccess());
+                assertThat(read.result()).as("%s reading %s", schema, data)
+                        .isEqualTo(inner.result().map(Optional::of));
+            }
+        });
+    }
+
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource(SEEDS)
+    @DisplayName("an optional field part is empty only while its field is missing, and fails where the field fails")
+    void optionalFieldPartFailsWhereTheFieldFails(final long seed) {
+        Gen.forAll(seed, CASES, (gen, i) -> {
+            final TypeShapes.Schema schema = TypeShapes.any(gen, DEPTH);
+            final Type<Object> field = type(new TypeShapes.Schema(DSL.field("b", schema.template()), schema.data(),
+                    TypeShapes.Kind.OBJECT, "b: " + schema));
+            final Type<Pair<Integer, Optional<Object>>> part = Type.product(Type.field("a", Type.INT),
+                    Type.optional(field));
+            final JsonObject object = new JsonObject();
+            object.addProperty("a", 1);
+            if (gen.chance(0.8)) {
+                object.add("b", gen.chance(0.3)
+                        ? TypeShapes.json(gen, 3)
+                        : (gen.nextBoolean() ? schema : TypeShapes.any(gen, DEPTH)).data().apply(gen));
+            }
+            final Dynamic<JsonElement> dynamic = new Dynamic<>(GsonOps.INSTANCE, object);
+
+            final DataResult<Pair<Integer, Optional<Object>>> read = part.read(dynamic);
+
+            if (object.has("b")) {
+                final DataResult<Object> inner = field.read(dynamic);
+                assertThat(read.isSuccess()).as("%s reading %s", schema, object).isEqualTo(inner.isSuccess());
+                assertThat(read.result().map(Pair::second)).as("%s reading %s", schema, object)
+                        .isEqualTo(inner.result().map(Optional::of));
+            } else {
+                assertThat(read.result()).as("%s reading %s", schema, object)
+                        .contains(Pair.of(1, Optional.empty()));
+            }
         });
     }
 }

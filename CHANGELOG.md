@@ -41,6 +41,7 @@ Some results change without a compiler error:
 - `DataFixRegistry.getFixes` and `hasFixesInRange` return an empty result for a range whose start lies after its end, instead of throwing.
 - `help` with a wrong command line ends with exit code 1, like every other command.
 - The testkit compares numbers by value in all six formats: with Jackson, SnakeYAML, TOML, and XML data, a comparison of 5 with 5L or 5.0 passes instead of failing. A text is still never equal to a number.
+- `Codecs.optional`, `Codec.optionalOf`, `Type.optional`, and `DSL.optional` read only `null` as empty. A value of the wrong type is an error instead of an empty optional, which the next save dropped. An optional part of an object, such as `DSL.optional(DSL.field("b", ...))` inside `DSL.and`, is empty while none of its fields is there, and an error while one of them does not fit (#406).
 
 ### Fixed
 
@@ -70,6 +71,7 @@ Some results change without a compiler error:
 - `Finder.field(..).set` leaves data that is not an object unchanged (#394).
 - Error messages of optics name the kind, the id, and the path (#386).
 - `Finder.remainder` accepts a field name more than once, and `Finder.identity()` is neutral on the right of `then`.
+- `Codecs.optional` and `Type.optional` no longer turn a value of the wrong type into an empty optional, so reading and writing data once keeps that value or reports it (#406).
 
 #### Format adapters (`aether-datafixers-codec`)
 

@@ -679,10 +679,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     /**
      * Creates a codec that handles optional values using this codec.
      *
-     * <p>When decoding, if the input is null or absent, returns {@code Optional.empty()}.
+     * <p>When decoding, if the input is null or absent, returns {@code Optional.empty()}. Any other input has to fit
+     * this codec: a value of the wrong type is an error, not an empty optional.
      * When encoding, {@code Optional.empty()} produces a null/absent value.</p>
      *
      * @return a codec for {@code Optional<A>}, never {@code null}
+     * @see Codecs#optional(Codec)
      */
     @NotNull
     default Codec<Optional<A>> optionalOf() {
