@@ -243,9 +243,10 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      *   <li>Default indentation (2 spaces)</li>
      *   <li>Standard YAML 1.1 compatibility mode</li>
      * </ul>
-     * <p>One thing differs from {@code new YAMLMapper()}: infinite numbers and NaN are read and written in
+     * <p>Two things differ from {@code new YAMLMapper()}: infinite numbers and NaN are read and written in
      * the spelling of YAML, {@code .inf}, {@code -.inf} and {@code .nan}. Jackson fails to read them, and
-     * writes names that YAML reads as text.</p>
+     * writes names that YAML reads as text. And a key with NEL, LINE SEPARATOR or PARAGRAPH SEPARATOR is
+     * written in double quotes; Jackson writes it without, and it comes back with a space.</p>
      *
      * <p>This instance should be used for most YAML operations throughout the application.
      * It is immutable after construction and thread-safe, making it suitable for use in any

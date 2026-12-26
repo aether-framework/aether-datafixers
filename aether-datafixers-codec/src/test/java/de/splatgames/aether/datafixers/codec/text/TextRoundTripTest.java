@@ -96,22 +96,16 @@ class TextRoundTripTest {
     /**
      * SnakeYAML reads YAML 1.1, where NEL, LINE SEPARATOR and PARAGRAPH SEPARATOR are line breaks; it writes them
      * as they are and reads them back as a line feed. It also writes a byte order mark as it is, and drops it when
-     * it stands at the start of the text. Jackson writes a NEL in a key as it is, and reads it back as a space.
-     * The documents for the two YAML adapters replace these characters.
+     * it stands at the start of the text. The documents for SnakeYAML replace these characters.
      */
     @NotNull
     @SuppressWarnings("unchecked")
     private static Map<String, Object> withoutLineBreaksOfYaml11(@NotNull final Format format,
                                                                @NotNull final Map<String, Object> model) {
-        final String characters = switch (format) {
-            case SNAKE_YAML -> "[\\u0085\\u2028\\u2029\\uFEFF]";
-            case JACKSON_YAML -> "\\u0085";
-            default -> null;
-        };
-        if (characters == null) {
+        if (format != Format.SNAKE_YAML) {
             return model;
         }
-        return (Map<String, Object>) replaceText(model, text -> text.replaceAll(characters, "?"));
+        return (Map<String, Object>) replaceText(model, text -> text.replaceAll("[\\u0085\\u2028\\u2029\\uFEFF]", "?"));
     }
 
     @NotNull
