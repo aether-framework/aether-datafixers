@@ -921,7 +921,7 @@ public interface Type<A> {
      *   <li><b>Product Types</b>: Two children (first and second)</li>
      *   <li><b>Sum Types</b>: Two children (left and right)</li>
      *   <li><b>Field Types</b>: Single child (field type)</li>
-     *   <li><b>Named Types</b>: Single child (target type)</li>
+     *   <li><b>Named Types</b>: The children of the target type: the alias and its target hold the same value</li>
      *   <li><b>Tagged Choice Types</b>: All choice variant types</li>
      * </ul>
      *
