@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
@@ -261,7 +262,7 @@ class DynamicAssertFormatsTest {
         Node node = tree;
         for (final String key : path) {
             chain = chain.field(key);
-            node = ((Obj) node).fields().get(key);
+            node = Objects.requireNonNull(((Obj) node).fields().get(key), key);
         }
         final Dynamic<T> expected = Tree.dynamic(ops, node);
         chain.isEqualTo(expected);

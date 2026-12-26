@@ -32,6 +32,7 @@ import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel;
 import de.splatgames.aether.datafixers.schematools.testsupport.SchemaModel.Node;
 import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -137,13 +138,14 @@ class FixCoveragePropertyTest {
             final Map<TypeReference, Node> after = chain.versions().get(step + 1);
             final String range = " " + chain.version(step) + "->" + chain.version(step + 1);
             for (final TypeReference reference : SchemaGen.REFERENCES) {
-                final Node old = before.get(reference);
-                final Node now = after.get(reference);
+                @Nullable final Node old = before.get(reference);
+                @Nullable final Node now = after.get(reference);
                 if (old == null && now != null) {
                     result.add(reference.getId() + " TYPE_ADDED" + range);
                 } else if (old != null && now == null) {
                     result.add(reference.getId() + " TYPE_REMOVED" + range);
-                } else if (old != null && !SchemaModel.canonical(old).equals(SchemaModel.canonical(now))) {
+                } else if (old != null && now != null
+                        && !SchemaModel.canonical(old).equals(SchemaModel.canonical(now))) {
                     result.add(reference.getId() + " TYPE_MODIFIED" + range);
                 }
             }

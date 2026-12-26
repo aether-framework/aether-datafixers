@@ -38,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static de.splatgames.aether.datafixers.testkit.assertion.AetherAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -67,7 +68,7 @@ class DynamicAssertFuzzTest {
     @FuzzTest(maxDuration = "30s")
     @DisplayName("atPath succeeds exactly for paths through objects")
     void atPathFollowsTheFields(@NotNull final FuzzedDataProvider data) {
-        final DynamicOps<?> ops = Tree.FORMATS.get(FORMATS.get(data.consumeInt(0, FORMATS.size() - 1)));
+        final DynamicOps<?> ops = Objects.requireNonNull(Tree.FORMATS.get(FORMATS.get(data.consumeInt(0, FORMATS.size() - 1))));
         final String path = data.consumeRemainingAsString();
 
         final Node target = walk(path);
@@ -84,7 +85,7 @@ class DynamicAssertFuzzTest {
     @FuzzTest(maxDuration = "30s")
     @DisplayName("hasField and hasOnlyFields agree with the fields for any name")
     void fieldChecksAgreeWithFields(@NotNull final FuzzedDataProvider data) {
-        final DynamicOps<?> ops = Tree.FORMATS.get(FORMATS.get(data.consumeInt(0, FORMATS.size() - 1)));
+        final DynamicOps<?> ops = Objects.requireNonNull(Tree.FORMATS.get(FORMATS.get(data.consumeInt(0, FORMATS.size() - 1))));
         final List<String> names = new ArrayList<>();
         while (data.remainingBytes() > 0 && names.size() < 6) {
             names.add(data.consumeString(12));

@@ -93,10 +93,11 @@ class VersionResolutionModelTest {
     @Configuration(proxyBeanMethods = false)
     static class QualifiedDomain {
         @Bean
-        AetherDataFixer domainFixer(@Value("${test.domain}") final String domain,
+        @NotNull
+        AetherDataFixer domainFixer(@NotNull @Value("${test.domain}") final String domain,
                                     @Value("${test.constant}") final boolean constant,
-                                    final AetherDataFixersProperties properties,
-                                    final DataFixerRegistry registry) {
+                                    @NotNull final AetherDataFixersProperties properties,
+                                    @NotNull final DataFixerRegistry registry) {
             return DataFixerAutoConfiguration.createQualifiedFixer(
                     constant ? new SettingsMigrations() : new WithoutConstant(), domain, properties, registry);
         }

@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.Objects;
 import java.util.stream.Stream;
 
 import static de.splatgames.aether.datafixers.testkit.assertion.AetherAssertions.assertThat;
@@ -63,7 +64,7 @@ class DynamicAssertEdgeTest {
 
     @NotNull
     private static DynamicOps<?> ops(@NotNull final String format) {
-        return Tree.FORMATS.get(format);
+        return Objects.requireNonNull(Tree.FORMATS.get(format), format);
     }
 
     @ParameterizedTest(name = "{0}")

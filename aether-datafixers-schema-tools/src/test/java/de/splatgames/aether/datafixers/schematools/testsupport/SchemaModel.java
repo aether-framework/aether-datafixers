@@ -96,6 +96,11 @@ public final class SchemaModel {
         public static final List<String> KINDS =
                 List.of("bool", "int", "long", "float", "double", "string", "byte", "short");
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
@@ -112,6 +117,11 @@ public final class SchemaModel {
             };
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -171,6 +181,11 @@ public final class SchemaModel {
             fields = List.copyOf(fields);
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
@@ -180,6 +195,11 @@ public final class SchemaModel {
             return DSL.and(this.fields.stream().map(Field::template).toArray(TypeTemplate[]::new));
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -196,12 +216,22 @@ public final class SchemaModel {
      */
     public record ListOf(@NotNull Node element) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
             return DSL.list(this.element.template());
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -218,12 +248,22 @@ public final class SchemaModel {
      */
     public record Opt(@NotNull Node element) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
             return DSL.optional(this.element.template());
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -241,12 +281,22 @@ public final class SchemaModel {
      */
     public record Sum(@NotNull Node left, @NotNull Node right) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
             return DSL.or(this.left.template(), this.right.template());
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -274,6 +324,11 @@ public final class SchemaModel {
             choices = new TreeMap<>(choices);
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
@@ -282,6 +337,11 @@ public final class SchemaModel {
             return DSL.taggedChoice(this.tag, templates);
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -301,12 +361,22 @@ public final class SchemaModel {
      */
     public record Named(@NotNull String name, @NotNull Node target) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
             return DSL.named(this.name, this.target.template());
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -326,6 +396,11 @@ public final class SchemaModel {
      */
     public record Recursive(@NotNull String name, @NotNull String valueField, @NotNull Node value) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public TypeTemplate template() {
@@ -334,6 +409,11 @@ public final class SchemaModel {
                     DSL.optionalField("next", self)));
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {

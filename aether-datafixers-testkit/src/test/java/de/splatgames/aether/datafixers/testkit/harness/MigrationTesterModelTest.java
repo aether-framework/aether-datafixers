@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.SplittableRandom;
 import java.util.stream.LongStream;
 
@@ -183,7 +184,8 @@ class MigrationTesterModelTest {
 
         @NotNull
         private Dynamic<Object> data() {
-            @SuppressWarnings("unchecked") final DynamicOps<Object> ops = (DynamicOps<Object>) Tree.FORMATS.get("snakeyaml");
+            @SuppressWarnings("unchecked") final DynamicOps<Object> ops =
+                    (DynamicOps<Object>) Objects.requireNonNull(Tree.FORMATS.get("snakeyaml"));
             return Tree.dynamic(ops, new Obj(Map.of("a", new Int(1))));
         }
 
@@ -210,6 +212,7 @@ class MigrationTesterModelTest {
         }
 
         @Test
+        @SuppressWarnings("NullAway")
         @DisplayName("every setter rejects null with the name of its parameter")
         void settersRejectNull() {
             assertThatThrownBy(() -> this.tester().forType((TypeReference) null))

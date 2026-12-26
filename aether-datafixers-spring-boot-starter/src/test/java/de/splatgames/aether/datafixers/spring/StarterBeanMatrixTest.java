@@ -177,6 +177,7 @@ class StarterBeanMatrixTest {
     @Configuration(proxyBeanMethods = false)
     static class OneBootstrap {
         @Bean
+        @NotNull
         DataFixerBootstrap settingsBootstrap() {
             return new SettingsMigrations();
         }
@@ -185,11 +186,13 @@ class StarterBeanMatrixTest {
     @Configuration(proxyBeanMethods = false)
     static class TwoBootstraps {
         @Bean
+        @NotNull
         DataFixerBootstrap gameBootstrap() {
             return new SettingsMigrations();
         }
 
         @Bean
+        @NotNull
         DataFixerBootstrap userBootstrap() {
             return new SettingsMigrations();
         }
@@ -199,11 +202,13 @@ class StarterBeanMatrixTest {
     static class TwoBootstrapsOnePrimary {
         @Bean
         @Primary
+        @NotNull
         DataFixerBootstrap gameBootstrap() {
             return new SettingsMigrations();
         }
 
         @Bean
+        @NotNull
         DataFixerBootstrap userBootstrap() {
             return new SettingsMigrations();
         }
@@ -212,6 +217,7 @@ class StarterBeanMatrixTest {
     @Configuration(proxyBeanMethods = false)
     static class OwnFixer {
         @Bean
+        @NotNull
         AetherDataFixer settingsFixer() {
             return new DataFixerRuntimeFactory().create(SettingsMigrations.CURRENT_VERSION, new SettingsMigrations());
         }
@@ -220,6 +226,7 @@ class StarterBeanMatrixTest {
     @Configuration(proxyBeanMethods = false)
     static class OneMeterRegistry {
         @Bean
+        @NotNull
         MeterRegistry meterRegistry() {
             return new SimpleMeterRegistry();
         }
@@ -228,11 +235,13 @@ class StarterBeanMatrixTest {
     @Configuration(proxyBeanMethods = false)
     static class TwoMeterRegistries {
         @Bean
+        @NotNull
         MeterRegistry firstRegistry() {
             return new SimpleMeterRegistry();
         }
 
         @Bean
+        @NotNull
         MeterRegistry secondRegistry() {
             return new SimpleMeterRegistry();
         }
@@ -242,11 +251,13 @@ class StarterBeanMatrixTest {
     static class TwoMeterRegistriesOnePrimary {
         @Bean
         @Primary
+        @NotNull
         MeterRegistry firstRegistry() {
             return new SimpleMeterRegistry();
         }
 
         @Bean
+        @NotNull
         MeterRegistry secondRegistry() {
             return new SimpleMeterRegistry();
         }

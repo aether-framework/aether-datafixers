@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Random;
 import java.util.SplittableRandom;
 import java.util.stream.Collectors;
@@ -120,6 +121,11 @@ public final class Tree {
      */
     public record Str(@NotNull String value) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -136,6 +142,11 @@ public final class Tree {
      */
     public record Int(int value) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -152,6 +163,11 @@ public final class Tree {
      */
     public record Bool(boolean value) implements Node {
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -177,6 +193,11 @@ public final class Tree {
             items = List.copyOf(items);
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -202,6 +223,11 @@ public final class Tree {
             fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
         }
 
+        /**
+         * {@inheritDoc}
+         *
+         * @return {@inheritDoc}
+         */
         @Override
         @NotNull
         public String text() {
@@ -349,7 +375,7 @@ public final class Tree {
                 final List<String> keys = new ArrayList<>(obj.fields().keySet());
                 Collections.shuffle(keys, new Random(this.random.nextLong()));
                 final Map<String, Node> fields = new LinkedHashMap<>();
-                keys.forEach(key -> fields.put(key, this.shuffled(obj.fields().get(key))));
+                keys.forEach(key -> fields.put(key, this.shuffled(Objects.requireNonNull(obj.fields().get(key)))));
                 return new Obj(fields);
             }
             return node;

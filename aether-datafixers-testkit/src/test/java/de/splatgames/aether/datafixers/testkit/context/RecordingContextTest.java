@@ -38,7 +38,7 @@ class RecordingContextTest {
 
     @BeforeEach
     void setUp() {
-        context = new RecordingContext();
+        this.context = new RecordingContext();
     }
 
     @Nested
