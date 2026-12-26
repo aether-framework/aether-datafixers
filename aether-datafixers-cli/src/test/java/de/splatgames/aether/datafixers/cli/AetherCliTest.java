@@ -191,7 +191,8 @@ class AetherCliTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"--nope", "nope", "migrate", "migrate --nope", "validate", "validate --nope",
-                "info --nope", "info --to x", "help nope"})
+                "info --nope", "info --to x", "help nope", "help -h --help",
+                "migrate -h --help", "--help --help"})
         @DisplayName("gives exit code 1 for every command")
         void givesExitCodeOne(@NotNull final String line) {
             assertThat(new CommandLine(new AetherCli()).execute(line.split(" "))).isEqualTo(1);

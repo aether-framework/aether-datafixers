@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli;
 
+import de.splatgames.aether.datafixers.cli.command.HelpCommand;
 import de.splatgames.aether.datafixers.cli.command.InfoCommand;
 import de.splatgames.aether.datafixers.cli.command.MigrateCommand;
 import de.splatgames.aether.datafixers.cli.command.ValidateCommand;
@@ -29,7 +30,6 @@ import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import org.jetbrains.annotations.NotNull;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
-import picocli.CommandLine.HelpCommand;
 
 import java.util.concurrent.Callable;
 
