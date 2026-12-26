@@ -28,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -518,6 +519,100 @@ class RecordCodecBuilderTest {
         }
 
         record PersonWithAddress(String name, Address address) {
+        }
+    }
+
+    @Nested
+    @DisplayName("errors and partial results")
+    class ErrorsAndPartials {
+
+        record Eight(int a, int b, int c, int d, int e, int f, int g, int h) {
+            static final Codec<Eight> CODEC = RecordCodecBuilder.create(i -> i.group(
+                    Codecs.INT.fieldOf("a").forGetter(Eight::a),
+                    Codecs.INT.fieldOf("b").forGetter(Eight::b),
+                    Codecs.INT.fieldOf("c").forGetter(Eight::c),
+                    Codecs.INT.fieldOf("d").forGetter(Eight::d),
+                    Codecs.INT.fieldOf("e").forGetter(Eight::e),
+                    Codecs.INT.fieldOf("f").forGetter(Eight::f),
+                    Codecs.INT.fieldOf("g").forGetter(Eight::g),
+                    Codecs.INT.fieldOf("h").forGetter(Eight::h)
+            ).apply(i, Eight::new));
+        }
+
+        record Tagged(String name, List<Integer> values) {
+            static final Codec<Tagged> CODEC = RecordCodecBuilder.create(i -> i.group(
+                    Codecs.STRING.fieldOf("name").forGetter(Tagged::name),
+                    Codecs.INT.listOf().fieldOf("values").forGetter(Tagged::values)
+            ).apply(i, Tagged::new));
+        }
+
+        record Positive(int value) {
+            Positive {
+                if (value <= 0) {
+                    throw new IllegalArgumentException("value must be positive, got " + value);
+                }
+            }
+
+            static final Codec<Positive> CODEC = RecordCodecBuilder.create(i -> i.group(
+                    Codecs.INT.fieldOf("value").forGetter(Positive::value)
+            ).apply(i, Positive::new));
+        }
+
+        @Test
+        @DisplayName("eight fields are written and read back in order")
+        void eightFields() {
+            final Eight value = new Eight(1, 2, 3, 4, 5, 6, 7, 8);
+
+            final Object encoded = Eight.CODEC.encodeStart(ops, value).result().orElseThrow();
+
+            assertThat(encoded).isEqualTo(Map.of("a", 1, "b", 2, "c", 3, "d", 4, "e", 5, "f", 6, "g", 7, "h", 8));
+            assertThat(Eight.CODEC.parse(ops, encoded).result()).contains(value);
+        }
+
+        @Test
+        @DisplayName("every missing field is reported, in the order of the group")
+        void allMissingFieldsReported() {
+            final DataResult<Eight> result = Eight.CODEC.parse(ops, Map.of("a", 1, "d", 4, "e", 5, "f", 6, "g", 7));
+
+            assertThat(result.error()).contains(
+                    "Missing field: b; Missing field: c; Missing field: h");
+            assertThat(result.partialResult()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a list field with bad elements gives an error with a partial record of the good elements")
+        void partialRecordFromPartialList() {
+            final DataResult<Tagged> result = Tagged.CODEC.parse(ops, Map.of("name", "n", "values", List.of(1, "x", 3)));
+
+            assertThat(result.error()).contains("Errors decoding list: Not a number: x");
+            assertThat(result.partialResult()).contains(new Tagged("n", List.of(1, 3)));
+        }
+
+        @Test
+        @DisplayName("an exception of the constructor becomes an error with its message, not an exception")
+        void constructorExceptionBecomesError() {
+            final DataResult<Positive> result = Positive.CODEC.parse(ops, Map.of("value", -1));
+
+            assertThat(result.error()).contains("value must be positive, got -1");
+            assertThat(Positive.CODEC.parse(ops, Map.of("value", 2)).result()).contains(new Positive(2));
+        }
+
+        @Test
+        @DisplayName("data that is no object is an error that names it")
+        void nonObjectIsError() {
+            for (final Object data : List.of("text", 7, List.of(1), true)) {
+                assertThat(Positive.CODEC.parse(ops, data).error()).as("%s", data)
+                        .contains("Expected an object, but found: " + data);
+            }
+        }
+
+        @Test
+        @DisplayName("writing into a prefix that is no object is an error, and into an object adds the fields")
+        void writingIntoPrefix() {
+            assertThat(Positive.CODEC.encode(new Positive(1), ops, "text").error())
+                    .contains("Cannot write fields into a value that is not an object: text");
+            assertThat(Positive.CODEC.encode(new Positive(1), ops, Map.of("other", true)).result())
+                    .contains(Map.of("other", true, "value", 1));
         }
     }
 }
