@@ -64,6 +64,9 @@ Some results change without a compiler error:
 #### Format adapters (`aether-datafixers-codec`)
 
 - Converted numbers keep their kind and all digits (#369).
+- TOML: whole numbers with 19 or more digits are read correctly with the mapper of `JacksonTomlOps.INSTANCE`.
+- The mapper of `JacksonYamlOps.INSTANCE` reads and writes infinity and NaN as `.inf` and `.nan` (#392).
+- `asInt` and the other number methods return an error for a Gson number that Java cannot convert, such as `1e20000`, instead of an exception.
 - A Java object inside a Jackson tree gives an error result if it is read as another type, and it no longer stops a migration with snapshots.
 - Changed data no longer shares objects with the data or the default value it came from (#398).
 - `SnakeYamlOps`: keys that are not texts become texts (#374), and `empty()` can start a list or an object in the merge methods (#375).
