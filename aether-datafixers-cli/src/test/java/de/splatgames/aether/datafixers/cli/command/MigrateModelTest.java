@@ -30,6 +30,7 @@ import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.cli.testsupport.CliRunner;
 import de.splatgames.aether.datafixers.cli.testsupport.Trees;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -49,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SplittableRandom;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -60,12 +63,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Each scenario writes up to eight files of one format: data at versions 0 to 6 with the version as number or as
  * text, files without a version, with a version that is no whole number, broken files, empty files and names
- * without a file. It picks how the result is written (in place with or without backup, into a folder, into one
- * file, to standard output) and a few options. The model, written from the pages about the command-line tool,
- * says for every file whether it is migrated, skipped or an error, what its content must be afterwards, and what
- * the command prints and returns. A second run must change nothing.</p>
+ * without a file, some of them behind symbolic links. It picks how the result is written (in place with or without
+ * backup, into a new folder, into the folder of the inputs, into one file, to standard output), {@code --from},
+ * reports and diagnostics in a file or on standard error, and a few more options. The model, written from the pages
+ * about the command-line tool, says for every file whether it is migrated, skipped or an error, what it holds
+ * afterwards, which backups exist, and what the command prints and returns. A second run must change nothing.</p>
  *
- * <p>A failure names format and seed. The scenario is rebuilt from them.</p>
+ * <p>A failure names format and seed; the scenario is rebuilt from them.</p>
  *
  * @author Erik Pförtner
  * @since 1.0.0
@@ -73,7 +77,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("migrate and validate on generated folders, against a model")
 class MigrateModelTest {
 
-    private static final int SEEDS_PER_FORMAT = 15;
+    private static final int SEEDS_PER_FORMAT = 25;
 
     private static final String TYPE = "settings";
 
@@ -86,6 +90,10 @@ class MigrateModelTest {
 
     private static final List<String> FORMATS = List.of(
             "json-gson", "json-jackson", "yaml-snakeyaml", "yaml-jackson", "toml-jackson", "xml-jackson");
+
+    private static final Pattern REPORT_LINE = Pattern.compile("Migration: (\\S+) \\[settings] v(\\d+) -> v(\\d+) \\(\\d+ms\\)");
+
+    private static final String OLD_REPORT = "an older report\n";
 
     @TempDir
     private Path root;
@@ -104,7 +112,7 @@ class MigrateModelTest {
                 Files.createDirectories(this.root.resolve(format + "-" + seed)));
         scenario.writeInputs();
 
-        scenario.checkValidate(scenario.inputPaths(), false);
+        scenario.checkValidate(false);
         scenario.checkMigrate();
         scenario.checkSecondRun();
     }
@@ -135,6 +143,8 @@ class MigrateModelTest {
         IN_PLACE,
         /** Into an empty folder given with {@code -o}. */
         TO_FOLDER,
+        /** Into the folder of the inputs, given with {@code -o}. */
+        TO_SAME_FOLDER,
         /** One file, into another file given with {@code -o}. */
         TO_FILE,
         /** One file, to standard output. */
@@ -142,23 +152,36 @@ class MigrateModelTest {
     }
 
     /**
-     * One generated input file and what the model says about it.
-     *
-     * @param path     where the file is
-     * @param kind     what it is
-     * @param version  its version, for {@link Kind#GOOD}
-     * @param text     its bytes as written, {@code null} for {@link Kind#MISSING}
-     * @param raw      its data as a raw tree, for {@link Kind#GOOD}
+     * Reports and diagnostics.
      */
-    private record Input(@NotNull Path path, @NotNull Kind kind, int version, @Nullable String text,
-                         @Nullable Map<String, Object> raw) {
+    private enum Reports {
+        /** Neither. */
+        NONE,
+        /** {@code --report} on standard error. */
+        REPORT_ON_STDERR,
+        /** {@code --report} into a new file. */
+        REPORT_TO_FILE,
+        /** {@code --report} into a file that holds an older report. */
+        REPORT_OVER_OLD_FILE,
+        /** {@code --diagnostics} alone into a file that holds an older report. */
+        DIAGNOSTICS_AFTER_OLD_FILE
+    }
 
-        boolean isError(final int target) {
-            return this.kind != Kind.GOOD;
-        }
+    /**
+     * One generated input file.
+     *
+     * @param path    the name given on the command line
+     * @param real    where the content is: the same as {@code path}, or the target of the link {@code path}
+     * @param kind    what it is
+     * @param version its stored version, for {@link Kind#GOOD}
+     * @param text    its bytes as written, {@code null} for {@link Kind#MISSING}
+     * @param raw     its data as a raw tree, for data files
+     */
+    private record Input(@NotNull Path path, @NotNull Path real, @NotNull Kind kind, int version,
+                         @Nullable String text, @Nullable Map<String, Object> raw) {
 
-        boolean isSkipped(final int target) {
-            return this.kind == Kind.GOOD && this.version >= target;
+        boolean isLink() {
+            return !this.path.equals(this.real);
         }
     }
 
@@ -179,7 +202,12 @@ class MigrateModelTest {
         private final boolean failFast;
         private final boolean verbose;
         private final boolean pretty;
+        @Nullable
+        private final Integer from;
+        private final Reports reports;
         private final Path output;
+        private final Path reportFile;
+        private final boolean links;
 
         private Scenario(@NotNull final FormatHandler<?> handler, final long seed, @NotNull final Path folder) {
             this.handler = handler;
@@ -193,11 +221,17 @@ class MigrateModelTest {
             this.failFast = this.random.nextInt(5) == 0;
             this.verbose = this.random.nextInt(4) == 0;
             this.pretty = this.random.nextBoolean();
+            this.from = this.random.nextInt(6) == 0 ? this.random.nextInt(0, HIGHEST + 1) : null;
+            this.reports = this.random.nextInt(2) == 0 ? Reports.NONE
+                    : Reports.values()[this.random.nextInt(1, Reports.values().length)];
             this.output = switch (this.mode) {
                 case TO_FOLDER -> folder.resolve("out");
                 case TO_FILE -> folder.resolve("result." + handler.fileExtensions()[0]);
                 default -> folder;
             };
+            this.reportFile = folder.resolve("reports").resolve("report.txt");
+            this.links = this.mode == Mode.IN_PLACE && this.random.nextBoolean()
+                    && FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
         }
 
         @NotNull
@@ -206,7 +240,7 @@ class MigrateModelTest {
             final Scenario scenario = new Scenario(handler, seed, folder);
             final int count = switch (scenario.mode) {
                 case IN_PLACE -> scenario.random.nextInt(2, 9);
-                case TO_FOLDER -> scenario.random.nextInt(1, 9);
+                case TO_FOLDER, TO_SAME_FOLDER -> scenario.random.nextInt(1, 9);
                 default -> 1;
             };
             for (int i = 0; i < count; i++) {
@@ -217,7 +251,8 @@ class MigrateModelTest {
 
         @NotNull
         private Input input(final int index) {
-            final Path path = this.folder.resolve("f" + index + "." + this.handler.fileExtensions()[0]);
+            final String name = "f" + index + "." + this.handler.fileExtensions()[0];
+            final Path path = this.folder.resolve(name);
             final int pick = this.random.nextInt(20);
             final Kind kind = pick < 13 ? Kind.GOOD
                     : pick < 15 ? Kind.NO_VERSION
@@ -225,17 +260,92 @@ class MigrateModelTest {
                     : pick < 18 ? Kind.BROKEN
                     : pick < 19 ? Kind.EMPTY
                     : Kind.MISSING;
+            final Path real = this.links && kind != Kind.MISSING && this.random.nextBoolean()
+                    ? this.folder.resolve("real").resolve(name) : path;
             final int version = this.random.nextInt(0, 7);
             return switch (kind) {
                 case GOOD, NO_VERSION, BAD_VERSION -> {
                     final Map<String, Object> raw = data(kind, version);
-                    yield new Input(path, kind, version, render(raw), raw);
+                    yield new Input(path, real, kind, version, render(raw), raw);
                 }
-                case BROKEN -> new Input(path, kind, 0, broken(), null);
-                case EMPTY -> new Input(path, kind, 0, this.random.nextBoolean() ? "" : " \n\t\n", null);
-                case MISSING -> new Input(path, kind, 0, null, null);
+                case BROKEN -> new Input(path, real, kind, 0, broken(), null);
+                case EMPTY -> new Input(path, real, kind, 0, this.random.nextBoolean() ? "" : " \n\t\n", null);
+                case MISSING -> new Input(path, real, kind, 0, null, null);
             };
         }
+
+        // ---- The model ----
+
+        /** Whether validate reports an error for the file. */
+        private boolean validateError(@NotNull final Input input) {
+            return input.kind() != Kind.GOOD;
+        }
+
+        /** Whether migrate reports an error for the file; with --from, the stored version is not read. */
+        private boolean migrateError(@NotNull final Input input) {
+            if (this.from != null) {
+                return input.kind() == Kind.BROKEN || input.kind() == Kind.EMPTY || input.kind() == Kind.MISSING;
+            }
+            return input.kind() != Kind.GOOD;
+        }
+
+        /** The version migrate starts from. */
+        private int sourceVersion(@NotNull final Input input) {
+            return this.from != null ? this.from : input.version();
+        }
+
+        private boolean skipped(@NotNull final Input input) {
+            return !migrateError(input) && sourceVersion(input) >= this.target;
+        }
+
+        private boolean migrated(@NotNull final Input input) {
+            return reached(input) && !migrateError(input) && !skipped(input);
+        }
+
+        /** Whether the run got to this input, with {@code --fail-fast} perhaps not. */
+        private boolean reached(@NotNull final Input input) {
+            if (!this.failFast) {
+                return true;
+            }
+            for (final Input before : this.inputs) {
+                if (before == input) {
+                    return true;
+                }
+                if (migrateError(before)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** What a migrated file holds. */
+        @NotNull
+        private Object expected(@NotNull final Input input) {
+            final Map<String, Object> data = new LinkedHashMap<>(Objects.requireNonNull(input.raw()));
+            for (int step = sourceVersion(input); step < this.target; step++) {
+                if (step >= 1 && step <= RENAMES.length) {
+                    final String[] rename = RENAMES[step - 1];
+                    if (data.containsKey(rename[0])) {
+                        data.put(rename[1], data.remove(rename[0]));
+                    }
+                }
+            }
+            final Map<String, Object> holder;
+            if (this.versionField.equals("meta.version")) {
+                holder = new LinkedHashMap<>(castMap(data.get("meta")));
+                data.put("meta", holder);
+            } else {
+                holder = data;
+            }
+            // The version field gets the target, as text if it was text; with --from only if it exists
+            final Object old = holder.get(lastPart());
+            if (this.from == null || old != null) {
+                holder.put(lastPart(), old instanceof String ? (Object) Integer.toString(this.target) : this.target);
+            }
+            return canonicalRaw(this.handler, data);
+        }
+
+        // ---- Generating the files ----
 
         @NotNull
         private Map<String, Object> data(@NotNull final Kind kind, final int version) {
@@ -263,7 +373,7 @@ class MigrateModelTest {
                 holder = data;
             }
             if (stored != null) {
-                holder.put("version".equals(lastPart()) ? "version" : lastPart(), stored);
+                holder.put(lastPart(), stored);
             }
             return shuffled(data);
         }
@@ -296,7 +406,6 @@ class MigrateModelTest {
                 final Map.Entry<String, Object> entry = entries.remove(this.random.nextInt(entries.size()));
                 result.put(entry.getKey(), entry.getValue());
             }
-            // TOML writes tables after plain values anyway; keep the generated order close to the written one
             return result;
         }
 
@@ -341,18 +450,23 @@ class MigrateModelTest {
         void writeInputs() throws IOException {
             for (final Input input : this.inputs) {
                 if (input.text() != null) {
-                    Files.writeString(input.path(), input.text(), StandardCharsets.UTF_8);
+                    Files.createDirectories(input.real().getParent());
+                    Files.writeString(input.real(), input.text(), StandardCharsets.UTF_8);
+                    if (input.isLink()) {
+                        Files.createSymbolicLink(input.path(), this.folder.relativize(input.real()));
+                    }
                 }
             }
             if (this.mode == Mode.TO_FOLDER) {
                 Files.createDirectory(this.output);
             }
+            Files.createDirectories(this.reportFile.getParent());
+            if (this.reports == Reports.REPORT_OVER_OLD_FILE || this.reports == Reports.DIAGNOSTICS_AFTER_OLD_FILE) {
+                Files.writeString(this.reportFile, OLD_REPORT);
+            }
         }
 
-        @NotNull
-        List<Path> inputPaths() {
-            return this.inputs.stream().map(Input::path).toList();
-        }
+        // ---- The command lines ----
 
         @NotNull
         private List<String> baseLine(@NotNull final String command) {
@@ -362,19 +476,60 @@ class MigrateModelTest {
         }
 
         @NotNull
+        private List<String> migrateLine() {
+            final List<String> line = baseLine("migrate");
+            if (!this.backup) {
+                line.add("--no-backup");
+            }
+            if (this.failFast) {
+                line.add("--fail-fast");
+            }
+            if (this.verbose) {
+                line.add("-v");
+            }
+            if (!this.pretty) {
+                line.add("--no-pretty");
+            }
+            if (this.from != null) {
+                line.add("--from");
+                line.add(this.from.toString());
+            }
+            switch (this.reports) {
+                case REPORT_ON_STDERR -> line.add("--report");
+                case REPORT_TO_FILE, REPORT_OVER_OLD_FILE -> line.addAll(
+                        List.of("--report", "--report-file", this.reportFile.toString()));
+                case DIAGNOSTICS_AFTER_OLD_FILE -> line.addAll(
+                        List.of("--diagnostics", "--report-file", this.reportFile.toString()));
+                default -> {
+                    // No reports
+                }
+            }
+            if (this.mode == Mode.TO_FOLDER || this.mode == Mode.TO_SAME_FOLDER || this.mode == Mode.TO_FILE) {
+                line.add("-o");
+                line.add(this.output.toString());
+            }
+            this.inputs.forEach(input -> line.add(input.path().toString()));
+            return line;
+        }
+
+        @NotNull
         private String where() {
             return this.handler.formatId() + ", seed " + this.seed + ", " + this.mode + ", --to " + this.target
-                    + ", field " + this.versionField + (this.backup ? "" : ", --no-backup")
-                    + (this.failFast ? ", --fail-fast" : "") + (this.verbose ? ", -v" : "")
-                    + (this.pretty ? "" : ", --no-pretty") + ", inputs " + this.inputs.stream()
+                    + ", field " + this.versionField + (this.from != null ? ", --from " + this.from : "")
+                    + (this.backup ? "" : ", --no-backup") + (this.failFast ? ", --fail-fast" : "")
+                    + (this.verbose ? ", -v" : "") + (this.pretty ? "" : ", --no-pretty") + ", " + this.reports
+                    + ", inputs " + this.inputs.stream()
                     .map(input -> input.path().getFileName() + "=" + input.kind()
-                            + (input.kind() == Kind.GOOD ? "@" + input.version() : ""))
+                            + (input.kind() == Kind.GOOD ? "@" + input.version() : "")
+                            + (input.isLink() ? "(link)" : ""))
                     .collect(Collectors.joining(" "));
         }
 
-        void checkValidate(@NotNull final List<Path> paths, final boolean afterMigration) {
+        // ---- validate ----
+
+        void checkValidate(final boolean afterMigration) {
             final List<String> line = baseLine("validate");
-            paths.forEach(path -> line.add(path.toString()));
+            this.inputs.forEach(input -> line.add(input.path().toString()));
             final CliRunner.Result result = CliRunner.run(line);
             final String where = where() + (afterMigration ? ", validate after migrate" : ", validate") + "\n"
                     + result.describe();
@@ -388,13 +543,12 @@ class MigrateModelTest {
             for (int i = 0; i < this.inputs.size(); i++) {
                 final Input input = this.inputs.get(i);
                 final String actual = statusLines.get(i);
-                if (input.isError(this.target)) {
+                if (validateError(input)) {
                     errors++;
                     assertThat(actual).as(where).startsWith("ERROR: " + input.path() + " - ");
                     continue;
                 }
-                final int version = afterMigration && reached(input) && !input.isSkipped(this.target)
-                        ? this.target : input.version();
+                final int version = afterMigration && migrated(input) ? this.target : input.version();
                 if (version >= this.target) {
                     ok++;
                     assertThat(actual).as(where).isEqualTo("OK: " + input.path() + " (v" + version + ")");
@@ -414,28 +568,7 @@ class MigrateModelTest {
             return line.startsWith("OK: ") || line.startsWith("MIGRATE: ") || line.startsWith("ERROR: ");
         }
 
-        @NotNull
-        private List<String> migrateLine() {
-            final List<String> line = baseLine("migrate");
-            if (!this.backup) {
-                line.add("--no-backup");
-            }
-            if (this.failFast) {
-                line.add("--fail-fast");
-            }
-            if (this.verbose) {
-                line.add("-v");
-            }
-            if (!this.pretty) {
-                line.add("--no-pretty");
-            }
-            if (this.mode == Mode.TO_FOLDER || this.mode == Mode.TO_FILE) {
-                line.add("-o");
-                line.add(this.output.toString());
-            }
-            this.inputs.forEach(input -> line.add(input.path().toString()));
-            return line;
-        }
+        // ---- migrate ----
 
         void checkMigrate() throws IOException {
             final CliRunner.Result result = CliRunner.run(migrateLine());
@@ -444,18 +577,14 @@ class MigrateModelTest {
             int migrated = 0;
             int skipped = 0;
             int errors = 0;
-            boolean stopped = false;
             for (final Input input : this.inputs) {
-                if (stopped) {
+                if (!reached(input)) {
                     checkUntouched(input, where);
                     assertThat(result.err()).as(where).doesNotContain(input.path() + ":");
-                    continue;
-                }
-                if (input.isError(this.target)) {
+                } else if (migrateError(input)) {
                     errors++;
                     checkError(input, result, where);
-                    stopped = this.failFast;
-                } else if (input.isSkipped(this.target)) {
+                } else if (skipped(input)) {
                     skipped++;
                     checkSkipped(input, result, where);
                 } else {
@@ -480,28 +609,58 @@ class MigrateModelTest {
                 try (Stream<Path> written = Files.list(this.output)) {
                     assertThat(written.map(path -> path.getFileName().toString()).sorted().toList()).as(where)
                             .isEqualTo(this.inputs.stream()
-                                    .takeWhile(input -> true)
-                                    .filter(input -> !input.isError(this.target) && reached(input))
+                                    .filter(input -> reached(input) && !migrateError(input))
                                     .map(input -> input.path().getFileName().toString()).sorted().toList());
                 }
             }
+            checkReports(result, where);
             assertThat(leftovers()).as(where + "\nno temporary file is left").isEmpty();
         }
 
-        /** Whether the run got to this input, with {@code --fail-fast} perhaps not. */
-        private boolean reached(@NotNull final Input input) {
-            if (!this.failFast) {
-                return true;
-            }
-            for (final Input before : this.inputs) {
-                if (before == input) {
-                    return true;
+        private void checkReports(@NotNull final CliRunner.Result result, @NotNull final String where)
+                throws IOException {
+            final List<String> expected = this.inputs.stream().filter(this::migrated)
+                    .map(input -> input.path().getFileName() + " v" + sourceVersion(input) + " -> v" + this.target)
+                    .toList();
+            switch (this.reports) {
+                case NONE -> assertThat(result.err()).as(where).doesNotContain("Migration: ", "Diagnostic Report: ");
+                case REPORT_ON_STDERR -> assertThat(reportLines(result.err())).as(where).isEqualTo(expected);
+                case REPORT_TO_FILE -> {
+                    if (expected.isEmpty()) {
+                        assertThat(this.reportFile).as(where + "\nno report file without a migrated file")
+                                .doesNotExist();
+                    } else {
+                        assertThat(reportLines(Files.readString(this.reportFile))).as(where).isEqualTo(expected);
+                    }
                 }
-                if (before.isError(this.target)) {
-                    return false;
+                case REPORT_OVER_OLD_FILE -> {
+                    final String content = Files.readString(this.reportFile);
+                    if (expected.isEmpty()) {
+                        assertThat(content).as(where + "\nan older report stays").isEqualTo(OLD_REPORT);
+                    } else {
+                        assertThat(content).as(where + "\n--report replaces the file").doesNotContain(OLD_REPORT);
+                        assertThat(reportLines(content)).as(where).isEqualTo(expected);
+                    }
+                }
+                case DIAGNOSTICS_AFTER_OLD_FILE -> {
+                    final String content = Files.readString(this.reportFile);
+                    assertThat(content).as(where + "\n--diagnostics alone adds to the end").startsWith(OLD_REPORT);
+                    final List<String> reported = content.lines().filter(l -> l.startsWith("Diagnostic Report: "))
+                            .map(l -> l.substring("Diagnostic Report: ".length()).replaceFirst(" \\[settings]", "")
+                                    .replaceFirst(" \\(\\d+ms\\)$", ""))
+                            .toList();
+                    assertThat(reported).as(where).isEqualTo(expected);
                 }
             }
-            return true;
+        }
+
+        @NotNull
+        private static List<String> reportLines(@NotNull final String text) {
+            return text.lines().filter(line -> line.startsWith("Migration: ")).map(line -> {
+                final java.util.regex.Matcher matcher = REPORT_LINE.matcher(line);
+                assertThat(matcher.matches()).as("report line %s", line).isTrue();
+                return matcher.group(1) + " v" + matcher.group(2) + " -> v" + matcher.group(3);
+            }).toList();
         }
 
         private void checkError(@NotNull final Input input, @NotNull final CliRunner.Result result,
@@ -516,35 +675,39 @@ class MigrateModelTest {
                 case NO_VERSION -> "Version field not found: " + this.versionField;
                 case MISSING -> "No such file or folder: " + input.path();
                 case EMPTY -> "Cannot parse empty or whitespace-only content";
-                case BAD_VERSION -> "";
+                case BAD_VERSION -> "Version field is not a valid integer: " + this.versionField;
                 default -> "";
             };
-            assertThat(message).as(where).startsWith(expected);
+            if (!message.equals("Version must be non-negative")) {
+                // The message of DataVersion for a negative number; all other messages are the CLI's own
+                assertThat(message).as(where).startsWith(expected);
+            }
             checkUntouched(input, where);
+            assertThat(backups(input)).as(where + "\nno backup of a file with an error").isEmpty();
         }
 
         private void checkSkipped(@NotNull final Input input, @NotNull final CliRunner.Result result,
                                   @NotNull final String where) throws IOException {
             final String text = Objects.requireNonNull(input.text());
             switch (this.mode) {
-                case IN_PLACE -> checkUntouched(input, where);
                 case TO_FOLDER -> assertThat(Files.readString(this.output.resolve(input.path().getFileName())))
                         .as(where + "\na skipped file goes unchanged to the folder").isEqualTo(text);
                 case TO_FILE -> assertThat(Files.readString(this.output))
                         .as(where + "\na skipped file goes unchanged to the file").isEqualTo(text);
                 case TO_STDOUT -> assertThat(result.out())
                         .as(where + "\na skipped file goes unchanged to standard output").isEqualTo(text);
+                default -> {
+                    // In place, a skipped file is not touched
+                }
             }
-            if (this.mode != Mode.IN_PLACE) {
-                checkUntouched(input, where);
-            }
+            checkUntouched(input, where);
             assertThat(backups(input)).as(where + "\nno backup of a skipped file").isEmpty();
         }
 
         private void checkMigrated(@NotNull final Input input, @NotNull final CliRunner.Result result,
                                    @NotNull final String where) throws IOException {
             final String written = switch (this.mode) {
-                case IN_PLACE -> Files.readString(input.path());
+                case IN_PLACE, TO_SAME_FOLDER -> Files.readString(input.path());
                 case TO_FOLDER -> Files.readString(this.output.resolve(input.path().getFileName()));
                 case TO_FILE -> Files.readString(this.output);
                 case TO_STDOUT -> result.out();
@@ -554,44 +717,115 @@ class MigrateModelTest {
             if (this.mode == Mode.TO_STDOUT) {
                 assertThat(written).as(what).endsWith(System.lineSeparator());
             }
-            assertThat(canonical(this.handler, written)).as(what).isEqualTo(expected(input));
-            if (this.mode == Mode.IN_PLACE) {
-                final List<Path> backups = backups(input);
-                if (this.backup) {
-                    assertThat(backups).as(what + "\none backup with the old bytes").hasSize(1);
-                    assertThat(Files.readString(backups.get(0))).as(what).isEqualTo(input.text());
-                } else {
-                    assertThat(backups).as(what + "\nno backup with --no-backup").isEmpty();
-                }
+            final Object expected = expected(input);
+            final Object actual = canonical(this.handler, written);
+            assertThat(actual).as(what + "\n" + Trees.mismatch(expected, actual)).isEqualTo(expected);
+            if (input.isLink()) {
+                assertThat(input.path()).as(what + "\na symbolic link stays a link").isSymbolicLink();
+            }
+            final List<Path> backups = backups(input);
+            if (this.mode == Mode.IN_PLACE && this.backup) {
+                assertThat(backups).as(what + "\none backup with the old bytes, next to the real file").hasSize(1);
+                assertThat(backups.get(0).getParent()).as(what).isEqualTo(input.real().getParent());
+                assertThat(Files.readString(backups.get(0))).as(what).isEqualTo(input.text());
             } else {
+                assertThat(backups).as(what + "\nno backup").isEmpty();
+            }
+            if (this.mode != Mode.IN_PLACE && this.mode != Mode.TO_SAME_FOLDER) {
                 checkUntouched(input, where);
-                assertThat(backups(input)).as(what + "\nno backup when the input stays").isEmpty();
             }
         }
 
-        /** What the model says a migrated file holds. */
+        private void checkUntouched(@NotNull final Input input, @NotNull final String where) throws IOException {
+            if (input.text() == null) {
+                assertThat(input.path()).as(where).doesNotExist();
+                return;
+            }
+            if (input.isLink()) {
+                assertThat(input.path()).as(where).isSymbolicLink();
+            }
+            assertThat(Files.readString(input.path())).as(where + "\n" + input.path().getFileName()
+                    + " stays as it was").isEqualTo(input.text());
+        }
+
+        /** Backups of the input: next to the real file, and, wrongly, next to a link. */
         @NotNull
-        private Object expected(@NotNull final Input input) {
-            final Map<String, Object> data = new LinkedHashMap<>(Objects.requireNonNull(input.raw()));
-            for (int step = input.version(); step < this.target; step++) {
-                if (step >= 1 && step <= RENAMES.length) {
-                    final String[] rename = RENAMES[step - 1];
-                    if (data.containsKey(rename[0])) {
-                        data.put(rename[1], data.remove(rename[0]));
-                    }
+        private List<Path> backups(@NotNull final Input input) throws IOException {
+            final List<Path> found = new ArrayList<>(backupsIn(input.real()));
+            if (input.isLink()) {
+                found.addAll(backupsIn(input.path()));
+            }
+            return found;
+        }
+
+        @NotNull
+        private static List<Path> backupsIn(@NotNull final Path file) throws IOException {
+            final String prefix = file.getFileName() + ".bak.";
+            if (!Files.isDirectory(file.getParent())) {
+                return List.of();
+            }
+            try (Stream<Path> files = Files.list(file.getParent())) {
+                return files.filter(path -> path.getFileName().toString().startsWith(prefix)).sorted().toList();
+            }
+        }
+
+        @NotNull
+        private List<Path> leftovers() throws IOException {
+            try (Stream<Path> files = Files.walk(this.folder)) {
+                return files.filter(path -> path.getFileName().toString().endsWith(".tmp")).toList();
+            }
+        }
+
+        // ---- second run ----
+
+        void checkSecondRun() throws IOException {
+            if (this.from != null) {
+                // --from starts at the same version again, so a second run migrates again by design
+                return;
+            }
+            final Map<Path, String> before = snapshot();
+            if (this.mode == Mode.IN_PLACE || this.mode == Mode.TO_SAME_FOLDER) {
+                final CliRunner.Result result = CliRunner.run(migrateLine());
+                final String where = where() + ", second run\n" + result.describe();
+                final long errors = this.inputs.stream().filter(this::migrateError).count();
+                assertThat(snapshot()).as(where + "\na second run changes no file").isEqualTo(before);
+                if ((!this.failFast || errors == 0) && (this.inputs.size() > 1 || this.verbose)) {
+                    assertThat(result.err()).as(where).contains("Completed: 0 migrated, "
+                            + (this.inputs.size() - errors) + " skipped, " + errors + " errors");
+                }
+                assertThat(result.exitCode()).as(where).isEqualTo(errors > 0 ? 1 : 0);
+                checkValidate(true);
+            } else if (this.mode == Mode.TO_FOLDER) {
+                final List<Path> results;
+                try (Stream<Path> files = Files.list(this.output)) {
+                    results = files.sorted().toList();
+                }
+                if (!results.isEmpty()) {
+                    final List<String> line = baseLine("validate");
+                    results.forEach(path -> line.add(path.toString()));
+                    final CliRunner.Result result = CliRunner.run(line);
+                    final String where = where() + ", validate of the results\n" + result.describe();
+                    final long behind = this.inputs.stream()
+                            .filter(input -> reached(input) && !migrateError(input) && !migrated(input)
+                                    && sourceVersion(input) < this.target)
+                            .count();
+                    assertThat(behind).isZero();
+                    assertThat(result.exitCode()).as(where).isZero();
+                    assertThat(result.out()).as(where).contains("Summary: " + results.size()
+                            + " up-to-date, 0 need migration, 0 errors");
                 }
             }
-            // The version field gets the target, as text if it was text
-            final Map<String, Object> holder;
-            if (this.versionField.equals("meta.version")) {
-                holder = new LinkedHashMap<>(castMap(data.get("meta")));
-                data.put("meta", holder);
-            } else {
-                holder = data;
+        }
+
+        @NotNull
+        private Map<Path, String> snapshot() throws IOException {
+            try (Stream<Path> files = Files.walk(this.folder)) {
+                final Map<Path, String> content = new LinkedHashMap<>();
+                for (final Path path : files.filter(Files::isRegularFile).sorted().toList()) {
+                    content.put(path, Files.readString(path));
+                }
+                return content;
             }
-            final Object old = holder.get(lastPart());
-            holder.put(lastPart(), old instanceof String ? (Object) Integer.toString(this.target) : this.target);
-            return canonicalRaw(this.handler, data);
         }
 
         @SuppressWarnings("unchecked")
@@ -609,73 +843,6 @@ class MigrateModelTest {
         @NotNull
         private static <T> Object canonical(@NotNull final FormatHandler<T> handler, @NotNull final String text) {
             return Trees.canonical(handler.ops(), handler.parse(text.startsWith("\uFEFF") ? text.substring(1) : text));
-        }
-
-        private void checkUntouched(@NotNull final Input input, @NotNull final String where) throws IOException {
-            if (input.text() == null) {
-                assertThat(input.path()).as(where).doesNotExist();
-                return;
-            }
-            assertThat(Files.readString(input.path())).as(where + "\n" + input.path().getFileName()
-                    + " stays as it was").isEqualTo(input.text());
-        }
-
-        @NotNull
-        private List<Path> backups(@NotNull final Input input) throws IOException {
-            final String prefix = input.path().getFileName() + ".bak.";
-            try (Stream<Path> files = Files.list(this.folder)) {
-                return files.filter(path -> path.getFileName().toString().startsWith(prefix)).sorted().toList();
-            }
-        }
-
-        @NotNull
-        private List<Path> leftovers() throws IOException {
-            try (Stream<Path> files = Files.walk(this.folder)) {
-                return files.filter(path -> path.getFileName().toString().endsWith(".tmp")).toList();
-            }
-        }
-
-        void checkSecondRun() throws IOException {
-            final Map<Path, String> before = snapshot();
-            final List<Path> again;
-            if (this.mode == Mode.IN_PLACE) {
-                final CliRunner.Result result = CliRunner.run(migrateLine());
-                final String where = where() + ", second run\n" + result.describe();
-                final long errors = this.inputs.stream().filter(input -> input.isError(this.target)).count();
-                final long reachedErrors = this.failFast ? Math.min(errors, 1) : errors;
-                assertThat(snapshot()).as(where + "\na second run changes no file").isEqualTo(before);
-                if (!this.failFast || errors == 0) {
-                    assertThat(result.err()).as(where).contains("Completed: 0 migrated, "
-                            + (this.inputs.size() - errors) + " skipped, " + reachedErrors + " errors");
-                }
-                assertThat(result.exitCode()).as(where).isEqualTo(errors > 0 ? 1 : 0);
-                again = inputPaths();
-                checkValidate(again, true);
-            } else if (this.mode == Mode.TO_FOLDER) {
-                try (Stream<Path> files = Files.list(this.output)) {
-                    again = files.sorted().toList();
-                }
-                if (!again.isEmpty()) {
-                    final List<String> line = baseLine("validate");
-                    again.forEach(path -> line.add(path.toString()));
-                    final CliRunner.Result result = CliRunner.run(line);
-                    final String where = where() + ", validate of the results\n" + result.describe();
-                    assertThat(result.exitCode()).as(where).isZero();
-                    assertThat(result.out()).as(where).contains("Summary: " + again.size()
-                            + " up-to-date, 0 need migration, 0 errors");
-                }
-            }
-        }
-
-        @NotNull
-        private Map<Path, String> snapshot() throws IOException {
-            try (Stream<Path> files = Files.walk(this.folder)) {
-                final Map<Path, String> content = new LinkedHashMap<>();
-                for (final Path path : files.filter(Files::isRegularFile).sorted().toList()) {
-                    content.put(path, Files.readString(path));
-                }
-                return content;
-            }
         }
     }
 
@@ -700,8 +867,8 @@ class MigrateModelTest {
         public void registerFixes(@NotNull final FixRegistrar fixes) {
             final TypeReference settings = new TypeReference(TYPE);
             for (int i = 0; i < RENAMES.length; i++) {
-                fixes.register(settings, QuickFix.renameField(de.splatgames.aether.datafixers.codec.json.gson
-                        .GsonOps.INSTANCE, "rename-" + RENAMES[i][0], i + 1, i + 2, RENAMES[i][0], RENAMES[i][1]));
+                fixes.register(settings, QuickFix.renameField(GsonOps.INSTANCE, "rename-" + RENAMES[i][0],
+                        i + 1, i + 2, RENAMES[i][0], RENAMES[i][1]));
             }
         }
     }
