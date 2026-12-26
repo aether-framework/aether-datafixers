@@ -798,7 +798,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         try {
             result.add(deepCopy(value));
         } catch (final IllegalArgumentException e) {
-            return DataResult.error(e.getMessage());
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
         return DataResult.success(result);
     }
@@ -900,7 +900,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         try {
             map = withStringKeys((Map<?, ?>) input);
         } catch (final IllegalArgumentException e) {
-            return DataResult.error(e.getMessage());
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
         return DataResult.success(
                 map.entrySet().stream()
@@ -958,7 +958,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             result.put((String) key, deepCopy(value));
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
-            return DataResult.error(e.getMessage());
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
     }
 
@@ -1016,7 +1016,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             }
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
-            return DataResult.error(e.getMessage());
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
     }
 

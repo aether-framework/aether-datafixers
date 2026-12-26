@@ -28,6 +28,7 @@ import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.util.Either;
@@ -427,53 +428,7 @@ public interface Type<A> {
     @NotNull
     static <A> Type<Optional<A>> optional(@NotNull final Type<A> elementType) {
         Preconditions.checkNotNull(elementType, "elementType must not be null");
-        return new Type<>() {
-            private final TypeReference ref = new TypeReference("optional[" + elementType.reference().getId() + "]");
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public TypeReference reference() {
-                return this.ref;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Codec<Optional<A>> codec() {
-                return Codecs.optional(elementType.codec());
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String describe() {
-                return "Optional<" + elementType.describe() + ">";
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public List<Type<?>> children() {
-                return List.of(elementType);
-            }
-        };
+        return new OptionalType<>(elementType);
     }
 
     /**
@@ -489,7 +444,8 @@ public interface Type<A> {
      *
      * <p>Undeclared fields are dropped when the value is written, unless the product contains {@link #PASSTHROUGH}. That
      * component holds the whole object. A value that was changed through a declared field wins over its old copy there,
-     * and an {@link #optionalField(String, Type)} that was set to {@link Optional#empty()} is removed.</p>
+     * and an {@link #optionalField(String, Type)} that was set to {@link Optional#empty()} is removed. This also holds if
+     * {@link #PASSTHROUGH} stands inside {@link #named(String, Type)} or {@link #optional(Type)}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -1588,7 +1544,8 @@ public interface Type<A> {
                     // The tag of the pair decides: the value may contain the tag it was read with
                     return Type.mergeBelow(ops, value.convert(ops).value(), prefix).flatMap(fields -> {
                         if (!ops.isMap(fields) && !fields.equals(ops.empty())) {
-                            return DataResult.error("Value of tag '" + tag + "' is not an object: " + fields);
+                            return DataResult.error("Value of tag '" + tag + "' is not an object: "
+                                    + ValueText.of(fields));
                         }
                         final T name = ops.createString(tagField);
                         if (ops.has(fields, tagField)) {

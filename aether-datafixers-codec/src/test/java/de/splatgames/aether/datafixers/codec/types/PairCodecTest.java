@@ -56,6 +56,13 @@ class PairCodecTest {
     }
 
     @Test
+    @DisplayName("writes the second value if both codecs use the same field")
+    void sameField() {
+        assertThat(Codecs.pair(Codecs.INT.fieldOf("a").codec(), Codecs.INT.fieldOf("a").codec())
+                .encodeStart(GsonOps.INSTANCE, Pair.of(1, 2)).result().orElseThrow()).hasToString("{\"a\":2}");
+    }
+
+    @Test
     @DisplayName("accepts a second codec that writes nothing")
     void unitWritesNothing() {
         assertThat(Codecs.pair(Codecs.INT, Codec.unit("x")).encodeStart(GsonOps.INSTANCE, Pair.of(30, "x"))

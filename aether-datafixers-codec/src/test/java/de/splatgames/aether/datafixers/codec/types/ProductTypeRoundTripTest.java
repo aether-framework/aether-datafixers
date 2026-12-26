@@ -130,6 +130,33 @@ class ProductTypeRoundTripTest {
     }
 
     @Test
+    @DisplayName("an emptied or changed field stays so with a named or an optional remainder")
+    void emptiedFieldWithWrappedRemainder() {
+        final Dynamic<?> data = Formats.gson("{\"a\":1,\"b\":2,\"extra\":3}");
+        final Type<Optional<Integer>> a = Type.optionalField("a", Type.INT);
+        final Type<Dynamic<?>> named = Type.named("outer", Type.named("rest", Type.PASSTHROUGH));
+        final Type<Optional<Dynamic<?>>> optional = Type.optional(Type.PASSTHROUGH);
+        final String without = "{\"b\":2,\"extra\":3}";
+
+        assertThat(write(Type.product(a, named), Pair.of(Optional.empty(), data))).isEqualTo(without);
+        assertThat(write(Type.product(named, a), Pair.of(data, Optional.empty()))).isEqualTo(without);
+        assertThat(write(Type.product(named, Type.field("a", Type.INT)), Pair.of(data, 9)))
+                .isEqualTo("{\"a\":9,\"b\":2,\"extra\":3}");
+        assertThat(write(Type.product(a, optional), Pair.of(Optional.empty(), Optional.of(data)))).isEqualTo(without);
+        assertThat(write(Type.product(a, Type.named("rest", optional)), Pair.of(Optional.empty(), Optional.of(data))))
+                .isEqualTo(without);
+        assertThat(write(Type.product(a, optional), Pair.of(Optional.of(5), Optional.empty()))).isEqualTo("{\"a\":5}");
+
+        final Type<Pair<Integer, Dynamic<?>>> inner = Type.product(Type.field("b", Type.INT), Type.PASSTHROUGH);
+        assertThat(write(Type.product(a, Type.named("inner", inner)), Pair.of(Optional.empty(), Pair.of(2, data))))
+                .isEqualTo(without);
+        assertThat(write(Type.product(a, Type.optional(inner)),
+                Pair.of(Optional.empty(), Optional.of(Pair.of(2, data))))).isEqualTo(without);
+        assertRoundTrip(Type.product(a, Type.optional(inner)), data);
+        assertRoundTrip(Type.product(Type.optional(inner), a), data);
+    }
+
+    @Test
     @DisplayName("a tagged choice can stand next to fields and a remainder")
     void taggedChoiceInsideProduct() {
         final TypeTemplate choice = DSL.taggedChoice("type", Map.of("npc", DSL.remainder()));

@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -379,7 +380,8 @@ public interface MapCodec<A> {
                 if (prefix.equals(ops.empty())) {
                     return self.encode(input, ops, ops.emptyMap());
                 }
-                return DataResult.error("Cannot write fields into a value that is not an object: " + prefix);
+                return DataResult.error("Cannot write fields into a value that is not an object: "
+                        + ValueText.of(prefix));
             }
 
             /**
@@ -396,7 +398,7 @@ public interface MapCodec<A> {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
                 if (!ops.isMap(input)) {
-                    return DataResult.error("Expected an object, but found: " + input);
+                    return DataResult.error("Expected an object, but found: " + ValueText.of(input));
                 }
                 return self.decode(ops, input).map(a -> Pair.of(a, input));
             }

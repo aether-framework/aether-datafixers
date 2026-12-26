@@ -355,19 +355,19 @@ final class TomlSerializerProvider extends DefaultSerializerProvider {
         }
 
         @Override
-        public void writeArray(final int @NotNull [] array, final int offset, final int length) throws IOException {
+        public void writeArray(@NotNull final int[] array, final int offset, final int length) throws IOException {
             checkInTable();
             super.writeArray(array, offset, length);
         }
 
         @Override
-        public void writeArray(final long @NotNull [] array, final int offset, final int length) throws IOException {
+        public void writeArray(@NotNull final long[] array, final int offset, final int length) throws IOException {
             checkInTable();
             super.writeArray(array, offset, length);
         }
 
         @Override
-        public void writeArray(final double @NotNull [] array, final int offset, final int length)
+        public void writeArray(@NotNull final double[] array, final int offset, final int length)
                 throws IOException {
             writeStartArray(array, length);
             for (int i = offset; i < offset + length; i++) {
@@ -377,7 +377,7 @@ final class TomlSerializerProvider extends DefaultSerializerProvider {
         }
 
         @Override
-        public void writeArray(final String @NotNull [] array, final int offset, final int length)
+        public void writeArray(@NotNull final String[] array, final int offset, final int length)
                 throws IOException {
             checkInTable();
             super.writeArray(array, offset, length);
@@ -396,7 +396,7 @@ final class TomlSerializerProvider extends DefaultSerializerProvider {
         }
 
         @Override
-        public void writeString(final char @NotNull [] text, final int offset, final int length) throws IOException {
+        public void writeString(@NotNull final char[] text, final int offset, final int length) throws IOException {
             checkInTable();
             super.writeString(text, offset, length);
         }
@@ -408,7 +408,7 @@ final class TomlSerializerProvider extends DefaultSerializerProvider {
         }
 
         @Override
-        public void writeBinary(@NotNull final Base64Variant variant, final byte @NotNull [] data, final int offset,
+        public void writeBinary(@NotNull final Base64Variant variant, @NotNull final byte[] data, final int offset,
                                 final int length) throws IOException {
             checkInTable();
             super.writeBinary(variant, data, offset, length);
