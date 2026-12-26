@@ -34,11 +34,13 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.io.ByteArrayInputStream;
@@ -872,6 +874,25 @@ class JacksonYamlOpsTest {
             assertThat(this.mapper.readTree("['.inf', \".nan\", .info, !!str .inf]"))
                     .hasToString("[\".inf\",\".nan\",\".info\",\".inf\"]");
             assertThat(this.mapper.readTree(".inf: 1")).hasToString("{\".inf\":1}");
+        }
+    }
+
+    @Nested
+    @DisplayName("Keys with a line break of YAML 1.1")
+    class LineBreaksInKeys {
+
+        private final YAMLMapper mapper = JacksonYamlOps.INSTANCE.mapper();
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a\u0085b", "\u0085next", "end\u0085", "a\u2028b", "a\u2029b"})
+        @DisplayName("are written with escapes and read back unchanged")
+        void areReadBackUnchanged(@NotNull final String key) throws Exception {
+            final ObjectNode data = JsonNodeFactory.instance.objectNode().put(key, key);
+
+            final String yaml = this.mapper.writeValueAsString(data);
+
+            assertThat(this.mapper.readTree(yaml)).as(yaml).isEqualTo(data);
+            assertThat(this.mapper.copy().readTree(this.mapper.copy().writeValueAsString(data))).isEqualTo(data);
         }
     }
 }

@@ -972,6 +972,7 @@ public final class JacksonJsonOps implements DynamicOps<JsonNode> {
     @NotNull
     @Override
     public JsonNode createMap(@NotNull final Stream<Pair<JsonNode, JsonNode>> entries) {
+        Preconditions.checkNotNull(entries, "entries must not be null");
         final ObjectNode object = this.nodeFactory.objectNode();
         entries.forEach(pair -> {
             final JsonNode keyNode = pair.first();
