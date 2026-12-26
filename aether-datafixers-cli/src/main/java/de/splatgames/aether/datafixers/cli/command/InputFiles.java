@@ -62,6 +62,32 @@ final class InputFiles {
      */
     @NotNull
     static String read(@NotNull final File file) throws IOException {
+        return withoutByteOrderMark(readUnchanged(file));
+    }
+
+    /**
+     * Removes the byte order mark, which no parser expects.
+     *
+     * @param content the text of a file, must not be {@code null}
+     * @return the text without a byte order mark at the start
+     */
+    @NotNull
+    static String withoutByteOrderMark(@NotNull final String content) {
+        Preconditions.checkNotNull(content, "content must not be null");
+
+        return content.startsWith("\uFEFF") ? content.substring(1) : content;
+    }
+
+    /**
+     * Reads a file as UTF-8 text and keeps every character, so that writing the text gives the same bytes.
+     *
+     * @param file the file to read, must not be {@code null}
+     * @return the text, with the byte order mark if the file has one
+     * @throws IOException if the path is a directory, the file is larger than 100 MB, or it
+     *                     cannot be read
+     */
+    @NotNull
+    static String readUnchanged(@NotNull final File file) throws IOException {
         Preconditions.checkNotNull(file, "file must not be null");
 
         if (Files.isDirectory(file.toPath())) {
@@ -70,7 +96,6 @@ final class InputFiles {
         if (Files.size(file.toPath()) > MAX_SIZE) {
             throw new IOException("File exceeds maximum size (100MB): " + file);
         }
-        final String content = Files.readString(file.toPath(), StandardCharsets.UTF_8);
-        return content.startsWith("\uFEFF") ? content.substring(1) : content;
+        return Files.readString(file.toPath(), StandardCharsets.UTF_8);
     }
 }

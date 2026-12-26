@@ -42,6 +42,7 @@ import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
 import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
+import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -273,6 +274,22 @@ class MigrateWorkflowTest {
     }
 
     @Test
+    @DisplayName("a skipped file keeps its byte order mark, a migrated one loses it")
+    void byteOrderMark() throws IOException {
+        final Path a = write("a.json", "\uFEFF" + NEW);
+        assertThat(migrate(a)).isZero();
+        assertThat(this.out.toByteArray()).isEqualTo(Files.readAllBytes(a));
+
+        final Path file = this.folder.resolve("file.json");
+        assertThat(migrate("-o", file, a)).isZero();
+        assertThat(file).hasSameBinaryContentAs(a);
+
+        resetStreams();
+        assertThat(migrate(write("b.json", "\uFEFF" + OLD), "--no-pretty")).isZero();
+        assertThat(out().strip()).isEqualTo(NEW);
+    }
+
+    @Test
     @DisplayName("a skipped file adds nothing to the report")
     void skippedFileHasNoReport() throws IOException {
         final Path report = this.folder.resolve("report.txt");
@@ -333,7 +350,65 @@ class MigrateWorkflowTest {
         assertThat(err()).contains("Unknown target version: 5. The highest registered version is 3.");
         assertThat(out()).isEmpty();
 
-        assertThat(run(command, MovesName.class, a, "--to", "2")).isEqualTo("migrate".equals(command) ? 0 : 2);
+        // No fix of the type is running at version 4
+        resetStreams();
+        assertThat(run(command, TwoFixes.class, a, "--to", "4")).isEqualTo("migrate".equals(command) ? 0 : 2);
+        assertThat(err()).doesNotContain("Error", "lies inside");
+    }
+
+    // Target version inside a fix
+
+    @Test
+    @DisplayName("a target version inside a fix is an error, nothing is written, and the named versions work")
+    void targetInsideFix() throws IOException {
+        final Path a = write("a.json", "{\"version\":1,\"a\":0}");
+        final Path b = write("b.json", "{\"version\":3,\"b\":0}");
+        final Path done = write("done.json", "{\"version\":7,\"c\":0}");
+
+        assertThat(migrateWith(TwoFixes.class, a, b, done, "--to", "6")).isEqualTo(1);
+        assertThat(err()).contains(
+                "Error processing " + a + ": Version 6 lies inside the fix from 5 to 8. Migrate to 5 or 8 instead.",
+                "Error processing " + b + ": Version 6 lies inside the fix from 5 to 8. Migrate to 5 or 8 instead.",
+                "Completed: 0 migrated, 1 skipped, 2 errors");
+        assertThat(a).hasContent("{\"version\":1,\"a\":0}");
+        assertThat(filesInFolder()).hasSize(3);
+
+        assertThat(migrateWith(TwoFixes.class, a, "--to", "2", "--from", "1")).isEqualTo(1);
+        assertThat(err()).contains("Version 2 lies inside the fix from 1 to 3. Migrate to 3 instead.");
+        assertThat(out()).isEmpty();
+
+        assertThat(migrateWith(TwoFixes.class, a, "--to", "5", "--no-pretty")).isZero();
+        assertThat(json(out())).isEqualTo(json("{\"version\":5,\"b\":0}"));
+        resetStreams();
+        assertThat(migrateWith(TwoFixes.class, a, "--to", "8", "--no-pretty")).isZero();
+        assertThat(json(out())).isEqualTo(json("{\"version\":8,\"d\":0}"));
+    }
+
+    @Test
+    @DisplayName("the named versions are not inside another fix")
+    void namedVersionsWork() throws IOException {
+        final Path a = write("a.json", "{\"version\":1,\"a\":0}");
+        assertThat(migrateWith(OverlappingFixes.class, a, "--to", "4")).isEqualTo(1);
+        assertThat(err()).contains("Version 4 lies inside the fix from 1 to 5. Migrate to 7 instead.");
+        assertThat(migrateWith(OverlappingFixes.class, a, "--to", "7", "--no-pretty")).isZero();
+        assertThat(json(out())).isEqualTo(json("{\"version\":7,\"c\":0}"));
+    }
+
+    @Test
+    @DisplayName("a file between the versions of a fix is still migrated, because the fix starts before it")
+    void fileInsideFix() throws IOException {
+        assertThat(migrateWith(TwoFixes.class, write("a.json", "{\"version\":6,\"c\":0}"), "--to", "7")).isZero();
+        assertThat(json(out())).isEqualTo(json("{\"version\":7,\"c\":0}"));
+    }
+
+    @Test
+    @DisplayName("validate reports a target version inside a fix as an error of the file")
+    void validateTargetInsideFix() throws IOException {
+        final Path a = write("a.json", "{\"version\":1,\"a\":0}");
+        final Path done = write("done.json", "{\"version\":7,\"c\":0}");
+        assertThat(run("validate", TwoFixes.class, a, done, "--to", "6")).isEqualTo(1);
+        assertThat(out()).contains("OK: " + done + " (v7)", "ERROR: " + a
+                + " - Version 6 lies inside the fix from 5 to 8. Migrate to 5 or 8 instead.");
     }
 
     @Test
@@ -460,6 +535,94 @@ class MigrateWorkflowTest {
         assumeTrue(!Files.isWritable(target), "root may write to every file");
         assertThat(migrate("-o", target, write("a.json", OLD))).isEqualTo(1);
         assertThat(target).hasContent("keep");
+    }
+
+    @Test
+    @DisplayName("-o names the folder if that is not writable")
+    void outputInProtectedFolder() throws IOException {
+        assumePosix();
+        final Path dir = Files.createDirectory(this.folder.resolve("dir"));
+        final Path target = write("dir/out.json", "keep");
+        final Path a = write("a.json", OLD);
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r-xr-xr-x"));
+        try {
+            assumeTrue(!Files.isWritable(dir), "root may write to every folder");
+            for (final Path output : List.of(target, dir.resolve("new.json"))) {
+                resetStreams();
+                assertThat(migrate("-o", output, a)).isEqualTo(1);
+                assertThat(err()).contains("Error processing " + a + ": " + output + ": The folder "
+                        + dir.toRealPath() + " must be writable, because the new content is first written to a"
+                        + " temporary file there");
+            }
+            assertThat(target).hasContent("keep");
+        } finally {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwxr-xr-x"));
+        }
+    }
+
+    @Test
+    @DisplayName("-o with a new file leaves nothing behind if writing fails")
+    void newOutputIsCompleteOrMissing() throws Exception {
+        assumePosix();
+        final Path a = write("a.json", "{\"version\":1,\"name\":\"" + "x".repeat(100_000) + "\"}");
+        final List<String> line = new ArrayList<>(List.of("sh", "-c", "ulimit -f 64 && exec \"$@\"", "sh",
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-XX:-UsePerfData",
+                "-cp", System.getProperty("java.class.path"), AetherCli.class.getName()));
+        line.addAll(commandLine("migrate", MovesName.class, "-o", this.folder.resolve("out.json"), a));
+        final Process process = new ProcessBuilder(line)
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(process.exitValue()).isEqualTo(1);
+        assertThat(filesInFolder()).containsExactly(a);
+    }
+
+    @Test
+    @DisplayName("-o gives a new file the permissions of every new file, and writes through a link")
+    void newOutput() throws IOException {
+        assumePosix();
+        final Path a = write("a.json", OLD);
+        final Path out = this.folder.resolve("out.json");
+        assertThat(migrate("-o", out, a)).isZero();
+        assertThat(Files.getPosixFilePermissions(out)).isEqualTo(Files.getPosixFilePermissions(a));
+
+        final Path link = Files.createSymbolicLink(this.folder.resolve("link.json"), Path.of("behind.json"));
+        assertThat(migrate("-o", link, a)).isZero();
+        assertThat(link).isSymbolicLink();
+        assertThat(json(Files.readString(this.folder.resolve("behind.json")))).isEqualTo(json(NEW));
+        assertThat(filesInFolder()).hasSize(4);
+    }
+
+    // Messages
+
+    @Test
+    @DisplayName("a file that is missing or no text gets a reason")
+    void reasons() throws IOException {
+        final Path missing = this.folder.resolve("nofile.json");
+        assertThat(migrate(missing)).isEqualTo(1);
+        assertThat(err()).contains("Error processing " + missing + ": No such file or folder: " + missing);
+        assertThat(run("validate", MovesName.class, missing)).isEqualTo(1);
+        assertThat(out()).contains("ERROR: " + missing + " - No such file or folder: " + missing);
+
+        final Path report = this.folder.resolve("nodir").resolve("r.txt");
+        assertThat(migrate(write("a.json", OLD), "--report", "--report-file", report)).isEqualTo(1);
+        assertThat(err()).contains("Error writing report " + report + ": No such file or folder: " + report);
+
+        final Path latin = Files.write(this.folder.resolve("l.json"),
+                "{\"version\":1,\"name\":\"Jürgen\"}".getBytes(StandardCharsets.ISO_8859_1));
+        assertThat(migrate(latin)).isEqualTo(1);
+        assertThat(err()).contains("Error processing " + latin + ": The file is not encoded in UTF-8");
+    }
+
+    @Test
+    @DisplayName("a file without read permission gets a reason")
+    void unreadableFile() throws IOException {
+        assumePosix();
+        final Path a = write("a.json", OLD);
+        Files.setPosixFilePermissions(a, PosixFilePermissions.fromString("-w-------"));
+        assumeTrue(!Files.isReadable(a), "root may read every file");
+        assertThat(migrate(a)).isEqualTo(1);
+        assertThat(err()).contains("Error processing " + a + ": Access denied: " + a);
     }
 
     // Helpers
@@ -629,6 +792,46 @@ class MigrateWorkflowTest {
         @Override
         public void registerSchemas(@NotNull final SchemaRegistry schemas) {
             // None
+        }
+    }
+
+    /**
+     * Fixes from 1 to 3 and from 5 to 8, and one from 3 to 6 for another type.
+     */
+    public static class TwoFixes implements DataFixerBootstrap {
+
+        public TwoFixes() {
+            // Public for the CLI
+        }
+
+        @Override
+        public void registerSchemas(@NotNull final SchemaRegistry schemas) {
+            // None
+        }
+
+        @Override
+        public void registerFixes(@NotNull final FixRegistrar fixes) {
+            final TypeReference settings = new TypeReference("settings");
+            fixes.register(settings, QuickFix.renameField(GsonOps.INSTANCE, "a-b", 1, 3, "a", "b"));
+            fixes.register(settings, QuickFix.renameField(GsonOps.INSTANCE, "b-d", 5, 8, "b", "d"));
+            fixes.register(new TypeReference("other"), QuickFix.renameField(GsonOps.INSTANCE, "x-y", 3, 6, "x", "y"));
+        }
+    }
+
+    /**
+     * Fixes from 1 to 5 and from 3 to 7.
+     */
+    public static class OverlappingFixes extends TwoFixes {
+
+        public OverlappingFixes() {
+            // Public for the CLI
+        }
+
+        @Override
+        public void registerFixes(@NotNull final FixRegistrar fixes) {
+            final TypeReference settings = new TypeReference("settings");
+            fixes.register(settings, QuickFix.renameField(GsonOps.INSTANCE, "a-b", 1, 5, "a", "b"));
+            fixes.register(settings, QuickFix.renameField(GsonOps.INSTANCE, "b-c", 3, 7, "b", "c"));
         }
     }
 

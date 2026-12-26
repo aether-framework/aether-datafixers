@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -40,9 +41,10 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.UUID;
 
 /**
- * Replaces the content of a file so that a crash cannot lose it.
+ * Writes files so that a crash cannot lose the old content or leave half of the new one.
  *
  * <p>At every moment the path holds either the complete old or the complete new file: the
  * new content is written to a temporary file in the same directory, forced to the disk, and
@@ -98,7 +100,7 @@ final class FileReplacer {
             throw new IOException("Not a file: " + file);
         }
 
-        final Path temporary = Files.createTempFile(target.getParent(), "migrate_", ".tmp");
+        final Path temporary = createTemporary(target, file, true);
         Path backupPath = null;
         boolean replaced = false;
         try {
@@ -116,6 +118,63 @@ final class FileReplacer {
                     Files.deleteIfExists(backupPath);
                 }
             }
+        }
+    }
+
+    /**
+     * Creates a file that does not exist yet.
+     *
+     * <p>The name appears when the content is complete. If anything fails, no file is left. The new file
+     * has the permissions that the system gives to every new file.</p>
+     *
+     * @param file    the file to create, must not be {@code null}
+     * @param content the content, written as UTF-8, must not be {@code null}
+     * @throws IOException if the file cannot be created
+     */
+    static void create(@NotNull final Path file, @NotNull final String content) throws IOException {
+        Preconditions.checkNotNull(file, "file must not be null");
+        Preconditions.checkNotNull(content, "content must not be null");
+
+        final Path target = file.toAbsolutePath();
+        final Path temporary = createTemporary(target, file, false);
+        boolean created = false;
+        try {
+            writeToDisk(temporary, content);
+            // Not in one step on every file system, but there is no old file to lose
+            Files.move(temporary, target);
+            created = true;
+        } finally {
+            if (!created) {
+                Files.deleteIfExists(temporary);
+            }
+        }
+    }
+
+    /**
+     * Creates an empty temporary file next to a file.
+     *
+     * @param target  the absolute path of the file that will be written
+     * @param file    the path of the same file as the user gave it, for the message
+     * @param replace whether the file exists. Then nobody but the owner may read the temporary file before
+     *                it has the permissions of the old one. Else it gets those of every new file
+     * @return the path of the temporary file
+     * @throws AccessDeniedException if the folder does not allow new files
+     * @throws IOException           if the file cannot be created
+     */
+    @NotNull
+    private static Path createTemporary(@NotNull final Path target,
+                                        @NotNull final Path file,
+                                        final boolean replace) throws IOException {
+        try {
+            return replace
+                    ? Files.createTempFile(target.getParent(), "migrate_", ".tmp")
+                    : Files.createFile(target.resolveSibling("migrate_" + UUID.randomUUID() + ".tmp"));
+        } catch (final AccessDeniedException e) {
+            final AccessDeniedException problem = new AccessDeniedException(file.toString(), null,
+                    "The folder " + target.getParent() + " must be writable, because the new content is first"
+                            + " written to a temporary file there");
+            problem.initCause(e);
+            throw problem;
         }
     }
 

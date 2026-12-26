@@ -51,6 +51,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
@@ -108,6 +109,11 @@ import java.util.concurrent.Callable;
  * version is skipped: its content goes unchanged to stdout or to the output, and in-place it is
  * not touched. An existing file is replaced in one step, so a crash leaves either the old or the
  * new file.</p>
+ *
+ * <h2>Target Version</h2>
+ * <p>The target version must not lie inside a fix. With a fix from version 100 to 200 and a file at
+ * version 100, {@code --to 150} is an error for that file, and nothing is written: the fix would be left
+ * out, but the file would get version 150, at which no fix starts any more.</p>
  *
  * @author Erik Pförtner
  * @see de.splatgames.aether.datafixers.cli.AetherCli
@@ -195,7 +201,8 @@ public class MigrateCommand implements Callable<Integer> {
      *
      * <p>All input files will be migrated to this version. Files already at or
      * above this version are skipped (no migration needed). The value must not be above
-     * the highest version that the bootstrap registers.</p>
+     * the highest version that the bootstrap registers. A file is an error if a fix for its data starts
+     * before this version and ends after it.</p>
      *
      * <p>This is a required option.</p>
      *
@@ -518,7 +525,7 @@ public class MigrateCommand implements Callable<Integer> {
      *
      * @return {@code 0} if all files were migrated or were up to date,
      *         {@code 1} if any errors occurred
-     * @see #processFile(File, AetherDataFixer, FormatHandler, TypeReference, DataVersion, ReportFormatter)
+     * @see #processFile(File, AetherDataFixer, RecordingBootstrap, FormatHandler, TypeReference, DataVersion, ReportFormatter)
      */
     @Override
     @NotNull
@@ -581,7 +588,7 @@ public class MigrateCommand implements Callable<Integer> {
             for (final File inputFile : files) {
                 try {
                     final MigrationResult result = processFile(
-                            inputFile, fixer, handler, typeRef, targetVersion, formatter);
+                            inputFile, fixer, bootstrap, handler, typeRef, targetVersion, formatter);
                     if (result.skipped) {
                         skippedCount++;
                     } else {
@@ -595,7 +602,7 @@ public class MigrateCommand implements Callable<Integer> {
                     }
                 } catch (final Exception e) {
                     errorCount++;
-                    System.err.println("Error processing " + inputFile + ": " + messageOf(e));
+                    System.err.println("Error processing " + inputFile + ": " + ErrorMessages.of(e));
                     if (this.verbose) {
                         e.printStackTrace(System.err);
                     }
@@ -611,7 +618,7 @@ public class MigrateCommand implements Callable<Integer> {
                 writeReports(reportBuilder.toString(), diagnosticBuilder.toString());
             } catch (final IOException e) {
                 reportsWritten = false;
-                System.err.println("Error writing report " + this.reportFile + ": " + messageOf(e));
+                System.err.println("Error writing report " + this.reportFile + ": " + ErrorMessages.of(e));
                 if (this.verbose) {
                     e.printStackTrace(System.err);
                 }
@@ -624,23 +631,12 @@ public class MigrateCommand implements Callable<Integer> {
             return errorCount > 0 || !reportsWritten ? 1 : 0;
 
         } catch (final Exception e) {
-            System.err.println("Fatal error: " + messageOf(e));
+            System.err.println("Fatal error: " + ErrorMessages.of(e));
             if (this.verbose) {
                 e.printStackTrace(System.err);
             }
             return 1;
         }
-    }
-
-    /**
-     * Returns the text that describes an exception to the user.
-     *
-     * @param e the exception, must not be {@code null}
-     * @return its message, or its class name if it has none
-     */
-    @NotNull
-    private static String messageOf(@NotNull final Exception e) {
-        return e.getMessage() != null ? e.getMessage() : e.toString();
     }
 
     /**
@@ -722,6 +718,8 @@ public class MigrateCommand implements Callable<Integer> {
      *   <li>Reads the file and parses it with the format handler</li>
      *   <li>Determines the source version (from {@link #fromVersion} or extracted from data)</li>
      *   <li>Passes the content on unchanged if the file is already at or above the target version</li>
+     *   <li>Checks that the target version does not lie inside a fix that starts at or after the
+     *       source version</li>
      *   <li>Applies the data fixer to migrate the data</li>
      *   <li>Checks that the result still has the format of the handler</li>
      *   <li>Writes the target version into the {@link #versionField}</li>
@@ -733,26 +731,30 @@ public class MigrateCommand implements Callable<Integer> {
      * @param <T>           the underlying data representation type (e.g., JsonElement, JsonNode)
      * @param inputFile     the file to migrate, must not be {@code null}
      * @param fixer         the data fixer instance to use for migration, must not be {@code null}
+     * @param bootstrap     the bootstrap that knows the registered fixes, must not be {@code null}
      * @param handler       the format handler for parsing and serialization, must not be {@code null}
      * @param typeRef       the type reference for routing the data, must not be {@code null}
      * @param targetVersion the target version to migrate to, must not be {@code null}
      * @param formatter     the formatter for the report and the diagnostics, must not be {@code null}
      * @return a {@link MigrationResult} with the report and the diagnostics of the file
      * @throws IOException              if reading or writing the file fails
-     * @throws IllegalArgumentException if the version is missing or invalid, or if the result
-     *                                  cannot be written in the format of the handler
+     * @throws IllegalArgumentException if the version is missing or invalid, if the target version
+     *                                  lies inside a fix, or if the result cannot be written in the
+     *                                  format of the handler
      * @see #call()
      * @see #writeOutput(File, String)
      */
     @NotNull
     private <T> MigrationResult processFile(@NotNull final File inputFile,
                                             @NotNull final AetherDataFixer fixer,
+                                            @NotNull final RecordingBootstrap bootstrap,
                                             @NotNull final FormatHandler<T> handler,
                                             @NotNull final TypeReference typeRef,
                                             @NotNull final DataVersion targetVersion,
                                             @NotNull final ReportFormatter formatter) throws IOException {
         Preconditions.checkNotNull(inputFile, "inputFile must not be null");
         Preconditions.checkNotNull(fixer, "fixer must not be null");
+        Preconditions.checkNotNull(bootstrap, "bootstrap must not be null");
         Preconditions.checkNotNull(handler, "handler must not be null");
         Preconditions.checkNotNull(typeRef, "typeRef must not be null");
         Preconditions.checkNotNull(targetVersion, "targetVersion must not be null");
@@ -760,7 +762,8 @@ public class MigrateCommand implements Callable<Integer> {
 
         final Instant startTime = Instant.now();
 
-        final String content = InputFiles.read(inputFile);
+        final String original = InputFiles.readUnchanged(inputFile);
+        final String content = InputFiles.withoutByteOrderMark(original);
         final T data = handler.parse(content);
 
         // Determine source version
@@ -771,12 +774,18 @@ public class MigrateCommand implements Callable<Integer> {
 
         // Check if migration is needed
         if (sourceVersion.getVersion() >= targetVersion.getVersion()) {
-            writeUnchanged(inputFile, content);
+            writeUnchanged(inputFile, original);
             if (this.verbose) {
                 System.err.println("Skipping " + inputFile + " (already at v"
                         + sourceVersion.getVersion() + ")");
             }
             return new MigrationResult(true, "", "");
+        }
+
+        final String cutFix = bootstrap.findCutFix(
+                typeRef.getId(), sourceVersion.getVersion(), targetVersion.getVersion());
+        if (cutFix != null) {
+            throw new IllegalArgumentException(cutFix);
         }
 
         // A fix may change the data that it gets, so look at the form of the version now
@@ -920,8 +929,8 @@ public class MigrateCommand implements Callable<Integer> {
     /**
      * Writes a file that was named with {@link #output}.
      *
-     * <p>An existing regular file is replaced in one step. Something else, such as
-     * {@code /dev/null}, is written to directly.</p>
+     * <p>An existing regular file is replaced in one step, and a new file gets its name when it is
+     * complete. Something else, such as {@code /dev/null}, is written to directly.</p>
      *
      * @param target  the file to write, must not be {@code null}
      * @param content the content, must not be {@code null}
@@ -938,6 +947,8 @@ public class MigrateCommand implements Callable<Integer> {
                 throw new AccessDeniedException(target.toString(), null, "The file is not writable");
             }
             FileReplacer.replace(target, content, false);
+        } else if (Files.notExists(target, LinkOption.NOFOLLOW_LINKS)) {
+            FileReplacer.create(target, content);
         } else {
             Files.writeString(target, content, StandardCharsets.UTF_8);
         }
@@ -972,7 +983,7 @@ public class MigrateCommand implements Callable<Integer> {
      *                         or if the file was skipped
      * @param diagnosticOutput the formatted diagnostic report string, empty if diagnostics are disabled
      *                         or if the file was skipped
-     * @see #processFile(File, AetherDataFixer, FormatHandler, TypeReference, DataVersion, ReportFormatter)
+     * @see #processFile(File, AetherDataFixer, RecordingBootstrap, FormatHandler, TypeReference, DataVersion, ReportFormatter)
      * @see ReportFormatter
      */
     private record MigrationResult(boolean skipped, @NotNull String report, @NotNull String diagnosticOutput) {
