@@ -234,14 +234,17 @@ import java.util.stream.StreamSupport;
 public final class JacksonYamlOps implements DynamicOps<JsonNode> {
 
     /**
-     * The singleton instance of {@code JacksonYamlOps} with a default {@link YAMLMapper}.
+     * The singleton instance of {@code JacksonYamlOps} with a {@link YAMLMapper} in default settings.
      *
-     * <p>This instance uses a standard {@link YAMLMapper} with default settings, which includes:</p>
+     * <p>This instance uses a {@link YAMLMapper} with default settings, which includes:</p>
      * <ul>
      *   <li>Document start markers ({@code ---}) enabled by default</li>
      *   <li>Default indentation (2 spaces)</li>
      *   <li>Standard YAML 1.1 compatibility mode</li>
      * </ul>
+     * <p>One thing differs from {@code new YAMLMapper()}: infinite numbers and NaN are read and written in
+     * the spelling of YAML, {@code .inf}, {@code -.inf} and {@code .nan}. Jackson fails to read them, and
+     * writes names that YAML reads as text.</p>
      *
      * <p>This instance should be used for most YAML operations throughout the application.
      * It is immutable after construction and thread-safe, making it suitable for use in any
@@ -265,7 +268,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * <p>For custom YAML configurations (e.g., disabling document markers, custom indentation),
      * create a new instance using {@link #JacksonYamlOps(YAMLMapper)}.</p>
      */
-    public static final JacksonYamlOps INSTANCE = new JacksonYamlOps(new YAMLMapper());
+    public static final JacksonYamlOps INSTANCE = new JacksonYamlOps(new YAMLMapper(new NonFiniteYamlFactory()));
 
     /**
      * The YAML mapper used for node creation and YAML-specific configuration.
