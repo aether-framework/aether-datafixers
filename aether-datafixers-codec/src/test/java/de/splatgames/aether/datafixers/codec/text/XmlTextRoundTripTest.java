@@ -139,7 +139,7 @@ class XmlTextRoundTripTest {
                 && List.copyOf(left.keySet()).equals(List.copyOf(right.keySet()))) {
             for (final Map.Entry<?, ?> entry : left.entrySet()) {
                 final String inner = mismatch(path + "." + entry.getKey(), entry.getValue(),
-                        right.get(entry.getKey()));
+                        Objects.requireNonNull(right.get(entry.getKey())));
                 if (inner != null) {
                     return inner;
                 }
