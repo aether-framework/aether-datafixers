@@ -186,6 +186,28 @@ class FieldInfoTest {
         }
 
         @Test
+        @DisplayName("two infos of a field whose type builds a new codec on each call are equal")
+        void infosOfCompositeFieldTypeAreEqual() {
+            final Type<?> list = Type.list(Type.INT);
+            final FieldInfo first = FieldInfo.create("scores", false, list, "player.scores");
+            final FieldInfo second = FieldInfo.create("scores", false, list, "player.scores");
+
+            assertThat(first).isEqualTo(second);
+            assertThat(first.hashCode()).isEqualTo(second.hashCode());
+        }
+
+        @Test
+        @DisplayName("the fields extracted twice from one type are equal")
+        void fieldsExtractedTwiceAreEqual() {
+            final Type<?> type = Type.product(
+                    Type.field("scores", Type.list(Type.INT)),
+                    Type.optionalField("home", Type.product(Type.field("x", Type.INT), Type.field("y", Type.INT))));
+
+            assertThat(TypeIntrospector.extractFields(type)).isEqualTo(TypeIntrospector.extractFields(type));
+            assertThat(TypeIntrospector.introspect(type)).isEqualTo(TypeIntrospector.introspect(type));
+        }
+
+        @Test
         @DisplayName("equals returns false for different Type.codec")
         void equalsReturnsFalseForDifferentTypeCodec() {
             var falseCodecStringType = Type.primitive("string", Codecs.INT);

@@ -240,9 +240,10 @@ public final class FieldInfo {
      * Compares this field info to another object for equality.
      *
      * <p>Two {@code FieldInfo} instances are considered equal if they have the same
-     * name, optionality, path, and their field types have the same type reference.
-     * Note that the field type comparison is based on type reference equality,
-     * not full structural equality.</p>
+     * name, optionality, and path, and their field types are the same type instance, or have the same type reference
+     * and an equal codec. Two fields taken from the same type are therefore equal however often they are extracted.
+     * The field type comparison is not structural: for that, use
+     * {@link TypeIntrospector#hasSameStructure(Type, Type)}.</p>
      *
      * @param obj the object to compare with, may be {@code null}
      * @return {@code true} if the objects are equal, {@code false} otherwise
@@ -258,8 +259,9 @@ public final class FieldInfo {
         return this.optional == other.optional
                 && this.name.equals(other.name)
                 && this.path.equals(other.path)
-                && this.fieldType.reference().equals(other.fieldType.reference())
-                && this.fieldType.codec().equals(other.fieldType.codec());
+                && (this.fieldType == other.fieldType
+                || this.fieldType.reference().equals(other.fieldType.reference())
+                && this.fieldType.codec().equals(other.fieldType.codec()));
     }
 
     /**
