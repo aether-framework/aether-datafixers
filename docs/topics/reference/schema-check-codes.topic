@@ -57,7 +57,7 @@
         <p>Pass one of these to <code>withConventions</code>. <code>RELAXED</code> applies if you pass nothing.</p>
         <table>
             <tr><td>Rule</td><td><code>STRICT</code></td><td><code>RELAXED</code></td><td><code>NONE</code></td></tr>
-            <tr><td>Type name</td><td>Lowercase letters, digits, underscores</td><td>Letters, digits, underscores</td>
+            <tr><td>Type name</td><td>Letters a to z, digits, underscores</td><td>Letters a to z and A to Z, digits, underscores</td>
                 <td>Any</td></tr>
             <tr><td>Field name</td><td>As for types</td><td>As for types</td><td>Any</td></tr>
             <tr><td>First character</td><td>A letter or an underscore</td><td>A letter, for fields also an underscore</td>
@@ -67,7 +67,8 @@
             <tr><td>Severity</td><td>Error</td><td>Warning</td><td>No issues</td></tr>
         </table>
         <p>Both sets reject a dash and a colon, as in <code>recent-files</code> and <code>editor:settings</code>.
-            <code>STRICT</code> also rejects <code>colorScheme</code> because of the capital letter.</p>
+            <code>STRICT</code> also rejects <code>colorScheme</code> because of the capital letter. Other letters
+            break both, as in <code>größe</code>.</p>
     </chapter>
     <chapter title="Settings for your own name rules" id="own-rules">
         <p><code>ConventionRules.builder()</code> starts without any rule and reports warnings. Every rule you leave out accepts
