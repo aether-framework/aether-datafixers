@@ -60,6 +60,20 @@ class EditorTest {
     }
 
     @Test
+    void groupsOnlyTheFieldsThatAreThere() throws Exception {
+        assertThat(migrated("{'version':2,'theme':'dark','height':800}"))
+                .isEqualTo("{\"version\":3,\"theme\":\"dark\",\"window\":{\"height\":800}}");
+        assertThat(migrated("{'version':2,'theme':'dark'}"))
+                .isEqualTo("{\"version\":3,\"theme\":\"dark\"}");
+    }
+
+    private String migrated(String settings) throws Exception {
+        Path file = Files.writeString(directory.resolve("settings.json"), settings.replace('\'', '"'));
+        Editor.main(new String[]{file.toString()});
+        return JsonParser.parseString(Files.readString(file)).toString();
+    }
+
+    @Test
     void usesTheDefaultForAFileWithoutATheme() throws Exception {
         Path file = Files.writeString(
                 directory.resolve("settings.json"), "{\"fontSize\":14}");

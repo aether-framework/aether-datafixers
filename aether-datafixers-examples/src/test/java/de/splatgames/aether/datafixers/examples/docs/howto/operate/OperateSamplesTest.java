@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.examples.docs.howto.operate;
 
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
@@ -31,10 +32,14 @@ import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
+import de.splatgames.aether.datafixers.api.rewrite.Rules;
+import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
+import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
+import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
 import de.splatgames.aether.datafixers.examples.docs.howto.RenameTheme;
 import de.splatgames.aether.datafixers.examples.docs.howto.SettingsStore;
 import de.splatgames.aether.datafixers.examples.docs.howto.ZoomToFactor;
@@ -288,6 +293,33 @@ class OperateSamplesTest {
         for (int i = 0; i < 1_000; i++) {
             assertThat(migrated.get(i).get("zoom").getAsDouble()).isEqualTo(i / 100.0);
         }
+    }
+
+    @Test
+    void aDefaultObjectInAFixIsNotShared() {
+        JsonObject window = new JsonObject();
+        window.addProperty("width", 1280);
+        AetherDataFixer fixer = DocsMigrations.fixer(schemas -> new SchemaDataFix("add-window",
+                new DataVersion(1), new DataVersion(2), schemas) {
+            private final Dynamic<JsonElement> added = new Dynamic<>(GsonOps.INSTANCE, window);
+
+            @Override
+            protected TypeRewriteRule makeRule(Schema input, Schema output) {
+                return Rules.addField(GsonOps.INSTANCE, "window", this.added);
+            }
+        });
+
+        JsonObject first = migrate(fixer);
+        first.getAsJsonObject("window").addProperty("width", 1);
+
+        assertThat(migrate(fixer)).hasToString("{\"window\":{\"width\":1280}}");
+        assertThat(window).hasToString("{\"width\":1280}");
+    }
+
+    private static JsonObject migrate(AetherDataFixer fixer) {
+        TaggedDynamic data = new TaggedDynamic(DocsMigrations.SETTINGS,
+                new Dynamic<>(GsonOps.INSTANCE, new JsonObject()));
+        return (JsonObject) fixer.update(data, new DataVersion(1), new DataVersion(2)).value().value();
     }
 
     @Test
