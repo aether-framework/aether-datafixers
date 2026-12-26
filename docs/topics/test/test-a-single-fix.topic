@@ -59,7 +59,8 @@ tasks.test {
             <a href="log-a-migration.topic" anchor="check-the-messages">Test that message</a> as well.</p>
     </chapter>
     <chapter title="See the test fail once" id="see-it-fail">
-        <p>Change the expected theme to <code>light</code> and run the test. The message shows both sides:</p>
+        <p>Change the expected theme to <code>light</code> and run the test. The message shows both sides, and its last line
+            names the first field that differs:</p>
         <code-block lang="plain text" src="samples/howto/test/failure-wrong-theme.txt"/>
         <p>If the test stays green, <code>expectOutput</code> is missing. Without it, <code>verify</code> checks only that
             no exception was thrown.</p>
