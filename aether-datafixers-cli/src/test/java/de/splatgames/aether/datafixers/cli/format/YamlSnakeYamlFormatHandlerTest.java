@@ -356,4 +356,55 @@ class YamlSnakeYamlFormatHandlerTest {
                     .hasMessageContaining("\"1\"");
         }
     }
+
+    @Nested
+    @DisplayName("Control characters")
+    class ControlCharacters {
+
+        @Test
+        @DisplayName("text with a control character is written as escaped text and read back as the same text")
+        void controlCharacterStaysText() {
+            final Object data = handler.parse("prompt: \"\\e[31m>\"\nbell: \"\\x07\"\ndel: \"\\x7F\"\n");
+
+            final String compact = handler.serialize(data);
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(compact).isEqualTo("{prompt: \"\\e[31m>\", bell: \"\\a\", del: \"\\x7f\"}\n");
+            assertThat(pretty).isEqualTo("prompt: \"\\e[31m>\"\nbell: \"\\a\"\ndel: \"\\x7f\"\n");
+            assertThat(handler.parse(compact)).isEqualTo(data);
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+        }
+    }
+
+    @Nested
+    @DisplayName("Byte order mark")
+    class ByteOrderMark {
+
+        @Test
+        @DisplayName("a key that starts with U+FEFF at the start of the document keeps it")
+        void leadingKeyKeepsIt() {
+            final Object data = handler.parse("---\n\uFEFFbom: 1\nb: 2\n");
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(pretty).isEqualTo("---\n\uFEFFbom: 1\nb: 2\n");
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a document that is text starting with U+FEFF keeps it")
+        void leadingTextKeepsIt() {
+            final Object data = handler.parse("---\n\"\\uFEFFx\"\n");
+
+            assertThat(handler.serialize(data)).isEqualTo("---\n\uFEFFx\n");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo("\uFEFFx");
+        }
+
+        @Test
+        @DisplayName("a byte order mark in front of the document is no data")
+        void markInFrontIsNoData() {
+            assertThat(handler.serializePretty(handler.parse("\uFEFFa: 1\n"))).isEqualTo("a: 1\n");
+        }
+    }
 }

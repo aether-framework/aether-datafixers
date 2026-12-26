@@ -93,12 +93,15 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
         final DumperOptions compactOptions = new DumperOptions();
         compactOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        // Without it, text with a control character is written as !!binary and read back as Base64 text
+        compactOptions.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
         this.compactYaml = new Yaml(compactOptions);
 
         final DumperOptions prettyOptions = new DumperOptions();
         prettyOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
         prettyOptions.setIndent(2);
         prettyOptions.setPrettyFlow(true);
+        prettyOptions.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
         this.prettyYaml = new Yaml(prettyOptions);
     }
 
@@ -200,7 +203,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        return this.compactYaml.dump(SnakeYamlOps.unwrap(data));
+        return keepLeadingByteOrderMark(this.compactYaml.dump(SnakeYamlOps.unwrap(data)));
     }
 
     /**
@@ -218,6 +221,20 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        return this.prettyYaml.dump(SnakeYamlOps.unwrap(data));
+        return keepLeadingByteOrderMark(this.prettyYaml.dump(SnakeYamlOps.unwrap(data)));
+    }
+
+    /**
+     * Protects text that starts with U+FEFF at the very start of the document.
+     *
+     * <p>SnakeYAML writes such a key or value without quotes, and a reader takes the character for a byte
+     * order mark and drops it. After an explicit document start, the character is part of the data.</p>
+     *
+     * @param yaml the written document
+     * @return the document, with {@code ---} in front if it starts with U+FEFF
+     */
+    @NotNull
+    private static String keepLeadingByteOrderMark(@NotNull final String yaml) {
+        return yaml.startsWith("\uFEFF") ? "---\n" + yaml : yaml;
     }
 }
