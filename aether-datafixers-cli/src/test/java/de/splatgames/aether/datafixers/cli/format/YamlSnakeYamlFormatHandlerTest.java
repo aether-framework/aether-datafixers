@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -140,8 +141,8 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(result).isInstanceOf(Map.class);
             final Map<String, Object> map = (Map<String, Object>) result;
             final Map<String, Object> outer = (Map<String, Object>) map.get("outer");
-            final Map<String, Object> inner = (Map<String, Object>) outer.get("inner");
-            assertThat(inner.get("value")).isEqualTo("deep");
+            final Map<String, Object> inner = (Map<String, Object>) Objects.requireNonNull(outer, "outer").get("inner");
+            assertThat(Objects.requireNonNull(inner, "inner").get("value")).isEqualTo("deep");
         }
 
         @Test
@@ -235,7 +236,7 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "config: {key: value, num: 42}";
             final Object result = handler.parse(yaml);
             final Map<String, Object> map = (Map<String, Object>) result;
-            final Map<String, Object> config = (Map<String, Object>) map.get("config");
+            final Map<String, Object> config = Objects.requireNonNull((Map<String, Object>) map.get("config"), "config");
             assertThat(config.get("key")).isEqualTo("value");
             assertThat(config.get("num")).isEqualTo(42);
         }
@@ -326,7 +327,7 @@ class YamlSnakeYamlFormatHandlerTest {
         void fieldWithNullCanBeRenamed() {
             final Dynamic<Object> data = new Dynamic<>(handler.ops(), handler.parse("name: Alex\nnick: null\n"));
 
-            final Dynamic<Object> renamed = data.remove("nick").set("nickname", data.get("nick"));
+            final Dynamic<Object> renamed = data.remove("nick").set("nickname", Objects.requireNonNull(data.get("nick"), "nick"));
 
             assertThat(handler.serializePretty(renamed.value())).isEqualTo("name: Alex\nnickname: null\n");
             assertThat(handler.serialize(renamed.value())).isEqualTo("{name: Alex, nickname: null}\n");
@@ -354,6 +355,81 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThatThrownBy(() -> handler.parse("1: a\n'1': b\n"))
                     .isInstanceOf(FormatParseException.class)
                     .hasMessageContaining("\"1\"");
+        }
+    }
+
+    @Nested
+    @DisplayName("Control characters")
+    class ControlCharacters {
+
+        @Test
+        @DisplayName("text with a control character is written as escaped text and read back as the same text")
+        void controlCharacterStaysText() {
+            final Object data = handler.parse("prompt: \"\\e[31m>\"\nbell: \"\\x07\"\ndel: \"\\x7F\"\n");
+
+            final String compact = handler.serialize(data);
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(compact).isEqualTo("{prompt: \"\\e[31m>\", bell: \"\\a\", del: \"\\x7f\"}\n");
+            assertThat(pretty).isEqualTo("prompt: \"\\e[31m>\"\nbell: \"\\a\"\ndel: \"\\x7f\"\n");
+            assertThat(handler.parse(compact)).isEqualTo(data);
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+        }
+    }
+
+    @Nested
+    @DisplayName("Unicode line breaks")
+    class UnicodeLineBreaks {
+
+        @Test
+        @DisplayName("U+0085, U+2028 and U+2029 in values and keys are written escaped and read back unchanged")
+        void unicodeBreaksStay() {
+            final Object data = handler.parse("a: \"nel\\Nnel\"\n\"b\\Nk\": \"x\\Ly\\Pz\"\nc: [\"\\N\"]\n");
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(pretty).isEqualTo("a: \"nel\\Nnel\"\n? \"b\\Nk\"\n: \"x\\Ly\\Pz\"\nc:\n- \"\\N\"\n");
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a line feed still gives a literal block in the indented form")
+        void lineFeedStaysLiteral() {
+            assertThat(handler.serializePretty(handler.parse("d: \"line\\nbreak\"\n")))
+                    .isEqualTo("d: |-\n  line\n  break\n");
+        }
+    }
+
+    @Nested
+    @DisplayName("Byte order mark")
+    class ByteOrderMark {
+
+        @Test
+        @DisplayName("a key that starts with U+FEFF at the start of the document keeps it")
+        void leadingKeyKeepsIt() {
+            final Object data = handler.parse("---\n\uFEFFbom: 1\nb: 2\n");
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(pretty).isEqualTo("---\n\uFEFFbom: 1\nb: 2\n");
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a document that is text starting with U+FEFF keeps it")
+        void leadingTextKeepsIt() {
+            final Object data = handler.parse("---\n\"\\uFEFFx\"\n");
+
+            assertThat(handler.serialize(data)).isEqualTo("---\n\uFEFFx\n");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo("\uFEFFx");
+        }
+
+        @Test
+        @DisplayName("a byte order mark in front of the document is no data")
+        void markInFrontIsNoData() {
+            assertThat(handler.serializePretty(handler.parse("\uFEFFa: 1\n"))).isEqualTo("a: 1\n");
         }
     }
 }

@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -197,5 +198,33 @@ class ProductTypeRoundTripTest {
                 .hasToString("{\"x\":1,\"y\":2,\"name\":\"n\"}");
         assertThat(codec.encodeStart(GsonOps.INSTANCE, new Point(1, 0, Optional.empty())).result().orElseThrow())
                 .hasToString("{\"x\":1}");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource(FORMATS)
+    @DisplayName("an object whose optional parts are all absent is written as an empty object, not as null")
+    void allPartsAbsentGivesEmptyObject(final String format, final Function<String, Dynamic<?>> json) {
+        final Type<?> settings = type(DSL.and(DSL.optional(DSL.field("a", DSL.intType())),
+                DSL.optional(DSL.field("b", DSL.string()))));
+        assertRoundTrip(settings, json.apply("{}"));
+        assertRoundTrip(type(DSL.list(DSL.and(DSL.optional(DSL.field("a", DSL.intType())),
+                DSL.optional(DSL.field("b", DSL.string()))))), json.apply("[{},{\"a\":1}]"));
+        assertRoundTrip(type(DSL.and(DSL.field("inner", DSL.and(DSL.optional(DSL.field("a", DSL.intType())),
+                DSL.optional(DSL.field("b", DSL.string())))), DSL.field("c", DSL.intType()))),
+                json.apply("{\"inner\":{},\"c\":1}"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource(FORMATS)
+    @DisplayName("an object whose parts may all be absent does not read a text, a number, a list or null")
+    void allPartsOptionalRejectsNonObjects(final String format, final Function<String, Dynamic<?>> json) {
+        final Type<?> settings = type(DSL.and(DSL.optional(DSL.field("a", DSL.intType())), DSL.remainder()));
+        for (final String data : List.of("\"text\"", "7", "[1]", "true", "null")) {
+            assertThat(settings.read(json.apply(data)).error()).as(data).hasValueSatisfying(
+                    message -> assertThat(message).startsWith("Expected an object, but found: "));
+        }
+        final Type<?> sum = type(DSL.or(DSL.and(DSL.optional(DSL.field("a", DSL.intType())),
+                DSL.optional(DSL.field("b", DSL.intType()))), DSL.string()));
+        assertRoundTrip(sum, json.apply("\"text\""));
     }
 }

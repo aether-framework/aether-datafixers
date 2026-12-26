@@ -162,7 +162,7 @@ class RulesDataSafetyTest {
                     (ops, seven) -> Rules.copyField(ops, "x", "items.0.x"));
             checkQuiet("{'items':[1,2]}", "{'items':[2],'first':1}",
                     (ops, seven) -> Rules.moveField(ops, "items.0", "first"));
-            checkQuiet("{'items':[{'a':1},{'b':2},{'c':3}]}", "{'items':[{'b':2,'old':{'a':1}},{'c':3}]}",
+            checkQuiet("{'items':[{'a':1},{'b':2},{'c':3}]}", "{'items':[{'b':2},{'c':3,'old':{'a':1}}]}",
                     (ops, seven) -> Rules.moveField(ops, "items.0", "items.1.old"));
             checkQuiet("{'items':[1,2]}", "{'items':[{'value':1},2]}",
                     (ops, seven) -> Rules.moveField(ops, "items.0", "items.0.value"));

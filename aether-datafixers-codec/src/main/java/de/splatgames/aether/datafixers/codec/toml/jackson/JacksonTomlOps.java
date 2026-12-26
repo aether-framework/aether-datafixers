@@ -23,7 +23,6 @@
 package de.splatgames.aether.datafixers.codec.toml.jackson;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.google.common.base.Preconditions;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.BigIntegerNode;
@@ -38,7 +37,6 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ShortNode;
 import com.fasterxml.jackson.databind.node.TextNode;
-import com.fasterxml.jackson.dataformat.toml.TomlFactory;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.fasterxml.jackson.dataformat.toml.TomlWriteFeature;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -241,7 +239,9 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * read, written and read again without a change of its numbers, booleans and strings. Dates and times
      * become strings when they are read, and the sign of {@code -0.0} is lost. The settings are:</p>
      * <ul>
-     *   <li>Integers with 19 or more digits are read correctly. Jackson reads them wrong</li>
+     *   <li>Every number is read as it is written: integers with 19 or more digits, which Jackson reads wrong,
+     *       and decimals with all their digits, such as
+     *       {@code -1234567890123456789.0000000000000000000000000000000000000000}</li>
      *   <li>Decimals keep their digits: {@code 2.0} is not written as {@code 2}, nor {@code 1.0e1} as
      *       {@code 10}</li>
      *   <li>{@code inf}, {@code -inf} and {@code nan} are written in the spelling of TOML</li>
@@ -249,11 +249,16 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *   <li>Writing null is an error, and so is writing a list or a single value at the root</li>
      * </ul>
      * <p>The readers and writers of the mapper, such as {@code mapper().writer()}, have the same
-     * settings. A copy reads long integers correctly, but does not have the other settings, because
-     * {@link TomlMapper#copy()} starts with the defaults of Jackson.</p>
+     * settings. A copy reads every number the same way, but writes with the defaults of Jackson, because
+     * {@link TomlMapper#copy()} starts with them.</p>
      *
-     * <p>Read a file as {@link JsonNode}, or into a class with typed fields. In a {@code Map<String, Object>}
-     * a negative integer with 19 or more digits is a {@link BigDecimal} with the same value.</p>
+     * <p>Read a file as {@link JsonNode} to get every number as written, also in a field of a tree type, or into
+     * a class with typed fields. In a {@code Map<String, Object>} or a {@link BigDecimal} field, a negative
+     * integer with 19 or more digits is a {@link BigDecimal} with the same value, and so is a negative whole
+     * decimal with 19 or more digits before the point and 40 or more after it.</p>
+     *
+     * <p>Trees built in Java with the mapper, such as with {@code valueToTree} or
+     * {@code createObjectNode().put(...)}, keep every number as it is.</p>
      *
      * <p>For custom {@link TomlMapper} configurations (e.g., custom date/time handling,
      * specific serialization features, or custom modules), create a new instance using
@@ -287,13 +292,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      */
     @NotNull
     private static TomlMapper createMapper() {
-        final TomlFactory factory = new TomlFactory();
-        factory.setInputDecorator(new TomlLongIntegers());
-        final TomlMapper mapper = TomlMapper.builder(factory)
-                .nodeFactory(new TomlLongIntegers.Nodes())
-                .enable(TomlWriteFeature.FAIL_ON_NULL_WRITE)
-                .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
-                .build();
+        final TomlMapper mapper = TomlLongIntegers.newMapper();
+        mapper.enable(TomlWriteFeature.FAIL_ON_NULL_WRITE);
         mapper.setSerializerProvider(new TomlSerializerProvider());
         return mapper;
     }

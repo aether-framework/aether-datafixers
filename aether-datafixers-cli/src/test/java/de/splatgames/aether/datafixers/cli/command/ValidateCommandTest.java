@@ -59,18 +59,18 @@ class ValidateCommandTest {
 
     @BeforeEach
     void setUp() {
-        originalOut = System.out;
-        originalErr = System.err;
-        outContent = new ByteArrayOutputStream();
-        errContent = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(outContent));
-        System.setErr(new PrintStream(errContent));
+        this.originalOut = System.out;
+        this.originalErr = System.err;
+        this.outContent = new ByteArrayOutputStream();
+        this.errContent = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(this.outContent));
+        System.setErr(new PrintStream(this.errContent));
     }
 
     @AfterEach
     void tearDown() {
-        System.setOut(originalOut);
-        System.setErr(originalErr);
+        System.setOut(this.originalOut);
+        System.setErr(this.originalErr);
     }
 
     @Nested
@@ -354,8 +354,9 @@ class ValidateCommandTest {
         }
     }
 
-    private Path createTestFile(final String content, final String name) throws IOException {
-        final Path file = tempDir.resolve(name);
+    @NotNull
+    private Path createTestFile(@NotNull final String content, @NotNull final String name) throws IOException {
+        final Path file = this.tempDir.resolve(name);
         Files.writeString(file, content);
         return file;
     }

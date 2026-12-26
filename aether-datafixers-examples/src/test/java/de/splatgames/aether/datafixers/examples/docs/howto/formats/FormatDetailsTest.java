@@ -56,14 +56,17 @@ import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.representer.Representer;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -133,6 +136,28 @@ class FormatDetailsTest {
         assertThat(fixer.update(settings, new DataVersion(1), new DataVersion(2)).value().value())
                 .hasToString("{colorScheme=null}");
         assertThat(MigrateSnakeYaml.migrate(fixer, "colorScheme: null")).isEqualTo("theme: null\n");
+    }
+
+    @Test
+    void snakeYamlSamplesKeepEveryText() {
+        // The dumper of the samples escapes control characters instead of writing them as !!binary
+        assertThat(MigrateSnakeYaml.migrate(fixer, "a: \"x\\x01y\"")).isEqualTo("a: \"x\\x01y\"\n");
+        DumperOptions block = new DumperOptions();
+        block.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        Yaml plain = new Yaml(new SafeConstructor(new LoaderOptions()), new Representer(block), block);
+        assertThat(plain.dump(Map.of("a", "x\u0001y"))).contains("!!binary");
+
+        // Without the quotes, NEL is read back as a line feed; without "---", a leading U+FEFF is lost
+        Map<String, Object> texts = new LinkedHashMap<>();
+        texts.put("\uFEFFfirst", "x");
+        for (String text : List.of("a\u0001b", "a\u007Fb", "a\u0085b", "\u0085", "a\u2028b", "a\u2029b",
+                "\uFEFFb", "tab\tand\nline")) {
+            texts.put("k" + texts.size(), text);
+            texts.put(text, "v" + texts.size());
+        }
+        assertThat(SnakeYamlText.load(SnakeYamlText.dump(texts))).isEqualTo(texts);
+        assertThat((Object) plain.load(plain.dump(Map.of("k", "a\u0085b")))).isEqualTo(Map.of("k", "a\nb"));
+        assertThat((Object) plain.load(plain.dump(Map.of("\uFEFFk", "v")))).isEqualTo(Map.of("k", "v"));
     }
 
     @Test

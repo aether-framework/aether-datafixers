@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.util;
 
+import org.jetbrains.annotations.NotNull;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
@@ -49,7 +50,7 @@ class VersionWriterTest {
             "{\"v\":\"1\"}|v|{\"v\":\"4\"}",
             "{\"m\":{\"v\":1,\"a\":2}}|m.v|{\"m\":{\"v\":4,\"a\":2}}"})
     @DisplayName("updates an existing field and keeps its form")
-    void updates(final String before, final String path, final String after) {
+    void updates(@NotNull final String before, @NotNull final String path, @NotNull final String after) {
         assertThat(VersionWriter.write(data(before), path, TARGET, false)).isEqualTo(data(after));
         assertThat(VersionWriter.writeIfPresent(data(before), path, TARGET)).isEqualTo(data(after));
     }
@@ -67,13 +68,41 @@ class VersionWriterTest {
     @ParameterizedTest
     @ValueSource(strings = {"[1]", "7", "{\"m\":1}", "{\"m\":[1]}", "{\"m\":{\"v\":{}}}", "{\"m\":{\"v\":[1]}}"})
     @DisplayName("write does not replace a value that is in the way")
-    void refuses(final String json) {
+    void refuses(@NotNull final String json) {
         assertThatThrownBy(() -> VersionWriter.write(data(json), "m.v", TARGET, false))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageStartingWith("Cannot write the version to m.v");
     }
 
-    private static Dynamic<JsonElement> data(final String json) {
+    @ParameterizedTest
+    @ValueSource(strings = {".v", "v.", "m..v", ".", ".."})
+    @DisplayName("refuses a path that VersionExtractor refuses, also when the data has such a field")
+    void refusesInvalidPath(@NotNull final String path) {
+        final Dynamic<JsonElement> data = data("{\"\":{\"v\":1,\"\":{\"v\":1}},\"v\":1,\"m\":{\"\":{\"v\":1}}}");
+
+        assertThatThrownBy(() -> VersionWriter.write(data, path, TARGET, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid field path format: " + path);
+        assertThatThrownBy(() -> VersionWriter.writeIfPresent(data, path, TARGET))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid field path format: " + path);
+    }
+
+    @Test
+    @DisplayName("refuses an empty path like VersionExtractor")
+    void refusesEmptyPath() {
+        final Dynamic<JsonElement> data = data("{\"\":1}");
+
+        assertThatThrownBy(() -> VersionWriter.write(data, "", TARGET, false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Field path cannot be empty");
+        assertThatThrownBy(() -> VersionWriter.writeIfPresent(data, "", TARGET))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Field path cannot be empty");
+    }
+
+    @NotNull
+    private static Dynamic<JsonElement> data(@NotNull final String json) {
         return new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(json));
     }
 }

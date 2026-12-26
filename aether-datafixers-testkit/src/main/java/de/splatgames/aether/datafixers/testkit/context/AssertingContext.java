@@ -137,15 +137,7 @@ public final class AssertingContext implements DataFixerContext {
         if (args == null || args.length == 0) {
             return message;
         }
-        final StringBuilder result = new StringBuilder(message);
-        for (final Object arg : args) {
-            final int idx = result.indexOf("{}");
-            if (idx < 0) {
-                break;
-            }
-            result.replace(idx, idx + 2, String.valueOf(arg));
-        }
-        return result.toString();
+        return Placeholders.fill(message, args);
     }
 
     /**

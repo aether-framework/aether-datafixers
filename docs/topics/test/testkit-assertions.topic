@@ -14,16 +14,18 @@
         <p>The following table lists the checks on an object. A value of another type fails the check, it is not converted.</p>
         <table>
             <tr><td>Check</td><td>Passes if</td></tr>
-            <tr><td><code>isEqualTo(data)</code></td><td>The complete data is equal, in any order of fields.</td></tr>
+            <tr><td><code>isEqualTo(data)</code></td><td>The complete data is equal, in any order of fields, with numbers
+                compared <a href="format-adapters-compared.topic" anchor="tests">by value</a>, so <code>5L</code> equals
+                <code>5</code> but not <code>"5"</code>.</td></tr>
             <tr><td><code>isMap()</code>, <code>isList()</code>, <code>isString()</code>, <code>isNumber()</code>,
                 <code>isBoolean()</code></td><td>The value has this type.</td></tr>
             <tr><td><code>hasField(key)</code>, <code>hasFields(keys)</code></td><td>The fields exist, even if their value is
-                <code>null</code>.</td></tr>
+                <code>null</code>, which TOML does not store.</td></tr>
             <tr><td><code>hasOnlyFields(keys)</code></td><td>Exactly these fields exist, in any order.</td></tr>
             <tr><td><code>doesNotHaveField(key)</code></td><td>The field is missing.</td></tr>
             <tr><td><code>hasStringField(key, value)</code></td><td>The field holds this text.</td></tr>
             <tr><td><code>hasIntField(key, value)</code>, <code>hasLongField(key, value)</code></td><td>The field holds this
-                number.</td></tr>
+                number, also as <code>5.0</code>, compared exactly.</td></tr>
             <tr><td><code>hasDoubleField(key, value, epsilon)</code></td><td>The number differs by at most
                 <code>epsilon</code>.</td></tr>
             <tr><td><code>hasBooleanField(key, value)</code></td><td>The field holds this boolean.</td></tr>
@@ -122,7 +124,9 @@
         </table>
         <p>End a <code>SchemaTester</code> chain with <code>verify()</code>. Without it, <code>hasVersion</code>,
             <code>hasParent</code>, <code>hasNoParent</code>, and <code>inheritsFrom</code> check nothing, and the test
-            passes. The checks on types act at once.</p>
+            passes. The checks on types act at once, and so does <code>parentHasVersion</code>.</p>
+        <p>Of <code>hasParent</code> and <code>hasNoParent</code>, the one called last counts. <code>hasNoParent</code>
+            together with <code>inheritsFrom</code> throws an <code>IllegalStateException</code>.</p>
         <p>The API documentation has the complete signatures of <a
                 href="%api%/de/splatgames/aether/datafixers/testkit/assertion/DynamicAssert.html"><code>DynamicAssert</code></a>
             and the other classes.</p>

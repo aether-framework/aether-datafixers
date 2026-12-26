@@ -28,6 +28,7 @@ import com.fasterxml.jackson.core.io.IOContext;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
+import com.fasterxml.jackson.dataformat.yaml.util.StringQuotingChecker;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.events.ScalarEvent;
@@ -44,7 +45,9 @@ import java.util.Locale;
  * A YAML factory that reads and writes infinite numbers and NaN in the spelling of YAML.
  *
  * <p>Jackson writes them as {@code Infinity} and {@code NaN}, which YAML reads as text, and it fails for
- * {@code .inf} and {@code .nan} in a file. Everything else is the same as in {@link YAMLFactory}.</p>
+ * {@code .inf} and {@code .nan} in a file. The factory also puts a name in double quotes if it holds a character
+ * that YAML 1.1 reads as a line break, so that the name is read back unchanged. Everything else is the same as in
+ * {@link YAMLFactory}.</p>
  *
  * @author Erik Pförtner
  * @see JacksonYamlOps#INSTANCE
@@ -174,7 +177,7 @@ final class NonFiniteYamlFactory extends YAMLFactory {
     }
 
     /**
-     * The generator that writes {@code .inf} and {@code .nan}.
+     * The generator that writes {@code .inf} and {@code .nan}, and quotes names with a line break of YAML 1.1.
      */
     private static final class Generator extends YAMLGenerator {
 
@@ -189,8 +192,8 @@ final class NonFiniteYamlFactory extends YAMLFactory {
         private Generator(@NotNull final IOContext context,
                           @NotNull final NonFiniteYamlFactory factory,
                           @NotNull final Writer writer) throws IOException {
-            super(context, factory._generatorFeatures, factory._yamlGeneratorFeatures, factory._quotingChecker,
-                    factory._objectCodec, writer, factory._version);
+            super(context, factory._generatorFeatures, factory._yamlGeneratorFeatures,
+                    new LineBreakQuoting(factory._quotingChecker), factory._objectCodec, writer, factory._version);
         }
 
         @Override
@@ -223,6 +226,64 @@ final class NonFiniteYamlFactory extends YAMLFactory {
                 return ".nan";
             }
             return value > 0 ? ".inf" : "-.inf";
+        }
+    }
+
+    /**
+     * Puts text in double quotes if it holds NEL, LINE SEPARATOR or PARAGRAPH SEPARATOR.
+     *
+     * <p>YAML 1.1 reads these characters as line breaks. Without quotes, Jackson writes a name with them as it is,
+     * and a reader folds the line break into a space: the key {@code "a\\u0085b"} comes back as {@code "a b"}. In
+     * double quotes they are written as the escapes {@code \N}, {@code \L} and {@code \P}.</p>
+     */
+    private static final class LineBreakQuoting extends StringQuotingChecker {
+
+        /**
+         * A checker is part of a factory, which can be serialized.
+         */
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * The checker of the factory, which decides every other case.
+         */
+        @NotNull
+        private final StringQuotingChecker delegate;
+
+        /**
+         * Creates the checker.
+         *
+         * @param delegate the checker of the factory
+         */
+        private LineBreakQuoting(@NotNull final StringQuotingChecker delegate) {
+            super();
+            this.delegate = delegate;
+        }
+
+        @Override
+        public boolean needToQuoteName(@NotNull final String name) {
+            return hasLineBreakOfYaml11(name) || this.delegate.needToQuoteName(name);
+        }
+
+        @Override
+        public boolean needToQuoteValue(@NotNull final String value) {
+            return hasLineBreakOfYaml11(value) || this.delegate.needToQuoteValue(value);
+        }
+
+        /**
+         * Tells whether the text holds a character that only YAML 1.1 reads as a line break.
+         *
+         * @param text the text
+         * @return whether it holds NEL, LINE SEPARATOR or PARAGRAPH SEPARATOR
+         */
+        private static boolean hasLineBreakOfYaml11(@NotNull final String text) {
+            for (int i = 0; i < text.length(); i++) {
+                final char c = text.charAt(i);
+                if (c == '\u0085' || c == '\u2028' || c == '\u2029') {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
+import de.splatgames.aether.datafixers.testkit.internal.DataEquality;
 import org.assertj.core.api.AbstractAssert;
 import org.assertj.core.api.AbstractObjectAssert;
 import org.assertj.core.api.Assertions;
@@ -147,13 +148,17 @@ public final class TypedAssert<A> extends AbstractAssert<TypedAssert<A>, Typed<A
     /**
      * Asserts that the Typed has the expected value.
      *
+     * <p>A {@link Dynamic} value is compared by its data, by the rule of {@link DynamicAssert#isEqualTo(Dynamic)}:
+     * numbers by value in all six formats, so {@code 5} and {@code 5L} are equal. Every other value is compared with
+     * {@code equals}.</p>
+     *
      * @param expected the expected value
      * @return this assertion for chaining
      */
     @NotNull
     public TypedAssert<A> hasValue(@NotNull final A expected) {
         isNotNull();
-        if (!Objects.equals(this.actual.value(), expected)) {
+        if (!DataEquality.sameValue(this.actual.value(), expected)) {
             failWithMessage("Expected value:%n  %s%nbut was:%n  %s",
                     expected, this.actual.value());
         }

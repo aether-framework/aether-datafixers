@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.command;
 
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -147,13 +148,15 @@ class FileReplacerTest {
         assertThat(this.folder).isEmptyDirectory();
     }
 
-    private static List<Path> files(final Path directory) throws IOException {
+    @NotNull
+    private static List<Path> files(@NotNull final Path directory) throws IOException {
         try (Stream<Path> files = Files.list(directory)) {
             return files.sorted().toList();
         }
     }
 
-    private static String read(final Path path) {
+    @NotNull
+    private static String read(@NotNull final Path path) {
         try {
             return Files.readString(path);
         } catch (final IOException e) {

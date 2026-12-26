@@ -34,6 +34,8 @@
         </table>
         <p>For a field that can be missing, do not use <code>field</code> with <code>optional</code> around the type. The
             field itself is then still required, and a wrong value counts as empty.</p>
+        <p>A declaration made with <code>and</code> reads only an object, also if all its fields can be missing. It
+            always writes an object, <code>{}</code> if none of its fields is there.</p>
         <p>Data that contains itself, such as folders in folders, has <code>DSL.recursive</code>. The
             <a href="%api%/de/splatgames/aether/datafixers/api/dsl/DSL.html">API documentation of <code>DSL</code></a>
             shows its form.</p>
@@ -62,6 +64,8 @@
                 <td><code>Not a number: "wide"</code></td></tr>
             <tr><td><code>{"kind":"outline"}</code></td><td><code>panel()</code></td>
                 <td><code>Unknown tag value: outline</code></td></tr>
+            <tr><td><code>7</code></td><td><code>window()</code></td>
+                <td><code>Expected an object, but found: 7</code></td></tr>
         </table>
         <p>Data with several mistakes gives one message, which does not always contain all of them. Correct what it
             names, and check again.</p>

@@ -3,7 +3,7 @@
 <topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
        id="test-problems-and-fixes" title="Test problems and fixes">
-    <link-summary id="summary">Messages and surprises in migration tests: green tests with wrong data, unchanged results, equal output that differs, and more.</link-summary>
+    <link-summary id="summary">Messages and surprises in migration tests: green tests with wrong data, unchanged results, a text where a number belongs, and more.</link-summary>
     <web-summary rel="summary"/>
     <p>Find the message of the failed test or what you observe.</p>
     <chapter title="The test passes, but old files still load wrong" id="passes-but-wrong">
@@ -23,22 +23,22 @@
         <p>If all of that is right, a <a href="see-what-a-migration-did.topic">report of the migration</a> shows the fixes that ran
             and the rules that did not match.</p>
     </chapter>
-    <chapter title="Expected and actual data look the same" id="same-text">
-        <p>The numbers have different Java types. The message cannot show it, because both print alike:</p>
-        <code-block lang="plain text" src="samples/howto/test/failure-same-text.txt"/>
-        <p>To confirm it, print the class of both values, for example
-            <code>expected.get("fontSize").value().getClass()</code>.</p>
-        <p>Jackson and SnakeYAML keep <code>int</code> and <code>long</code> apart. The test built the expected data with
-            <code>14L</code>, the parsed file holds an <code>int</code>. Use the type that the parser creates: an
-            <code>int</code> for small whole numbers. Data from Gson compares by value and does not have this
-            problem.</p>
-        <p>In return, a test with Gson does not notice when <code>14</code> becomes <code>14.0</code>.</p>
+    <chapter title="First difference at 'fontSize': expected the number 14 but was the text &quot;14&quot;" id="text-for-number">
+        <p>The fix wrote a text where the expected data holds a number. The last line of the message names the first field
+            that differs:</p>
+        <code-block lang="plain text" src="samples/howto/test/failure-text-for-number.txt"/>
+        <p>A text is never equal to a number. Correct the fix, or the expected data if the text is right.</p>
+        <p>Numbers themselves compare by value, with every adapter. <code>14</code>, <code>14L</code>, and
+            <code>14.0</code> are equal, so a test does not notice when <code>14</code> becomes <code>14.0</code>. If that
+            matters, check the class of the value, for example <code>result.get("fontSize").value().getClass()</code>.</p>
     </chapter>
     <chapter title="Expected to have field 'language' but it was not found." id="missing-field">
         <p>The message lists the fields that exist. Look there for the old name, another case, or a parent object:</p>
         <code-block lang="plain text" src="samples/checks/failure-missing-field.txt"/>
         <p>If the field sits inside an object, move there with <code>field("window")</code> before the check. If it is not in the
             list at all, the fix did not add it.</p>
+        <p>With data of <code>JacksonTomlOps</code>, a field with the value <code>null</code> is never stored, because
+            TOML has no <code>null</code>. <code>hasField</code> fails for it there, and passes with the other adapters.</p>
     </chapter>
     <chapter title="Path 'recent.0' not found: field '0' does not exist at 'recent'." id="path-into-a-list">
         <p><code>atPath</code> goes through objects only. For an entry of a list, use

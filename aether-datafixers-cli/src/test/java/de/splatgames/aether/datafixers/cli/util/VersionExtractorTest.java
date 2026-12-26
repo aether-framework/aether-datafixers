@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.util;
 
+import org.jetbrains.annotations.NotNull;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -257,7 +258,7 @@ class VersionExtractorTest {
         @ValueSource(strings = {"5000000000", "4294967396", "-5000000000", "100.9", "1e400", "-1",
                 "\"100.0\"", "\" 100 \"", "\"-1\"", "\"\"", "\"5000000000\"", "\"v1\"", "\"\u0661\""})
         @DisplayName("rejects everything that is not exactly a version")
-        void rejectsInexactVersions(final String value) {
+        void rejectsInexactVersions(@NotNull final String value) {
             final JsonElement data = JsonParser.parseString("{\"dataVersion\":" + value + "}");
 
             assertThatThrownBy(() -> VersionExtractor.extract(data, GsonOps.INSTANCE, "dataVersion"))
@@ -267,7 +268,7 @@ class VersionExtractorTest {
         @ParameterizedTest
         @ValueSource(strings = {".nan", ".inf", "-.inf"})
         @DisplayName("rejects the special numbers of YAML with the usual message")
-        void rejectsSpecialNumbers(final String value) {
+        void rejectsSpecialNumbers(@NotNull final String value) {
             final YamlSnakeYamlFormatHandler yaml = new YamlSnakeYamlFormatHandler();
             final Object data = yaml.parse("dataVersion: " + value + "\n");
 
@@ -279,7 +280,7 @@ class VersionExtractorTest {
         @ParameterizedTest
         @ValueSource(strings = {"100", "100.0", "1e2", "\"100\""})
         @DisplayName("accepts whole numbers and strings of digits")
-        void acceptsWholeNumbers(final String value) {
+        void acceptsWholeNumbers(@NotNull final String value) {
             final JsonElement data = JsonParser.parseString("{\"dataVersion\":" + value + "}");
 
             assertThat(VersionExtractor.extract(data, GsonOps.INSTANCE, "dataVersion").getVersion())

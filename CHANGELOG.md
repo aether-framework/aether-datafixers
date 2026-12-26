@@ -35,6 +35,12 @@ Some results change without a compiler error:
 - `prettyPrintSnapshots` is on by default and now has an effect: a snapshot spans several lines. `maxSnapshotLength` counts the printed text (#360).
 - `FixCoverage.isFullyCovered()` and `isCovered(type)` are `false` if a type could not be checked, for example one declared with `DSL.remainder()` alone (#370).
 - `null` in TOML data is left out instead of becoming an empty text, and `null` in a list is an error (#378).
+- A type made with `DSL.and` reads only an object. If all its parts are absent, it writes an empty object instead of `null`.
+- A tagged choice lists its variants sorted by tag, so its description is the same in every run.
+- `Rules.seq`, `seqAll`, `choice`, `Fixes.composite`, `DSL.and`, and `DSL.or` reject a `null` element when they are built, and `Iso.set` rejects a `null` source.
+- `DataFixRegistry.getFixes` and `hasFixesInRange` return an empty result for a range whose start lies after its end, instead of throwing.
+- `help` with a wrong command line ends with exit code 1, like every other command.
+- The testkit compares numbers by value in all six formats: with Jackson, SnakeYAML, TOML, and XML data, a comparison of 5 with 5L or 5.0 passes instead of failing. A text is still never equal to a number.
 
 ### Fixed
 
@@ -42,12 +48,15 @@ Some results change without a compiler error:
 
 - Fixes with rules work with schemas that declare fields or a tagged choice, also with the rules of `Fixes` (#350).
 - A number in a path reads and writes an entry of a list, where the rule replaced the list by an object before. `removeFieldAt` takes the entry out (#349).
+- `moveField` between two entries of one list moves the entry to the target index and replaces nothing: `[1,2,3]` with `l.0` to `l.1` becomes `[2,1,3]`, where the value landed one index too low and overwrote another entry. The target path counts without the moved entry, also for a target inside a later entry of the same list.
 - `groupFields` without any of its source fields no longer writes an empty object (#357).
 - Reports list the field operations of rules inside every wrapper, such as conditions and the rules of `Fixes` (#359).
 - `everywhere`, `topDown`, and `bottomUp` visit the value of a named type once instead of twice (#354).
 - Rules reach the values inside lists, optionals, and pairs of a field (#354).
 - `DiagnosticContextImpl.clear()` also resets the report, and an update between equal versions gives a report (#358).
 - An `Error` in a fix reaches the caller, and the report stays readable (#358).
+- A snapshot cut by `maxSnapshotLength` no longer ends in half a surrogate pair.
+- The default context fills each `{}` of a message with the next argument, and never a `{}` inside an argument.
 
 #### Types, codecs, and optics (`aether-datafixers-api`)
 
@@ -60,16 +69,20 @@ Some results change without a compiler error:
 - Combining two results never passes on a partial value of the wrong type. The error message of a record names every field that does not fit (#387).
 - `Finder.field(..).set` leaves data that is not an object unchanged (#394).
 - Error messages of optics name the kind, the id, and the path (#386).
+- `Finder.remainder` accepts a field name more than once, and `Finder.identity()` is neutral on the right of `then`.
 
 #### Format adapters (`aether-datafixers-codec`)
 
 - Converted numbers keep their kind and all digits (#369).
 - TOML: whole numbers with 19 or more digits are read correctly with the mapper of `JacksonTomlOps.INSTANCE`.
+- TOML: the mapper of `JacksonTomlOps.INSTANCE` reads a decimal such as `-1234567890123456789.0000000000000000000000000000000000000000` (19 or more digits before the point, 40 zeros after it) as that decimal, not as a whole number. Trees built with the mapper in Java keep such a decimal too, and a `copy()` of the mapper reads long negative whole numbers correctly.
 - The mapper of `JacksonYamlOps.INSTANCE` reads and writes infinity and NaN as `.inf` and `.nan` (#392).
 - `asInt` and the other number methods return an error for a Gson number that Java cannot convert, such as `1e20000`, instead of an exception.
 - A Java object inside a Jackson tree gives an error result if it is read as another type, and it no longer stops a migration with snapshots.
 - Changed data no longer shares objects with the data or the default value it came from (#398).
 - `SnakeYamlOps`: keys that are not texts become texts (#374), and `empty()` can start a list or an object in the merge methods (#375).
+- The mapper of `JacksonYamlOps.INSTANCE` writes keys with NEL, U+2028, or U+2029 in double quotes, so they are read back unchanged.
+- `JacksonJsonOps.createMap(null)` names the parameter in its exception, like the other adapters.
 - Dates and binary values of SnakeYAML become texts in other formats, and sets become lists, instead of `null`. A value that no adapter knows is an `IllegalArgumentException` (#377).
 - TOML: decimals such as 2.0 and 1.10 stay as they are (#378), and files without fields or with `inf` and `nan` can be read again (#392). This holds for the mapper of `JacksonTomlOps.INSTANCE`, not for a `TomlMapper` of your own. `mergeToList` accepts lists with different kinds of values (#379).
 
@@ -82,6 +95,8 @@ Some results change without a compiler error:
 - `json-jackson` and `yaml-jackson` report a file with more than one value or document as an error. Until now, everything after the first one was lost.
 - `json-gson` keeps fields with `null` and writes characters such as `<` unescaped (#384).
 - `yaml-snakeyaml` keeps `null` values and keys that are numbers (#376). `json-jackson` and `yaml-jackson` keep all digits of decimals (#369).
+- `yaml-snakeyaml` writes text with control characters, NEL, U+2028, or U+2029 so that it is read back unchanged, and keeps a U+FEFF at the start. `yaml-jackson` writes a zero with an exponent the same way each time.
+- `--from` with a `--version-field` that is no valid path is an error, as it is for reading.
 - The version of a file is read exactly, and a whole number written as text is accepted (#390).
 - In place, a file is replaced in one step, so an interrupted run never leaves half a file (#402). The new file keeps owner, group, and permissions (#389).
 - Standard output always uses UTF-8 (#388).
@@ -104,6 +119,10 @@ Some results change without a compiler error:
 - `hasIntField`, `hasLongField`, `hasIntValue`, and `hasLongValue` compare the exact number (#380).
 - A schema from `MockSchemas` no longer changes if its builder is used again (#381).
 - `MigrationTester.withFixes` works (#331).
+- Two `FieldInfo`s of the same field are equal, also if its type builds a new codec on each call.
+- `RecordingContext` and `AssertingContext` fill each `{}` with the next argument, and never a `{}` inside an argument.
+- `DynamicAssert.atPath` fails for an empty part at the end of a path, such as `window.`.
+- `DynamicAssert.isEqualTo`, `DataFixTester.verify`, and `MigrationTester.verify` compare numbers by value and exactly in all six formats: 5, 5L, 5.0, and `BigDecimal("5.00")` are equal, 1 and 1.000001 are not, and NaN equals NaN. Before, only Gson compared by value. The message names the first difference. `DataResultAssert.hasValue` and `TypedAssert.hasValue` compare a `Dynamic` the same way.
 
 #### Build
 
@@ -139,6 +158,7 @@ Some results change without a compiler error:
 - `FieldDiff.toString()` shows the full path of the field (#371).
 - Libraries: Jackson 2.22.4, Gson 2.15.0, Guava 33.7.2, SnakeYAML 2.7, SLF4J 2.0.20, and Spring Boot 3.5.16.
 - The JavaDoc of all modules is corrected: examples, defaults, and descriptions that did not match the code (#345, #367, #382).
+- Property tests with generated data, fuzz tests with Jazzer for every parser, and model tests cover all modules. `mvn verify -Pfuzz` searches with new inputs.
 
 ---
 

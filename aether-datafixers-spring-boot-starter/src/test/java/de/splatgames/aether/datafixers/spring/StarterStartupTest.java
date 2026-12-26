@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.spring;
 
 import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
@@ -46,11 +47,13 @@ import de.splatgames.aether.datafixers.spring.service.MigrationService;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.annotation.PostConstruct;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.LazyInitializationBeanFactoryPostProcessor;
 import org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration;
@@ -594,8 +597,49 @@ class StarterStartupTest {
     static class WrappedService extends OwnService {
         @Bean
         @Primary
-        MigrationService wrapper() {
-            return org.mockito.Mockito.mock(MigrationService.class);
+        MigrationService wrapper(@Qualifier("ownService") final MigrationService own) {
+            return new ForwardingMigrationService(own);
+        }
+    }
+
+    /**
+     * A primary service of another type than the default one: it passes every call on.
+     */
+    static final class ForwardingMigrationService implements MigrationService {
+
+        private final MigrationService delegate;
+
+        ForwardingMigrationService(@NotNull final MigrationService delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        @NotNull
+        public MigrationService.MigrationRequestBuilder migrate(@NotNull final TaggedDynamic data) {
+            return this.delegate.migrate(data);
+        }
+
+        @Override
+        @NotNull
+        public DataVersion getCurrentVersion() {
+            return this.delegate.getCurrentVersion();
+        }
+
+        @Override
+        @NotNull
+        public DataVersion getCurrentVersion(@NotNull final String domain) {
+            return this.delegate.getCurrentVersion(domain);
+        }
+
+        @Override
+        public boolean hasDomain(@NotNull final String domain) {
+            return this.delegate.hasDomain(domain);
+        }
+
+        @Override
+        @NotNull
+        public Set<String> getAvailableDomains() {
+            return this.delegate.getAvailableDomains();
         }
     }
 }

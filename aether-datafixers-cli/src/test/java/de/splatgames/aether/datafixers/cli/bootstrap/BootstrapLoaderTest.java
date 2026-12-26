@@ -117,7 +117,7 @@ class BootstrapLoaderTest {
     }
 
     public static class BootstrapWithoutNoArgConstructor implements DataFixerBootstrap {
-        public BootstrapWithoutNoArgConstructor(final String required) {
+        public BootstrapWithoutNoArgConstructor(@NotNull final String required) {
             // Requires argument
         }
 

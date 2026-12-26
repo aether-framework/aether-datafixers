@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
@@ -40,7 +41,7 @@ class JsonGsonFormatHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new JsonGsonFormatHandler();
+        this.handler = new JsonGsonFormatHandler();
     }
 
     @Nested

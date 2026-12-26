@@ -86,6 +86,8 @@
     <chapter title="Check the result" id="check-the-result">
         <p>Test each fix with a file that has no entry, one entry, and two entries. Then read the new file with the program
             that uses it. An empty file ends with an exception while reading.</p>
+        <p>An object without fields inside the data is saved as an empty element, such as <code>&lt;window/&gt;</code>.
+            Read again, it is an empty text, not an object. Only the root element stays an object.</p>
         <p>Look at former attributes and namespaces: Jackson drops prefixes, <code>xmlns</code>, and the
             <code>&lt;?xml?&gt;</code> line. Write the file as UTF-8, because the new text names no encoding.</p>
     </chapter>

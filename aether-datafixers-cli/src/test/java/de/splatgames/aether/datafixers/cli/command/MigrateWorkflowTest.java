@@ -156,11 +156,25 @@ class MigrateWorkflowTest {
         assertThat(run("validate", MovesName.class, a, b)).isZero();
     }
 
+    @Test
+    @DisplayName("--from with a version field that is no valid path is an error, and nothing is written")
+    void fromWithInvalidField() throws IOException {
+        final Path a = write("a.json", OLD);
+        final Path b = write("b.json", OLD);
+
+        assertThat(migrate(a, b, "--from", "1", "--version-field", "meta..version")).isEqualTo(1);
+
+        assertThat(err()).contains("Error processing " + a + ": Invalid field path format: meta..version",
+                "Completed: 0 migrated, 0 skipped, 2 errors");
+        assertThat(a).hasContent(OLD);
+        assertThat(backups()).isEmpty();
+    }
+
     // Backup and pretty
 
     @ParameterizedTest(name = "\"{0}\" gives {1} backups")
     @CsvSource({"'',2", "--backup,2", "--backup=true,2", "--no-backup,0", "--backup=false,0"})
-    void backupOption(final String option, final int expected) throws IOException {
+    void backupOption(@NotNull final String option, final int expected) throws IOException {
         final List<Object> arguments = new ArrayList<>(List.of(write("a.json", OLD), write("b.json", OLD)));
         if (!option.isEmpty()) {
             arguments.add(option);
@@ -174,7 +188,7 @@ class MigrateWorkflowTest {
 
     @ParameterizedTest(name = "\"{0}\" pretty: {1}")
     @CsvSource({"'',true", "--pretty,true", "--pretty=true,true", "--no-pretty,false", "--pretty=false,false"})
-    void prettyOption(final String option, final boolean pretty) throws IOException {
+    void prettyOption(@NotNull final String option, final boolean pretty) throws IOException {
         final List<Object> arguments = new ArrayList<>(List.of(write("a.json", OLD)));
         if (!option.isEmpty()) {
             arguments.add(option);
@@ -313,7 +327,7 @@ class MigrateWorkflowTest {
     @ParameterizedTest
     @CsvSource({"yaml-snakeyaml,SnakeYamlOps", "yaml-jackson,JacksonYamlOps", "toml-jackson,JacksonTomlOps",
             "json-jackson,JacksonJsonOps", "xml-jackson,JacksonXmlOps"})
-    void foreignFormat(final String format, final String ops) throws IOException {
+    void foreignFormat(@NotNull final String format, @NotNull final String ops) throws IOException {
         final String content = switch (format) {
             case "toml-jackson" -> "version = 1\nname = \"Steve\"\n";
             case "json-jackson" -> OLD;
@@ -341,7 +355,7 @@ class MigrateWorkflowTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"migrate", "validate"})
-    void unknownTypeAndVersion(final String command) throws IOException {
+    void unknownTypeAndVersion(@NotNull final String command) throws IOException {
         final Path a = write("a.json", OLD);
         assertThat(run(command, MovesName.class, a, "--type", "Settings")).isEqualTo(1);
         assertThat(err().lines()).containsSequence("Unknown type: Settings", "Known types: [settings]");
@@ -461,7 +475,7 @@ class MigrateWorkflowTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"5000000000", "4294967297", "1.9", "1e400", "\"1.0\"", "-1"})
-    void inexactVersion(final String version) throws IOException {
+    void inexactVersion(@NotNull final String version) throws IOException {
         final String content = "{\"version\":" + version + ",\"name\":\"Steve\"}";
         final Path a = write("a.json", content);
         final Path b = write("b.json", content);
@@ -477,7 +491,7 @@ class MigrateWorkflowTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"--pretty", "--no-pretty"})
-    void xmlKeepsRoot(final String pretty) throws IOException {
+    void xmlKeepsRoot(@NotNull final String pretty) throws IOException {
         final Path a = write("a.xml", """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <!-- saved by the game -->
@@ -493,7 +507,7 @@ class MigrateWorkflowTest {
             "<p><version>1</version><name lang=\"de\">Al</name></p>",
             "<p><version>1</version><note>text <i>x</i> tail</note></p>",
             "<p><version>1</version><list><e k=\"1\">a</e><e k=\"2\">b</e></list></p>"})
-    void xmlMixedContent(final String content) throws IOException {
+    void xmlMixedContent(@NotNull final String content) throws IOException {
         final Path a = write("a.xml", content);
         final Path b = write("b.xml", content);
         assertThat(migrateWith(MovesXmlName.class, a, b, "--format", "xml-jackson")).isEqualTo(1);
@@ -507,7 +521,7 @@ class MigrateWorkflowTest {
 
     @ParameterizedTest
     @CsvSource({"rw-r--r--,--backup", "rw-r--r--,--no-backup", "rw-rw----,--backup", "rw-rw----,--no-backup"})
-    void keepsPermissions(final String permissions, final String backup) throws IOException {
+    void keepsPermissions(@NotNull final String permissions, @NotNull final String backup) throws IOException {
         assumePosix();
         final Path a = write("a.json", OLD);
         final Path b = write("b.json", OLD);
@@ -627,22 +641,23 @@ class MigrateWorkflowTest {
 
     // Helpers
 
-    private int migrate(final Object... arguments) {
+    private int migrate(@NotNull final Object... arguments) {
         return migrateWith(MovesName.class, arguments);
     }
 
-    private int migrateWith(final Class<? extends DataFixerBootstrap> bootstrap, final Object... arguments) {
+    private int migrateWith(@NotNull final Class<? extends DataFixerBootstrap> bootstrap, @NotNull final Object... arguments) {
         return run("migrate", bootstrap, arguments);
     }
 
-    private static int run(final String command, final Class<? extends DataFixerBootstrap> bootstrap,
-                           final Object... arguments) {
+    private static int run(@NotNull final String command, @NotNull final Class<? extends DataFixerBootstrap> bootstrap,
+                           @NotNull final Object... arguments) {
         return new CommandLine(new AetherCli()).execute(
                 commandLine(command, bootstrap, arguments).toArray(String[]::new));
     }
 
-    private static List<String> commandLine(final String command, final Class<?> bootstrap,
-                                            final Object... arguments) {
+    @NotNull
+    private static List<String> commandLine(@NotNull final String command, @NotNull final Class<?> bootstrap,
+                                            @NotNull final Object... arguments) {
         final List<String> line = new ArrayList<>(List.of(command, "--bootstrap", bootstrap.getName()));
         final List<String> given = Stream.of(arguments).map(Object::toString).toList();
         if (!given.contains("--type")) {
@@ -658,7 +673,7 @@ class MigrateWorkflowTest {
         return line;
     }
 
-    private static int migrateInFolder(final Path directory, final String... arguments) throws Exception {
+    private static int migrateInFolder(@NotNull final Path directory, @NotNull final String... arguments) throws Exception {
         final List<String> line = new ArrayList<>(List.of(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("java.class.path"), AetherCli.class.getName()));
@@ -669,16 +684,19 @@ class MigrateWorkflowTest {
         return process.exitValue();
     }
 
-    private Path write(final String name, final String content) throws IOException {
+    @NotNull
+    private Path write(@NotNull final String name, @NotNull final String content) throws IOException {
         return Files.writeString(this.folder.resolve(name), content);
     }
 
+    @NotNull
     private List<Path> filesInFolder() throws IOException {
         try (Stream<Path> files = Files.list(this.folder)) {
             return files.sorted().toList();
         }
     }
 
+    @NotNull
     private List<Path> backups() throws IOException {
         return filesInFolder().stream().filter(path -> path.toString().contains(".bak.")).toList();
     }
@@ -687,7 +705,8 @@ class MigrateWorkflowTest {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
     }
 
-    private static JsonElement json(final String text) {
+    @NotNull
+    private static JsonElement json(@NotNull final String text) {
         return JsonParser.parseString(text);
     }
 
@@ -698,10 +717,12 @@ class MigrateWorkflowTest {
         System.setErr(new PrintStream(this.err, true, StandardCharsets.UTF_8));
     }
 
+    @NotNull
     private String out() {
         return this.out.toString(StandardCharsets.UTF_8);
     }
 
+    @NotNull
     private String err() {
         return this.err.toString(StandardCharsets.UTF_8);
     }
@@ -713,11 +734,12 @@ class MigrateWorkflowTest {
 
         private final DynamicOps<T> ops;
 
-        OneRule(final DynamicOps<T> ops) {
+        OneRule(@NotNull final DynamicOps<T> ops) {
             this.ops = ops;
         }
 
-        abstract TypeRewriteRule rule(DynamicOps<T> ops);
+        @NotNull
+        abstract TypeRewriteRule rule(@NotNull final DynamicOps<T> ops);
 
         @Override
         public void registerSchemas(@NotNull final SchemaRegistry schemas) {
@@ -738,7 +760,7 @@ class MigrateWorkflowTest {
             });
         }
 
-        private static void registerAllSchemas(final SchemaRegistry schemas) {
+        private static void registerAllSchemas(@NotNull final SchemaRegistry schemas) {
             for (int version = 1; version <= 3; version++) {
                 schemas.register(new SettingsSchema(version));
             }
@@ -755,6 +777,7 @@ class MigrateWorkflowTest {
         }
 
         @Override
+        @NotNull
         protected TypeRegistry createTypeRegistry() {
             return new SimpleTypeRegistry();
         }
@@ -775,7 +798,8 @@ class MigrateWorkflowTest {
         }
 
         @Override
-        TypeRewriteRule rule(final DynamicOps<JsonElement> ops) {
+        @NotNull
+        TypeRewriteRule rule(@NotNull final DynamicOps<JsonElement> ops) {
             return Rules.renameField(ops, "name", "title");
         }
     }
@@ -845,7 +869,8 @@ class MigrateWorkflowTest {
         }
 
         @Override
-        TypeRewriteRule rule(final DynamicOps<JsonElement> ops) {
+        @NotNull
+        TypeRewriteRule rule(@NotNull final DynamicOps<JsonElement> ops) {
             return Rules.removeField(ops, "meta");
         }
     }
@@ -860,7 +885,8 @@ class MigrateWorkflowTest {
         }
 
         @Override
-        TypeRewriteRule rule(final DynamicOps<Object> ops) {
+        @NotNull
+        TypeRewriteRule rule(@NotNull final DynamicOps<Object> ops) {
             return Rules.renameField(ops, "name", "title");
         }
     }
@@ -875,7 +901,8 @@ class MigrateWorkflowTest {
         }
 
         @Override
-        TypeRewriteRule rule(final DynamicOps<com.fasterxml.jackson.databind.JsonNode> ops) {
+        @NotNull
+        TypeRewriteRule rule(@NotNull final DynamicOps<com.fasterxml.jackson.databind.JsonNode> ops) {
             return Rules.renameField(ops, "name", "title");
         }
     }

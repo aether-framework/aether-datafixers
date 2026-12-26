@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
@@ -300,7 +301,7 @@ class XmlJacksonFormatHandlerTest {
     @ParameterizedTest
     @ValueSource(strings = {"first name", "1st", "a><b"})
     @DisplayName("refuses to write a field name that is no element name")
-    void refusesInvalidNames(final String name) {
+    void refusesInvalidNames(@NotNull final String name) {
         final XmlJacksonFormatHandler xml = new XmlJacksonFormatHandler();
         final JsonNode data = JacksonXmlOps.INSTANCE.set(xml.parse("<w><a>1</a></w>"), name,
                 JacksonXmlOps.INSTANCE.createString("x"));

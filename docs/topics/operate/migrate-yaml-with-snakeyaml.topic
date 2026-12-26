@@ -40,7 +40,9 @@
         <warning><p>A rule made with <code>GsonOps</code> destroys the file without an error. The saved file contains the
             name of a Gson class and none of the settings.</p></warning>
         <p>The fixer is the one with your <a href="register-schemas-and-fixes.topic">registered fixes</a>. The method <code>yaml</code> sets the block
-            style, one field per line. Without it, SnakeYAML writes lists and small objects on one line.</p>
+            style, one field per line. Without it, SnakeYAML writes lists and small objects on one line. The method also
+            escapes control characters such as <code>\x01</code>, or SnakeYAML saves such a text as
+            <code>!!binary</code>, and your fixes later read Base64 text.</p>
         <code-block lang="java" src="regions/howto-format-snakeyaml.java"/>
         <p><code>SafeConstructor</code> creates only maps, lists, and simple values, never a class named in the file.
             The sample creates a new <code>Yaml</code> for each call, because threads must not share one.</p>
@@ -77,6 +79,14 @@
             <code>668</code>. If your application read them as text so far, put them in quotes before the first
             migration.</p></warning>
         <p>Long decimals lose digits. Quote times, IDs, and version numbers that your application treats as text.</p>
+    </chapter>
+    <chapter title="Keep every character of a text" id="rare-characters">
+        <p>The method <code>yaml</code> of the sample still changes two characters. A <code>U+0085</code> (next line)
+            in a text comes back as a line feed. A <code>U+FEFF</code> at the start of the file counts as a byte order
+            mark, so the first field name loses it. If your data can hold them, dump with this code:</p>
+        <code-block lang="java" src="regions/howto-formats-snakeyaml-text.java"/>
+        <p>A text with <code>U+0085</code> is then written in double quotes, with <code>\N</code> in its place. The
+            line <code>---</code> starts the document before the <code>U+FEFF</code>, so the name keeps it.</p>
     </chapter>
     <chapter title="Keep dates as they are written" id="dates">
         <p>SnakeYAML turns a date without quotes into a Java <code>Date</code>, so <code>2024-01-02</code> can come back in

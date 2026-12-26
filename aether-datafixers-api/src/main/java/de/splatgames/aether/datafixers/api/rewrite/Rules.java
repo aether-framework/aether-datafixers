@@ -360,6 +360,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule seq(@NotNull final TypeRewriteRule... rules) {
         Preconditions.checkNotNull(rules, "rules must not be null");
+        checkElements(rules);
         if (rules.length == 0) {
             return TypeRewriteRule.identity();
         }
@@ -441,6 +442,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule seqAll(@NotNull final TypeRewriteRule... rules) {
         Preconditions.checkNotNull(rules, "rules must not be null");
+        checkElements(rules);
         final String ruleName = "seqAll(" + Arrays.toString(rules) + ")";
         final TypeRewriteRule base = new TypeRewriteRule() {
             /**
@@ -513,6 +515,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule choice(@NotNull final TypeRewriteRule... rules) {
         Preconditions.checkNotNull(rules, "rules must not be null");
+        checkElements(rules);
         final String ruleName = "choice(" + Arrays.toString(rules) + ")";
         final TypeRewriteRule base = new TypeRewriteRule() {
             /**
@@ -2031,7 +2034,9 @@ public final class Rules {
      *
      * <ul>
      *   <li>If none of the source fields is present, the data stays unchanged, and no empty object appears. So a second
-     *       run does not change grouped data.</li>
+     *       run does not change grouped data, as long as the target is not one of the source fields. If it is, as in
+     *       {@code groupFields(ops, "a", "a", "b")}, each run nests the data once more:
+     *       {@code {"a":1,"b":2}} becomes {@code {"a":{"a":1,"b":2}}}, and then {@code {"a":{"a":{"a":1,"b":2}}}}.</li>
      *   <li>If some of them are missing, the new object holds only the others.</li>
      *   <li>If the target already holds another value, the new object replaces it, and a
      *       {@linkplain RuleWarnings warning} names the field. A target that is itself one of the source fields moves
@@ -2189,8 +2194,19 @@ public final class Rules {
      *
      * <p>On a list, a segment of digits is an index; everywhere else it is a field name.</p>
      *
-     * <p>Both paths describe the data before the move, so moving a list entry away does not shift an index in the
-     * target.</p>
+     * <p>The value is taken out first, and the target path describes the data without it, so the value always ends
+     * at the target path:</p>
+     * <ul>
+     *   <li>If both paths name an entry of the same list, the entry changes its place and nothing is replaced. Moving
+     *       {@code l.0} to {@code l.1} turns {@code {"l": [1, 2, 3]}} into {@code {"l": [2, 1, 3]}}, and {@code l.2}
+     *       to {@code l.0} turns it into {@code {"l": [3, 1, 2]}}. The last index of the list moves the entry to the
+     *       end. An index that the list does not have, such as {@code l.3} here, adds nothing.</li>
+     *   <li>If the target leads into a later entry of the list that the source comes from, that entry has moved one
+     *       index forward. Moving {@code l.0} to {@code l.1.x} turns {@code {"l": [1, {}, {}]}} into
+     *       {@code {"l": [{}, {"x": 1}]}}.</li>
+     *   <li>Between two different lists, the value replaces the target entry like any other value at the
+     *       target.</li>
+     * </ul>
      *
      * <p>A value on the way to the target that is neither an object nor a list entry is never replaced, and an index
      * outside of a list adds nothing. In these cases the data stays unchanged, the source included, and a
@@ -2202,7 +2218,8 @@ public final class Rules {
      * then.</p>
      *
      * <p>If the target already holds another value, that value is replaced and lost, and a
-     * {@linkplain RuleWarnings warning} names the field.</p>
+     * {@linkplain RuleWarnings warning} names the field. An entry that changes its place inside its list replaces
+     * nothing.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -3040,6 +3057,19 @@ public final class Rules {
                                                 @NotNull final List<FieldOperation> fieldOperations,
                                                 @NotNull final String name) {
         return new FieldAwareTypeRewriteRule(rule, fieldOperations, name);
+    }
+
+    /**
+     * Rejects a {@code null} element of the rules given to a composition, so that the mistake shows where the rule
+     * is built and not in the middle of a migration.
+     *
+     * @param rules the rules, not {@code null} itself
+     * @throws NullPointerException if an element is {@code null}; the message names its index
+     */
+    private static void checkElements(@NotNull final TypeRewriteRule[] rules) {
+        for (int i = 0; i < rules.length; i++) {
+            Preconditions.checkNotNull(rules[i], "rules[%s] must not be null", i);
+        }
     }
 
     /**

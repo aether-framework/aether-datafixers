@@ -70,8 +70,9 @@ public final class VersionWriter {
      * @param asString  whether a field that has to be created holds a string instead of
      *                  an integer; an existing field keeps its form
      * @return the data with the version, never {@code null}
-     * @throws IllegalArgumentException if the path leads through a value that is not an
-     *                                  object, or if the field holds an object or a list
+     * @throws IllegalArgumentException if the path is not valid for {@link VersionExtractor},
+     *                                  if it leads through a value that is not an object, or
+     *                                  if the field holds an object or a list
      */
     @NotNull
     public static <T> Dynamic<T> write(@NotNull final Dynamic<T> data,
@@ -81,6 +82,7 @@ public final class VersionWriter {
         Preconditions.checkNotNull(data, "data must not be null");
         Preconditions.checkNotNull(fieldPath, "fieldPath must not be null");
         Preconditions.checkNotNull(version, "version must not be null");
+        VersionExtractor.checkPath(fieldPath);
 
         return write(data, fieldPath, Arrays.asList(fieldPath.split("\\.")), version.getVersion(), asString);
     }
@@ -94,7 +96,8 @@ public final class VersionWriter {
      * @param version   the version to write, must not be {@code null}
      * @return the data with the version, or the data unchanged if it has no such field,
      *         never {@code null}
-     * @throws IllegalArgumentException if the field holds an object or a list
+     * @throws IllegalArgumentException if the path is not valid for {@link VersionExtractor},
+     *                                  or if the field holds an object or a list
      */
     @NotNull
     public static <T> Dynamic<T> writeIfPresent(@NotNull final Dynamic<T> data,
@@ -103,6 +106,7 @@ public final class VersionWriter {
         Preconditions.checkNotNull(data, "data must not be null");
         Preconditions.checkNotNull(fieldPath, "fieldPath must not be null");
         Preconditions.checkNotNull(version, "version must not be null");
+        VersionExtractor.checkPath(fieldPath);
 
         Dynamic<T> parent = data;
         final String[] parts = fieldPath.split("\\.");

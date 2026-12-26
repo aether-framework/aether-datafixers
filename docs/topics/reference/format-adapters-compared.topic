@@ -22,8 +22,12 @@
         <p>Pass your own mapper to the constructor, for example <code>new JacksonYamlOps(mapper)</code>, and get it back
             with <code>mapper()</code>. It matters only where you read and write text. The four Jackson
             adapters share one data type, so the compiler does not notice if you mix them.</p>
-        <p>For TOML, use the mapper of <code>INSTANCE</code>. A new <code>TomlMapper</code> reads whole numbers with 19 or
-            more digits wrong, writes 2.0 as <code>2</code>, and writes an empty document as invalid text. For YAML, only
+        <p>For TOML, use the mapper of <code>INSTANCE</code>. Read into a <code>JsonNode</code>, it gives every number
+            as the file writes it, also a decimal such as
+            <code>-1234567890123456789.0000000000000000000000000000000000000000</code>. A <code>copy()</code> of it
+            reads the same way, but writes like a new <code>TomlMapper</code>.</p>
+        <p>A new <code>TomlMapper</code> reads whole numbers with 19 or more digits wrong, writes 2.0 as <code>2</code>,
+            and writes an empty document as invalid text. For YAML, only
             the mapper of <code>INSTANCE</code> reads and writes <code>.inf</code> and <code>.nan</code>.</p>
     </chapter>
     <chapter title="What reading a file changes" id="reading">
@@ -60,7 +64,7 @@
         <table>
             <tr><td>Adapter</td><td>Lost or changed</td><td>How to avoid it</td></tr>
             <tr><td><code>GsonOps</code></td><td>Fields with <code>null</code></td><td><code>serializeNulls</code></td></tr>
-            <tr><td><code>JacksonJsonOps</code></td><td>Digits of long decimals</td><td>mapper with <code>BigDecimal</code></td></tr>
+            <tr><td><code>JacksonJsonOps</code></td><td>Digits of long decimals, numbers such as <code>1e400</code></td><td>mapper with <code>BigDecimal</code></td></tr>
             <tr><td><code>JacksonYamlOps</code></td><td>Values behind aliases, further documents, spelling such as <code>yes</code></td><td>aliases: use SnakeYAML</td></tr>
             <tr><td><code>JacksonTomlOps</code></td><td>Date type, table layout, <code>null</code>, sign of -0.0</td><td>not possible</td></tr>
             <tr><td><code>JacksonXmlOps</code></td><td>Attributes, root name, namespaces, empty lists, order</td><td>root name: <code>withRootName</code></td></tr>
@@ -69,17 +73,28 @@
         <p>Both YAML adapters shorten long decimals as well. For Jackson, <a href="migrate-json-with-jackson.topic"
             anchor="own-mapper">a mapper with exact decimals</a> prevents it; with SnakeYAML, only quotes do. SnakeYAML writes an alias as a copy of its value, so the value itself
             is safe.</p>
+        <p>Jackson writes NaN and infinity as the texts <code>"NaN"</code> and <code>"Infinity"</code>, and Gson writes
+            them without quotes, which other JSON readers refuse. Both read them back as text. The default mapper of
+            Jackson reads a number too large for a <code>double</code>, such as <code>1e400</code>, as infinity and
+            saves the text <code>"Infinity"</code>. The mapper with <code>BigDecimal</code> keeps such a number, and so
+            does Gson.</p>
         <p>XML elements with text beside an attribute or a child element are not supported. <a
             href="migrate-xml.topic">Search your XML files for them</a> before the first migration.</p>
     </chapter>
     <chapter title="What tests notice" id="tests">
-        <p>Two pieces of data are equal if their trees are equal. Gson compares numbers from a file as
-            <code>double</code>. Jackson and
-            SnakeYAML also compare the Java type of the number.</p>
-        <p>With Jackson, an expected <code>int</code> 5 is therefore not equal to a <code>long</code> 5, although both
-            print as <code>5</code>. Create the expected value with the same method as the fix, for example
-            <code>createInt</code>. With Gson, a test does not notice that <code>1</code> became <code>1.0</code>,
-            or that a long ID from a file lost its last digit. Compare the text if that matters.</p>
+        <p>The testkit compares data the same way for all six adapters: <code>isEqualTo</code>, <code>verify</code> of
+            <code>DataFixTester</code> and <code>MigrationTester</code>, and the checks for whole numbers. Fields can come
+            in any order, and lists keep theirs. Numbers are equal if their value is: <code>5</code>, <code>5L</code>,
+            <code>5.0</code>, and <code>new BigDecimal("5.00")</code> are one number. <code>1</code> and
+            <code>1.000001</code> are two, and so are two long IDs that differ in the last digit, even beyond
+            2<sup>53</sup>.</p>
+        <p><code>-0.0</code> equals <code>0.0</code>. <code>NaN</code> equals <code>NaN</code>, and an infinity equals
+            the infinity with the same sign. A text is never a number: <code>"5"</code> is not <code>5</code>. If it
+            matters that <code>1</code> became <code>1.0</code>, check the class of the value, for example
+            <code>value().getClass()</code>.</p>
+        <p>If you call <code>equals</code> on the trees yourself, each adapter compares in its own way. Gson compares by
+            value. Jackson and SnakeYAML compare the Java type of the number too, so an <code>int</code> 5 is not equal
+            to a <code>long</code> 5 there.</p>
     </chapter>
     <chapter title="Methods all adapters share" id="shared">
         <p>All adapters implement <a

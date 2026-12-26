@@ -71,6 +71,7 @@ class TypesSamplesTest {
             EditorTypes.check(EditorTypes.window(),
                     data("{\"width\":\"wide\",\"height\":800}"));
             EditorTypes.check(EditorTypes.panel(), data("{\"kind\":\"outline\"}"));
+            EditorTypes.check(EditorTypes.window(), data("7"));
         });
         assertThat(checked.strip()).isEqualTo(text("types/dsl-check-output.txt"));
         assertThat(described).isEqualTo(text("types/dsl-describe.txt"));

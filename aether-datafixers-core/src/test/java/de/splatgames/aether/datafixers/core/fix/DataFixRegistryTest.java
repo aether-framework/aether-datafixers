@@ -41,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Unit tests for {@link DataFixRegistry}.
  */
+@SuppressWarnings("NullAway") // some tests pass null on purpose
 @DisplayName("DataFixRegistry")
 class DataFixRegistryTest {
 
@@ -48,11 +49,12 @@ class DataFixRegistryTest {
 
     @BeforeEach
     void setUp() {
-        registry = new DataFixRegistry();
+        this.registry = new DataFixRegistry();
     }
 
     @SuppressWarnings("unchecked")
-    private <T> DataFix<T> createFix(String name, int fromVersion, int toVersion) {
+    @NotNull
+    private <T> DataFix<T> createFix(@NotNull final String name, final int fromVersion, final int toVersion) {
         return new DataFix<>() {
             @Override
             @NotNull
@@ -74,9 +76,9 @@ class DataFixRegistryTest {
 
             @Override
             @NotNull
-            public Dynamic<T> apply(@NotNull TypeReference type,
-                                    @NotNull Dynamic<T> input,
-                                    @NotNull DataFixerContext context) {
+            public Dynamic<T> apply(@NotNull final TypeReference type,
+                                    @NotNull final Dynamic<T> input,
+                                    @NotNull final DataFixerContext context) {
                 return input;
             }
         };
@@ -391,6 +393,42 @@ class DataFixRegistryTest {
 
             assertThat(registry.getStepFixes(playerType, new DataVersion(1))).hasSize(1);
             assertThat(registry.getStepFixes(worldType, new DataVersion(1))).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Empty and reversed ranges")
+    class EmptyRanges {
+
+        private final TypeReference type = new TypeReference("settings");
+
+        @BeforeEach
+        void register() {
+            DataFixRegistryTest.this.registry.register(this.type, createFix("a", 1, 2));
+            DataFixRegistryTest.this.registry.register(this.type, createFix("b", 2, 3));
+        }
+
+        @Test
+        @DisplayName("getFixes returns an empty list when the start lies after the end")
+        void getFixesOfReversedRangeIsEmpty() {
+            assertThat(DataFixRegistryTest.this.registry.getFixes(this.type, new DataVersion(3), new DataVersion(1)))
+                    .isEmpty();
+        }
+
+        @Test
+        @DisplayName("hasFixesInRange is false when the start lies at or after the end")
+        void hasFixesInReversedRangeIsFalse() {
+            assertThat(DataFixRegistryTest.this.registry.hasFixesInRange(this.type, new DataVersion(3),
+                    new DataVersion(1))).isFalse();
+            assertThat(DataFixRegistryTest.this.registry.hasFixesInRange(this.type, new DataVersion(2),
+                    new DataVersion(2))).isFalse();
+        }
+
+        @Test
+        @DisplayName("getFixes of a single version returns the fixes that start there")
+        void getFixesOfSingleVersion() {
+            assertThat(DataFixRegistryTest.this.registry.getFixes(this.type, new DataVersion(2), new DataVersion(2)))
+                    .extracting(DataFix::name).containsExactly("b");
         }
     }
 }

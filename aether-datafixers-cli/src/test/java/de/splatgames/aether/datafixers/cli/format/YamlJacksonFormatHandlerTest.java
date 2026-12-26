@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
@@ -152,14 +153,14 @@ class YamlJacksonFormatHandlerTest {
         @ParameterizedTest
         @ValueSource(strings = {"a: 1\n---\nb: 2\n", "{\"a\":1}{\"b\":2}", "a: 1\n...\n---\nb: 2\n"})
         @DisplayName("throws FormatParseException on content that would be lost")
-        void throwsOnMoreContent(final String content) {
+        void throwsOnMoreContent(@NotNull final String content) {
             assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"a: 1\n...\n", "---\na: 1\n", "a: 1\n# end\n"})
         @DisplayName("reads a file with a single document and markers")
-        void readsMarkers(final String content) {
+        void readsMarkers(@NotNull final String content) {
             assertThat(handler.parse(content).get("a").intValue()).isEqualTo(1);
         }
 
@@ -306,7 +307,7 @@ class YamlJacksonFormatHandlerTest {
                 "1.0E+400", "-2.50", "7", "12345678901234567890", "-0.0", "0.0",
                 ".inf", "-.inf", ".nan"})
         @DisplayName("numbers keep all their digits")
-        void keepsDigits(final String number) {
+        void keepsDigits(@NotNull final String number) {
             final JsonNode data = handler.parse("d: " + number);
 
             assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
@@ -335,11 +336,22 @@ class YamlJacksonFormatHandlerTest {
         @ParameterizedTest
         @CsvSource({"0.0000001,1.0E-7", "1E+5,1.0E+5", "5.,5.0", "-3e5,-3.0E+5"})
         @DisplayName("a decimal always has a point, so every YAML parser reads a decimal")
-        void writesDecimalPoint(final String number, final String written) {
+        void writesDecimalPoint(@NotNull final String number, @NotNull final String written) {
             final String text = handler.serialize(handler.parse("d: " + number));
 
             assertThat(text).isEqualToNormalizingNewlines("---\nd: " + written + "\n");
             assertThat(new Yaml().<Map<String, Object>>load(text).get("d")).isEqualTo(Double.valueOf(number));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0E6", "0E-7", "0.0E+6", "-0E+3", "0e0"})
+        @DisplayName("a zero with an exponent is written as 0.0, so writing it again gives the same text")
+        void zeroWithExponentIsStable(@NotNull final String number) {
+            final String once = handler.serialize(handler.parse("d: " + number));
+            final String twice = handler.serialize(handler.parse(once));
+
+            assertThat(once).isEqualToNormalizingNewlines(number.startsWith("-") ? "---\nd: -0.0\n" : "---\nd: 0.0\n");
+            assertThat(twice).isEqualTo(once);
         }
     }
 }

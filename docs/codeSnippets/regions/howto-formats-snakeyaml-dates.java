@@ -1,6 +1,7 @@
 private static Yaml yaml() {
     DumperOptions style = new DumperOptions();
     style.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+    style.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
     Resolver datesAsText = new Resolver() {
         @Override
         public void addImplicitResolver(

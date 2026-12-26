@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -143,32 +144,39 @@ class FormatRegistryTest {
             // Create a mock handler
             final FormatHandler<String> customHandler = new FormatHandler<>() {
                 @Override
+                @NotNull
                 public String formatId() {
                     return "test-custom";
                 }
 
                 @Override
+                @NotNull
                 public String description() {
                     return "Test handler";
                 }
 
                 @Override
+                @NotNull
                 public String[] fileExtensions() {
                     return new String[]{"test"};
                 }
 
                 @Override
+                @NotNull
+                @SuppressWarnings("NullAway") // never called by these tests
                 public de.splatgames.aether.datafixers.api.dynamic.DynamicOps<String> ops() {
                     return null;
                 }
 
                 @Override
-                public String parse(String content) {
+                @NotNull
+                public String parse(@NotNull final String content) {
                     return content;
                 }
 
                 @Override
-                public String serialize(String data) {
+                @NotNull
+                public String serialize(@NotNull final String data) {
                     return data;
                 }
             };
