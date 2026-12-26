@@ -260,7 +260,8 @@ public final class Trees {
     /**
      * A number by its value and by whether it was written as a decimal.
      *
-     * @param value    the value as plain text without trailing zeros, or {@code NaN}, {@code Infinity},
+     * @param value    the value as the text of a {@code BigDecimal} without trailing zeros, such as {@code 1.5}
+     *                 or {@code 1E+3}, or {@code NaN}, {@code Infinity},
      *                 {@code -Infinity} or {@code -0.0}
      * @param floating whether the number is a decimal, such as {@code 1.0}, and not a whole number
      */
@@ -288,10 +289,11 @@ public final class Trees {
                     if (floating && decimal.signum() == 0 && text.startsWith("-")) {
                         return new Num("-0.0", true);
                     }
-                    final String plain = decimal.signum() == 0
+                    // Not toPlainString: 1e100000066 would need 100 million digits
+                    final String canonical = decimal.signum() == 0
                             ? "0"
-                            : decimal.stripTrailingZeros().toPlainString();
-                    return new Num(plain, floating);
+                            : decimal.stripTrailingZeros().toString();
+                    return new Num(canonical, floating);
                 }
             }
         }
