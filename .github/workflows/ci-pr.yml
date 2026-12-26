@@ -143,11 +143,12 @@ jobs:
       - name: Install artifacts for analysis (skip tests)
         run: mvn -B -Ddependency-check.skip=true clean install -Pqa -DskipTests
 
+      # The BOM has no parent and so no qa profile: Maven would not find the plugin there. It has no code to check.
       - name: Run SpotBugs analysis
-        run: mvn -B spotbugs:check -Pqa -Ddependency-check.skip=true
+        run: mvn -B spotbugs:check -Pqa -Ddependency-check.skip=true -pl '!aether-datafixers-bom'
 
       - name: Run Checkstyle analysis
-        run: mvn -B checkstyle:check -Pqa -Ddependency-check.skip=true
+        run: mvn -B checkstyle:check -Pqa -Ddependency-check.skip=true -pl '!aether-datafixers-bom'
 
   reports:
     name: Test Reports

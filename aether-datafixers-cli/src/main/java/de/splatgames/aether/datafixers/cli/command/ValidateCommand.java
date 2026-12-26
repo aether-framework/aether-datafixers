@@ -69,7 +69,7 @@ import java.util.concurrent.Callable;
  * <ul>
  *   <li>{@code 0} - All files are up-to-date (no migration needed)</li>
  *   <li>{@code 1} - An error occurred (e.g., file not found, parse error, unknown type or target
- *       version, wrong command line)</li>
+ *       version, target version in the middle of a fix, wrong command line)</li>
  *   <li>{@code 2} - One or more files need migration</li>
  * </ul>
  *
@@ -256,7 +256,7 @@ public class ValidateCommand implements Callable<Integer> {
      * </ul>
      *
      * @return exit code indicating validation result
-     * @see #validateFile(File, FormatHandler, DataVersion)
+     * @see #validateFile(File, FormatHandler, RecordingBootstrap, DataVersion)
      */
     @Override
     @NotNull
@@ -296,7 +296,7 @@ public class ValidateCommand implements Callable<Integer> {
 
             final List<File> files = Objects.requireNonNull(this.inputFiles, "inputFiles positional arg required");
             for (final File file : files) {
-                final ValidationResult result = validateFile(file, handler, targetVersion);
+                final ValidationResult result = validateFile(file, handler, recording, targetVersion);
                 switch (result.status) {
                     case UP_TO_DATE -> {
                         upToDate++;
@@ -324,7 +324,7 @@ public class ValidateCommand implements Callable<Integer> {
             return needsMigration > 0 ? 2 : 0;
 
         } catch (final Exception e) {
-            System.err.println("Error: " + e.getMessage());
+            System.err.println("Error: " + ErrorMessages.of(e));
             return 1;
         }
     }
@@ -338,6 +338,7 @@ public class ValidateCommand implements Callable<Integer> {
      *   <li>Parses the content using the format handler</li>
      *   <li>Extracts the version from the specified {@link #versionField}</li>
      *   <li>Compares the extracted version against the target version</li>
+     *   <li>Checks that the migration would not stop in the middle of a fix</li>
      * </ol>
      *
      * <p>The method catches all exceptions and returns an error result rather
@@ -347,6 +348,7 @@ public class ValidateCommand implements Callable<Integer> {
      * @param <T>           the underlying data representation type (e.g., JsonElement, JsonNode)
      * @param file          the file to validate, must not be {@code null}
      * @param handler       the format handler for parsing, must not be {@code null}
+     * @param bootstrap     the bootstrap that knows the registered fixes, must not be {@code null}
      * @param targetVersion the target version to compare against, must not be {@code null}
      * @return a {@link ValidationResult} indicating the file's status
      * @see #call()
@@ -355,6 +357,7 @@ public class ValidateCommand implements Callable<Integer> {
     @NotNull
     private <T> ValidationResult validateFile(@NotNull final File file,
                                               @NotNull final FormatHandler<T> handler,
+                                              @NotNull final RecordingBootstrap bootstrap,
                                               @NotNull final DataVersion targetVersion) {
         try {
             final T data = handler.parse(InputFiles.read(file));
@@ -367,11 +370,17 @@ public class ValidateCommand implements Callable<Integer> {
                 return new ValidationResult(ValidationStatus.UP_TO_DATE,
                         fileVersion.getVersion(), null);
             } else {
+                final String cutFix = bootstrap.findCutFix(
+                        Objects.requireNonNull(this.typeId, "--type is required"),
+                        fileVersion.getVersion(), targetVersion.getVersion());
+                if (cutFix != null) {
+                    return new ValidationResult(ValidationStatus.ERROR, -1, cutFix);
+                }
                 return new ValidationResult(ValidationStatus.NEEDS_MIGRATION,
                         fileVersion.getVersion(), null);
             }
         } catch (final Exception e) {
-            return new ValidationResult(ValidationStatus.ERROR, -1, e.getMessage());
+            return new ValidationResult(ValidationStatus.ERROR, -1, ErrorMessages.of(e));
         }
     }
 
@@ -417,7 +426,7 @@ public class ValidateCommand implements Callable<Integer> {
      * @param version the detected data version, or {@code -1} if an error occurred
      * @param message the error message if status is {@link ValidationStatus#ERROR},
      *                otherwise {@code null}
-     * @see #validateFile(File, FormatHandler, DataVersion)
+     * @see #validateFile(File, FormatHandler, RecordingBootstrap, DataVersion)
      * @see ValidationStatus
      */
     private record ValidationResult(@NotNull ValidationStatus status, int version, @Nullable String message) {

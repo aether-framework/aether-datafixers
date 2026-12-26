@@ -312,7 +312,176 @@ class DeclaredFieldsTest {
 
             assertThat(diff(DSL.taggedChoice("kind", Map.of("sword", sword, "book", book)),
                     DSL.taggedChoice("kind", Map.of("sword", DSL.field("value", DSL.longType()), "book", book))))
-                    .containsExactly("=value", "~value: int -> long");
+                    .containsExactly("=kind", "=[book].value", "~[sword].value: int -> long");
+        }
+    }
+
+    @Nested
+    @DisplayName("Tagged choices")
+    class TaggedChoices {
+
+        private final TypeTemplate number = DSL.field("hp", DSL.intType());
+        private final TypeTemplate text = DSL.field("hp", DSL.string());
+        private final TypeTemplate before = DSL.taggedChoice("kind", Map.of("cow", this.number, "zombie", this.number));
+
+        private void assertGap(final TypeTemplate after, final String... changes) {
+            assertThat(diff(this.before, after)).filteredOn(line -> !line.startsWith("=")).containsExactly(changes);
+            assertThat(coverage(this.before, after).gaps()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("a renamed, a removed, and an added tag are changes")
+        void tags() {
+            assertGap(DSL.taggedChoice("kind", Map.of("cow", this.number, "undead", this.number)),
+                    "~kind: one of [cow, zombie] -> one of [cow, undead]", "+[undead].hp: int", "-[zombie].hp: int");
+            assertGap(DSL.taggedChoice("kind", Map.of("cow", this.number)),
+                    "~kind: one of [cow, zombie] -> one of [cow]", "-[zombie].hp: int");
+            assertGap(DSL.taggedChoice("kind", Map.of("cow", this.number, "zombie", this.number, "bat", this.number)),
+                    "~kind: one of [cow, zombie] -> one of [bat, cow, zombie]", "+[bat].hp: int");
+        }
+
+        @Test
+        @DisplayName("a renamed tag is a change even if the choices have no fields")
+        void tagsWithoutFields() {
+            assertThat(diff(DSL.taggedChoice("kind", Map.of("cow", DSL.remainder())),
+                    DSL.taggedChoice("kind", Map.of("cattle", DSL.remainder()))))
+                    .containsExactly("~kind: one of [cow] -> one of [cattle]");
+        }
+
+        @Test
+        @DisplayName("a renamed tag field is a change")
+        void tagField() {
+            assertGap(DSL.taggedChoice("type", Map.of("cow", this.number, "zombie", this.number)),
+                    "+type: one of [cow, zombie]", "-kind: one of [cow, zombie]");
+        }
+
+        @Test
+        @DisplayName("two choices that swap the types of their fields are two changes")
+        void swappedTypes() {
+            final TypeTemplate mixed = DSL.taggedChoice("kind", Map.of("cow", this.number, "zombie", this.text));
+            final TypeTemplate swapped = DSL.taggedChoice("kind", Map.of("cow", this.text, "zombie", this.number));
+
+            assertThat(diff(mixed, swapped)).containsExactly(
+                    "=kind", "~[cow].hp: int -> string", "~[zombie].hp: string -> int");
+            assertThat(coverage(mixed, swapped).gaps()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("inside a field they have the path of the field, and the same choices are covered")
+        void nested() {
+            final TypeTemplate field = DSL.field("pet", this.before);
+
+            assertThat(diff(field, field)).containsExactly("=pet", "=pet.kind", "=pet[cow].hp", "=pet[zombie].hp");
+            assertThat(coverage(field, field).isFullyCovered()).isTrue();
+            assertThat(TypeIntrospector.introspect(schema(1, field).require(PLAYER)).children().get(0).children())
+                    .extracting(choice -> choice.fields().get(0).path())
+                    .containsExactly("pet[cow].hp", "pet[zombie].hp");
+        }
+
+        @Test
+        @DisplayName("a choice that says nothing about its content is unchecked")
+        void opaqueChoice() {
+            final TypeTemplate opaque = DSL.taggedChoice("kind", Map.of("cow", this.number, "bat", DSL.remainder()));
+            final TypeTemplate open = DSL.taggedChoice("kind",
+                    Map.of("cow", DSL.and(this.number, DSL.remainder())));
+
+            assertThat(coverage(opaque, opaque).uncheckedTypes()).containsExactly(PLAYER);
+            assertThat(coverage(DSL.field("pet", opaque), DSL.field("pet", opaque)).uncheckedTypes())
+                    .containsExactly(PLAYER);
+            assertThat(coverage(open, open).isFullyCovered()).isTrue();
+        }
+
+        @Test
+        @DisplayName("a change that is in no field makes the type unchecked")
+        void changeOutsideOfFields() {
+            final FixCoverage coverage = coverage(DSL.taggedChoice("kind", Map.of("cow", DSL.intType())),
+                    DSL.taggedChoice("kind", Map.of("cow", DSL.string())));
+
+            assertThat(coverage.uncheckedTypes()).containsExactly(PLAYER);
+            assertThat(coverage.isFullyCovered()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Order of nested fields")
+    class OrderOfNestedFields {
+
+        private final TypeTemplate x = DSL.field("x", DSL.intType());
+        private final TypeTemplate y = DSL.optionalField("y", DSL.intType());
+        private final TypeTemplate z = DSL.field("z", DSL.string());
+
+        private void assertSame(final TypeTemplate first, final TypeTemplate second) {
+            assertThat(diff(first, second)).isNotEmpty().allMatch(line -> line.startsWith("="));
+            assertThat(coverage(first, second).isFullyCovered()).isTrue();
+        }
+
+        @Test
+        @DisplayName("is no change inside a field, a list, an optional, and a tagged choice")
+        void orderDoesNotMatter() {
+            final TypeTemplate first = DSL.and(this.x, DSL.and(this.y, this.z));
+            final TypeTemplate second = DSL.and(DSL.and(this.z, this.x), this.y);
+
+            assertSame(first, second);
+            assertSame(DSL.field("pos", first), DSL.field("pos", second));
+            assertSame(DSL.field("all", DSL.list(first)), DSL.field("all", DSL.list(second)));
+            assertSame(DSL.field("all", DSL.optional(DSL.list(DSL.named("Pos", first)))),
+                    DSL.field("all", DSL.optional(DSL.list(second))));
+            assertSame(DSL.field("a", DSL.taggedChoice("kind", Map.of("p", first))),
+                    DSL.field("a", DSL.taggedChoice("kind", Map.of("p", second))));
+            assertSame(DSL.field("a", DSL.or(DSL.string(), first)), DSL.field("a", DSL.or(DSL.string(), second)));
+        }
+
+        @Test
+        @DisplayName("does not hide a change of the fields")
+        void changesAreFound() {
+            assertThat(diff(DSL.field("all", DSL.list(DSL.and(this.x, this.z))),
+                    DSL.field("all", DSL.list(DSL.and(this.z, DSL.optionalField("x", DSL.intType()))))))
+                    .filteredOn(line -> !line.startsWith("=")).hasSize(2)
+                    .anyMatch(line -> line.startsWith("~all: "))
+                    .contains("~all.x: int -> int (required -> optional)");
+        }
+    }
+
+    @Nested
+    @DisplayName("Recursive types")
+    class RecursiveTypes {
+
+        private static TypeTemplate tree(final String name, final TypeTemplate value, final String left) {
+            return DSL.recursive(name, self -> DSL.and(value,
+                    DSL.and(DSL.optionalField(left, self), DSL.optionalField("right", self))));
+        }
+
+        private final TypeTemplate number = DSL.field("value", DSL.intType());
+
+        @Test
+        @DisplayName("their fields are listed, also those that hold the type itself")
+        void fields() {
+            assertThat(TypeIntrospector.extractFields(schema(1, tree("node", this.number, "left")).require(PLAYER)))
+                    .extracting(FieldInfo::path).containsExactly("value", "left", "right");
+            assertThat(TypeIntrospector.extractFields(schema(1, DSL.recursive("n", self -> DSL.and(this.number,
+                    DSL.field("kids", DSL.list(self))))).require(PLAYER)))
+                    .extracting(FieldInfo::path).containsExactly("value", "kids");
+            assertThat(TypeIntrospector.extractFields(schema(1, DSL.recursive("n", self ->
+                    DSL.optionalField("next", self))).require(PLAYER)))
+                    .extracting(FieldInfo::path).containsExactly("next");
+        }
+
+        @Test
+        @DisplayName("a renamed field that holds the type itself is a change")
+        void renamedField() {
+            assertThat(diff(tree("node", this.number, "left"), tree("node", this.number, "first")))
+                    .contains("+first: node", "-left: node", "=value");
+            assertThat(coverage(tree("node", this.number, "left"), tree("node", this.number, "first")).gaps())
+                    .hasSize(1);
+        }
+
+        @Test
+        @DisplayName("another name of the type itself is no change")
+        void renamedType() {
+            assertThat(diff(tree("node", this.number, "left"), tree("branch", this.number, "left")))
+                    .containsExactly("=value", "=left", "=right");
+            assertThat(coverage(tree("node", this.number, "left"), tree("branch", this.number, "left"))
+                    .isFullyCovered()).isTrue();
         }
     }
 
