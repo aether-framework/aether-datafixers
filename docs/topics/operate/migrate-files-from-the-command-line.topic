@@ -19,8 +19,7 @@
         <code-block lang="shell">./aether-cli migrate --bootstrap com.example.editor.SettingsMigrations \
     --type settings --version-field version --to 4 anna.json</code-block>
         <p><code>--bootstrap</code> names your class with the fixes, and <code>--type</code> the name under which you
-            registered them. <code>--version-field</code> is the field that holds the version, and <code>--to</code> the
-            version you want. Write these four options into a text file called <path>settings.args</path>, and the
+            registered them. <code>--version-field</code> is the field that holds the version, and <code>--to</code> the version you want, usually the current one. Write these four options into a text file called <path>settings.args</path>, and the
             command gets short.</p>
         <warning><p>The tool replaces an existing file at <code>-o</code> without a backup. Never redirect the output with
             <code>></code> into the input file: the shell empties the file before the tool reads it.</p></warning>

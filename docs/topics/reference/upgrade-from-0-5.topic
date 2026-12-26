@@ -188,6 +188,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
                 <td>Only files to migrate</td></tr>
             <tr><td>Unknown type, or a <code>--format</code> that does not fit the fixes</td><td>Exit code 0</td>
                 <td>Exit code 1, nothing written</td></tr>
+            <tr><td><code>--to</code> with a version in the middle of a fix</td><td>Exit code 0</td>
+                <td>Exit code 1, nothing written</td></tr>
             <tr><td>Single file that already has the target version</td><td>No output</td><td>Its unchanged content</td></tr>
             <tr><td>Summary of several files</td><td><code>2 migrated, 0 errors</code></td>
                 <td><code>2 migrated, 0 skipped, 0 errors</code></td></tr>

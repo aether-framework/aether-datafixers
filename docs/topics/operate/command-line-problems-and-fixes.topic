@@ -79,6 +79,11 @@ Known types: [settings]</code-block>
         <p>If version 5 exists in your source code, the JAR on the class path is older than the code. Build it
             again. Otherwise, the fix to version 5 is not registered.</p>
     </chapter>
+    <chapter title="Version 2 lies inside the fix from 1 to 3" id="target-inside-a-fix">
+        <p>The fix changes the data in one step from version 1 to 3, so no data of version 2 comes out of it. The tool writes
+            nothing for such a file. Pass one of the versions that the message names with <code>--to</code>, usually the
+            current one.</p>
+    </chapter>
     <chapter title="Unknown format: yaml" id="unknown-format">
         <p>A format name consists of the file type and the library, such as <code>yaml-snakeyaml</code>. The next line of
             the message lists all names. Choose the one that fits the <tooltip term="ops">ops</tooltip> in your fixes, see
@@ -119,7 +124,7 @@ Known types: [settings]</code-block>
     <chapter title="Not a file" id="not-a-file">
         <p>You passed a folder. The tool reads files only. Let the shell list them, for example with
             <code>users/*.json</code>.</p>
-        <p>If a message only repeats the file name, as in <code>ERROR: ann.json - ann.json</code>, the file does not exist.
-            A pattern that matches no file appears there unchanged.</p>
+        <p>The message <code>No such file or folder: ann.json</code> means a wrong name or path. A pattern that matches no
+            file appears there unchanged.</p>
     </chapter>
 </topic>

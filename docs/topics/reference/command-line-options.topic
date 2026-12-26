@@ -20,7 +20,7 @@
             <tr><td><code>--type</code>, <code>-t</code></td><td>required</td>
                 <td>Registered name of the kind of data; case matters</td></tr>
             <tr><td><code>--to</code></td><td>required</td>
-                <td>Target version, at most the highest registered version</td></tr>
+                <td>Target version, at most the highest registered one, not in the middle of a fix</td></tr>
             <tr><td><code>--version-field</code></td><td><code>dataVersion</code></td>
                 <td>Field with the version, such as <code>meta.version</code></td></tr>
             <tr><td><code>--format</code></td><td><code>json-gson</code></td>
@@ -93,8 +93,8 @@
             command.</p>
     </chapter>
     <chapter title="Limits" id="limits">
-        <p>Input files can have up to 100 megabytes. Files and standard output use UTF-8. A byte order mark at the start of
-            a file is accepted and not written back.</p>
+        <p>Input files can have up to 100 megabytes. Files and standard output use UTF-8. A byte order mark at the start of a file is accepted, and a migrated file has none. Another encoding is an
+            error.</p>
         <p>Comments and the original line layout are lost, and XML attributes come back as elements. See
             <a href="format-adapters-compared.topic" anchor="saving">what each format loses</a>.</p>
     </chapter>

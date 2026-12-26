@@ -85,12 +85,14 @@
         <table>
             <tr><td>Bean</td><td>Type</td><td>Library</td><td>Uses your mapper bean</td></tr>
             <tr><td><code>gsonOps</code></td><td><code>GsonOps</code></td><td>Gson</td><td>No</td></tr>
-            <tr><td><code>jacksonOps</code></td><td><code>JacksonJsonOps</code></td><td>Jackson</td><td><code>ObjectMapper</code></td></tr>
+            <tr><td><code>jacksonOps</code></td><td><code>JacksonJsonOps</code></td><td>Jackson</td><td><code>ObjectMapper</code> for JSON</td></tr>
             <tr><td><code>jacksonYamlOps</code></td><td><code>JacksonYamlOps</code></td><td>Jackson YAML</td><td><code>YAMLMapper</code></td></tr>
             <tr><td><code>snakeYamlOps</code></td><td><code>SnakeYamlOps</code></td><td>SnakeYAML</td><td>No</td></tr>
             <tr><td><code>jacksonTomlOps</code></td><td><code>JacksonTomlOps</code></td><td>Jackson TOML</td><td><code>TomlMapper</code></td></tr>
             <tr><td><code>jacksonXmlOps</code></td><td><code>JacksonXmlOps</code></td><td>Jackson XML</td><td><code>XmlMapper</code></td></tr>
         </table>
+        <p>If several mapper beans fit, the <code>@Primary</code> one is used. Without a primary one, the ops bean uses its
+            default mapper, and a warning in the log says so.</p>
     </chapter>
     <chapter title="Options of a migration" id="migration-request">
         <p>A migration starts with <code>migrate(data)</code> and ends with <code>execute()</code>. The calls between them set

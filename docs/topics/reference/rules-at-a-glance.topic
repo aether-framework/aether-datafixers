@@ -157,8 +157,8 @@
             <code>renameChoice</code> change nothing and still match. If the tag is no text, they do not match.</p>
         <p>Two more methods of <code>Fixes</code> work for every type. <code>composite</code> is <code>seqAll</code> with a
             name. <code>conditional</code> does not match if its condition is false, unlike the conditions in
-            <code>Rules</code>. <code>fixTypeEverywhereTyped</code> and <code>walkRecursive</code> work on typed Java
-            values and are left out here.</p>
+            <code>Rules</code>. <code>fixTypeEverywhereTyped</code> and <code>walkRecursive</code> are left out
+            here.</p>
     </chapter>
     <chapter title="Rules that sound as if they visit everything" id="traversals">
         <p><code>all</code>, <code>one</code>, <code>everywhere</code>, <code>topDown</code>, and <code>bottomUp</code>

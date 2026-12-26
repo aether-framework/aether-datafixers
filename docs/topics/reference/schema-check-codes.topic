@@ -99,8 +99,8 @@
                 data</td></tr>
             <tr><td><code>TYPE_MODIFIED</code></td><td>Type structure changed without transformation fix</td><td>Usually</td></tr>
         </table>
-        <p>One fix for the type closes the gap, whichever fields it changes. A type is modified if a declared field is new,
-            gone, has another type, or switched between required and optional.</p>
+        <p>One fix for the type closes the gap, whichever fields it changes. A type is modified if a declared field is new, gone, has another type, or switched between required and optional.
+            A new, removed, or renamed kind of a <code>DSL.taggedChoice</code> counts as well.</p>
         <p>Three more reasons exist, and their names start with <code>FIELD_</code>. The analyzer does not report them.</p>
     </chapter>
     <chapter title="Defaults of the comparison" id="comparison">
