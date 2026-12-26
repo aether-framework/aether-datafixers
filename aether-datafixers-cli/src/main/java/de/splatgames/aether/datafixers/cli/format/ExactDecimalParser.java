@@ -58,7 +58,28 @@ final class ExactDecimalParser extends JsonParserDelegate {
     @NotNull
     @Override
     public NumberTypeFP getNumberTypeFP() throws IOException {
-        return isNaN() || isNegativeZero() ? NumberTypeFP.DOUBLE64 : NumberTypeFP.BIG_DECIMAL;
+        return isNotFinite() || isNegativeZero() ? NumberTypeFP.DOUBLE64 : NumberTypeFP.BIG_DECIMAL;
+    }
+
+    /**
+     * Checks whether the current number is NaN or an infinity, by its text.
+     *
+     * <p>Such a number is spelled without a digit, such as {@code .nan} or {@code -.inf}, and every other number
+     * has one. {@link #isNaN()} cannot tell: the YAML parser keeps the {@code double} of an earlier
+     * {@code .nan} until a number is converted, so each decimal after it would count as NaN and lose digits.</p>
+     *
+     * @return {@code true} for NaN and the infinities
+     * @throws IOException if the text cannot be read
+     */
+    private boolean isNotFinite() throws IOException {
+        final char[] text = getTextCharacters();
+        final int start = getTextOffset();
+        for (int i = start; i < start + getTextLength(); i++) {
+            if (text[i] >= '0' && text[i] <= '9') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

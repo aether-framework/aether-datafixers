@@ -37,6 +37,7 @@ import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import de.splatgames.aether.datafixers.api.type.TypeRegistry;
 import de.splatgames.aether.datafixers.cli.AetherCli;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
 import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
@@ -349,6 +350,24 @@ class MigrateWorkflowTest {
         assertThat(migrateWith(MovesYamlName.class, write("a.yml", "version: 1\nname: Steve\n"),
                 "--format", "yaml-snakeyaml")).isZero();
         assertThat(out()).contains("title: Steve", "version: 3");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"name = \"Steve\"\n", "# no settings yet\n"})
+    @DisplayName("a TOML file that a migration leaves without fields can be migrated again")
+    void emptyTomlCanBeReadAgain(@NotNull final String content) throws IOException {
+        final Path a = write("a.toml", content);
+        final Path b = this.folder.resolve("b.toml");
+        final Path c = this.folder.resolve("c.toml");
+
+        assertThat(migrateWith(RemovesTomlName.class, a, "-o", b, "--format", "toml-jackson", "--from", "1"))
+                .isZero();
+        assertThat(b).hasContent("");
+
+        assertThat(migrateWith(RemovesTomlName.class, b, "-o", c, "--format", "toml-jackson", "--from", "1"))
+                .isZero();
+        assertThat(c).hasContent("");
+        assertThat(err()).doesNotContain("Error", "empty");
     }
 
     // Unknown names
@@ -888,6 +907,22 @@ class MigrateWorkflowTest {
         @NotNull
         TypeRewriteRule rule(@NotNull final DynamicOps<Object> ops) {
             return Rules.renameField(ops, "name", "title");
+        }
+    }
+
+    /**
+     * Removes {@code name} from TOML data.
+     */
+    public static class RemovesTomlName extends OneRule<com.fasterxml.jackson.databind.JsonNode> {
+
+        public RemovesTomlName() {
+            super(JacksonTomlOps.INSTANCE);
+        }
+
+        @Override
+        @NotNull
+        TypeRewriteRule rule(@NotNull final DynamicOps<com.fasterxml.jackson.databind.JsonNode> ops) {
+            return Rules.removeField(ops, "name");
         }
     }
 

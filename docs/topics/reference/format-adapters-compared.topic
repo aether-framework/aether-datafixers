@@ -70,8 +70,10 @@
             <tr><td><code>JacksonXmlOps</code></td><td>Attributes, root name, namespaces, empty lists, order</td><td>root name: <code>withRootName</code></td></tr>
             <tr><td><code>SnakeYamlOps</code></td><td>Spelling such as <code>yes</code>, <code>12:30</code>, or a date</td><td>quotes in the file</td></tr>
         </table>
-        <p>Both YAML adapters shorten long decimals as well. For Jackson, <a href="migrate-json-with-jackson.topic"
-            anchor="own-mapper">a mapper with exact decimals</a> prevents it; with SnakeYAML, only quotes do. SnakeYAML writes an alias as a copy of its value, so the value itself
+        <p>Both YAML adapters shorten long decimals as well, and SnakeYAML saves <code>1e400</code> as
+            <code>.inf</code> and <code>1e-400</code> as <code>0.0</code>. For Jackson, <a href="migrate-json-with-jackson.topic"
+            anchor="own-mapper">a mapper with exact decimals</a> prevents it. For SnakeYAML, <a
+            href="migrate-yaml-with-snakeyaml.topic" anchor="decimals">a constructor of your own</a> does. SnakeYAML writes an alias as a copy of its value, so the value itself
             is safe.</p>
         <p>Jackson writes NaN and infinity as the texts <code>"NaN"</code> and <code>"Infinity"</code>, and Gson writes
             them without quotes, which other JSON readers refuse. Both read them back as text. The default mapper of

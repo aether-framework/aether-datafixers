@@ -78,7 +78,10 @@
         <warning><p>A time such as <code>12:30</code> is saved as <code>750</code>, and the ID <code>01234</code> as
             <code>668</code>. If your application read them as text so far, put them in quotes before the first
             migration.</p></warning>
-        <p>Long decimals lose digits. Quote times, IDs, and version numbers that your application treats as text.</p>
+        <p>Quote times, IDs, and version numbers that your application treats as text. Long decimals lose digits,
+            and a number beyond a <code>double</code> changes: <code>1.0e+20000</code> is saved as <code>.inf</code>,
+            <code>1.0e-400</code> as <code>0.0</code>. <a href="migrate-yaml-with-snakeyaml.topic" anchor="decimals">Load
+            such numbers exactly</a> if your files can hold them.</p>
     </chapter>
     <chapter title="Keep every character of a text" id="rare-characters">
         <p>The method <code>yaml</code> of the sample still changes two characters. A <code>U+0085</code> (next line)
@@ -87,6 +90,18 @@
         <code-block lang="java" src="regions/howto-formats-snakeyaml-text.java"/>
         <p>A text with <code>U+0085</code> is then written in double quotes, with <code>\N</code> in its place. The
             line <code>---</code> starts the document before the <code>U+FEFF</code>, so the name keeps it.</p>
+    </chapter>
+    <chapter title="Keep every digit of a decimal" id="decimals">
+        <p>SnakeYAML loads every decimal as a <code>double</code>. To keep the others, load with this constructor:</p>
+        <code-block lang="java" src="regions/howto-formats-snakeyaml-decimals.java"/>
+        <p>A decimal that a <code>double</code> holds exactly, such as <code>1.10</code>, stays a <code>Double</code>,
+            and so do <code>-0.0</code>, <code>.inf</code>, and <code>.nan</code>. Any other decimal becomes a
+            <code>BigDecimal</code> with all its digits, and SnakeYAML dumps it as it is, such as
+            <code>0.1000000000000000000001</code> or <code>1.0E+20000</code>. Your fixes then get a
+            <code>BigDecimal</code> from <code>getNumberValue</code>.</p>
+        <p>A decimal beyond the range of <code>BigDecimal</code>, such as <code>1.0e-9999999999</code>, ends with a
+            <code>NumberFormatException</code> instead of a silent zero. The command-line tool reads YAML with
+            <code>yaml-snakeyaml</code> in the same way.</p>
     </chapter>
     <chapter title="Keep dates as they are written" id="dates">
         <p>SnakeYAML turns a date without quotes into a Java <code>Date</code>, so <code>2024-01-02</code> can come back in

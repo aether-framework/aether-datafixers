@@ -129,7 +129,7 @@ class MigrateModelTest {
         BAD_VERSION,
         /** Text the parser refuses. */
         BROKEN,
-        /** Empty or blank text. */
+        /** Empty or blank text; in TOML, an empty table, generated as {@link #NO_VERSION}. */
         EMPTY,
         /** A name without a file. */
         MISSING
@@ -269,7 +269,13 @@ class MigrateModelTest {
                     yield new Input(path, real, kind, version, render(raw), raw);
                 }
                 case BROKEN -> new Input(path, real, kind, 0, broken(), null);
-                case EMPTY -> new Input(path, real, kind, 0, this.random.nextBoolean() ? "" : " \n\t\n", null);
+                case EMPTY -> {
+                    final String blank = this.random.nextBoolean() ? "" : " \n\t\n";
+                    // A blank TOML document is a table without fields, so it is data without a version
+                    yield "toml-jackson".equals(this.handler.formatId())
+                            ? new Input(path, real, Kind.NO_VERSION, version, blank, new LinkedHashMap<>())
+                            : new Input(path, real, kind, 0, blank, null);
+                }
                 case MISSING -> new Input(path, real, kind, 0, null, null);
             };
         }
