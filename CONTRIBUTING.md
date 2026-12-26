@@ -69,7 +69,7 @@ Use a meaningful branch name with the appropriate prefix:
 
 ### 3️⃣ Implement Your Changes
 - Follow the coding style of the project.
-- Write tests if applicable (`src/test/java`).
+- Write tests if applicable (`src/test/java`): JUnit and AssertJ, no mocking libraries. For behavior that must hold for all inputs, add a property test with generated data and a fixed seed. Every parser gets a Jazzer `@FuzzTest`. The normal build only replays its saved inputs; `mvn verify -Pfuzz` searches with new ones.
 - Ensure the build is successful (`mvn clean package`).
 
 To change the documentation, edit the pages in `docs/topics`. The code samples on the pages are copied from tests, so change the test and not the copy. The [guide for the documentation](build-config/docsite/README.md) has the steps and the check to run before you open a pull request.
