@@ -35,8 +35,8 @@
             <a href="find-changes-without-a-fix.topic">test the types that matter</a> on their own.</p>
     </chapter>
     <chapter title="Set your own name rules" id="name-rules">
-        <p>If you pass no rules, <code>ConventionRules.RELAXED</code> applies. It accepts letters, digits, and underscores. A type
-            name such as <code>recent-files</code> breaks it. If your names follow another pattern, write it down as regular
+        <p>If you pass no rules, <code>ConventionRules.RELAXED</code> applies. It accepts the letters a to z and A to Z, digits, and underscores. A type
+            name such as <code>recent-files</code> or <code>größe</code> breaks it. If your names follow another pattern, write it down as regular
             expressions:</p>
         <code-block lang="java" src="regions/howto-print-issues.java"/>
         <p>The call to <code>treatViolationsAsErrors</code> turns a wrong name into an error. For a bootstrap with a badly named

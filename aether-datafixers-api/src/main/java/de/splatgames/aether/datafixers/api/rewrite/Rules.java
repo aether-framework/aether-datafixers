@@ -2034,7 +2034,9 @@ public final class Rules {
      *
      * <ul>
      *   <li>If none of the source fields is present, the data stays unchanged, and no empty object appears. So a second
-     *       run does not change grouped data.</li>
+     *       run does not change grouped data, as long as the target is not one of the source fields. If it is, as in
+     *       {@code groupFields(ops, "a", "a", "b")}, each run nests the data once more:
+     *       {@code {"a":1,"b":2}} becomes {@code {"a":{"a":1,"b":2}}}, and then {@code {"a":{"a":{"a":1,"b":2}}}}.</li>
      *   <li>If some of them are missing, the new object holds only the others.</li>
      *   <li>If the target already holds another value, the new object replaces it, and a
      *       {@linkplain RuleWarnings warning} names the field. A target that is itself one of the source fields moves

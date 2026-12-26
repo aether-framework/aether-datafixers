@@ -36,7 +36,7 @@
             <tr><td>From any format</td><td>Comments, quotes, and layout are lost.</td></tr>
             <tr><td>From XML</td><td>Numbers and booleans stay text, and a list with one entry becomes a single value.</td></tr>
             <tr><td>To TOML</td><td>Fields with <code>null</code> are left out.</td></tr>
-            <tr><td>To XML</td><td>After saving and reading, every value is text, empty lists are missing, and a single entry is no list.</td></tr>
+            <tr><td>To XML</td><td>After saving and reading, every value and every inner empty object is text, empty lists are missing, and a single entry is no list.</td></tr>
             <tr><td>From SnakeYAML</td><td>Dates and binary values become text, and sets become lists.</td></tr>
         </table>
         <warning><p>SnakeYAML reads <code>12:30</code> without quotes as the number 750, <code>01234</code> as

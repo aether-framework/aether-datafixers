@@ -39,6 +39,8 @@
         <code-block lang="plain text" src="samples/checks/failure-missing-field.txt"/>
         <p>If the field sits inside an object, move there with <code>field("window")</code> before the check. If it is not in the
             list at all, the fix did not add it.</p>
+        <p>With data of <code>JacksonTomlOps</code>, a field with the value <code>null</code> is never stored, because
+            TOML has no <code>null</code>. <code>hasField</code> fails for it there, and passes with the other adapters.</p>
     </chapter>
     <chapter title="Path 'recent.0' not found: field '0' does not exist at 'recent'." id="path-into-a-list">
         <p><code>atPath</code> goes through objects only. For an entry of a list, use

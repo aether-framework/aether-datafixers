@@ -286,6 +286,10 @@ public final class SchemaTester {
     /**
      * Asserts that the schema has a parent.
      *
+     * <p>The expectation is checked by {@link #verify()}. {@code hasParent()} and {@link #hasNoParent()} replace each
+     * other: of the two, the call made last decides. {@link #inheritsFrom(Schema)} and {@link #parentHasVersion(int)}
+     * expect a parent as well.</p>
+     *
      * @return this tester for chaining
      */
     @NotNull
@@ -297,7 +301,12 @@ public final class SchemaTester {
     /**
      * Asserts that the schema has no parent (is the root schema).
      *
+     * <p>The expectation is checked by {@link #verify()}. It replaces an earlier {@link #hasParent()} or
+     * {@link #parentHasVersion(int)} without a message, and a later {@code hasParent()} or {@code parentHasVersion}
+     * replaces it in turn. Only {@link #inheritsFrom(Schema)} contradicts it: this method throws after it.</p>
+     *
      * @return this tester for chaining
+     * @throws IllegalStateException if {@link #inheritsFrom(Schema)} was called before
      */
     @NotNull
     public SchemaTester hasNoParent() {
@@ -312,9 +321,13 @@ public final class SchemaTester {
     /**
      * Asserts that the schema inherits from the specified parent schema.
      *
+     * <p>The expectation is checked by {@link #verify()}, which compares the parent with {@code equals}.</p>
+     *
      * @param parent the expected parent schema
      * @return this tester for chaining
-     * @throws NullPointerException if {@code parent} is null
+     * @throws NullPointerException  if {@code parent} is null
+     * @throws IllegalStateException if {@link #hasNoParent()} was called before and not replaced by a later
+     *                               {@link #hasParent()}
      */
     @NotNull
     public SchemaTester inheritsFrom(@NotNull final Schema parent) {
@@ -331,8 +344,12 @@ public final class SchemaTester {
     /**
      * Asserts that the schema's parent has the specified version.
      *
+     * <p>Unlike the other parent checks, this one runs at once and not in {@link #verify()}. It also records that a
+     * parent is expected, which replaces an earlier {@link #hasNoParent()}.</p>
+     *
      * @param parentVersion the expected parent version
      * @return this tester for chaining
+     * @throws AssertionError if the schema has no parent or its parent has another version
      */
     @NotNull
     public SchemaTester parentHasVersion(final int parentVersion) {
