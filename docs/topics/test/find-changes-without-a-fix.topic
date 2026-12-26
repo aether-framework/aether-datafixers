@@ -36,8 +36,9 @@
                     that only renames the field closes the gap. The analyzer does not check which fields it changes.</p>
             </def>
             <def title="Fields that no schema names stay unchecked" id="undeclared-fields">
-                <p>For a type that is declared with <code>DSL.remainder()</code> alone, the check reports only that the type is new
-                    or gone.</p>
+                <p>For a type that is declared with <code>DSL.remainder()</code> alone, the check finds only that the type is new
+                    or gone. Without a fix, <code>uncheckedTypes()</code> contains it, and <code>isFullyCovered()</code> is
+                    <code>false</code>.</p>
             </def>
             <def title="Only registered schemas count" id="registered-schemas">
                 <p>The analyzer goes from one registered schema to the next. With fewer than two schemas in the range, it has

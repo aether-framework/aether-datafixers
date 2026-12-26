@@ -35,8 +35,7 @@
             <a href="schemas-and-types.topic" anchor="record-in-the-schema">put the record into the schema</a>.</p>
     </chapter>
     <chapter title="Know which files are rejected" id="rejected-files">
-        <p>A codec is stricter than a fix. One field that does not fit stops the whole record, and the message names the
-            first problem. Without a theme, the method ends with this message:</p>
+        <p>A codec is stricter than a fix. One field that does not fit stops the whole record. The message names every such field, separated by semicolons. Without a theme, the method ends with this message:</p>
         <code-block lang="plain text" src="samples/howto/typed/missing-output.txt"/>
         <p>The other cases of the same record:</p>
         <table>

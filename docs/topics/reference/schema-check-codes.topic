@@ -31,6 +31,8 @@
                 <td>Rename the class.</td></tr>
             <tr><td><code>COVERAGE_MISSING_FIX</code></td><td>Warning</td><td>A type changed and has no fix.</td>
                 <td>Write the fix, or ignore the issue for a new type.</td></tr>
+            <tr><td><code>COVERAGE_NOT_CHECKED</code></td><td>Info</td><td>A type without a fix declares no fields to compare.</td>
+                <td>Declare its fields, or ignore the issue.</td></tr>
         </table>
         <p>Issues about missing fixes have the step as their location, such as <code>v1 -&gt; v2</code>. Your rules set the
             severity of a wrong name. The default is a warning.</p>
@@ -113,7 +115,9 @@
                 <code>gapsForType(type)</code></td></tr>
         </table>
         <p>With fewer than two schemas in the range, the analyzer reports no gap. A type declared with
-            <code>DSL.remainder()</code> alone has no declared fields, so neither class finds a change inside it.</p>
+            <code>DSL.remainder()</code> alone has no declared fields, so neither class finds a change inside it. If it has no fix either,
+            <code>analyzeCoverage()</code> lists it in <code>uncheckedTypes()</code>, and <code>isFullyCovered()</code> is
+            <code>false</code>.</p>
     </chapter>
     <seealso>
         <category ref="tasks">

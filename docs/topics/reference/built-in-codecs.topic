@@ -62,16 +62,13 @@
                 <td>Error</td>
                 <td>Leaves out the default</td></tr>
         </table>
-        <p>The message for a missing field is <code>Missing field: fontSize</code>. A default that is left out is not in the
+        <p>A text, a number, a list, or <code>null</code> in place of the object is an error, also if every field is optional.
+            The message for a missing field is <code>Missing field: fontSize</code>. A default that is left out is not in the
             file. If a later release changes the default,
             <a href="how-codecs-work.topic" anchor="what-is-lost">old files get the new one</a>.</p>
         <p>To accept <code>null</code> as well as a missing field, write
             <code>INT.optionalOf().optionalFieldOf("fontSize", Optional.empty())</code>. It also
             reads a wrong value such as <code>"14"</code> as empty, and the next save removes that value.</p>
-        <warning>
-            <p>If every field of a record is optional, check with <code>isMap()</code> that the data is an object before you
-                parse it. Then a text or a list is never read as empty settings and replaced by the next save.</p>
-        </warning>
         <p><code>codec()</code> turns a single <code>MapCodec</code> into a codec for an object with this one field.</p>
     </chapter>
     <chapter title="Codecs made of other codecs" id="combined-codecs">

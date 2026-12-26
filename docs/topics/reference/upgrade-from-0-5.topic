@@ -29,6 +29,8 @@
             <tr><td><code>removeFieldAt</code>, <code>moveField</code> on a list entry</td><td>Left the entry in the list</td>
                 <td>Take it out</td></tr>
             <tr><td>Field name of digits in a path</td><td>Was not found</td><td>Is found</td></tr>
+            <tr><td>Rename, move, copy, group, or flatten onto an existing field</td><td>Replaced its value silently</td>
+                <td>Replace it and report a warning</td></tr>
             <tr><td><code>groupFields</code> without any of the fields</td><td>Wrote an empty object</td>
                 <td>Changes nothing</td></tr>
             <tr><td><code>ifFieldEquals</code> with <code>5</code></td><td>Accepted 5.7</td><td>Accepts 5 and 5.0</td></tr>
@@ -150,8 +152,8 @@ Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme")</code-block>
             <code>default-current-version</code>, and <code>domains.NAME.current-version</code>. The groups
             <code>actuator</code> and <code>metrics</code>, <code>default-format</code>, and the entries <code>primary</code>
             and <code>description</code> of a domain are gone. They had no effect in 0.5.</p>
-        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code>
-            no longer exists.</p>
+        <p>Inject the ops by their class, for example <code>GsonOps</code>. The enum <code>DynamicOpsFormat</code> and the beans
+            <code>defaultGsonOps</code>, <code>defaultJacksonOps</code>, and so on no longer exist.</p>
         <p>Dashboards and alerts can show other values:</p>
         <table>
             <tr><td>Where</td><td>In 0.5</td><td>In 1.0</td></tr>

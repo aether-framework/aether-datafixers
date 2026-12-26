@@ -69,7 +69,8 @@ Completed: 2 migrated, 1 skipped, 1 errors</code-block>
             <code>REMOVE</code>, <code>ADD</code>, <code>TRANSFORM</code>, <code>SET</code>, <code>MOVE</code>,
             <code>COPY</code>, <code>GROUP</code>, <code>FLATTEN</code>, or <code>CONDITIONAL</code>.</p>
         <p>The keys <code>target</code> and <code>description</code> of a field operation are left out if they have no value. <code>warnings</code> lists
-            the messages that a fix passed to <code>context.warn</code>.
+            the messages that a fix passed to <code>context.warn</code>, and the
+            <a href="exceptions-and-messages.topic">warnings of the rules and the fixer</a>.
             Several files give several objects in a row, not an array. With both options, all reports come first
             and all diagnostics after them.</p>
         <p>The file from <code>--report-file</code> is replaced if you use <code>--report</code>. With
