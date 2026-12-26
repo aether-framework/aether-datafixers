@@ -65,6 +65,7 @@ import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -346,6 +347,53 @@ class FormatDetailsTest {
         assertThat(MigrateXml.migrate(ruleFor(JacksonXmlOps.INSTANCE),
                 DocsFiles.text("howto/formats/xml-layout-before.xml")))
                 .isEqualToIgnoringNewLines(DocsFiles.text("howto/formats/xml-layout-after.xml"));
+    }
+
+    @Test
+    void aRuleKeepsTheDigitsOfDecimals() throws Exception {
+        assertThat(PlainYaml.migrate(ruleFor(JacksonYamlOps.INSTANCE),
+                "colorScheme: dark\nzoom: 1.10\nlong: 0.12345678901234567890\n"))
+                .contains("zoom: 1.10\n").contains("long: 0.12345678901234567890\n");
+        assertThat(MigrateToml.migrate(ruleFor(JacksonTomlOps.INSTANCE),
+                "colorScheme = 'dark'\nratio = 2.0\nzoom = 1.10\nlong = 0.12345678901234567891"))
+                .contains("ratio = 2.0").contains("zoom = 1.10").contains("0.12345678901234567891");
+    }
+
+    @Test
+    void aFieldSetToNullIsNotInTheTomlFile() throws Exception {
+        JsonNode tree = JacksonTomlOps.INSTANCE.mapper().readTree("theme = 'dark'\nzoom = 1");
+        Dynamic<JsonNode> settings = new Dynamic<>(JacksonTomlOps.INSTANCE, tree);
+
+        assertThat(JacksonTomlOps.INSTANCE.mapper()
+                .writeValueAsString(settings.set("theme", settings.empty()).value()))
+                .doesNotContain("theme").contains("zoom = 1");
+    }
+
+    @Test
+    void conversionsKeepWholeNumbersDatesAndSets() {
+        Object loaded = SnakeYamlOps.wrap(new Yaml().load(
+                "{n: 14, a: null, d: 2024-01-02, b: !!binary aGk=, s: !!set {x}}"));
+        Dynamic<Object> yaml = new Dynamic<>(SnakeYamlOps.INSTANCE, loaded);
+
+        assertThat(yaml.convert(GsonOps.INSTANCE).value()).hasToString(
+                "{\"n\":14,\"a\":null,\"d\":\"2024-01-02\",\"b\":\"aGk=\",\"s\":[\"x\"]}");
+        assertThat(yaml.convert(JacksonTomlOps.INSTANCE).value()).hasToString(
+                "{\"n\":14,\"d\":\"2024-01-02\",\"b\":\"aGk=\",\"s\":[\"x\"]}");
+        Dynamic<JsonElement> gson = new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString("{\"n\":14}"));
+        assertThat(Stream.of(JacksonJsonOps.INSTANCE, JacksonYamlOps.INSTANCE, JacksonTomlOps.INSTANCE,
+                JacksonXmlOps.INSTANCE, SnakeYamlOps.INSTANCE))
+                .allSatisfy(ops -> assertThat(gson.convert(ops).get("n").value()).hasToString("14"));
+    }
+
+    @Test
+    void aRuleKeepsYamlDates() {
+        String saved = MigrateSnakeYaml.migrate(ruleFor(SnakeYamlOps.INSTANCE),
+                "colorScheme: dark\nsince: 2024-01-02\ndays: [2024-01-02]");
+        Map<String, Object> values = new Yaml().load(saved);
+
+        assertThat(saved).contains("since: 2024-01-02T00:00:00Z").doesNotContain("null");
+        assertThat(values.get("since")).isInstanceOf(Date.class);
+        assertThat(values.get("days")).isEqualTo(List.of(values.get("since")));
     }
 
     private static AetherDataFixer ruleFor(DynamicOps<?> ops) {
