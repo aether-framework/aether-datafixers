@@ -992,7 +992,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         try {
             result.add(copyWithoutNull(value));
         } catch (final IllegalArgumentException e) {
-            return DataResult.error(e.getMessage());
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
         return DataResult.success(result);
     }
@@ -1157,7 +1157,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         try {
             putWithoutNull(result, key.asText(), value);
         } catch (final IllegalArgumentException e) {
-            return DataResult.error(e.getMessage());
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
         return DataResult.success(result);
     }
@@ -1217,7 +1217,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
             try {
                 other.fields().forEachRemaining(entry -> putWithoutNull(result, entry.getKey(), entry.getValue()));
             } catch (final IllegalArgumentException e) {
-                return DataResult.error(e.getMessage());
+                return DataResult.error(String.valueOf(e.getMessage()));
             }
         }
         return DataResult.success(result);
