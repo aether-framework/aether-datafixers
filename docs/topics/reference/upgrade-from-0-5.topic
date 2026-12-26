@@ -11,7 +11,8 @@
         <step><p>With 0.5, migrate one old file of every data version and save the results.</p></step>
         <step><p>In the tables of silent changes, mark the rows that concern you.</p></step>
         <step><p>Change the imports of the moved classes. They work in 0.5 too.</p></step>
-        <step><p>Set all Datafixers modules to version %version%, and compile.</p></step>
+        <step><p>Set all Datafixers modules to version %version%, and compile. The BOM no longer sets versions
+                of other libraries.</p></step>
         <step><p>Correct the remaining errors, in calls of <code>fixTypeEverywhere</code> or in your own extensions.</p></step>
         <step><p>With Spring Boot, delete the removed properties.</p></step>
         <step><p>Adapt scripts that call the command-line tool.</p></step>
@@ -79,6 +80,9 @@
             <tr><td>Fixes that do not cover the whole way</td><td>No message</td><td>A warning</td></tr>
             <tr><td>Program without a logger</td><td>No message</td><td>A harmless SLF4J notice</td></tr>
             <tr><td>Schema checks</td><td>Missed changed fields in declared schemas</td><td>Find them</td></tr>
+            <tr><td><code>FixCoverage.isFullyCovered()</code>, a type without declared fields</td><td><code>true</code></td>
+                <td><code>false</code>, unless a fix covers the type</td></tr>
+            <tr><td>Snapshots in a diagnostic report</td><td>In one line</td><td>Over several lines</td></tr>
         </table>
         <p>A schema check can therefore fail after the upgrade although your schemas are the same.</p>
     </chapter>
