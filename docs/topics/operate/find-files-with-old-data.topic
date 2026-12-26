@@ -26,7 +26,7 @@ Summary: 1 up-to-date, 2 need migration, 1 errors</code-block>
                 <td>Nothing</td></tr>
             <tr><td><code>MIGRATE</code></td><td>The file has an earlier version</td>
                 <td><a href="migrate-files-from-the-command-line.topic">Migrate the file</a></td></tr>
-            <tr><td><code>ERROR</code></td><td>The file or its version cannot be read</td>
+            <tr><td><code>ERROR</code></td><td>The file or its version cannot be read, or the target lies inside a fix</td>
                 <td><a href="command-line-problems-and-fixes.topic">Look up the message</a></td></tr>
         </table>
         <p>A file from a newer release of your application counts as <code>OK</code>. The number in brackets shows

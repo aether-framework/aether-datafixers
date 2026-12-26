@@ -9,7 +9,7 @@
     <table>
         <tr><td>Code</td><td>Meaning</td></tr>
         <tr><td>0</td><td>Success; for <code>validate</code>, no file needs a migration</td></tr>
-        <tr><td>1</td><td>At least one error: an unreadable file, a failed fix, an unknown name, or a wrong command
+        <tr><td>1</td><td>At least one error: an unreadable file, a failed fix, a target inside a fix, an unknown name, or a wrong command
             line</td></tr>
         <tr><td>2</td><td>Only <code>validate</code>: no errors, but at least one file needs a migration</td></tr>
     </table>
