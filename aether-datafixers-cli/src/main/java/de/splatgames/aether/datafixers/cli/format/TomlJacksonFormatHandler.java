@@ -63,6 +63,7 @@ import org.jetbrains.annotations.NotNull;
  * <p>TOML has some structural requirements that differ from JSON and YAML:</p>
  * <ul>
  *   <li>Root element must be a table (object), not an array or primitive</li>
+ *   <li>An empty table is written as empty text, and empty text is read as an empty table</li>
  *   <li>Null values do not exist in TOML; writing one is an error</li>
  * </ul>
  *
@@ -136,26 +137,21 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
     /**
      * Parses a TOML string into a {@link JsonNode}.
      *
-     * <p>This method validates the input and provides descriptive error messages:</p>
-     * <ul>
-     *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
-     *   <li>TOML that parses to null throws {@link FormatParseException}</li>
-     *   <li>Invalid TOML syntax is wrapped in {@link FormatParseException}</li>
-     * </ul>
+     * <p>An empty text, or one with only spaces, tabs, line breaks and comments, is a valid TOML document: an
+     * empty table. It is read as an empty {@link com.fasterxml.jackson.databind.node.ObjectNode}, which is also
+     * what {@link #serialize(JsonNode)} writes as empty text, so a file without fields can be read again. Unlike
+     * the other formats, TOML therefore never reports {@code Cannot parse empty or whitespace-only content}.
+     * Other blank characters, such as a form feed or U+2028, are no TOML and fail like any invalid syntax.</p>
      *
      * @param content the TOML string to parse, must not be {@code null}
-     * @return the parsed {@link JsonNode}, never {@code null}
-     * @throws FormatParseException if the content is empty, parses to null,
-     *                              or contains invalid TOML syntax
+     * @return the parsed {@link JsonNode}, an object; never {@code null}
+     * @throws FormatParseException if the content is no valid TOML, such as {@code key = [invalid}
      */
     @Override
     @NotNull
     public JsonNode parse(@NotNull final String content) {
         Preconditions.checkNotNull(content, "content must not be null");
 
-        if (content.isBlank()) {
-            throw new FormatParseException("Cannot parse empty or whitespace-only content");
-        }
         try {
             final JsonNode result = MAPPER.readTree(content);
             if (result == null || result.isNull()) {
