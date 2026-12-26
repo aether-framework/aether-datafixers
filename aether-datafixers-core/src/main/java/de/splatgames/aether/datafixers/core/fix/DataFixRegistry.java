@@ -132,6 +132,8 @@ public final class DataFixRegistry {
      * exclusive start. This is intentional: when applying fixes from v1 to v3,
      * you want fixes starting at v1, v2, and v3.</p>
      *
+     * <p>A start after the end makes an empty range, for which the list is empty.</p>
+     *
      * @param type          the type reference to look up, must not be {@code null}
      * @param fromInclusive the start version (inclusive), must not be {@code null}
      * @param toInclusive   the end version (inclusive), must not be {@code null}
@@ -147,7 +149,7 @@ public final class DataFixRegistry {
         Preconditions.checkNotNull(toInclusive, "toInclusive must not be null");
 
         final NavigableMap<DataVersion, List<DataFix<?>>> fixesByVersion = this.fixesByType.get(type);
-        if (fixesByVersion == null) {
+        if (fixesByVersion == null || fromInclusive.compareTo(toInclusive) > 0) {
             return List.of();
         }
 
@@ -207,6 +209,8 @@ public final class DataFixRegistry {
      * inclusive bounds on both sides. This semantic difference is intentional
      * for the different use cases.</p>
      *
+     * <p>A start at or after the end makes an empty range, for which the result is {@code false}.</p>
+     *
      * @param type          the type reference to check, must not be {@code null}
      * @param fromExclusive the start version (exclusive), must not be {@code null}
      * @param toInclusive   the end version (inclusive), must not be {@code null}
@@ -221,7 +225,7 @@ public final class DataFixRegistry {
         Preconditions.checkNotNull(toInclusive, "toInclusive must not be null");
 
         final NavigableMap<DataVersion, List<DataFix<?>>> fixesByVersion = this.fixesByType.get(type);
-        if (fixesByVersion == null) {
+        if (fixesByVersion == null || fromExclusive.compareTo(toInclusive) >= 0) {
             return false;
         }
 
