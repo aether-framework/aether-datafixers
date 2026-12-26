@@ -357,9 +357,16 @@
     </build>
 
     <profiles>
-        <!-- Runs the fuzz tests with new random inputs. Without it, they only repeat the committed inputs. -->
+        <!-- Runs the fuzz tests with new random inputs. Without it, they only repeat the committed inputs.
+             Jazzer measures coverage only in the classes it instruments. Surefire starts the tests from a jar that holds
+             nothing but a manifest, so Jazzer cannot see the class folders and falls back to the first two segments of
+             the test's package. That leaves out the parsers the code under test calls, and the fuzzer is blind there.
+             fuzz.instrument names them; override it with -Dfuzz.instrument=... for a single run. -->
         <profile>
             <id>fuzz</id>
+            <properties>
+                <fuzz.instrument>de.splatgames.aether.**,com.google.gson.**,com.fasterxml.jackson.**,org.yaml.snakeyaml.**</fuzz.instrument>
+            </properties>
             <build>
                 <plugins>
                     <plugin>
@@ -369,6 +376,9 @@
                             <environmentVariables>
                                 <JAZZER_FUZZ>1</JAZZER_FUZZ>
                             </environmentVariables>
+                            <systemPropertyVariables>
+                                <jazzer.instrument>${fuzz.instrument}</jazzer.instrument>
+                            </systemPropertyVariables>
                         </configuration>
                     </plugin>
                 </plugins>
