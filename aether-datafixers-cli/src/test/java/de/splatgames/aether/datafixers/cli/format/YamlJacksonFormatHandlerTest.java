@@ -36,6 +36,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -314,6 +315,19 @@ class YamlJacksonFormatHandlerTest {
             assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {".nan", ".inf", "-.inf", ".NaN"})
+        @DisplayName("a decimal after infinity or NaN keeps all its digits")
+        void keepsDigitsAfterNonFinite(@NotNull final String before) {
+            final String yaml = "---\na: " + before + "\nb: 3.14159265358979323846264338327950288\n"
+                    + "c: [" + before + ", 0.10000000000000000001]\n";
+
+            final String written = before.toLowerCase(Locale.ROOT);
+
+            assertThat(handler.serialize(handler.parse(yaml))).isEqualToNormalizingNewlines("---\na: " + written
+                    + "\nb: 3.14159265358979323846264338327950288\nc:\n- " + written + "\n- 0.10000000000000000001\n");
+        }
+
         @Test
         @DisplayName("a number that Java cannot hold is a parse error")
         void hugeExponentIsAParseError() {
@@ -331,6 +345,16 @@ class YamlJacksonFormatHandlerTest {
                     JacksonYamlOps.INSTANCE.createDouble(Double.NaN));
 
             assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: .nan\n");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"06E1,60.0", "6E+1,60.0", "-9.e1,-90.0", "1E+2,1.0E+2", "25E1,2.5E+2"})
+        @DisplayName("a decimal with an exponent is written so that writing it again gives the same text")
+        void exponentSpellingIsStable(@NotNull final String number, @NotNull final String written) {
+            final String once = handler.serialize(handler.parse("--- " + number + "\n"));
+
+            assertThat(once).isEqualToNormalizingNewlines("--- " + written + "\n");
+            assertThat(handler.serialize(handler.parse(once))).isEqualTo(once);
         }
 
         @ParameterizedTest

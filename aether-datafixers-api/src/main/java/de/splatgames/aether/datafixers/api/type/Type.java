@@ -410,6 +410,17 @@ public interface Type<A> {
      * value results in {@link Optional#empty()}. When writing, empty optionals are typically omitted from the
      * output.</p>
      *
+     * <p>Only a missing value is empty. A value that is there has to fit the element type; if it does not, reading
+     * fails with the element's error, as for {@link #optionalField(String, Type)}, so that reading and writing data
+     * never drops a value of the wrong type. What counts as missing depends on the element type:</p>
+     * <ul>
+     *   <li>An element that declares only fields of an object (fields, optional fields, tagged choices, and products,
+     *       named and optional types of them) is a part of that object. It is missing while the object is null or
+     *       contains none of the fields the element declares. Inside a {@link #product(Type, Type)}, an optional field
+     *       group is therefore empty while none of its fields is there, and an error while only some are.</li>
+     *   <li>Any other element is missing only while the value is null ({@link DynamicOps#empty()}).</li>
+     * </ul>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Create an optional string type
@@ -417,9 +428,15 @@ public interface Type<A> {
      *
      * // Reading present value: "hello" -> Optional.of("hello")
      * // Reading absent value: null -> Optional.empty()
+     * // Reading a value of the wrong type: 42 -> error
      *
-     * // Useful for optional fields in records
-     * Type<Optional<Integer>> optAge = Type.optional(Type.INT);
+     * // An optional part of an object
+     * Type<Pair<Integer, Optional<Integer>>> point = Type.product(
+     *     Type.field("x", Type.INT),
+     *     Type.optional(Type.field("y", Type.INT)));
+     * // {"x": 1}          -> (1, Optional.empty())
+     * // {"x": 1, "y": 2}  -> (1, Optional.of(2))
+     * // {"x": 1, "y": ""} -> error
      * }</pre>
      *
      * @param elementType the type of the optional element, must not be {@code null}

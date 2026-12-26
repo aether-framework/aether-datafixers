@@ -26,13 +26,25 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.result.DataResult;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The type returned by {@link Type#optional(Type)}.
+ *
+ * <p>Only a missing value is empty; a value that is there has to fit the element. What counts as missing depends on
+ * the element. An element that declares only fields of an object (fields, optional fields, tagged choices, and
+ * products, named and optional types of them) is a part of that object: it is missing while the object is
+ * {@link DynamicOps#empty()} or contains none of the fields it declares. Any other element is missing only while the
+ * value is {@link DynamicOps#empty()}, as for {@link Codecs#optional(Codec)}.</p>
  *
  * <p>This class is immutable and thread-safe.</p>
  *
@@ -90,7 +102,93 @@ final class OptionalType<A> implements Type<Optional<A>> {
     @NotNull
     @Override
     public Codec<Optional<A>> codec() {
-        return Codecs.optional(this.elementType.codec());
+        final Codec<Optional<A>> optional = Codecs.optional(this.elementType.codec());
+        // Asked here and not in the constructor: a recursive element knows its declared type only after its definition
+        final Set<String> names = fieldNames(this.elementType);
+        if (names == null) {
+            return optional;
+        }
+        return new Codec<>() {
+            /**
+             * {@inheritDoc}
+             *
+             * @param input {@inheritDoc}
+             * @param ops {@inheritDoc}
+             * @param prefix {@inheritDoc}
+             * @return {@inheritDoc}
+             */
+            @NotNull
+            @Override
+            public <T> DataResult<T> encode(@NotNull final Optional<A> input,
+                                            @NotNull final DynamicOps<T> ops,
+                                            @NotNull final T prefix) {
+                return optional.encode(input, ops, prefix);
+            }
+
+            /**
+             * {@inheritDoc}
+             *
+             * @param ops {@inheritDoc}
+             * @param input {@inheritDoc}
+             * @return {@inheritDoc}
+             */
+            @NotNull
+            @Override
+            public <T> DataResult<Pair<Optional<A>, T>> decode(@NotNull final DynamicOps<T> ops,
+                                                               @NotNull final T input) {
+                Preconditions.checkNotNull(ops, "ops must not be null");
+                Preconditions.checkNotNull(input, "input must not be null");
+                // A part of an object is missing while the object has none of its fields; anything else must fit
+                if (ops.isMap(input) && names.stream().noneMatch(name -> ops.has(input, name))) {
+                    return DataResult.success(Pair.of(Optional.empty(), input));
+                }
+                return optional.decode(ops, input);
+            }
+        };
+    }
+
+    /**
+     * Returns the names of the fields that a part of an object declares.
+     *
+     * @param type the type of the part, must not be {@code null}
+     * @return the names in declaration order, or {@code null} if the type reads anything other than declared fields
+     */
+    @Nullable
+    private static Set<String> fieldNames(@NotNull final Type<?> type) {
+        final Set<String> names = new LinkedHashSet<>();
+        return collectFieldNames(type, names) ? names : null;
+    }
+
+    /**
+     * Adds the names of the fields that a part of an object declares.
+     *
+     * @param type  the type of the part, must not be {@code null}
+     * @param names receives the names, must not be {@code null}
+     * @return {@code true} if the type reads only declared fields of an object
+     */
+    private static boolean collectFieldNames(@NotNull final Type<?> type, @NotNull final Set<String> names) {
+        final Type<?> declared = type.declaredType();
+        if (declared instanceof Type.FieldType<?> field) {
+            names.add(field.name());
+            return true;
+        }
+        if (declared instanceof Type.OptionalFieldType<?> field) {
+            names.add(field.name());
+            return true;
+        }
+        if (declared instanceof Type.TaggedChoiceType choice) {
+            names.add(choice.tagField());
+            return true;
+        }
+        if (declared instanceof ProductType<?, ?> || declared instanceof OptionalType<?>) {
+            for (final Type<?> child : declared.children()) {
+                if (!collectFieldNames(child, names)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     /**

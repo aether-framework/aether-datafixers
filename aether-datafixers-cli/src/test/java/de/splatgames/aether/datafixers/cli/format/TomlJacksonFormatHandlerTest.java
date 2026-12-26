@@ -149,18 +149,34 @@ class TomlJacksonFormatHandlerTest {
                     .hasMessageContaining("Failed to parse TOML");
         }
 
-        @Test
-        @DisplayName("throws FormatParseException on empty string")
-        void throwsOnEmptyString() {
-            assertThatThrownBy(() -> handler.parse(""))
-                    .isInstanceOf(FormatParseException.class);
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   \n\t  ", "\r\n", "# no settings yet\n", "  # one\n\n# two"})
+        @DisplayName("an empty text, or one with only blanks and comments, is an empty table")
+        void blankTextIsAnEmptyTable(@NotNull final String toml) {
+            final JsonNode result = handler.parse(toml);
+
+            assertThat(result.isObject()).isTrue();
+            assertThat(result.isEmpty()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\u001F", "\u2028", "\u00A0", "\f", "\r", "\u000B"})
+        @DisplayName("a text of other blank characters is no TOML and stays a parse error")
+        void otherBlankCharactersAreAnError(@NotNull final String toml) {
+            assertThatThrownBy(() -> handler.parse(toml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse TOML: ");
         }
 
         @Test
-        @DisplayName("throws FormatParseException on whitespace only")
-        void throwsOnWhitespaceOnly() {
-            assertThatThrownBy(() -> handler.parse("   \n\t  "))
-                    .isInstanceOf(FormatParseException.class);
+        @DisplayName("an empty table is written as empty text and read back as an empty table")
+        void emptyTableRoundTrips() {
+            final JsonNode empty = JacksonTomlOps.INSTANCE.emptyMap();
+
+            assertThat(handler.serialize(empty)).isEmpty();
+            assertThat(handler.serializePretty(empty)).isEmpty();
+            assertThat(handler.parse(handler.serialize(empty))).isEqualTo(empty);
+            assertThat(handler.parse(handler.serializePretty(empty))).isEqualTo(empty);
         }
 
         @Test

@@ -98,6 +98,8 @@
     <chapter title="Limits" id="limits">
         <p>Input files can have up to 100 megabytes. Files and standard output use UTF-8. A byte order mark at the start of a file is accepted, and a migrated file has none. Another encoding is an
             error.</p>
+        <p>A decimal keeps all its digits in every format but <code>xml-jackson</code>, which reads numbers as text.
+            An empty TOML file is read as a table without fields.</p>
         <p>Comments and the original line layout are lost, and XML attributes come back as elements. See
             <a href="format-adapters-compared.topic" anchor="saving">what each format loses</a>.</p>
     </chapter>

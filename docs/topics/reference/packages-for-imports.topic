@@ -147,7 +147,7 @@
             <tr><td><code>org.yaml.snakeyaml.events</code></td>
                 <td><code>AliasEvent</code>, <code>Event</code></td></tr>
             <tr><td><code>org.yaml.snakeyaml.nodes</code></td>
-                <td><code>Node</code>, <code>Tag</code></td></tr>
+                <td><code>Node</code>, <code>ScalarNode</code>, <code>Tag</code></td></tr>
             <tr><td><code>org.yaml.snakeyaml.representer</code></td>
                 <td><code>Representer</code></td></tr>
             <tr><td><code>org.yaml.snakeyaml.resolver</code></td>

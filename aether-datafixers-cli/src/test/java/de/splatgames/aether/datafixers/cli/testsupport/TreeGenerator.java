@@ -68,7 +68,7 @@ public final class TreeGenerator {
     private static final List<Number> BIG = List.of(
             new BigInteger("18446744073709551616"), new BigInteger("-99999999999999999999999"),
             new BigDecimal("3.14159265358979323846264338327950288"), new BigDecimal("0.10000000000000000001"),
-            new BigDecimal("1.50"));
+            new BigDecimal("1.50"), new BigDecimal("1E+20000"), new BigDecimal("-2.5E-400"));
 
     private static final List<Number> NON_FINITE = List.of(
             Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY);

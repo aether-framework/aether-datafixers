@@ -103,7 +103,10 @@ Known types: [settings]</code-block>
         <p>The file is damaged or has another format. The tool does not look at the file name, so a YAML file needs
             <code>--format</code>. The rest of the message comes from the parser and names the line.</p>
         <p>The message <code>Cannot parse empty or whitespace-only content</code> means that the file is empty. This
-            happens after a command that redirects its output into its own input file.</p>
+            happens after a command that redirects its output into its own input file. It never comes for
+            <code>toml-jackson</code>. An empty TOML file, or one with only comments, is a table without fields.</p>
+        <p>For YAML, <code>Decimal out of range</code> or <code>Malformed numeric value</code> names a number that
+            Java cannot hold, such as <code>1.0e-9999999999</code>. Put it in quotes if it is meant as text.</p>
     </chapter>
     <chapter title="An element with both text and attributes or child elements cannot be written as XML" id="mixed-xml">
         <p>The file has an element such as <code>&lt;name lang="de"&gt;Al&lt;/name&gt;</code>. The end of the message shows
