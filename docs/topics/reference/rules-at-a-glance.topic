@@ -16,9 +16,9 @@
             <tr><td>Rule</td><td>Result</td>
                 <td>Field is missing</td><td>Target exists</td></tr>
             <tr><td><a href="rename-a-field.topic"><code>renameField</code></a></td><td>The value moves to the new name</td>
-                <td>No change</td><td>One value is lost</td></tr>
+                <td>No change</td><td>Overwritten</td></tr>
             <tr><td><a href="rename-many-fields.topic"><code>renameFields</code></a></td><td>Several renames, in the order of the map</td>
-                <td>That rename is skipped</td><td>One value is lost</td></tr>
+                <td>That rename is skipped</td><td>Overwritten</td></tr>
             <tr><td><a href="remove-a-field.topic"><code>removeField</code></a></td><td>The field is gone</td>
                 <td>No change</td><td>-</td></tr>
             <tr><td><code>removeFields</code></td><td>All named fields are gone</td>
@@ -30,7 +30,7 @@
             <tr><td><a href="transform-a-value.topic"><code>transformField</code></a></td><td>What your function returns</td>
                 <td>No change, function not called</td><td>-</td></tr>
             <tr><td><a href="group-and-flatten-fields.topic"><code>groupFields</code></a></td><td>The fields sit in a new object</td>
-                <td>That field is left out</td><td>One value is lost</td></tr>
+                <td>That field is left out</td><td>Overwritten, also an object</td></tr>
             <tr><td><code>flattenField</code></td><td>The fields of the object move to the top level</td>
                 <td>No change</td><td>Overwritten by the nested value</td></tr>
         </table>
@@ -47,7 +47,7 @@
         <table>
             <tr><td>Rule</td><td>Result</td><td>Field or parent is missing</td><td>Target exists</td></tr>
             <tr><td><a href="change-nested-data.topic"><code>renameFieldAt</code></a></td><td>New name inside the same object</td><td>No change</td>
-                <td>One value is lost</td></tr>
+                <td>Overwritten</td></tr>
             <tr><td><code>removeFieldAt</code></td><td>The field is gone, its object stays</td><td>No change</td>
                 <td>-</td></tr>
             <tr><td><code>addFieldAt</code></td><td>The field with your value</td>
@@ -66,13 +66,16 @@
         <p>A number in a path is an index if the data has a list there, and a field name if it has an object.
             <code>recent.0.file</code> means the first entry. No path reaches all entries of a list. For that, see how to
             <a href="change-every-list-entry.topic">change every entry of a list</a>.</p>
-        <p>If a parent is a text, a number, or a list, it is never replaced by an object. A field name with a dot in it
-            cannot be reached by a path.</p>
+        <p>If a parent is a text, a number, or a list, it is never replaced by an object. A rule that writes there changes
+            nothing and reports a warning. A parent that is <code>null</code> becomes an object. A field name with a dot in
+            it cannot be reached by a path.</p>
     </chapter>
     <chapter title="When the target exists" id="target-exists">
         <p>In these tables, "overwritten" means that the value that arrives takes the place, and the value stored there
-            is lost. With "one value is lost", you cannot count on either of the two. A name that no old file uses is
-            always safe.</p>
+            is lost. The rules that rename, move, copy, group, or flatten then report a warning with the name of the field.
+            They report nothing if the lost value was <code>null</code> or the same. <code>setField</code>, <code>set</code>, and
+            <code>setStatic</code> report nothing.</p>
+        <p>A name that no old file uses is always safe.</p>
         <p>If old files can have both names, decide in the fix
             <a href="rename-a-field.topic" anchor="both-names">which of the two values wins</a>. For a path into an object,
             see how to <a href="move-a-field.topic" anchor="keep-existing">keep the value at the new path</a>.</p>
@@ -83,7 +86,7 @@
             a later one sees the result of an earlier one.</p>
         <table>
             <tr><td>Change in <code>batch</code></td><td>Field is missing</td><td>Field or target exists</td></tr>
-            <tr><td><code>rename</code></td><td>No change</td><td>One value is lost</td></tr>
+            <tr><td><code>rename</code></td><td>No change</td><td>Overwritten</td></tr>
             <tr><td><code>remove</code></td><td>No change</td><td>Removed</td></tr>
             <tr><td><code>transform</code></td><td>No change</td><td>What your function returns</td></tr>
             <tr><td><code>set</code>, <code>setStatic</code></td><td>Added</td><td>Overwritten</td></tr>
@@ -127,7 +130,8 @@
             <tr><td><code>log</code></td><td>Prints a message, then the inner rule</td><td>No match</td></tr>
             <tr><td><code>noop</code></td><td>No change</td><td>-</td></tr>
         </table>
-        <p>If the outermost rule of a fix does not match, the data passes unchanged and no exception is thrown.
+        <p>If the outermost rule of a fix does not match, the data passes unchanged. The fixer reports a warning, not an
+            exception.
             <code>choice</code> between field rules always takes the first one, because a missing field is a match.
             <a href="how-rules-work.topic">How rules work</a> explains the reason.</p>
         <p><code>log</code> prints to the standard output unless you pass your own function for the message.</p>

@@ -106,9 +106,9 @@
             <a href="log-a-migration.topic">log the old one</a>.</p>
     </chapter>
     <chapter title="Unexpected data where you want to write" id="existing-target">
-        <p>The target can already hold a value. <code>set</code> on a <code>Dynamic</code>, <code>Rules.setField</code>,
-            <code>moveField</code>, and <code>copyField</code> replace it. <code>flattenField</code> does the same to
-            top-level fields with the names of the nested ones. <code>Rules.addField</code> keeps the old value.</p>
+        <p>The target can already hold a value. <code>set</code> on a <code>Dynamic</code> and <code>Rules.setField</code>
+            replace it. The rules that rename, move, copy, group, or flatten fields replace it too, and report a warning
+            with the name of the field. <code>Rules.addField</code> keeps the old value.</p>
         <p>Choose field names that no older version used, and the question does not come up. For files that have the old and
             the new name, see <a href="rename-a-field.topic" anchor="both-names">how to handle both names</a>. For a path
             into an object, <a href="move-a-field.topic" anchor="keep-existing">keep the value at the new
@@ -123,7 +123,7 @@
         <p>Call it with <code>settings.update("window", WindowValues::addMaximized)</code>. Entries of a list need the
             same check.</p>
         <p>The rules that write a field make this check themselves. They never replace a text, a number, or a list by an
-            object.</p>
+            object. They leave the data as it is and report a warning.</p>
     </chapter>
     <chapter title="A test file with all of these cases" id="test-it">
         <p>A clean example file never shows these cases. Write one old file that has all of them:</p>

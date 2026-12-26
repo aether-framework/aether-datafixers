@@ -66,8 +66,8 @@
     <chapter title="One version line for all types" id="versions">
         <p>A fixer has one current version, and every type counts along that line. If only the settings change in
             version 4, the shortcuts move to version 4 as well. They need no fix for that, because nothing changed in
-            them. A warning about <a href="which-fixes-run.topic" anchor="missing-step">the step without a fix</a> is
-            harmless in this case.</p>
+            them. The fix for the settings covers that step, so there is no warning about
+            <a href="which-fixes-run.topic" anchor="missing-step">a missing step</a>.</p>
         <p>Store the version with each file. After an update, some files are saved again and others are not, so
             <path>settings.json</path> can be at version 4 while <path>keymap.json</path> is still at 3. Kinds of data
             that are released on their own schedule are better off with a fixer each.</p>

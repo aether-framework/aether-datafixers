@@ -65,8 +65,8 @@
             order.</p>
         <p>Is the data completely unchanged although the fix ran? Then either a rule in the sequence did not match, or
             no rule found its field. With field rules only, it is the second case.</p>
-        <p>A <a href="see-what-a-migration-did.topic">report of the migration</a> says whether the combined rule
-            matched.</p>
+        <p>If the combined rule did not match, the fixer reports a warning with the name of the fix. A
+            <a href="see-what-a-migration-did.topic">report of the migration</a> has it too.</p>
     </chapter>
     <seealso>
         <category ref="concepts">

@@ -34,7 +34,7 @@
         <p>The next output comes from a fix that uses <code>Rules.seq</code> with a rename for the settings and a rule for the type
             <code>profile</code>. The second one does not match settings, so the rename is dropped too:</p>
         <code-block lang="plain text" src="samples/howto/test/unmatched-output.txt"/>
-        <p>To let the other parts of the sequence work, <a href="combine-rules.topic">combine the rules</a> with
+        <p>The report also has a warning about it in <code>warnings()</code>. To let the other parts of the sequence work, <a href="combine-rules.topic">combine the rules</a> with
             <code>Rules.seqAll</code> or <code>Rules.tryOnce</code>. Fixes without rules have no entries here.</p>
     </chapter>
     <chapter title="Read the fields that a rule names" id="field-operations">

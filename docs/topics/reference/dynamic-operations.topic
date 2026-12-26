@@ -45,7 +45,8 @@
                 <td>New object, value lost</td></tr>
         </table>
         <p>With SnakeYAML, call <a href="migrate-yaml-with-snakeyaml.topic"><code>wrap</code></a> on the tree first. Otherwise,
-            a field with <code>null</code> looks missing to <code>get</code>.</p>
+            a field with <code>null</code> looks missing to <code>get</code>. Data in TOML never has such a field:
+            <code>set</code> with <code>null</code> leaves it out.</p>
         <warning>
             <p><code>set</code> on a text, a number, or a list returns an object with only the new field. Ask
                 <code>isMap()</code> first if the data can have another shape.</p>

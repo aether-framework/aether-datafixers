@@ -14,9 +14,10 @@
         <p>The method belongs to <a href="write-a-fix-without-rules.topic">a fix without rules</a>. Here it leads from version 1 to
             2, and you register it like any other fix. Each <code>{}</code> in the message takes the next value. A format such as
             <code>%s</code> is not replaced.</p>
-        <p>A fix made of rules, a <code>SchemaDataFix</code>, has no access to the context where it builds its rules. A check like
-            this belongs in a
-            fix of its own that implements <code>DataFix</code>.</p>
+        <p>A function that you pass to a rule gets no context. Call <code>RuleWarnings.warn</code> there with the complete
+            message. The warning goes to the context of the migration that runs the rule.</p>
+        <p>The library reports its own warnings in the same way. They tell you about a value that a rule replaced, a rule
+            that did not match, and <a href="which-fixes-run.topic" anchor="gaps">versions without a matching fix</a>.</p>
     </chapter>
     <chapter title="Send the messages to your log" id="use-your-log">
         <p>Without a context, <code>info</code> goes to the standard output and <code>warn</code> to the standard error output.

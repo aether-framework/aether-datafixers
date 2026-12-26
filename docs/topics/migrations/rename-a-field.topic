@@ -58,8 +58,9 @@
             field inside another object, use <a href="change-nested-data.topic">a rule with a path</a>.</p>
     </chapter>
     <chapter title="Handle files that have both names" id="both-names">
-        <p>If a file has both names, only one of the two values can survive. So choose a new name that no old file
-            uses.</p>
+        <p>If a file has both names, only one of the two values can survive. <code>renameField</code> keeps the value of
+            the old name, and the one stored under the new name is lost. A warning names the field. So choose a new name
+            that no old file uses.</p>
         <p>Sometimes it is too late for that, for example because a test build already wrote <code>theme</code>. Decide
             in the fix which value wins. The following rule renames <code>colorScheme</code> only where <code>theme</code> is missing. Otherwise, it
             deletes <code>colorScheme</code> together with its value.</p>
