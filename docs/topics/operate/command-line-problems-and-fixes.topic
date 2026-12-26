@@ -51,6 +51,9 @@
     <chapter title="java.lang.NoClassDefFoundError" id="missing-library">
         <p>Your fixes use a class that is not on the class path, usually from another library. The message names the class.
             Add the JAR file of that library to the start script.</p>
+        <p>If the constructor of your bootstrap class needs the missing class, the message is
+            <code>Failed to instantiate bootstrap</code> instead. Only the stack trace of <code>-v</code> names the
+            missing class then.</p>
     </chapter>
     <chapter title="Version field not found: dataVersion" id="version-field-not-found">
         <p>The file has no field with this name. <code>dataVersion</code> is the name the tool uses if you give none. Open

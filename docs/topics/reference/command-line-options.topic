@@ -26,6 +26,9 @@
             <tr><td><code>--format</code></td><td><code>json-gson</code></td>
                 <td>Format of the files, whatever their names are</td></tr>
         </table>
+        <p>In <code>--version-field</code>, single dots join the names. A value with a dot at the start or end, or two
+            dots in a row, is an error for every file. So is an empty value. This also holds with <code>--from</code>,
+            and no file is written.</p>
     </chapter>
     <chapter title="Options of migrate" id="migrate-options">
         <p>These options decide where the result goes and what the command prints.</p>
