@@ -31,6 +31,7 @@ import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.rewrite.RuleWarnings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -290,7 +291,7 @@ public final class DataFixerImpl implements DataFixer {
         final int maxLength = ctx.options().maxSnapshotLength();
         String snapshot = ctx.options().prettyPrintSnapshots()
                 ? SnapshotPrinter.print(dynamic, maxLength)
-                : dynamic.value().toString();
+                : ValueText.of(dynamic.value());
 
         if (maxLength > 0 && snapshot.length() > maxLength) {
             snapshot = snapshot.substring(0, maxLength) + "... (truncated)";

@@ -98,6 +98,25 @@ class SnapshotFormatTest {
     }
 
     @Test
+    @DisplayName("of a value that cannot be printed name its class, and the migration goes on")
+    void unprintableValue() {
+        final Object broken = new Object() {
+            @Override
+            public String toString() {
+                throw new IllegalStateException("not printable");
+            }
+        };
+        final String text = "a value of " + broken.getClass().getName();
+        final Map<String, Object> data = new LinkedHashMap<>();
+        data.put("day", broken);
+
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, (Object) data), true, 0))
+                .isEqualTo("{\n  \"day\": " + text + "\n}");
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, broken), true, 0)).isEqualTo(text);
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, broken), false, 0)).isEqualTo(text);
+    }
+
+    @Test
     @DisplayName("are cut at maxSnapshotLength of the printed text")
     void truncated() {
         for (int length = 1; length < PRETTY.length(); length++) {
