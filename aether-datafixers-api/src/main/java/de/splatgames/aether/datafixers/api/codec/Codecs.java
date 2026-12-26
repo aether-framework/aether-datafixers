@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -1050,7 +1051,7 @@ public final class Codecs {
             return DataResult.success(result);
         }
         return DataResult.error("Both elements of a pair must be written into the same object, but the first is "
-                + first + " and the second is " + result);
+                + ValueText.of(first) + " and the second is " + ValueText.of(result));
     }
 
     /**

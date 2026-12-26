@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.codec;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
@@ -235,6 +236,47 @@ class AllFormatsTest {
 
         assertThat(GsonOps.INSTANCE.convertTo(ops, converted)).isEqualTo(json);
         assertThat(ops.has(converted, "a")).isTrue();
+    }
+
+    // ==================== Messages ====================
+
+    static Stream<DynamicOps<JsonNode>> jacksonOps() {
+        return Stream.of(JacksonJsonOps.INSTANCE, JacksonYamlOps.INSTANCE, JacksonXmlOps.INSTANCE,
+                JacksonTomlOps.INSTANCE);
+    }
+
+    @ParameterizedTest
+    @MethodSource("jacksonOps")
+    @DisplayName("a Java object that Jackson cannot print gives an error and no exception")
+    void unprintableJavaObject(final DynamicOps<JsonNode> ops) {
+        final JsonNode day = JsonNodeFactory.instance.pojoNode(LocalDate.EPOCH);
+        final JsonNode object = JsonNodeFactory.instance.objectNode().set("day", day);
+        final JsonNode list = JsonNodeFactory.instance.arrayNode().add(day);
+        final JsonNode text = ops.createString("a");
+
+        assertThat(List.of(ops.getStringValue(day), ops.getNumberValue(day), ops.getBooleanValue(day),
+                ops.getList(day), ops.getMapEntries(day), ops.mergeToList(day, text), ops.mergeToMap(day, text, text),
+                ops.mergeToMap(ops.emptyMap(), day, text), ops.mergeToMap(day, object), ops.mergeToMap(object, day)))
+                .allSatisfy(result -> assertThat(result.error().orElseThrow())
+                        .endsWith(": a value of com.fasterxml.jackson.databind.node.POJONode"));
+        assertThat(ops.getBooleanValue(object).isError()).isTrue();
+        assertThat(ops.getBooleanValue(list).isError()).isTrue();
+        assertThat(ops.getBooleanValue(text).error()).contains("Not a boolean: \"a\"");
+    }
+
+    @ParameterizedTest
+    @MethodSource("jacksonOps")
+    @DisplayName("codecs and types report a Java object that Jackson cannot print as an error")
+    void unprintableJavaObjectInACodec(final DynamicOps<JsonNode> ops) {
+        final JsonNode day = JsonNodeFactory.instance.pojoNode(LocalDate.EPOCH);
+        final Dynamic<JsonNode> data = new Dynamic<>(ops, day);
+        final Type<Integer> field = Type.field("a", Type.INT);
+
+        assertThat(field.read(data).isError()).isTrue();
+        assertThat(field.codec().encode(1, ops, day).isError()).isTrue();
+        assertThat(Type.product(Type.PASSTHROUGH, Type.INT).write(Pair.of(data, 1), ops).isError()).isTrue();
+        assertThat(Type.taggedChoice("kind", Map.of("k", Type.PASSTHROUGH)).write(Pair.of("k", data), ops).isError())
+                .isTrue();
     }
 
     // ==================== Merging ====================

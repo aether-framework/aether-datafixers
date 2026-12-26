@@ -28,6 +28,7 @@ import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.util.Either;
@@ -1543,7 +1544,8 @@ public interface Type<A> {
                     // The tag of the pair decides: the value may contain the tag it was read with
                     return Type.mergeBelow(ops, value.convert(ops).value(), prefix).flatMap(fields -> {
                         if (!ops.isMap(fields) && !fields.equals(ops.empty())) {
-                            return DataResult.error("Value of tag '" + tag + "' is not an object: " + fields);
+                            return DataResult.error("Value of tag '" + tag + "' is not an object: "
+                                    + ValueText.of(fields));
                         }
                         final T name = ops.createString(tagField);
                         if (ops.has(fields, tagField)) {
