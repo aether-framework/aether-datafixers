@@ -31,12 +31,14 @@ import de.splatgames.aether.datafixers.api.codec.RecordCodecBuilder;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
 import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.fix.Fixes;
 import de.splatgames.aether.datafixers.api.rewrite.Rules;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.type.SimpleType;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.TypeRegistry;
+import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.diagnostic.DiagnosticContextImpl;
@@ -50,9 +52,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -126,6 +130,88 @@ class SchemaDataFixRawDataTest {
         assertThat(migrate(schema, Rules.topDown(GsonOps.INSTANCE, RENAME), data).result()).isEqualTo(renamed);
         assertThat(migrate(schema, Rules.bottomUp(GsonOps.INSTANCE, RENAME), data).result()).isEqualTo(renamed);
         assertThat(migrate(schema, Rules.all(GsonOps.INSTANCE, RENAME), data).result()).isEqualTo(data);
+    }
+
+    private static Dynamic<JsonElement> withFlag(final Dynamic<?> data) {
+        return data.convert(GsonOps.INSTANCE).set("flag", new Dynamic<>(GsonOps.INSTANCE, GsonOps.INSTANCE.createInt(1)));
+    }
+
+    private static Typed<?> withFlag(final Typed<?> typed) {
+        @SuppressWarnings("unchecked") final Typed<Object> raw = (Typed<Object>) typed;
+        return raw.withValue(withFlag((Dynamic<?>) typed.value()));
+    }
+
+    /**
+     * Every rule of {@link Fixes} for a type, with the data before and after it. The data fits none of the declarations
+     * completely.
+     */
+    private static Stream<Arguments> fixesForATypeAndDeclarations() {
+        final String data = "{\"playerName\":\"Ada\",\"kind\":\"old\",\"extra\":true}";
+        final String flagged = "{\"playerName\":\"Ada\",\"kind\":\"old\",\"extra\":true,\"flag\":1}";
+        final GsonOps ops = GsonOps.INSTANCE;
+        final Map<String, Map.Entry<Function<Type<?>, TypeRewriteRule>, String>> fixes = new LinkedHashMap<>();
+        fixes.put("fixTypeEverywhereTyped", Map.entry(type -> Fixes.fixTypeEverywhereTyped("flag", type, type,
+                SchemaDataFixRawDataTest::withFlag), flagged));
+        fixes.put("fixTypeEverywhere", Map.entry(type -> Fixes.fixTypeEverywhere("flag", ops, type,
+                SchemaDataFixRawDataTest::withFlag), flagged));
+        fixes.put("renameField", Map.entry(type -> Fixes.renameField(ops, "playerName", "name", type),
+                "{\"kind\":\"old\",\"extra\":true,\"name\":\"Ada\"}"));
+        fixes.put("removeField", Map.entry(type -> Fixes.removeField(ops, "playerName", type),
+                "{\"kind\":\"old\",\"extra\":true}"));
+        fixes.put("addField", Map.entry(type -> Fixes.addField(ops, "flag", Type.INT, () -> 1, type), flagged));
+        fixes.put("addField that exists", Map.entry(type -> Fixes.addField(ops, "extra", Type.INT, () -> 1, type),
+                data));
+        fixes.put("transformField", Map.entry(type -> Fixes.transformField(ops, "playerName",
+                name -> name.createInt(7), type), "{\"playerName\":7,\"kind\":\"old\",\"extra\":true}"));
+        fixes.put("fixChoice", Map.entry(type -> Fixes.fixChoice(ops, "kind", type,
+                Map.of("old", SchemaDataFixRawDataTest::withFlag)), flagged));
+        fixes.put("fixChoice of another tag", Map.entry(type -> Fixes.fixChoice(ops, "kind", type,
+                Map.of("other", SchemaDataFixRawDataTest::withFlag)), data));
+        fixes.put("fixChoice without a tag", Map.entry(type -> Fixes.fixChoice(ops, "tag", type,
+                Map.of("old", SchemaDataFixRawDataTest::withFlag)), data));
+        fixes.put("renameChoice", Map.entry(type -> Fixes.renameChoice(ops, "kind", "old", "new", type),
+                "{\"playerName\":\"Ada\",\"kind\":\"new\",\"extra\":true}"));
+        fixes.put("renameChoice of another tag", Map.entry(type -> Fixes.renameChoice(ops, "kind", "x", "y", type),
+                data));
+        fixes.put("renameChoice without a tag", Map.entry(type -> Fixes.renameChoice(ops, "tag", "old", "new", type),
+                data));
+        fixes.put("walkRecursive", Map.entry(type -> Fixes.walkRecursive("flag", ops, type,
+                SchemaDataFixRawDataTest::withFlag), flagged));
+        fixes.put("walkRecursive with the data as dynamic", Map.entry(type -> Fixes.walkRecursive("flag", ops, type,
+                typed -> typed.updateDynamic(ops, SchemaDataFixRawDataTest::withFlag).result().orElseThrow()), flagged));
+        fixes.put("composite", Map.entry(type -> Fixes.composite("both",
+                Fixes.addField(ops, "flag", Type.INT, () -> 1, type)), flagged));
+        fixes.put("conditional", Map.entry(type -> Fixes.conditional("if", typed -> true,
+                Fixes.addField(ops, "flag", Type.INT, () -> 1, type)), flagged));
+
+        final Schema oldTag = schema(DSL.taggedChoice("kind", Map.of("old", DSL.remainder())));
+        return Stream.concat(declarations(), Stream.of(Arguments.of("tagged choice with the old tag", oldTag)))
+                .flatMap(declaration -> fixes.entrySet().stream().map(fix -> Arguments.of(fix.getKey(),
+                        declaration.get()[0], declaration.get()[1], fix.getValue().getKey(), data,
+                        fix.getValue().getValue())));
+    }
+
+    @ParameterizedTest(name = "{0} for {1}")
+    @MethodSource("fixesForATypeAndDeclarations")
+    @DisplayName("Every rule of Fixes works for every declaration, alone and between other rules")
+    void fixesForATypeRunForEveryDeclaration(final String fix,
+                                             final String declaration,
+                                             final Schema schema,
+                                             final Function<Type<?>, TypeRewriteRule> factory,
+                                             final String before,
+                                             final String after) {
+        final TypeRewriteRule rule = factory.apply(schema.require(PLAYER));
+        final Outcome alone = migrate(schema, rule, before);
+        assertThat(alone.result()).isEqualTo(after);
+        assertThat(alone.warnings()).isEmpty();
+
+        assertThat(migrate(schema, Rules.everywhere(GsonOps.INSTANCE, rule), before).result()).isEqualTo(after);
+
+        final Outcome between = migrate(schema, Rules.seq(Rules.renameField(GsonOps.INSTANCE, "z", "y"), rule,
+                Rules.setField(GsonOps.INSTANCE, "last", new Dynamic<>(GsonOps.INSTANCE,
+                        GsonOps.INSTANCE.createInt(2)))), before);
+        assertThat(between.result()).isEqualTo(after.substring(0, after.length() - 1) + ",\"last\":2}");
+        assertThat(between.warnings()).isEmpty();
     }
 
     @Nested
