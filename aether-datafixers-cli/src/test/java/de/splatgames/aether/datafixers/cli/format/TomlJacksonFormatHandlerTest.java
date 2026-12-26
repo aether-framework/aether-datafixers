@@ -304,6 +304,30 @@ class TomlJacksonFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("keeps every digit and the sign of a long integer")
+        void keepsLongIntegers() {
+            final String toml = "a = 1234567890123456789\nb = -9223372036854775808\nc = -123456789012345678901\n";
+
+            assertThat(handler.serialize(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+            assertThat(handler.serializePretty(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+        }
+
+        @Test
+        @DisplayName("a decimal stays a decimal")
+        void decimalStaysADecimal() {
+            assertThat(handler.serialize(handler.parse("a = 1.0e1\nb = [5e0]\nc = 1E+5")))
+                    .isEqualToNormalizingNewlines("a = 10.0\nb = [5.0]\nc = 1E+5\n");
+        }
+
+        @Test
+        @DisplayName("a number that Java cannot hold is a parse error")
+        void hugeExponentIsAParseError() {
+            assertThatThrownBy(() -> handler.parse("n = 1e9999999999"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("Failed to parse TOML");
+        }
+
+        @Test
         @DisplayName("null is an error, never an empty string")
         void nullIsAnError() {
             final ObjectNode data = MAPPER.createObjectNode().putNull("a");

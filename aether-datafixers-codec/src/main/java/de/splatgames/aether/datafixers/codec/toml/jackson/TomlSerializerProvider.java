@@ -59,6 +59,9 @@ import java.math.BigInteger;
  *       TOML has no such document</li>
  * </ul>
  *
+ * <p>It also writes a {@link BigDecimal} without a fraction as {@code 10.0}. The generator writes
+ * {@code 10}, which is an integer in TOML.</p>
+ *
  * <p>The generator and its factory are final, so the correction sits in the serializer provider, through
  * which every {@code write} method of a mapper and of its writers goes.</p>
  *
@@ -460,7 +463,11 @@ final class TomlSerializerProvider extends DefaultSerializerProvider {
         @Override
         public void writeNumber(@Nullable final BigDecimal value) throws IOException {
             checkInTable();
-            super.writeNumber(value);
+            if (value != null && value.scale() == 0) {
+                super.writeNumber(value + ".0"); // Its text has no point and would be read as an integer
+            } else {
+                super.writeNumber(value);
+            }
         }
 
         @Override

@@ -38,6 +38,7 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ShortNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.fasterxml.jackson.dataformat.toml.TomlFactory;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.fasterxml.jackson.dataformat.toml.TomlWriteFeature;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -236,16 +237,22 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>Mapper Settings</b></p>
      * <p>The mapper of this instance differs from {@code new TomlMapper()}, so that a file can be
-     * read, written and read again without a change of its values:</p>
+     * read, written and read again without a change of its numbers, booleans and strings. Dates and times
+     * become strings when they are read, and the sign of {@code -0.0} is lost. The settings are:</p>
      * <ul>
-     *   <li>Decimals keep their digits: {@code 2.0} is not written as {@code 2}</li>
+     *   <li>Integers with 19 or more digits are read correctly. Jackson reads them wrong</li>
+     *   <li>Decimals keep their digits: {@code 2.0} is not written as {@code 2}, nor {@code 1.0e1} as
+     *       {@code 10}</li>
      *   <li>{@code inf}, {@code -inf} and {@code nan} are written in the spelling of TOML</li>
      *   <li>An object without fields is written as an empty document</li>
      *   <li>Writing null is an error, and so is writing a list or a single value at the root</li>
      * </ul>
      * <p>The readers and writers of the mapper, such as {@code mapper().writer()}, have the same
-     * settings. A copy does not have them, because {@link TomlMapper#copy()} starts with the defaults
-     * of Jackson.</p>
+     * settings. A copy reads long integers correctly, but does not have the other settings, because
+     * {@link TomlMapper#copy()} starts with the defaults of Jackson.</p>
+     *
+     * <p>Read a file as {@link JsonNode}, or into a class with typed fields. In a {@code Map<String, Object>}
+     * a negative integer with 19 or more digits is a {@link BigDecimal} with the same value.</p>
      *
      * <p>For custom {@link TomlMapper} configurations (e.g., custom date/time handling,
      * specific serialization features, or custom modules), create a new instance using
@@ -275,11 +282,14 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     /**
      * Creates the mapper of {@link #INSTANCE}.
      *
-     * @return a mapper that writes valid TOML and keeps the digits of decimals; never {@code null}
+     * @return a mapper that writes valid TOML and keeps the digits of all numbers; never {@code null}
      */
     @NotNull
     private static TomlMapper createMapper() {
-        final TomlMapper mapper = TomlMapper.builder()
+        final TomlFactory factory = new TomlFactory();
+        factory.setInputDecorator(new TomlLongIntegers());
+        final TomlMapper mapper = TomlMapper.builder(factory)
+                .nodeFactory(new TomlLongIntegers.Nodes())
                 .enable(TomlWriteFeature.FAIL_ON_NULL_WRITE)
                 .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
                 .build();
