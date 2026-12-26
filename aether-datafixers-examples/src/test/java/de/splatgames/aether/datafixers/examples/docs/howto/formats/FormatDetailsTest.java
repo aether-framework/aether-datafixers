@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.examples.docs.howto.formats;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -357,6 +358,18 @@ class FormatDetailsTest {
         assertThat(MigrateToml.migrate(ruleFor(JacksonTomlOps.INSTANCE),
                 "colorScheme = 'dark'\nratio = 2.0\nzoom = 1.10\nlong = 0.12345678901234567891"))
                 .contains("ratio = 2.0").contains("zoom = 1.10").contains("0.12345678901234567891");
+    }
+
+    @Test
+    void aNewTomlMapperChangesDecimalsAndEmptyDocuments() throws Exception {
+        TomlMapper mapper = new TomlMapper();
+        ObjectMapper shared = JacksonTomlOps.INSTANCE.mapper();
+
+        assertThat(mapper.writeValueAsString(mapper.readTree("a = 2.0"))).isEqualTo("a = 2\n");
+        assertThat(shared.writeValueAsString(shared.readTree("a = 2.0"))).isEqualTo("a = 2.0\n");
+        String empty = mapper.writeValueAsString(mapper.readTree(""));
+        assertThatThrownBy(() -> mapper.readTree(empty)).isInstanceOf(IOException.class);
+        assertThat(shared.writeValueAsString(shared.readTree(""))).isBlank();
     }
 
     @Test

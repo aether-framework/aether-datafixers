@@ -20,7 +20,8 @@
             <tr><td><code>SnakeYamlOps</code></td><td><code>Object</code></td><td><code>snakeyaml</code></td><td>none</td></tr>
         </table>
         <p>Pass your own mapper to the constructor, for example <code>new JacksonYamlOps(mapper)</code>, and get it back
-            with <code>mapper()</code>. It matters only where you read and write text. The four Jackson adapters share
+            with <code>mapper()</code>. It matters only where you read and write text. For TOML, prefer the mapper of <code>INSTANCE</code>: a new
+            <code>TomlMapper</code> writes 2.0 as <code>2</code>, and an empty document as invalid text. The four Jackson adapters share
             one data type, so the compiler does not notice if you mix them.</p>
     </chapter>
     <chapter title="What reading a file changes" id="reading">
