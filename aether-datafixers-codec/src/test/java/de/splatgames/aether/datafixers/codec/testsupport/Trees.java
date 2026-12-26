@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.codec.testsupport;
 
+import com.fasterxml.jackson.databind.node.MissingNode;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -155,8 +156,8 @@ public final class Trees {
             });
             return map;
         }
-        if (ops.empty().equals(tree)) {
-            return NULL;
+        if (ops.empty().equals(tree) || tree instanceof MissingNode) {
+            return NULL; // convertTo documents a missing Jackson node as null
         }
         throw new AssertionError(ops + " reports no kind for " + tree + " (" + tree.getClass().getName() + ")");
     }
@@ -215,6 +216,34 @@ public final class Trees {
                     return true;
                 }
             }
+        }
+        return false;
+    }
+
+    /**
+     * Tells whether the model has a number whose text no {@link BigDecimal} can hold, such as a Gson number with an
+     * exponent beyond the range of {@code int}; {@code convertTo} rejects it.
+     *
+     * @param model the model
+     * @return whether such a number exists
+     */
+    public static boolean hasNumberWithoutDecimal(@NotNull final Object model) {
+        if (model instanceof Number number) {
+            if (number instanceof Double || number instanceof Float) {
+                return false;
+            }
+            try {
+                new BigDecimal(number.toString());
+                return false;
+            } catch (final NumberFormatException e) {
+                return true;
+            }
+        }
+        if (model instanceof List<?> list) {
+            return list.stream().anyMatch(Trees::hasNumberWithoutDecimal);
+        }
+        if (model instanceof Map<?, ?> map) {
+            return map.values().stream().anyMatch(Trees::hasNumberWithoutDecimal);
         }
         return false;
     }
@@ -291,33 +320,45 @@ public final class Trees {
 
     /**
      * Tells whether a number is of a whole kind: {@code Byte}, {@code Short}, {@code Integer}, {@code Long} or
-     * {@code BigInteger}.
+     * {@code BigInteger}, or of another class, such as the lazily parsed number of Gson, whose text has no point
+     * and no exponent.
      *
      * @param number the number
      * @return whether it is whole
      */
     public static boolean isWhole(@NotNull final Number number) {
-        return number instanceof Byte || number instanceof Short || number instanceof Integer
-                || number instanceof Long || number instanceof BigInteger;
+        if (number instanceof Byte || number instanceof Short || number instanceof Integer
+                || number instanceof Long || number instanceof BigInteger) {
+            return true;
+        }
+        if (number instanceof Float || number instanceof Double || number instanceof BigDecimal) {
+            return false;
+        }
+        final String text = number.toString();
+        return text.indexOf('.') < 0 && text.indexOf('e') < 0 && text.indexOf('E') < 0;
     }
 
     /**
-     * Compares two numbers by kind (whole or decimal) and by exact value; NaN equals NaN, and {@code -0.0} differs
-     * from {@code 0.0}.
+     * Compares two numbers by kind (whole or decimal) and by value; NaN equals NaN, and {@code -0.0} differs
+     * from {@code 0.0}. A {@code float} or {@code double} stands for the decimal of its shortest text, as
+     * {@code Double.toString} gives it, so {@code 9E+188} and the {@code double} {@code 9.0E188} are the same.
      *
      * @param expected the expected number
      * @param actual   the actual number
      * @return whether both are the same number
      */
     public static boolean sameNumber(@NotNull final Number expected, @NotNull final Number actual) {
+        if (expected.getClass() == actual.getClass() && expected.toString().equals(actual.toString())) {
+            return true;
+        }
         if (isWhole(expected) != isWhole(actual)) {
             return false;
         }
         if (isWhole(expected)) {
             return new BigInteger(expected.toString()).equals(new BigInteger(actual.toString()));
         }
-        final boolean binaryLeft = !(expected instanceof BigDecimal);
-        final boolean binaryRight = !(actual instanceof BigDecimal);
+        final boolean binaryLeft = expected instanceof Float || expected instanceof Double;
+        final boolean binaryRight = actual instanceof Float || actual instanceof Double;
         if (binaryLeft && special(expected.doubleValue()) || binaryRight && special(actual.doubleValue())) {
             return Double.toString(expected.doubleValue()).equals(Double.toString(actual.doubleValue()));
         }
@@ -333,9 +374,6 @@ public final class Trees {
         if (number instanceof BigDecimal decimal) {
             return decimal;
         }
-        if (number instanceof Float || number instanceof Double) {
-            return new BigDecimal(number.doubleValue());
-        }
-        return new BigDecimal(number.toString());
+        return new BigDecimal(number.toString()); // For Float and Double the shortest text of the value
     }
 }
