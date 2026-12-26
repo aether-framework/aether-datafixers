@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.schematools.diff;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.schematools.introspection.FieldInfo;
+import de.splatgames.aether.datafixers.schematools.introspection.TypeIntrospector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -190,7 +191,8 @@ public final class FieldDiff {
      * Compares two fields and creates an appropriate FieldDiff.
      *
      * <p>This method determines the diff kind by comparing the fields'
-     * types and optionality. An alias counts as the type it stands for.</p>
+     * types and optionality. An alias counts as the type it stands for, and the order of the fields
+     * inside the type does not matter. A field is modified if something inside it is.</p>
      *
      * @param sourceField the field in the source schema, must not be {@code null}
      * @param targetField the field in the target schema, must not be {@code null}
@@ -210,8 +212,7 @@ public final class FieldDiff {
         );
 
         // Check if fields are structurally equal
-        final boolean sameType = sourceField.fieldType().declaredType().reference()
-                .equals(targetField.fieldType().declaredType().reference());
+        final boolean sameType = TypeIntrospector.hasSameStructure(sourceField.fieldType(), targetField.fieldType());
         final boolean sameOptional = sourceField.isOptional() == targetField.isOptional();
 
         if (sameType && sameOptional) {

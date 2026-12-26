@@ -318,7 +318,7 @@ public final class SchemaDiffer {
     /**
      * Groups fields by their position, keeping the order in which they are declared.
      *
-     * <p>Equal declarations of the same position, for example in two choices of a tagged choice, are listed once.</p>
+     * <p>Equal declarations of the same position, for example in the two alternatives of a sum, are listed once.</p>
      *
      * @param fields the fields to group, must not be {@code null}
      * @return the different declarations of each position, never {@code null}

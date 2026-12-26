@@ -289,9 +289,9 @@ public final class MigrationAnalyzer {
      * given version, all field changes for that type are considered covered. See {@link #checkTypeDiffCoverage} for
      * details.</p>
      *
-     * <p>A type without a fix whose schemas declare nothing to compare is reported in
-     * {@link FixCoverage#uncheckedTypes()}, and a fix for a type that is in neither schema of its step in
-     * {@link FixCoverage#orphanFixes()}.</p>
+     * <p>A type without a fix whose schemas, or a choice of whose tagged choice, declare nothing to compare is reported
+     * in {@link FixCoverage#uncheckedTypes()}. So is a type whose declarations differ in something other than a field.
+     * A fix for a type that is in neither schema of its step is reported in {@link FixCoverage#orphanFixes()}.</p>
      *
      * @return the coverage analysis result, never {@code null}
      * @throws IllegalStateException if from/to versions are not set
@@ -675,20 +675,36 @@ public final class MigrationAnalyzer {
      * Checks if the declarations of a type allow to tell whether the type has changed.
      *
      * <p>Declared fields are compared by the diff. Without fields, only a type whose structure is known completely
-     * and is the same in both schemas is known to be unchanged.</p>
+     * is known to be unchanged, and the same goes for each choice of a tagged choice. A type whose declarations differ
+     * in something other than fields is not comparable.</p>
      *
-     * @param typeDiff the diff of the type, must not be {@code null}
+     * @param typeDiff the diff of a type without field changes, must not be {@code null}
      * @return {@code true} if a change of the type would have been found
      */
     private static boolean isComparable(@NotNull final TypeDiff typeDiff) {
-        if (!typeDiff.fieldDiffs().isEmpty()) {
-            return true;
-        }
-        final TypeReference sourceRef = typeDiff.sourceType().declaredType().reference();
-        final TypeReference targetRef = typeDiff.targetType().declaredType().reference();
-        return sourceRef.equals(targetRef)
-                && !isOpaque(TypeIntrospector.introspect(typeDiff.sourceType()))
-                && !isOpaque(TypeIntrospector.introspect(typeDiff.targetType()));
+        return TypeIntrospector.hasSameStructure(typeDiff.sourceType(), typeDiff.targetType())
+                && !hidesChanges(TypeIntrospector.introspect(typeDiff.sourceType()));
+    }
+
+    /**
+     * Checks if a structure, or one of the choices in it, declares no fields and says nothing about its content.
+     *
+     * @param structure the structure to check, must not be {@code null}
+     * @return {@code true} if a change could be missed
+     */
+    private static boolean hidesChanges(@NotNull final TypeStructure structure) {
+        return structure.fields().isEmpty() && isOpaque(structure) || hasOpaqueChoice(structure);
+    }
+
+    /**
+     * Checks if a structure contains a tagged choice with a choice that {@linkplain #hidesChanges hides changes}.
+     *
+     * @param structure the structure to check, must not be {@code null}
+     * @return {@code true} if there is such a choice
+     */
+    private static boolean hasOpaqueChoice(@NotNull final TypeStructure structure) {
+        return structure.children().stream().anyMatch(child ->
+                structure.kind() == TypeStructure.TypeKind.TAGGED_CHOICE ? hidesChanges(child) : hasOpaqueChoice(child));
     }
 
     /**
