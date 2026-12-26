@@ -1,0 +1,83 @@
+/*
+ * Copyright (c) 2025 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+package de.splatgames.aether.datafixers.cli.format;
+
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.util.JsonGeneratorDelegate;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+
+/**
+ * A generator that writes no decimal like an integer.
+ *
+ * <p>{@link BigDecimal#toString()} gives {@code 10} for a value read from {@code 1.0e1}, which is an
+ * integer for the next reader. This generator writes {@code 10.0}.</p>
+ *
+ * @author Erik Pförtner
+ * @since 1.0.0
+ */
+final class DecimalPointGenerator extends JsonGeneratorDelegate {
+
+    /**
+     * Whether a number with an exponent needs a decimal point as well.
+     */
+    private final boolean pointBeforeExponent;
+
+    /**
+     * Creates the generator.
+     *
+     * @param delegate            the generator that writes the text
+     * @param pointBeforeExponent {@code true} to write {@code 1.0E-7} for {@code 1E-7}. YAML 1.1 needs
+     *                            the point: without it, a parser such as SnakeYAML reads text
+     */
+    DecimalPointGenerator(@NotNull final JsonGenerator delegate, final boolean pointBeforeExponent) {
+        super(delegate, false);
+        this.pointBeforeExponent = pointBeforeExponent;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @param value the decimal to write, or {@code null}
+     * @throws IOException if the text cannot be written
+     */
+    @Override
+    public void writeNumber(@Nullable final BigDecimal value) throws IOException {
+        if (value == null) {
+            writeNull();
+            return;
+        }
+        final String text = value.toString();
+        final int exponent = text.indexOf('E');
+        if (text.indexOf('.') >= 0 || exponent >= 0 && !this.pointBeforeExponent) {
+            super.writeNumber(text);
+            return;
+        }
+        super.writeNumber(exponent < 0
+                ? text + ".0"
+                : text.substring(0, exponent) + ".0" + text.substring(exponent));
+    }
+}

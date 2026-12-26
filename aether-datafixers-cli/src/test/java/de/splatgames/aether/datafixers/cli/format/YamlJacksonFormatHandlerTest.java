@@ -289,13 +289,33 @@ class YamlJacksonFormatHandlerTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"1.10", "0.12345678901234567890123", "100.0", "1.5E-10", "1.0E+5",
-                "1.0E+400", "-2.50", "7", "12345678901234567890"})
+                "1.0E+400", "-2.50", "7", "12345678901234567890", "-0.0", "0.0",
+                ".inf", "-.inf", ".nan"})
         @DisplayName("numbers keep all their digits")
         void keepsDigits(final String number) {
             final JsonNode data = handler.parse("d: " + number);
 
             assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
             assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+        }
+
+        @Test
+        @DisplayName("a number that Java cannot hold is a parse error")
+        void hugeExponentIsAParseError() {
+            for (final String number : new String[]{"1.0e+9999999999", "!!float 1e9999999999", "!!float x"}) {
+                assertThatThrownBy(() -> handler.parse("n: " + number)).as(number)
+                        .isInstanceOf(FormatParseException.class)
+                        .hasMessageContaining("Failed to parse YAML");
+            }
+        }
+
+        @Test
+        @DisplayName("infinity and NaN of a migration are written in the spelling of YAML")
+        void writesInfinityAndNaN() {
+            final JsonNode data = JacksonYamlOps.INSTANCE.set(JacksonYamlOps.INSTANCE.emptyMap(), "d",
+                    JacksonYamlOps.INSTANCE.createDouble(Double.NaN));
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: .nan\n");
         }
 
         @ParameterizedTest
