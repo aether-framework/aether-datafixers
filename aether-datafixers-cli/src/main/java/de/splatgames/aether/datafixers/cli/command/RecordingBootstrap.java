@@ -83,6 +83,8 @@ final class RecordingBootstrap implements DataFixerBootstrap {
 
     /**
      * {@inheritDoc}
+     *
+     * @param schemas {@inheritDoc}
      */
     @Override
     public void registerSchemas(@NotNull final SchemaRegistry schemas) {
@@ -94,6 +96,8 @@ final class RecordingBootstrap implements DataFixerBootstrap {
 
     /**
      * {@inheritDoc}
+     *
+     * @param fixes {@inheritDoc}
      */
     @Override
     public void registerFixes(@NotNull final FixRegistrar fixes) {
@@ -109,9 +113,9 @@ final class RecordingBootstrap implements DataFixerBootstrap {
             @Override
             public void registerAll(@NotNull final TypeReference type,
                                     @NotNull final Iterable<? extends DataFix<?>> all) {
-                fixes.registerAll(type, all);
+                // Only one pass, because an Iterable does not have to allow a second one
                 for (final DataFix<?> fix : all) {
-                    record(type, fix);
+                    register(type, fix);
                 }
             }
         });

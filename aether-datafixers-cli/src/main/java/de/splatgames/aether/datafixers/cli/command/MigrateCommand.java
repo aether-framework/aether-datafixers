@@ -702,7 +702,7 @@ public class MigrateCommand implements Callable<Integer> {
         }
         final Set<Path> targets = new HashSet<>();
         for (final File inputFile : files) {
-            final Path target = toDirectory
+            final Path target = this.output != null
                     ? this.output.toPath().resolve(inputFile.getName())
                     : inputFile.toPath();
             // The real path also finds two spellings or links of one file
