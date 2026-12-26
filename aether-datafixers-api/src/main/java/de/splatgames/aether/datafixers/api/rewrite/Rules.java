@@ -360,6 +360,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule seq(@NotNull final TypeRewriteRule... rules) {
         Preconditions.checkNotNull(rules, "rules must not be null");
+        checkElements(rules);
         if (rules.length == 0) {
             return TypeRewriteRule.identity();
         }
@@ -441,6 +442,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule seqAll(@NotNull final TypeRewriteRule... rules) {
         Preconditions.checkNotNull(rules, "rules must not be null");
+        checkElements(rules);
         final String ruleName = "seqAll(" + Arrays.toString(rules) + ")";
         final TypeRewriteRule base = new TypeRewriteRule() {
             /**
@@ -513,6 +515,7 @@ public final class Rules {
     @NotNull
     public static TypeRewriteRule choice(@NotNull final TypeRewriteRule... rules) {
         Preconditions.checkNotNull(rules, "rules must not be null");
+        checkElements(rules);
         final String ruleName = "choice(" + Arrays.toString(rules) + ")";
         final TypeRewriteRule base = new TypeRewriteRule() {
             /**
@@ -3040,6 +3043,19 @@ public final class Rules {
                                                 @NotNull final List<FieldOperation> fieldOperations,
                                                 @NotNull final String name) {
         return new FieldAwareTypeRewriteRule(rule, fieldOperations, name);
+    }
+
+    /**
+     * Rejects a {@code null} element of the rules given to a composition, so that the mistake shows where the rule
+     * is built and not in the middle of a migration.
+     *
+     * @param rules the rules, not {@code null} itself
+     * @throws NullPointerException if an element is {@code null}; the message names its index
+     */
+    private static void checkElements(@NotNull final TypeRewriteRule[] rules) {
+        for (int i = 0; i < rules.length; i++) {
+            Preconditions.checkNotNull(rules[i], "rules[%s] must not be null", i);
+        }
     }
 
     /**
