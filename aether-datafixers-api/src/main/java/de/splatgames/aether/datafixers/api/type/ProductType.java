@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -44,6 +45,9 @@ import java.util.Optional;
  * {@link Type.TaggedChoiceType} read that whole object, declared fields included. They are therefore written first, so
  * that the declared fields, which may have changed since, replace or remove their old copies. This also holds for
  * components inside a named or an optional type.</p>
+ *
+ * <p>A product therefore reads only an object: anything else is an error, also when every component may be absent.
+ * It writes an object, also when every component is absent.</p>
  *
  * <p>This class is immutable and thread-safe.</p>
  *
@@ -151,12 +155,14 @@ final class ProductType<A, B> implements Type<Pair<A, B>> {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
 
+                // A product writes one object, also when all its parts are absent and write nothing
+                final T target = prefix.equals(ops.empty()) ? ops.emptyMap() : prefix;
                 final List<Component> components = new ArrayList<>();
                 final List<Component> rest = new ArrayList<>();
                 final List<Component> fields = new ArrayList<>();
                 collect(ProductType.this, input, components, rest, fields);
                 if (components.isEmpty() && rest.isEmpty()) {
-                    return pair.encode(input, ops, prefix);
+                    return pair.encode(input, ops, target);
                 }
                 components.addAll(rest);
                 components.addAll(fields);
@@ -171,7 +177,7 @@ final class ProductType<A, B> implements Type<Pair<A, B>> {
                     value = Pair.of(component.value(), value);
                 }
                 // A product has at least two components, so the value is a pair here
-                return codec.encode(Objects.requireNonNull(value, "value"), ops, prefix);
+                return codec.encode(Objects.requireNonNull(value, "value"), ops, target);
             }
 
             /**
@@ -185,6 +191,10 @@ final class ProductType<A, B> implements Type<Pair<A, B>> {
             @Override
             public <T> DataResult<Pair<Pair<A, B>, T>> decode(@NotNull final DynamicOps<T> ops,
                                                               @NotNull final T input) {
+                // All components read the same object; parts that may be absent would read anything else as empty
+                if (!ops.isMap(input)) {
+                    return DataResult.error("Expected an object, but found: " + ValueText.of(input));
+                }
                 return pair.decode(ops, input);
             }
         };
