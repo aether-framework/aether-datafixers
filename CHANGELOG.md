@@ -6,6 +6,133 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Breaking Changes
+
+These changes need changes in code, builds, or scripts that use them:
+
+| Changed | What to do |
+|---------|------------|
+| Spring Boot starter: the enum `DynamicOpsFormat`, the classes `AetherDataFixersProperties.ActuatorProperties` and `MetricsProperties`, and the properties `default-format`, `actuator.*`, `metrics.*`, and `primary` and `description` of a domain are gone. They had no effect (#341) | Delete them |
+| Spring Boot starter: the six beans `defaultGsonOps`, `defaultJacksonOps`, `defaultJacksonYamlOps`, `defaultSnakeYamlOps`, `defaultJacksonTomlOps`, and `defaultJacksonXmlOps` are gone (#341) | Inject the ops by their class, for example `GsonOps` |
+| CLI: `--backup` and `--pretty` keep the default on. Until now, they switched it off (#333) | Use `--no-backup` and `--no-pretty` |
+| CLI: a wrong command line ends with exit code 1. Code 2 only means that `validate` found files to migrate (#338) | Adapt scripts that test for 2 |
+| CLI: an unknown type, target version, or report format is an error, and so is a `--format` that does not fit the fixes. Nothing is written then (#336, #337) | Correct the arguments |
+| CLI: `migrate` writes the new version into the version field (#332) | Remove a step that did this after the command |
+| CLI: `ReportFormatter.forFormat` throws an exception for an unknown name | Pass a name from `ReportFormatter.availableFormats()` |
+| BOM: it manages only the modules of Datafixers, no third-party libraries (#396) | If your build took the version of Gson, Jackson, or another library from the BOM, name it yourself |
+| Examples, benchmarks, and functional tests are no longer published (#347) | Remove dependencies on them |
+
+Some results change without a compiler error:
+
+- `INT`, `LONG`, `SHORT`, and `BYTE` codecs reject fractions and numbers out of range (#362). `floatRange` and `doubleRange` reject NaN (#363).
+- A record codec rejects data that is not an object, also if all of its fields are optional (#395).
+- A rule never replaces a text, a number, or a list by an object to write a field into it (#356).
+- `Rules.ifFieldEquals` compares numbers by value: 5 equals 5.0, but not 5.7. A value of an unsupported type is rejected when the rule is created (#361).
+- An empty segment in a path, such as `a..b`, is an `IllegalArgumentException` (#349).
+- `prettyPrintSnapshots` is on by default and now has an effect: a snapshot spans several lines. `maxSnapshotLength` counts the printed text (#360).
+- `FixCoverage.isFullyCovered()` and `isCovered(type)` are `false` if a type could not be checked, for example one declared with `DSL.remainder()` alone (#370).
+- `null` in TOML data is left out instead of becoming an empty text, and `null` in a list is an error (#378).
+
+### Fixed
+
+#### Rules and fixes (`aether-datafixers-api`, `aether-datafixers-core`)
+
+- Fixes with rules work with schemas that declare fields (#350).
+- A number in a path reads and writes an entry of a list, where the rule replaced the list by an object before. `removeFieldAt` takes the entry out (#349).
+- `groupFields` without any of its source fields no longer writes an empty object (#357).
+- Reports list the field operations of rules inside every wrapper, such as conditions and the rules of `Fixes` (#359).
+- `everywhere`, `topDown`, and `bottomUp` visit the value of a named type once instead of twice (#354).
+- Rules reach the values inside lists, optionals, and pairs of a field (#354).
+- `DiagnosticContextImpl.clear()` also resets the report, and an update between equal versions gives a report (#358).
+- An `Error` in a fix reaches the caller, and the report stays readable (#358).
+
+#### Types, codecs, and optics (`aether-datafixers-api`)
+
+- Writing a product of fields keeps every field and the remainder (#351).
+- Recursive types can refer to themselves (#352).
+- `Codecs.pair` writes two field codecs into one object. For two plain values, it reports an error instead of dropping the first one (#353).
+- An exception from the constructor of a record becomes an error of the codec. `decode` and `encode` throw `DecodeException` and `EncodeException` with the cause (#364).
+- A tagged choice writes the changed tag instead of the old one (#365).
+- A composed `Iso` can be composed again (#366).
+- Combining two results never passes on a partial value of the wrong type. The error message of a record names every field that does not fit (#387).
+- `Finder.field(..).set` leaves data that is not an object unchanged (#394).
+- Error messages of optics name the kind, the id, and the path (#386).
+
+#### Format adapters (`aether-datafixers-codec`)
+
+- Converted numbers keep their kind and all digits (#369).
+- Changed data no longer shares objects with the data or the default value it came from (#398).
+- `SnakeYamlOps`: keys that are not texts become texts (#374), and `empty()` can start a list or an object in the merge methods (#375).
+- Dates and binary values of SnakeYAML become texts in other formats, and sets become lists, instead of `null`. A value that no adapter knows is an `IllegalArgumentException` (#377).
+- TOML: decimals such as 2.0 and 1.10 stay as they are (#378), and files without fields or with `inf` and `nan` can be read again (#392). This holds for the mapper of `JacksonTomlOps.INSTANCE`, not for a `TomlMapper` of your own. `mergeToList` accepts lists with different kinds of values (#379).
+
+#### Command-line tool (`aether-datafixers-cli`)
+
+- A second run on migrated files changes nothing (#332).
+- Bare file names work in place. Two inputs with the same output file, a missing output folder, and a folder as input are reported before anything is written (#334).
+- A file that already has the target version goes to the output unchanged, and the summary counts it as skipped (#335).
+- `xml-jackson` keeps the name of the root element and works without `--from` (#339). An element with both text and attributes or child elements is an error instead of broken XML (#391).
+- `json-gson` keeps fields with `null` and writes characters such as `<` unescaped (#384).
+- `yaml-snakeyaml` keeps `null` values and keys that are numbers (#376). `json-jackson` and `yaml-jackson` keep all digits of decimals (#369).
+- The version of a file is read exactly, and a whole number written as text is accepted (#390).
+- In place, a file is replaced in one step, so an interrupted run never leaves half a file (#402). The new file keeps owner, group, and permissions (#389).
+- Standard output always uses UTF-8 (#388).
+- `--version` and `info` show the version of the tool (#331), and the help texts match the behavior (#340).
+
+#### Spring Boot starter (`aether-datafixers-spring-boot-starter`)
+
+- The application starts with lazy initialization (#343) and without a `MeterRegistry` bean (#344).
+- The application starts with a fixer bean of its own whose bootstrap is not a bean (#393).
+- `lastDiagnostics` of the actuator endpoint does not depend on the order of the beans (#383).
+
+#### Schema tools and testkit (`aether-datafixers-schema-tools`, `aether-datafixers-testkit`)
+
+- The schema checks see all declared fields (#370), compare them by their path (#371), and include optional fields (#397). A switch between required and optional is a change.
+- `MigrationAnalyzer` finds fixes that start between two schemas and lists fixes for unknown types in `orphanFixes()` (#372).
+- The structure check reports a parent that is not registered and ends for a cycle of parents (#373).
+- `hasIntField`, `hasLongField`, `hasIntValue`, and `hasLongValue` compare the exact number (#380).
+- A schema from `MockSchemas` no longer changes if its builder is used again (#381).
+- `MigrationTester.withFixes` works (#331).
+
+#### Build
+
+- `aether-datafixers-core` brings `slf4j-api` along (#331).
+
+### Added
+
+#### Rules and fixes (`aether-datafixers-api`, `aether-datafixers-core`)
+
+- A migration warns about versions that none of its fixes covers (#331).
+- A `SchemaDataFix` warns if its rule did not match the data (#368).
+- A rule that renames, moves, copies, groups, or flattens onto another existing value warns that this value is lost. A rule that cannot write a field warns as well (#331, #356).
+- `RuleWarnings.warn(message)` reports a warning from a function that a rule calls (#331).
+- `Fixes.walkRecursive` with the ops of the data visits nested values. The method without ops is deprecated and changes only the root (#355).
+- `TypeFamily.recursive(String, Function)` describes a type that contains itself (#352).
+
+#### Command-line tool (`aether-datafixers-cli`)
+
+- `--no-backup` and `--no-pretty` (#333).
+- `FormatHandler.serialize(data, source, pretty)` gets the text of the old file. Existing implementations work without it (#339).
+
+#### Spring Boot starter (`aether-datafixers-spring-boot-starter`)
+
+- Warnings for several bootstraps without a fixer bean, and for a `CURRENT_VERSION` that cannot be used (#342).
+
+#### Schema tools (`aether-datafixers-schema-tools`)
+
+- `FixCoverage.uncheckedTypes()`, `FixCoverage.hasUncheckedTypes()`, and the issue code `COVERAGE_NOT_CHECKED` name the types that could not be checked (#370).
+
+### Changed
+
+- `MigrationPath.fixCount()` counts fixes, not the steps that have one (#372).
+- `FieldDiff.toString()` shows the full path of the field (#371).
+- Libraries: Jackson 2.22.2, Gson 2.15.0, Guava 33.7.2, SnakeYAML 2.7, SLF4J 2.0.20, and Spring Boot 3.5.16.
+- The JavaDoc examples of all modules compile, and the texts match the code (#345, #367, #382).
+
+---
+
 ## [1.0.0-rc.1] - 2026-05-12
 
 ### Release Candidate
