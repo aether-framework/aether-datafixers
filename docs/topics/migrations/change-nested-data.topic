@@ -74,6 +74,9 @@
                 <td><code>window.title</code></td></tr>
             <tr><td>A field in the first entry of a list</td>
                 <td><code>recent.0.file</code></td></tr>
+            <tr><td>Another place for an entry in its list</td>
+                <td><code>moveField</code> from <code>recent.2</code> to <code>recent.0</code>; see
+                    <a href="move-a-field.topic" anchor="inside-a-list">move an entry inside its list</a></td></tr>
             <tr><td>Every entry of a list</td>
                 <td>No path; change the list in a method</td></tr>
             <tr><td>A field with a dot in its name</td>

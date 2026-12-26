@@ -55,14 +55,17 @@
             <tr><td><code>transformFieldAt</code></td><td>What your function returns</td>
                 <td>No change, function not called</td><td>-</td></tr>
             <tr><td><a href="move-a-field.topic"><code>moveField</code></a></td><td>The value at the new path</td>
-                <td>No change; missing parents of the target are created</td><td>Overwritten</td></tr>
+                <td>No change; missing parents of the target are created</td><td>Overwritten; in the same list, the
+                entry changes its place</td></tr>
             <tr><td><code>copyField</code></td><td>The value at both paths</td>
                 <td>No change; missing parents of the target are created</td><td>Overwritten</td></tr>
             <tr><td><code>updateAt</code></td><td>What your function returns, at a <tooltip term="finder">finder</tooltip></td>
                 <td>No change, function not called</td><td>-</td></tr>
         </table>
         <p>The last name in <code>renameFieldAt</code> is a name, not a path. <code>moveField</code> and
-            <code>copyField</code> take a path at both ends.</p>
+            <code>copyField</code> take a path at both ends. Between two entries of one list, <code>moveField</code>
+            <a href="move-a-field.topic" anchor="inside-a-list">changes the place of the entry</a> and overwrites
+            nothing: <code>l.0</code> to <code>l.1</code> turns <code>[1, 2, 3]</code> into <code>[2, 1, 3]</code>.</p>
         <p>A number in a path is an index if the data has a list there, and a field name if it has an object.
             <code>recent.0.file</code> means the first entry. No path reaches all entries of a list. For that, see how to
             <a href="change-every-list-entry.topic">change every entry of a list</a>.</p>
