@@ -63,6 +63,7 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.representer.Representer;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -158,6 +159,29 @@ class FormatDetailsTest {
         assertThat(SnakeYamlText.load(SnakeYamlText.dump(texts))).isEqualTo(texts);
         assertThat((Object) plain.load(plain.dump(Map.of("k", "a\u0085b")))).isEqualTo(Map.of("k", "a\nb"));
         assertThat((Object) plain.load(plain.dump(Map.of("\uFEFFk", "v")))).isEqualTo(Map.of("k", "v"));
+    }
+
+    @Test
+    void snakeYamlSampleKeepsEveryDigit() {
+        String before = "a: 1.0e+20000\nb: 1.0e-400\nc: 0.1000000000000000000001\nd: 1.10\ne: -0.0\nf: .inf\n";
+
+        // Without the sample, SnakeYAML reads every decimal as a double
+        Map<String, Object> asDoubles = new Yaml().load(before);
+        assertThat(asDoubles).containsEntry("a", Double.POSITIVE_INFINITY).containsEntry("b", 0.0)
+                .containsEntry("c", 0.1);
+
+        Object loaded = SnakeYamlDecimals.load(before);
+        Map<String, Object> expected = new LinkedHashMap<>();
+        expected.put("a", new BigDecimal("1.0e+20000"));
+        expected.put("b", new BigDecimal("1.0e-400"));
+        expected.put("c", new BigDecimal("0.1000000000000000000001"));
+        expected.put("d", 1.1);
+        expected.put("e", -0.0);
+        expected.put("f", Double.POSITIVE_INFINITY);
+        assertThat(loaded).isEqualTo(expected);
+        assertThat(SnakeYamlDecimals.dump(loaded))
+                .isEqualTo("a: 1.0E+20000\nb: 1.0E-400\nc: 0.1000000000000000000001\nd: 1.1\ne: -0.0\nf: .inf\n");
+        assertThat(SnakeYamlDecimals.load(SnakeYamlDecimals.dump(loaded))).isEqualTo(expected);
     }
 
     @Test
