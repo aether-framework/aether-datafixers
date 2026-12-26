@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -793,6 +794,68 @@ class DSLTest {
             final TypeTemplate template = DSL.named("Player.Position", DSL.intType());
 
             assertThat(template.describe()).startsWith("Player.Position=");
+        }
+    }
+
+    @Nested
+    @DisplayName("Contracts")
+    class Contracts {
+
+        @Test
+        @DisplayName("and() and or() with a null element throw NullPointerException at once, naming the position")
+        void nullElementsRejectedAtOnce() {
+            assertThatThrownBy(() -> DSL.and(DSL.intType(), null, DSL.string()))
+                    .isInstanceOf(NullPointerException.class).hasMessage("elements[1] must not be null");
+            assertThatThrownBy(() -> DSL.or(DSL.intType(), DSL.string(), null))
+                    .isInstanceOf(NullPointerException.class).hasMessage("alternatives[2] must not be null");
+        }
+
+        @Test
+        @DisplayName("and() and or() with fewer than two elements name the rule")
+        void tooFewElements() {
+            assertThatThrownBy(() -> DSL.and(DSL.intType())).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Product requires at least 2 elements");
+            assertThatThrownBy(() -> DSL.or()).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Sum requires at least 2 alternatives");
+        }
+
+        @Test
+        @DisplayName("describe() of composed templates is literal and nests right to left")
+        void describeIsLiteral() {
+            assertThat(DSL.and(DSL.field("a", DSL.intType()), DSL.optionalField("b", DSL.list(DSL.string())),
+                    DSL.remainder()).describe()).isEqualTo("(a: int × (?b: List<string> × ...))");
+            assertThat(DSL.or(DSL.bool(), DSL.longType(), DSL.optional(DSL.doubleType())).describe())
+                    .isEqualTo("(bool + (long + Optional<double>))");
+            assertThat(DSL.named("Pos", DSL.and(DSL.field("x", DSL.floatType()), DSL.field("y", DSL.shortType())))
+                    .describe()).isEqualTo("Pos=(x: float × y: short)");
+            assertThat(DSL.taggedChoice("kind", Map.of("b", DSL.byteType(), "a", DSL.intType())).describe())
+                    .isEqualTo("TaggedChoice<kind>{a -> int, b -> byte}");
+        }
+
+        @Test
+        @DisplayName("describe() of an applied template matches the template for products, sums and lists")
+        void appliedDescribe() {
+            final var template = DSL.and(DSL.field("a", DSL.intType()), DSL.field("b", DSL.list(DSL.bool())));
+            assertThat(template.apply(TypeFamily.empty()).describe()).isEqualTo("(a: int × b: List<bool>)");
+            assertThat(DSL.or(DSL.intType(), DSL.string()).apply(TypeFamily.empty()).describe())
+                    .isEqualTo("(int + string)");
+        }
+
+        @Test
+        @DisplayName("indexFinder() rejects a negative index at once")
+        void negativeIndex() {
+            assertThatThrownBy(() -> DSL.indexFinder(-1)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("-1");
+        }
+
+        @Test
+        @DisplayName("field() and optionalField() keep names with awkward characters")
+        void awkwardFieldNames() {
+            for (final String name : List.of("", " ", "a.b", "\uD83D\uDE00", "line\nbreak", "\uFEFFbom")) {
+                final var type = (Type.FieldType<?>) DSL.field(name, DSL.intType()).apply(TypeFamily.empty());
+                assertThat(type.name()).isEqualTo(name);
+                assertThat(type.describe()).isEqualTo(name + ": int");
+            }
         }
     }
 }
