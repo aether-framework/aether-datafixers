@@ -277,6 +277,88 @@ class RulesModelPropertyTest {
         });
     }
 
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("seeds")
+    @DisplayName("moveField inside one list puts the value at the target index and loses nothing")
+    void moveFieldInsideOneList(final long seed) {
+        forCases(seed, (random, label) -> {
+            final JsonElement input = withList(random, JsonTrees.tree(random));
+            final List<String> list = listPath(random, input);
+            final List<String> source = new ArrayList<>(list);
+            source.add(Integer.toString(random.nextInt(4)));
+            final List<String> target = new ArrayList<>(list);
+            target.add(Integer.toString(random.nextInt(5)));
+            if (random.nextInt(3) == 0) {
+                target.add(JsonTrees.name(random));
+            }
+            final String rule = "moveField(" + JsonTrees.join(source) + " -> " + JsonTrees.join(target) + ")";
+            final JsonModel model = new JsonModel();
+            final JsonElement expected = move(model, rule, input, source, target);
+            check(label + " " + rule, input,
+                    ops -> Rules.moveField(ops, JsonTrees.join(source), JsonTrees.join(target)),
+                    expected, model.warnings());
+
+            final JsonElement value = JsonModel.get(input, source);
+            if (value != null && !expected.equals(input)) {
+                assertThat(JsonModel.get(expected, target)).as("value at the target: " + label + " " + rule)
+                        .isEqualTo(value);
+            }
+        });
+    }
+
+    /**
+     * Returns the tree if it holds a list, or else an object with the tree and a new list of one to four entries.
+     */
+    @NotNull
+    private static JsonElement withList(@NotNull final SplittableRandom random, @NotNull final JsonElement tree) {
+        final List<List<String>> lists = new ArrayList<>();
+        collectLists(tree, new ArrayList<>(), lists);
+        if (!lists.isEmpty()) {
+            return tree;
+        }
+        final JsonArray list = new JsonArray();
+        final int size = 1 + random.nextInt(4);
+        for (int i = 0; i < size; i++) {
+            list.add(JsonTrees.value(random, 2));
+        }
+        final JsonObject object = new JsonObject();
+        object.add("a", tree);
+        object.add("l", list);
+        return object;
+    }
+
+    /**
+     * Picks the path of a list in the tree, so that both paths of a move often lead into it; the empty path if the
+     * tree has no list.
+     */
+    @NotNull
+    private static List<String> listPath(@NotNull final SplittableRandom random, @NotNull final JsonElement root) {
+        final List<List<String>> lists = new ArrayList<>();
+        collectLists(root, new ArrayList<>(), lists);
+        return lists.isEmpty() ? List.of() : lists.get(random.nextInt(lists.size()));
+    }
+
+    private static void collectLists(@NotNull final JsonElement value,
+                                     @NotNull final List<String> at,
+                                     @NotNull final List<List<String>> found) {
+        if (value.isJsonArray()) {
+            found.add(List.copyOf(at));
+            for (int i = 0; i < value.getAsJsonArray().size(); i++) {
+                at.add(Integer.toString(i));
+                collectLists(value.getAsJsonArray().get(i), at, found);
+                at.remove(at.size() - 1);
+            }
+        } else if (value.isJsonObject()) {
+            for (final Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+                if (entry.getKey().indexOf('.') < 0) {
+                    at.add(entry.getKey());
+                    collectLists(entry.getValue(), at, found);
+                    at.remove(at.size() - 1);
+                }
+            }
+        }
+    }
+
     @NotNull
     private static List<String> extend(@NotNull final SplittableRandom random, @NotNull final List<String> path) {
         final List<String> longer = new ArrayList<>(path);
@@ -286,8 +368,9 @@ class RulesModelPropertyTest {
 
     /**
      * The model of moveField: no value or the same path change nothing; a target below the source wraps the value;
-     * a target above the source takes the value in place of its object; otherwise the value is copied and the source
-     * removed.
+     * a target above the source takes the value in place of its object; a target in the same list as the source puts
+     * the value in at its index once the source is out, if the list had that index; otherwise the source is removed
+     * and the value written at the target of what is left.
      */
     @NotNull
     private static JsonElement move(@NotNull final JsonModel model,
@@ -311,11 +394,21 @@ class RulesModelPropertyTest {
             }
             return JsonModel.set(input, target, value);
         }
-        if (!model.accepts(rule, input, target)) {
+        final JsonElement parent = JsonModel.get(input, source.subList(0, source.size() - 1));
+        if (target.size() == source.size() && target.subList(0, target.size() - 1)
+                .equals(source.subList(0, source.size() - 1)) && parent != null && parent.isJsonArray()) {
+            // Two entries of one list: the value is taken out and put in again at the target index
+            if (!model.accepts(rule, input, target)) {
+                return input;
+            }
+            return JsonModel.insert(JsonModel.remove(input, source), target, value);
+        }
+        final JsonElement rest = JsonModel.remove(input, source);
+        if (!model.accepts(rule, rest, target)) {
             return input;
         }
-        model.replaced(rule, JsonTrees.join(target), JsonModel.get(input, target), value);
-        return JsonModel.remove(JsonModel.set(input, target, value), source);
+        model.replaced(rule, JsonTrees.join(target), JsonModel.get(rest, target), value);
+        return JsonModel.set(rest, target, value);
     }
 
     private static boolean isEmpty(@NotNull final JsonElement value) {

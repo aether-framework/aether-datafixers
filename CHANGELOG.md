@@ -47,6 +47,7 @@ Some results change without a compiler error:
 
 - Fixes with rules work with schemas that declare fields or a tagged choice, also with the rules of `Fixes` (#350).
 - A number in a path reads and writes an entry of a list, where the rule replaced the list by an object before. `removeFieldAt` takes the entry out (#349).
+- `moveField` between two entries of one list moves the entry to the target index and replaces nothing: `[1,2,3]` with `l.0` to `l.1` becomes `[2,1,3]`, where the value landed one index too low and overwrote another entry. The target path counts without the moved entry, also for a target inside a later entry of the same list.
 - `groupFields` without any of its source fields no longer writes an empty object (#357).
 - Reports list the field operations of rules inside every wrapper, such as conditions and the rules of `Fixes` (#359).
 - `everywhere`, `topDown`, and `bottomUp` visit the value of a named type once instead of twice (#354).

@@ -203,6 +203,118 @@ class DataPathPropertyTest {
         }
     }
 
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("seeds")
+    @DisplayName("move: the value ends at the target, or nothing changes and one warning says why")
+    void moveLaws(final long seed) {
+        final SplittableRandom random = new SplittableRandom(seed);
+        for (int i = 0; i < CASES; i++) {
+            final Map<String, Object> root = ObjectTrees.object(random);
+            final String before = root.toString();
+            final List<List<String>> entries = new ArrayList<>();
+            collectEntries(root, new ArrayList<>(), entries);
+            final boolean inList = !entries.isEmpty() && random.nextBoolean();
+            final List<String> source = inList ? entries.get(random.nextInt(entries.size())) : ObjectTrees.path(random);
+            final List<String> target;
+            if (inList || random.nextInt(3) == 0) {
+                // the same parent, so that two entries of one list meet often
+                target = new ArrayList<>(source.subList(0, source.size() - 1));
+                target.add(Integer.toString(random.nextInt(4)));
+                if (random.nextInt(4) == 0) {
+                    target.add(ObjectTrees.name(random));
+                }
+            } else {
+                target = ObjectTrees.path(random);
+            }
+            final Object value = walk(root, source);
+            final String label = "seed " + seed + " case " + i + " " + source + " -> " + target + " in " + root;
+
+            final WarningRecorder warnings = new WarningRecorder();
+            final Object moved = RuleWarnings.callWith(warnings, () -> DataPath.parse(String.join(".", source))
+                    .move("rule", dynamic(root), DataPath.parse(String.join(".", target))).value());
+
+            assertThat(root.toString()).as("input untouched: " + label).isEqualTo(before);
+            if (value == null || source.equals(target)) {
+                assertThat(moved).as("nothing to move: " + label).isEqualTo(root);
+                assertThat(warnings.warnings()).as("no warning: " + label).isEmpty();
+            } else if (walk(moved, target) == null || !walk(moved, target).equals(value)) {
+                assertThat(moved).as("refused move changes nothing: " + label).isEqualTo(root);
+                assertThat(warnings.warnings()).as("refused move warns once: " + label).hasSize(1)
+                        .allMatch(w -> w.startsWith("rule: nothing was changed, because "));
+            }
+        }
+    }
+
+    /**
+     * Collects the paths of all list entries in a tree, the entries of lists inside lists included.
+     */
+    private static void collectEntries(@NotNull final Object value,
+                                       @NotNull final List<String> at,
+                                       @NotNull final List<List<String>> found) {
+        if (value instanceof List<?> list) {
+            for (int i = 0; i < list.size(); i++) {
+                at.add(Integer.toString(i));
+                found.add(List.copyOf(at));
+                collectEntries(list.get(i), at, found);
+                at.remove(at.size() - 1);
+            }
+        } else if (value instanceof Map<?, ?> map) {
+            for (final Map.Entry<?, ?> entry : map.entrySet()) {
+                at.add(String.valueOf(entry.getKey()));
+                collectEntries(entry.getValue(), at, found);
+                at.remove(at.size() - 1);
+            }
+        }
+    }
+
+    @ParameterizedTest(name = "seed {0}")
+    @MethodSource("seeds")
+    @DisplayName("move inside one list: the entry changes its place, and the list keeps all entries")
+    void moveInsideOneList(final long seed) {
+        final SplittableRandom random = new SplittableRandom(seed);
+        for (int i = 0; i < CASES; i++) {
+            final int size = random.nextInt(6);
+            final List<Object> list = new ArrayList<>();
+            for (int k = 0; k < size; k++) {
+                list.add(k * 10);
+            }
+            final List<String> parent = switch (random.nextInt(3)) {
+                case 0 -> List.of();
+                case 1 -> List.of("l");
+                default -> List.of("a", "1");
+            };
+            final Object root = parent.isEmpty() ? List.copyOf(list)
+                    : parent.size() == 1 ? Map.of("l", List.copyOf(list)) : Map.of("a", List.of("x", List.copyOf(list)));
+            final int from = random.nextInt(size + 1);
+            final int to = random.nextInt(size + 2);
+            final List<String> source = new ArrayList<>(parent);
+            source.add(Integer.toString(from));
+            final List<String> target = new ArrayList<>(parent);
+            target.add(Integer.toString(to));
+            final String label = "seed " + seed + " case " + i + " " + source + " -> " + target + " in " + root;
+
+            final WarningRecorder warnings = new WarningRecorder();
+            final Object moved = RuleWarnings.callWith(warnings, () -> DataPath.parse(String.join(".", source))
+                    .move("rule", dynamic(root), DataPath.parse(String.join(".", target))).value());
+
+            if (from >= size || from == to) {
+                assertThat(moved).as("nothing to move: " + label).isEqualTo(root);
+                assertThat(warnings.warnings()).as("no warning: " + label).isEmpty();
+            } else if (to >= size) {
+                assertThat(moved).as("no such index: " + label).isEqualTo(root);
+                assertThat(warnings.warnings()).as("one warning: " + label).containsExactly(
+                        "rule: nothing was changed, because " + (parent.isEmpty() ? "the data" : "'"
+                                + String.join(".", parent) + "'") + " is a list and has no entry '" + to + "'");
+            } else {
+                final List<Object> expected = new ArrayList<>(list);
+                expected.add(to, expected.remove(from));
+                assertThat(walk(moved, parent)).as("new order: " + label).isEqualTo(expected);
+                assertThat(walk(moved, target)).as("value at the target: " + label).isEqualTo(from * 10);
+                assertThat(warnings.warnings()).as("nothing replaced: " + label).isEmpty();
+            }
+        }
+    }
+
     @Test
     @DisplayName("a parsed path is cached and reused for the same text")
     void parsedPathsAreShared() {

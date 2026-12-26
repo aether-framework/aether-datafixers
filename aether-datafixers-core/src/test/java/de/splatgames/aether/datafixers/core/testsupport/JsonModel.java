@@ -264,6 +264,35 @@ public final class JsonModel {
     }
 
     /**
+     * Puts a value into a list as a new entry: the entries from the index on move one place back. An index from 0 to
+     * the size of the list is a place; any other segment, or a parent that is no list, leaves the data unchanged.
+     *
+     * @param root     the data
+     * @param segments the path of the new entry; all segments but the last lead to the list
+     * @param value    the value to put in
+     * @return the changed copy, or the data itself if there is no such place
+     */
+    @NotNull
+    public static JsonElement insert(@NotNull final JsonElement root,
+                                     @NotNull final List<String> segments,
+                                     @NotNull final JsonElement value) {
+        final JsonElement copy = root.deepCopy();
+        final JsonElement parent = get(copy, segments.subList(0, segments.size() - 1));
+        final int index = index(segments.get(segments.size() - 1));
+        if (parent == null || !parent.isJsonArray() || index < 0 || index > parent.getAsJsonArray().size()) {
+            return root;
+        }
+        final JsonArray array = parent.getAsJsonArray();
+        final List<JsonElement> entries = new ArrayList<>(array.asList());
+        entries.add(index, value.deepCopy());
+        while (!array.isEmpty()) {
+            array.remove(array.size() - 1);
+        }
+        entries.forEach(array::add);
+        return copy;
+    }
+
+    /**
      * Adds the documented warning if a value arriving at a field replaces a different value that is not null.
      *
      * @param rule     the name of the rule

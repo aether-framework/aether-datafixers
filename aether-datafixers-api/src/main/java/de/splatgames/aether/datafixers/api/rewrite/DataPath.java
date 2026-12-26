@@ -174,7 +174,7 @@ final class DataPath {
                    @NotNull final Dynamic<?> newValue) {
         Preconditions.checkNotNull(root, "root must not be null");
         Preconditions.checkNotNull(newValue, "newValue must not be null");
-        return this.set((Dynamic<Object>) root, 0, (Dynamic<Object>) newValue);
+        return this.set((Dynamic<Object>) root, 0, (Dynamic<Object>) newValue, false);
     }
 
     /**
@@ -183,23 +183,34 @@ final class DataPath {
      * @param current the parent, must not be {@code null}
      * @param index   the position of the segment to resolve in the parent
      * @param value   the value to write, must not be {@code null}
+     * @param insert  whether the value goes into the list at the last segment as a new entry, so that the entries
+     *                from that index on move one place back, instead of replacing the entry there
      * @return the parent with the value, never {@code null}
      */
     @NotNull
     private Dynamic<Object> set(@NotNull final Dynamic<Object> current,
                                 final int index,
-                                @NotNull final Dynamic<Object> value) {
+                                @NotNull final Dynamic<Object> value,
+                                final boolean insert) {
         final String segment = this.segments.get(index);
         final boolean last = index == this.segments.size() - 1;
 
         if (current.isList()) {
             final List<Dynamic<Object>> entries = entries(current);
             final int position = position(segment);
-            if (position < 0 || position >= entries.size()) {
+            final boolean adds = last && insert;
+            // A new entry may also go behind the last one; every other write needs an existing entry
+            if (position < 0 || position > entries.size() || (position == entries.size() && !adds)) {
                 return current;
             }
-            // A list is built from the given values themselves, so the new one has to be a copy
-            entries.set(position, last ? value.convert(current.ops()) : this.set(entries.get(position), index + 1, value));
+            if (adds) {
+                // A list is built from the given values themselves, so the new one has to be a copy
+                entries.add(position, value.convert(current.ops()));
+            } else {
+                entries.set(position, last
+                        ? value.convert(current.ops())
+                        : this.set(entries.get(position), index + 1, value, insert));
+            }
             return current.createList(entries.stream());
         }
 
@@ -211,7 +222,7 @@ final class DataPath {
             return object.set(segment, value);
         }
         final Dynamic<Object> child = object.get(segment);
-        return object.set(segment, this.set(child == null ? object.emptyMap() : child, index + 1, value));
+        return object.set(segment, this.set(child == null ? object.emptyMap() : child, index + 1, value, insert));
     }
 
     /**
@@ -264,8 +275,11 @@ final class DataPath {
     /**
      * Moves the value at this path to another path.
      *
-     * <p>Both paths describe the data as it is before the move. So an index in the target does not shift because an
-     * entry before it moves away. If the target cannot be written, the value stays where it is.</p>
+     * <p>The value is taken out first, and the target describes the data after that, so the value always ends at the
+     * target. If both paths name an entry of the same list, the value is put in as a new entry at the target index
+     * of the shortened list: {@code [1, 2, 3]} becomes {@code [2, 1, 3]} for {@code 0} to {@code 1}, and nothing is
+     * replaced. If the target goes on into a later entry of the list the source comes from, that entry has moved one
+     * index forward by then. If the target cannot be written, the value stays where it is.</p>
      *
      * @param ruleName the name of the rule for warnings, must not be {@code null}
      * @param root     the data to change, must not be {@code null}
@@ -273,6 +287,7 @@ final class DataPath {
      * @return the data with the moved value, never {@code null}
      */
     @NotNull
+    @SuppressWarnings("unchecked")
     Dynamic<?> move(@NotNull final String ruleName,
                     @NotNull final Dynamic<?> root,
                     @NotNull final DataPath target) {
@@ -299,11 +314,42 @@ final class DataPath {
             return target.set(root, value);
         }
 
-        if (!target.accepts(ruleName, root)) {
+        if (this.isSiblingEntry(root, target)) {
+            // "l.0" to "l.1": the entry changes its place in the list. Every index up to the last one of the list
+            // before the move is a place for it, the same entries that the target can name in the data before
+            if (!target.accepts(ruleName, root)) {
+                return root;
+            }
+            return target.set((Dynamic<Object>) this.remove(root), 0, (Dynamic<Object>) value, true);
+        }
+
+        final Dynamic<?> rest = this.remove(root);
+        if (!target.accepts(ruleName, rest)) {
             return root;
         }
-        FieldWrites.warnIfReplaced(ruleName, target.toString(), target.get(root), value);
-        return this.remove(target.set(root, value));
+        FieldWrites.warnIfReplaced(ruleName, target.toString(), target.get(rest), value);
+        return target.set(rest, value);
+    }
+
+    /**
+     * Returns whether this path and another one name two entries of the same list in the data.
+     *
+     * @param root  the data, must not be {@code null}
+     * @param other the other path, must not be {@code null}
+     * @return {@code true} if both paths have the same parent and that parent is a list
+     */
+    private boolean isSiblingEntry(@NotNull final Dynamic<?> root,
+                                   @NotNull final DataPath other) {
+        final int size = this.segments.size();
+        if (other.segments.size() != size || !this.segments.subList(0, size - 1).equals(
+                other.segments.subList(0, size - 1))) {
+            return false;
+        }
+        if (size == 1) {
+            return root.isList();
+        }
+        final Dynamic<?> parent = new DataPath(this.segments.subList(0, size - 1)).get(root);
+        return parent != null && parent.isList();
     }
 
     /**
