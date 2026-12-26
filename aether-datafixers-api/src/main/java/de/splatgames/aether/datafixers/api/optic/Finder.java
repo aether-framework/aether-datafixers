@@ -335,47 +335,7 @@ public interface Finder<A> {
      */
     @NotNull
     static Finder<Object> identity() {
-        return new Finder<>() {
-            /**
-             * {@inheritDoc}
-             *
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public String id() {
-                return "identity";
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @param root {@inheritDoc}
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Dynamic<?> get(@NotNull final Dynamic<?> root) {
-                Preconditions.checkNotNull(root, "root must not be null");
-                return root;
-            }
-
-            /**
-             * {@inheritDoc}
-             *
-             * @param root {@inheritDoc}
-             * @param newValue {@inheritDoc}
-             * @return {@inheritDoc}
-             */
-            @NotNull
-            @Override
-            public Dynamic<?> set(@NotNull final Dynamic<?> root,
-                                  @NotNull final Dynamic<?> newValue) {
-                Preconditions.checkNotNull(root, "root must not be null");
-                Preconditions.checkNotNull(newValue, "newValue must not be null");
-                return newValue;
-            }
-        };
+        return IdentityFinder.INSTANCE;
     }
 
     /**
@@ -411,18 +371,19 @@ public interface Finder<A> {
      * }</pre>
      *
      * <h4>Note on Set Operation</h4>
-     * <p>The {@link #set} operation for remainder finders is complex and not fully
-     * implemented. Currently, it returns the root unchanged. For full remainder manipulation, extract the remainder,
-     * modify it, and merge manually.</p>
+     * <p>{@link #set} keeps the excluded fields of the root and replaces all other fields with the fields of the new
+     * value; a field of the new value wins over an excluded field of the same name. A root that is not a map/object is
+     * returned unchanged.</p>
      *
      * @param excludedFields the field names to exclude from the remainder; must not be {@code null}, but may be empty
+     *                       and may name a field more than once
      * @return a finder that focuses on all fields except the excluded ones, never {@code null}
      * @throws NullPointerException if {@code excludedFields} is {@code null}
      */
     @NotNull
     static Finder<Object> remainder(@NotNull final String... excludedFields) {
         Preconditions.checkNotNull(excludedFields, "excludedFields must not be null");
-        final java.util.Set<String> excluded = java.util.Set.of(excludedFields);
+        final java.util.Set<String> excluded = java.util.Set.copyOf(java.util.Arrays.asList(excludedFields));
         return new Finder<>() {
             /**
              * {@inheritDoc}
@@ -648,6 +609,9 @@ public interface Finder<A> {
      * <p>The composed finder first navigates using this finder, then applies
      * the other finder to the intermediate result. This enables building paths through nested structures.</p>
      *
+     * <p>{@link #identity()} is neutral on both sides: {@code identity().then(f)} and {@code f.then(identity())}
+     * behave like {@code f}.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Navigate: root -> "user" -> "address" -> "city"
@@ -709,6 +673,10 @@ public interface Finder<A> {
                                   @NotNull final Dynamic<?> newValue) {
                 Preconditions.checkNotNull(root, "root must not be null");
                 Preconditions.checkNotNull(newValue, "newValue must not be null");
+                if (other instanceof IdentityFinder) {
+                    // The identity is neutral: a field this finder would add is added here too
+                    return self.set(root, newValue);
+                }
                 return self.update(root, intermediate -> other.set(intermediate, newValue));
             }
         };
