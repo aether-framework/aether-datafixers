@@ -152,6 +152,8 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <ul>
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>YAML that parses to null throws {@link FormatParseException}</li>
+     *   <li>A second document throws {@link FormatParseException},
+     *       because it would be lost</li>
      *   <li>Invalid YAML syntax, or a number that Java cannot hold, is wrapped in
      *       {@link FormatParseException}</li>
      * </ul>
@@ -173,6 +175,9 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
             final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("YAML parsed to null");
+            }
+            if (parser.nextToken() != null) {
+                throw new FormatParseException("YAML has more than one document");
             }
             return result;
         } catch (final IOException | NumberFormatException e) {

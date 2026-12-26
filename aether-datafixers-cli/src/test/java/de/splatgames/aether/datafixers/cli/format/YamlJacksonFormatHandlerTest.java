@@ -149,6 +149,20 @@ class YamlJacksonFormatHandlerTest {
                     .hasMessageContaining("Failed to parse YAML");
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"a: 1\n---\nb: 2\n", "{\"a\":1}{\"b\":2}", "a: 1\n...\n---\nb: 2\n"})
+        @DisplayName("throws FormatParseException on content that would be lost")
+        void throwsOnMoreContent(final String content) {
+            assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a: 1\n...\n", "---\na: 1\n", "a: 1\n# end\n"})
+        @DisplayName("reads a file with a single document and markers")
+        void readsMarkers(final String content) {
+            assertThat(handler.parse(content).get("a").intValue()).isEqualTo(1);
+        }
+
         @Test
         @DisplayName("throws FormatParseException on empty string")
         void throwsOnEmptyString() {

@@ -51,7 +51,7 @@
             <tr><td><code>JacksonXmlOps</code></td><td>a list</td><td>exception</td><td>accepted</td></tr>
             <tr><td><code>SnakeYamlOps</code></td><td>last value</td><td>Java <code>null</code></td><td>accepted</td></tr>
         </table>
-        <p>If a YAML file holds several documents, SnakeYAML throws an exception, and Jackson reads the first one only. How
+        <p>If a YAML file holds several documents, SnakeYAML throws an exception, and a Jackson mapper reads the first one only. How
             large or deep a file can be is part of <a href="migrate-untrusted-data.topic">migrating data you do not
             trust</a>.</p>
     </chapter>

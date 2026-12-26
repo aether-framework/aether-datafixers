@@ -150,6 +150,8 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <ul>
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>JSON that parses to null throws {@link FormatParseException}</li>
+     *   <li>A second value, or other content after the first one, throws {@link FormatParseException},
+     *       because it would be lost</li>
      *   <li>Invalid JSON syntax, or a number that Java cannot hold, is wrapped in
      *       {@link FormatParseException}</li>
      * </ul>
@@ -171,6 +173,9 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
             final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("JSON parsed to null");
+            }
+            if (parser.nextToken() != null) {
+                throw new FormatParseException("JSON has content after the first value");
             }
             return result;
         } catch (final IOException | NumberFormatException e) {

@@ -79,6 +79,7 @@ Some results change without a compiler error:
 - Bare file names work in place. Two inputs with the same output file, a missing output folder, and a folder as input are reported before anything is written (#334).
 - A file that already has the target version goes to the output unchanged, and the summary counts it as skipped (#335).
 - `xml-jackson` keeps the name of the root element and works without `--from` (#339). An element with both text and attributes or child elements is an error instead of broken XML (#391).
+- `json-jackson` and `yaml-jackson` report a file with more than one value or document as an error. Until now, everything after the first one was lost.
 - `json-gson` keeps fields with `null` and writes characters such as `<` unescaped (#384).
 - `yaml-snakeyaml` keeps `null` values and keys that are numbers (#376). `json-jackson` and `yaml-jackson` keep all digits of decimals (#369).
 - The version of a file is read exactly, and a whole number written as text is accepted (#390).

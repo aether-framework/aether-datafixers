@@ -149,6 +149,13 @@ class JsonJacksonFormatHandlerTest {
                     .isInstanceOf(FormatParseException.class);
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"a\":1}{\"b\":2}", "{\"a\":1} x", "{\"a\":1}}"})
+        @DisplayName("throws FormatParseException on content that would be lost")
+        void throwsOnMoreContent(final String content) {
+            assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
+        }
+
         @Test
         @DisplayName("throws FormatParseException on empty string")
         void throwsOnEmptyString() {
