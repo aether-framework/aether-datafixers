@@ -35,13 +35,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The type returned by {@link Type#product(Type, Type)}.
  *
  * <p>All components of a product, nested products included, share one object. {@link Type#PASSTHROUGH} and
  * {@link Type.TaggedChoiceType} read that whole object, declared fields included. They are therefore written first, so
- * that the declared fields, which may have changed since, replace or remove their old copies.</p>
+ * that the declared fields, which may have changed since, replace or remove their old copies. This also holds for
+ * components inside a named or an optional type.</p>
  *
  * <p>This class is immutable and thread-safe.</p>
  *
@@ -93,12 +95,17 @@ final class ProductType<A, B> implements Type<Pair<A, B>> {
                                 @NotNull final List<Component> choices,
                                 @NotNull final List<Component> rest,
                                 @NotNull final List<Component> fields) {
-        if (type instanceof ProductType<?, ?> product && value instanceof Pair<?, ?> pair) {
+        // An alias, such as a named type, writes what its declared type writes
+        final Type<?> declared = type.declaredType();
+        if (declared instanceof ProductType<?, ?> product && value instanceof Pair<?, ?> pair) {
             collect(product.first, pair.first(), choices, rest, fields);
             collect(product.second, pair.second(), choices, rest, fields);
-        } else if (type instanceof Type.TaggedChoiceType) {
+        } else if (declared instanceof OptionalType<?> optional && value instanceof Optional<?> element
+                && element.isPresent()) {
+            collect(optional.elementType(), element.get(), choices, rest, fields);
+        } else if (declared instanceof Type.TaggedChoiceType) {
             choices.add(new Component(type, value));
-        } else if (type == Type.PASSTHROUGH) {
+        } else if (declared == Type.PASSTHROUGH) {
             rest.add(new Component(type, value));
         } else {
             fields.add(new Component(type, value));
