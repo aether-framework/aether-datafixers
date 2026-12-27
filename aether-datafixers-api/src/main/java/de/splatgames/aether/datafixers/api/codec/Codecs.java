@@ -107,6 +107,18 @@ import java.util.Optional;
 public final class Codecs {
 
     /**
+     * The most characters of a nested error message that the message of {@link #either(Codec, Codec)} keeps for each
+     * side, and the most characters of the element errors that the message of {@link #list(Codec)} keeps: {@value}.
+     *
+     * <p>A longer message is cut and ends with the number of characters left out; a list names the number of element
+     * errors left out. Without the limit, the message of two recursive alternatives that both fail would double with
+     * every level of the data.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_NESTED_MESSAGE_LENGTH = 1_000;
+
+    /**
      * Codec for {@link Boolean} values.
      *
      * <p>Encodes boolean values using {@link DynamicOps#createBoolean(boolean)}
@@ -634,7 +646,8 @@ public final class Codecs {
      * <ul>
      *   <li>Each element in the input list is decoded individually</li>
      *   <li>Partial success is supported: successfully decoded elements are preserved</li>
-     *   <li>Error messages for failed elements are aggregated</li>
+     *   <li>Error messages for failed elements are aggregated, up to {@link #MAX_NESTED_MESSAGE_LENGTH}
+     *       characters; the message names the number of errors left out</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -715,8 +728,7 @@ public final class Codecs {
                     });
 
                     if (!errors.isEmpty()) {
-                        final String errorMessage = "Errors decoding list: " + String.join(", ", errors);
-                        return DataResult.error(errorMessage, Pair.of(result, ops.empty()));
+                        return DataResult.error(listErrors(errors), Pair.of(result, ops.empty()));
                     }
                     return DataResult.success(Pair.of(result, ops.empty()));
                 });
@@ -838,8 +850,14 @@ public final class Codecs {
      *   <li><b>Encoding:</b> Uses the left codec for {@link Either#left(Object)} values,
      *       the right codec for {@link Either#right(Object)} values</li>
      *   <li><b>Decoding:</b> Attempts the left codec first; if it fails, attempts
-     *       the right codec; if both fail, returns an error with both messages</li>
+     *       the right codec; if both fail, returns an error with both messages, each one cut after
+     *       {@link #MAX_NESTED_MESSAGE_LENGTH} characters</li>
      * </ul>
+     *
+     * <p><b>Running time:</b> both codecs read the same input. If both of them contain this codec again, such as two
+     * alternatives of a recursive type that both read a nested value, a value that neither matches is read twice per
+     * level, and the time grows with 2 to the power of its depth. Let only one alternative read the nested value, or
+     * use a tag that decides the alternative, such as {@code DSL.taggedChoice}.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
@@ -934,8 +952,8 @@ public final class Codecs {
                     });
                 }
 
-                return DataResult.error("Neither left nor right codec matched: " +
-                        leftResult.error().orElse("?") + " / " + rightResult.error().orElse("?"));
+                return DataResult.error("Neither left nor right codec matched: "
+                        + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
             }
         };
     }
@@ -1041,6 +1059,55 @@ public final class Codecs {
                 );
             }
         };
+    }
+
+    /**
+     * Returns the message for the elements of a list that could not be read.
+     *
+     * <p>The errors are joined until {@link #MAX_NESTED_MESSAGE_LENGTH} characters are reached; each one is shortened
+     * with {@link #shorten(String)}, and the number of errors left out ends the message.</p>
+     *
+     * @param errors the messages of the elements, at least one
+     * @return the message, never {@code null}
+     */
+    @NotNull
+    private static String listErrors(@NotNull final List<String> errors) {
+        final String prefix = "Errors decoding list: ";
+        final StringBuilder message = new StringBuilder(prefix);
+        int shown = 0;
+        for (final String error : errors) {
+            if (shown > 0) {
+                if (message.length() - prefix.length() >= MAX_NESTED_MESSAGE_LENGTH) {
+                    break;
+                }
+                message.append(", ");
+            }
+            message.append(shorten(error));
+            shown++;
+        }
+        if (shown < errors.size()) {
+            message.append(", and ").append(errors.size() - shown).append(" more errors");
+        }
+        return message.toString();
+    }
+
+    /**
+     * Cuts a nested error message after {@link #MAX_NESTED_MESSAGE_LENGTH} characters.
+     *
+     * @param message the message
+     * @return the message itself if it is short enough, otherwise its start and the number of characters left out;
+     *     never {@code null}
+     */
+    @NotNull
+    private static String shorten(@NotNull final String message) {
+        if (message.length() <= MAX_NESTED_MESSAGE_LENGTH) {
+            return message;
+        }
+        int end = MAX_NESTED_MESSAGE_LENGTH;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) {
+            end--; // Do not split a character outside the Basic Multilingual Plane
+        }
+        return message.substring(0, end) + "... (" + (message.length() - end) + " more characters)";
     }
 
     /**

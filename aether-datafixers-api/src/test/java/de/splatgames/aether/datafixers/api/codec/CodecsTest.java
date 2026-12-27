@@ -31,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -948,6 +949,29 @@ class CodecsTest {
 
             assertThat(result.error())
                     .contains("Neither left nor right codec matched: Not a number: x / Not a boolean: x");
+        }
+
+        @Test
+        @DisplayName("either keeps at most MAX_NESTED_MESSAGE_LENGTH characters of the message of each side")
+        void eitherShortensLongMessages() {
+            final String text = "x".repeat(Codecs.MAX_NESTED_MESSAGE_LENGTH * 3);
+
+            final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(this.ops, text).error().orElseThrow();
+
+            assertThat(message).startsWith("Neither left nor right codec matched: Not a number: xxx")
+                    .contains(" more characters) / Not a boolean: xxx")
+                    .hasSizeLessThan(2 * Codecs.MAX_NESTED_MESSAGE_LENGTH + 200);
+        }
+
+        @Test
+        @DisplayName("a list keeps the errors of its elements up to MAX_NESTED_MESSAGE_LENGTH and counts the rest")
+        void listShortensManyErrors() {
+            final List<String> texts = Collections.nCopies(1000, "y".repeat(100));
+
+            final String message = Codecs.list(Codecs.INT).parse(this.ops, texts).error().orElseThrow();
+
+            assertThat(message).startsWith("Errors decoding list: Not a number: yyy").endsWith(" more errors")
+                    .hasSizeLessThan(Codecs.MAX_NESTED_MESSAGE_LENGTH + 300);
         }
 
         @Test

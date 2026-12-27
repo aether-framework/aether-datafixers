@@ -23,7 +23,9 @@ package de.splatgames.aether.datafixers.codec.types;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.result.DataResult;
@@ -73,5 +75,27 @@ class ErrorMessageSmallHeapTest {
 
         assertThat(result.error()).hasValueSatisfying(message -> assertThat(message)
                 .contains("Expected an object, but found: a list").doesNotContain("xxxxxxxxxx"));
+    }
+
+    @Test
+    @DisplayName("a message of two recursive alternatives that both fail at every level stays short")
+    void twoRecursiveAlternatives() {
+        final Type<?> type = DSL.recursive("n", self -> DSL.or(
+                DSL.and(DSL.optionalField("next", self), DSL.field("a", DSL.intType())),
+                DSL.and(DSL.optionalField("next", self), DSL.field("b", DSL.intType())))).apply(TypeFamily.empty());
+        JsonObject value = new JsonObject();
+        value.addProperty("c", 1);
+        for (int i = 0; i < 22; i++) {
+            final JsonObject parent = new JsonObject();
+            parent.add("next", value);
+            parent.addProperty("c", 1);
+            value = parent;
+        }
+
+        final DataResult<?> result = type.read(new Dynamic<>(GsonOps.INSTANCE, value));
+
+        assertThat(result.error()).hasValueSatisfying(message -> assertThat(message)
+                .startsWith("Neither left nor right codec matched: ")
+                .hasSizeLessThan(3 * Codecs.MAX_NESTED_MESSAGE_LENGTH));
     }
 }

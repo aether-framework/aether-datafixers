@@ -499,6 +499,11 @@ public final class DSL {
      * <p><b>Note:</b> For polymorphic data with a type discriminator field,
      * prefer {@link #taggedChoice(String, Map)} instead.</p>
      *
+     * <p><b>Running time:</b> reading tries the first alternative, then the second one, on the same data. If both
+     * alternatives of a recursive type read the nested value, data that neither matches is read twice per level, and
+     * the time grows with 2 to the power of its depth. Let only one alternative read the nested value, or use
+     * {@link #taggedChoice(String, Map)}.</p>
+     *
      * @param first  the first alternative type template, must not be {@code null}
      * @param second the second alternative type template, must not be {@code null}
      * @return a sum type template, never {@code null}
