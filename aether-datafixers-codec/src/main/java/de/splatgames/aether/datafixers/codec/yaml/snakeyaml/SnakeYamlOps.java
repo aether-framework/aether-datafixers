@@ -160,12 +160,13 @@ import java.util.stream.Stream;
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
  * <ul>
- *   <li>Type mismatches result in {@link DataResult#error(String)} with descriptive messages</li>
+ *   <li>Type mismatches result in {@link DataResult#error(String)} with descriptive messages that name the
+ *       kind of the value</li>
  *   <li>Successful operations return {@link DataResult#success(Object)}</li>
  *   <li>Callers should check {@link DataResult#isSuccess()} or use {@link DataResult#result()}</li>
  * </ul>
- * <p>Error messages include the actual value that caused the error for debugging purposes.
- * For example: {@code "Not a string: {key=value}"} or {@code "Not a map: [1, 2, 3]"}.</p>
+ * <p>Error messages name the kind of the value and not its content, which can be large or private.
+ * For example: {@code "Not a string: map"} or {@code "Not a map: list"}.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This class is fully thread-safe:</p>
@@ -584,7 +585,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<String> getStringValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof String)) {
-            return DataResult.error("Not a string: " + input);
+            return DataResult.error("Not a string: " + kindOf(input));
         }
         return DataResult.success((String) input);
     }
@@ -619,7 +620,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Number> getNumberValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Number)) {
-            return DataResult.error("Not a number: " + input);
+            return DataResult.error("Not a number: " + kindOf(input));
         }
         return DataResult.success((Number) input);
     }
@@ -649,7 +650,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Boolean> getBooleanValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Boolean)) {
-            return DataResult.error("Not a boolean: " + input);
+            return DataResult.error("Not a boolean: " + kindOf(input));
         }
         return DataResult.success((Boolean) input);
     }
@@ -726,7 +727,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Stream<Object>> getList(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof List)) {
-            return DataResult.error("Not a list: " + input);
+            return DataResult.error("Not a list: " + kindOf(input));
         }
         return DataResult.success(((List<Object>) input).stream());
     }
@@ -764,7 +765,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!(list instanceof List)) {
-            return DataResult.error("Not a list: " + list);
+            return DataResult.error("Not a list: " + kindOf(list));
         }
         final List<Object> result = new ArrayList<>((List<Object>) list);
         result.add(deepCopy(value));
@@ -865,7 +866,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Stream<Pair<Object, Object>>> getMapEntries(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Map)) {
-            return DataResult.error("Not a map: " + input);
+            return DataResult.error("Not a map: " + kindOf(input));
         }
         final Map<String, Object> map = (Map<String, Object>) input;
         return DataResult.success(
@@ -913,10 +914,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!(map instanceof Map)) {
-            return DataResult.error("Not a map: " + map);
+            return DataResult.error("Not a map: " + kindOf(map));
         }
         if (!(key instanceof String)) {
-            return DataResult.error("Key is not a string: " + key);
+            return DataResult.error("Key is not a string: " + kindOf(key));
         }
         final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
         result.put((String) key, deepCopy(value));
@@ -964,10 +965,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
         if (!(map instanceof Map)) {
-            return DataResult.error("First argument is not a map: " + map);
+            return DataResult.error("First argument is not a map: " + kindOf(map));
         }
         if (!(other instanceof Map)) {
-            return DataResult.error("Second argument is not a map: " + other);
+            return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
         final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
         for (final Map.Entry<String, Object> entry : ((Map<String, Object>) other).entrySet()) {
@@ -1281,6 +1282,39 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         }
         // Primitives (String, Number, Boolean) are immutable, return as-is
         return value;
+    }
+
+    /**
+     * Names the kind of a value for an error message.
+     *
+     * <p>Messages name the kind and not the content: text for a large map or list would cost time and memory in
+     * proportion to its size for every failed check, and the content can be private.</p>
+     *
+     * @param value the value; must not be {@code null}
+     * @return {@code "null"}, {@code "map"}, {@code "list"}, {@code "string"}, {@code "number"}, {@code "boolean"},
+     *         or the name of the class of any other value; never {@code null}
+     */
+    @NotNull
+    private static String kindOf(@NotNull final Object value) {
+        if (value == YamlNull.INSTANCE) {
+            return "null";
+        }
+        if (value instanceof Map<?, ?>) {
+            return "map";
+        }
+        if (value instanceof List<?>) {
+            return "list";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        if (value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        return value.getClass().getName();
     }
 
     /**

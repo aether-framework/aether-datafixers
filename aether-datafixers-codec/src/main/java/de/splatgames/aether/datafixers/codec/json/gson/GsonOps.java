@@ -114,7 +114,8 @@ import java.util.stream.StreamSupport;
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
  * <ul>
- *   <li>Type mismatches result in {@link DataResult#error(String)} with descriptive messages</li>
+ *   <li>Type mismatches result in {@link DataResult#error(String)} with descriptive messages that name the
+ *       kind of the value and not its content, for example {@code "Not a number: string"}</li>
  *   <li>Successful operations return {@link DataResult#success(Object)}</li>
  *   <li>Callers should check {@link DataResult#isSuccess()} or use {@link DataResult#result()}</li>
  * </ul>
@@ -491,11 +492,11 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     public DataResult<String> getStringValue(@NotNull final JsonElement input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isJsonPrimitive()) {
-            return DataResult.error("Not a primitive: " + input);
+            return DataResult.error("Not a primitive: " + kindOf(input));
         }
         final JsonPrimitive primitive = input.getAsJsonPrimitive();
         if (!primitive.isString()) {
-            return DataResult.error("Not a string: " + input);
+            return DataResult.error("Not a string: " + kindOf(input));
         }
         return DataResult.success(primitive.getAsString());
     }
@@ -531,11 +532,11 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     public DataResult<Number> getNumberValue(@NotNull final JsonElement input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isJsonPrimitive()) {
-            return DataResult.error("Not a primitive: " + input);
+            return DataResult.error("Not a primitive: " + kindOf(input));
         }
         final JsonPrimitive primitive = input.getAsJsonPrimitive();
         if (!primitive.isNumber()) {
-            return DataResult.error("Not a number: " + input);
+            return DataResult.error("Not a number: " + kindOf(input));
         }
         return DataResult.success(primitive.getAsNumber());
     }
@@ -567,11 +568,11 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     public DataResult<Boolean> getBooleanValue(@NotNull final JsonElement input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isJsonPrimitive()) {
-            return DataResult.error("Not a primitive: " + input);
+            return DataResult.error("Not a primitive: " + kindOf(input));
         }
         final JsonPrimitive primitive = input.getAsJsonPrimitive();
         if (!primitive.isBoolean()) {
-            return DataResult.error("Not a boolean: " + input);
+            return DataResult.error("Not a boolean: " + kindOf(input));
         }
         return DataResult.success(primitive.getAsBoolean());
     }
@@ -645,7 +646,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     public DataResult<Stream<JsonElement>> getList(@NotNull final JsonElement input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isJsonArray()) {
-            return DataResult.error("Not an array: " + input);
+            return DataResult.error("Not an array: " + kindOf(input));
         }
         final JsonArray array = input.getAsJsonArray();
         return DataResult.success(StreamSupport.stream(array.spliterator(), false));
@@ -684,7 +685,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!list.isJsonArray() && !list.isJsonNull()) {
-            return DataResult.error("Not an array: " + list);
+            return DataResult.error("Not an array: " + kindOf(list));
         }
         final JsonArray result = list.isJsonNull() ? new JsonArray() : list.getAsJsonArray().deepCopy();
         result.add(value);
@@ -778,7 +779,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             @NotNull final JsonElement input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isJsonObject()) {
-            return DataResult.error("Not an object: " + input);
+            return DataResult.error("Not an object: " + kindOf(input));
         }
         final JsonObject object = input.getAsJsonObject();
         return DataResult.success(
@@ -829,10 +830,10 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!map.isJsonObject() && !map.isJsonNull()) {
-            return DataResult.error("Not an object: " + map);
+            return DataResult.error("Not an object: " + kindOf(map));
         }
         if (!key.isJsonPrimitive() || !key.getAsJsonPrimitive().isString()) {
-            return DataResult.error("Key is not a string: " + key);
+            return DataResult.error("Key is not a string: " + kindOf(key));
         }
         final JsonObject result = map.isJsonNull() ? new JsonObject() : map.getAsJsonObject().deepCopy();
         result.add(key.getAsString(), value);
@@ -881,10 +882,10 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
         if (!map.isJsonObject() && !map.isJsonNull()) {
-            return DataResult.error("First argument is not an object: " + map);
+            return DataResult.error("First argument is not an object: " + kindOf(map));
         }
         if (!other.isJsonObject() && !other.isJsonNull()) {
-            return DataResult.error("Second argument is not an object: " + other);
+            return DataResult.error("Second argument is not an object: " + kindOf(other));
         }
         final JsonObject result = map.isJsonNull() ? new JsonObject() : map.getAsJsonObject().deepCopy();
         if (!other.isJsonNull()) {
@@ -1122,6 +1123,34 @@ public final class GsonOps implements DynamicOps<JsonElement> {
 
         // Fallback: return JSON null for unknown types
         return empty();
+    }
+
+    /**
+     * Names the kind of a value for an error message.
+     *
+     * <p>Messages name the kind and not the content: text for a large object or array would cost time and memory in
+     * proportion to its size for every failed check, and the content can be private.</p>
+     *
+     * @param value the value; must not be {@code null}
+     * @return {@code "null"}, {@code "object"}, {@code "array"}, {@code "boolean"}, {@code "number"} or
+     *         {@code "string"}; never {@code null}
+     */
+    @NotNull
+    private static String kindOf(@NotNull final JsonElement value) {
+        if (value.isJsonObject()) {
+            return "object";
+        }
+        if (value.isJsonArray()) {
+            return "array";
+        }
+        if (value.isJsonPrimitive()) {
+            final JsonPrimitive primitive = value.getAsJsonPrimitive();
+            if (primitive.isBoolean()) {
+                return "boolean";
+            }
+            return primitive.isNumber() ? "number" : "string";
+        }
+        return "null";
     }
 
     /**

@@ -6,6 +6,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The error messages of the getters and merge methods of all format adapters, including the deprecated `codec.gson.GsonOps` and `codec.jackson.JacksonOps`, name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Converting nested data no longer builds text that nobody reads.
+
+---
+
 ## [0.5.0] - 2026-01-16
 
 ### API Freeze

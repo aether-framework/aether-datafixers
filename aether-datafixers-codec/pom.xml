@@ -15,6 +15,11 @@
     <name>Aether Datafixers :: Codec</name>
     <description>Codec implementations for Aether Datafixers.</description>
 
+    <properties>
+        <!-- Empty unless JaCoCo sets it; the execution small-heap adds its heap limit to it -->
+        <argLine/>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>de.splatgames.aether.datafixers</groupId>
@@ -94,9 +99,34 @@
                 <artifactId>maven-compiler-plugin</artifactId>
             </plugin>
 
+            <!-- Tests named *SmallHeapTest run in a JVM of their own with a small heap; all other tests keep the heap
+                 of argLine. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*SmallHeapTest.java</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>small-heap</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <excludes combine.self="override"/>
+                            <includes>
+                                <include>**/*SmallHeapTest.java</include>
+                            </includes>
+                            <argLine>@{argLine} -Xmx256m</argLine>
+                            <systemPropertyVariables>
+                                <aether.test.smallHeap>true</aether.test.smallHeap>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
