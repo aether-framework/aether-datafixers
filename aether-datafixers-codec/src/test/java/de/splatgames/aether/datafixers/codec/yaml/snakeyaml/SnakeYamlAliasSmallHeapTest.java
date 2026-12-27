@@ -27,6 +27,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -64,5 +67,22 @@ class SnakeYamlAliasSmallHeapTest {
         assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
         assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("nested aliases in the key of a map are refused by wrap, unwrap and the copies")
+    void aliasesInAKey() {
+        final StringBuilder key = new StringBuilder("[&a0 [1,1]");
+        for (int i = 1; i <= 24; i++) {
+            key.append(", &a").append(i).append(" [*a").append(i - 1).append(",*a").append(i - 1).append("]");
+        }
+        final Object loaded = new Yaml().load("m: {? " + key + "] : 1}\n");
+        final Object map = ((Map<?, ?>) loaded).get("m");
+
+        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(SnakeYamlOps.INSTANCE.mergeToMap(map, new LinkedHashMap<>()).error()).isPresent();
     }
 }

@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -187,6 +188,45 @@ class SnakeYamlCopyLimitsTest {
                     .hasMessage("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
             assertThat(OPS.mergeToList(new ArrayList<>(), List.of(aboveTheLimit, aboveTheLimit)).error())
                     .contains("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+        }
+
+        @Test
+        @DisplayName("a list as the key of a map becomes its text")
+        void listAsKey() {
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load("m: {? [1, [2, 3]] : x}"));
+
+            assertThat(wrapped.get("m")).isEqualTo(Map.of("[1, [2, 3]]", "x"));
+        }
+
+        @Test
+        @DisplayName("a key of a map counts towards MAX_REPEATED_VALUES like a value")
+        void repeatedValuesInAKey() {
+            final List<Integer> aboveTheLimit = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
+                    .collect(Collectors.toCollection(ArrayList::new));
+            final Map<Object, Object> map = new LinkedHashMap<>();
+            map.put(List.of(aboveTheLimit, aboveTheLimit), "x");
+
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(map)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(map)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> OPS.set(new LinkedHashMap<>(), "a", map))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThat(OPS.mergeToMap(map, new LinkedHashMap<>()).error()).isPresent();
+            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), map).error()).isPresent();
+        }
+
+        @Test
+        @DisplayName("a key of a map that contains itself is an IllegalArgumentException")
+        void keyThatContainsItself() {
+            final List<Object> outer = new ArrayList<>();
+            final List<Object> inner = new ArrayList<>();
+            outer.add(inner);
+            inner.add(outer);
+            final Map<Object, Object> map = new IdentityHashMap<>(); // The hash code of the key would not end
+            map.put(outer, "x");
+
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(map))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A YAML list, map or set contains itself");
+            assertThat(OPS.mergeToMap(map, new LinkedHashMap<>()).error()).isPresent();
         }
 
         /**

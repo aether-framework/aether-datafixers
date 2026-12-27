@@ -43,6 +43,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.UnaryOperator;
@@ -1355,17 +1356,22 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     /**
      * Copies a map, turns its keys into strings and applies a function to its values.
      *
+     * <p>A key that is a list, map or set passes through the function as well before it becomes text, so that a
+     * {@link Copier} applies its limits to keys as to values.</p>
+     *
      * @param map      the map to copy
-     * @param function the function for the values
+     * @param function the function for the values, and for keys that are lists, maps or sets
      * @return a new map in the same order
-     * @throws IllegalArgumentException if two keys become the same string
+     * @throws IllegalArgumentException if two keys become the same string, or if a key is a collection that
+     *                                  {@link #keyText(Object)} refuses
      */
     @NotNull
     private static Map<String, Object> convertKeys(@NotNull final Map<?, ?> map,
                                                    @NotNull final UnaryOperator<Object> function) {
         final Map<String, Object> copy = Maps.newLinkedHashMapWithExpectedSize(map.size());
         for (final Map.Entry<?, ?> entry : map.entrySet()) {
-            final String key = keyText(entry.getKey());
+            final Object rawKey = entry.getKey();
+            final String key = keyText(isCollection(rawKey) ? function.apply(rawKey) : rawKey);
             final int size = copy.size();
             copy.put(key, function.apply(entry.getValue()));
             if (copy.size() == size) { // The result of put does not tell it if the first value was null
@@ -1408,13 +1414,31 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     /**
      * Returns the string for the key of a map.
      *
+     * <p>A key that is a list, map or set is copied with the limits of {@link #deepCopy(Object)} before its text is
+     * made. Its text then has as many values as the copy, and a key that contains itself is refused instead of
+     * printed without end.</p>
+     *
      * @param key the key; may be {@code null}
      * @return {@code "null"} for {@code null}, the text of {@link #getStringValue(Object)} for a date
      *         or binary value, otherwise {@link Object#toString()}
+     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses
      */
     @NotNull
     private static String keyText(@Nullable final Object key) {
-        return key == null ? "null" : textOf(key);
+        if (key == null) {
+            return "null";
+        }
+        return textOf(isCollection(key) ? Objects.requireNonNull(deepCopy(key)) : key);
+    }
+
+    /**
+     * Returns whether a value is a map, list or set, the values that a {@link Copier} counts.
+     *
+     * @param value the value; may be {@code null}
+     * @return {@code true} for a {@link Map}, {@link List} or {@link Set}
+     */
+    private static boolean isCollection(@Nullable final Object value) {
+        return value instanceof Map<?, ?> || value instanceof List<?> || value instanceof Set<?>;
     }
 
     /**
@@ -1622,7 +1646,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * {@link #deepCopy(Object)} need it.
      *
      * <p>Maps, lists and sets are copied with {@link #mapChildren(Object, UnaryOperator)}; every other value is
-     * copied by that method too and then passed through the function for null. Collections are told apart by
+     * copied by that method too and then passed through the function for null. Keys of maps that are collections are
+     * copied and counted like values before they become text. Collections are told apart by
      * identity, never by {@code equals} or {@code hashCode}, which would not end for a collection that contains
      * itself. The copy stops with an {@link IllegalArgumentException}:</p>
      * <ul>
@@ -1679,7 +1704,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          */
         @Nullable
         Object copy(@Nullable final Object value, final int depth) {
-            if (!(value instanceof Map<?, ?> || value instanceof List<?> || value instanceof Set<?>)) {
+            if (!isCollection(value)) {
                 return this.nulls.apply(mapChildren(value, UnaryOperator.identity()));
             }
             if (depth >= MAX_DEPTH) {
