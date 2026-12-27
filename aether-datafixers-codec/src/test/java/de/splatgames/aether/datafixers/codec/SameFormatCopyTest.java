@@ -1,0 +1,166 @@
+/*
+ * Copyright (c) 2025 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package de.splatgames.aether.datafixers.codec;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.google.gson.JsonArray;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import de.splatgames.aether.datafixers.codec.testsupport.Format;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Checks the copies that the adapters make within their own format: in {@code convertTo} with their own ops, in the
+ * merge methods, in {@code set} and in {@code remove}. They follow at most {@code MAX_DEPTH} levels, count the values of
+ * lists and maps that occur more than once, and refuse a list or map that contains itself.
+ *
+ * @author Erik Pförtner
+ * @since 1.0.0
+ */
+@DisplayName("Copies within one format")
+class SameFormatCopyTest {
+
+    private static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    private static final String TOO_DEEP = "Lists and maps are nested deeper than " + MAX_DEPTH + " levels";
+
+    private static final String REPEATS = "Lists, maps or sets that occur more than once repeat more than "
+            + Conversions.MAX_REPEATED_VALUES + " values";
+
+    /**
+     * Far deeper than any stack holds without a limit.
+     */
+    private static final int VERY_DEEP = 50_000;
+
+    /**
+     * Nests lists and maps by turns, {@code depth} levels in all, around the number 1.
+     */
+    private static Object nested(final DynamicOps<Object> ops, final int depth) {
+        Object value = ops.createInt(1);
+        for (int i = 0; i < depth; i++) {
+            value = i % 2 == 0
+                    ? ops.createList(Stream.of(value))
+                    : ops.createMap(Stream.of(Pair.of(ops.createString("x"), value)));
+        }
+        return value;
+    }
+
+    /**
+     * Returns a map with the one entry {@code k}.
+     */
+    private static Object mapOf(final DynamicOps<Object> ops, final Object value) {
+        return ops.createMap(Stream.of(Pair.of(ops.createString("k"), value)));
+    }
+
+    /**
+     * Returns a list of numbers, {@code size} long.
+     */
+    private static Object numbers(final DynamicOps<Object> ops, final int size) {
+        return ops.createList(IntStream.range(0, size).mapToObj(ops::createInt));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Format.class)
+    @DisplayName("merges and set put in a value whose result is MAX_DEPTH deep, and refuse one level more")
+    void depthOfAValueThatIsPutIn(final Format format) {
+        final DynamicOps<Object> ops = format.ops();
+        final Object fits = nested(ops, MAX_DEPTH - 1);
+        final Object tooDeep = nested(ops, MAX_DEPTH);
+
+        assertThat(ops.mergeToList(ops.emptyList(), fits).isSuccess()).isTrue();
+        assertThat(ops.mergeToMap(ops.emptyMap(), ops.createString("k"), fits).isSuccess()).isTrue();
+        assertThat(ops.mergeToMap(ops.emptyMap(), mapOf(ops, fits)).isSuccess()).isTrue();
+        assertThat(ops.set(ops.emptyMap(), "k", fits)).isNotNull();
+        assertThat(ops.mergeToList(ops.emptyList(), tooDeep).error()).contains(TOO_DEEP);
+        assertThat(ops.mergeToMap(ops.emptyMap(), ops.createString("k"), tooDeep).error()).contains(TOO_DEEP);
+        assertThat(ops.mergeToMap(ops.emptyMap(), mapOf(ops, tooDeep)).error()).contains(TOO_DEEP);
+        assertThatThrownBy(() -> ops.set(ops.emptyMap(), "k", tooDeep))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(TOO_DEEP);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Format.class)
+    @DisplayName("very deep data in merges, set and remove is an error and no StackOverflowError")
+    void veryDeepData(final Format format) {
+        final DynamicOps<Object> ops = format.ops();
+        final Object deep = nested(ops, VERY_DEEP);
+        final Object deepMap = mapOf(ops, deep);
+
+        assertThat(ops.mergeToList(ops.emptyList(), deep).isError()).isTrue();
+        assertThat(ops.mergeToMap(ops.emptyMap(), deepMap).isError()).isTrue();
+        if (format == Format.SNAKE_YAML) {
+            return; // It copies only the outer level of the map it changes
+        }
+        assertThat(ops.mergeToMap(deepMap, ops.createString("a"), ops.createInt(1)).isError()).isTrue();
+        assertThatThrownBy(() -> ops.set(deepMap, "a", ops.createInt(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ops.remove(deepMap, "a")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Format.class)
+    @DisplayName("a list that a tree built in Java holds twice counts towards MAX_REPEATED_VALUES")
+    void sharedList(final Format format) {
+        final DynamicOps<Object> ops = format.ops();
+        final Object above = numbers(ops, Conversions.MAX_REPEATED_VALUES + 1);
+        final Object twice = ops.createList(Stream.of(above, above));
+        final Object half = numbers(ops, Conversions.MAX_REPEATED_VALUES / 2);
+
+        assertThatThrownBy(() -> ops.convertTo(ops, twice))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+        assertThat(ops.mergeToList(ops.emptyList(), twice).error()).contains(REPEATS);
+        assertThatThrownBy(() -> ops.set(ops.emptyMap(), "k", twice))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+        assertThat(ops.mergeToList(ops.emptyList(), ops.createList(Stream.of(half, half))).isSuccess()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an array of Gson or Jackson that contains itself is refused with a message that says so")
+    void arrayThatContainsItself() {
+        final JsonArray gson = new JsonArray();
+        gson.add(gson);
+        final ArrayNode jackson = JsonNodeFactory.instance.arrayNode();
+        jackson.add(jackson);
+        final String message = "A list, map or set contains itself";
+
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, gson))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertThat(GsonOps.INSTANCE.mergeToList(GsonOps.INSTANCE.emptyList(), gson).error()).contains(message);
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, jackson))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertThat(JacksonJsonOps.INSTANCE.mergeToList(JacksonJsonOps.INSTANCE.emptyList(), jackson).error())
+                .contains(message);
+    }
+}

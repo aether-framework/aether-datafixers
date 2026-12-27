@@ -32,9 +32,11 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.TreeCopy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Iterator;
 import java.util.Map;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -156,6 +158,16 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * @since 1.0.0
      */
     public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
+     * The most values that the copies of this class make again for arrays and objects that occur more than once in
+     * their input: {@value}. A tree built in Java can hold one node in several places; each place after the first one
+     * adds the values of the node. A copy that would make more values again, and an array or object that contains
+     * itself, is an {@link IllegalArgumentException}, or an error result of the merge methods.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
      * The singleton instance of {@code GsonOps}.
@@ -676,14 +688,19 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link JsonArray#deepCopy()} before the new element is appended. The value is
+     * is created before the new element is appended. The value is
      * copied as well, so the result shares no list or object with the arguments.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link JsonNull} (treated as empty array)
      * @param value the value to append; must not be {@code null}
      * @return a {@link DataResult} containing the new array with the appended value,
-     *         or an error message if the list is not valid; never {@code null}
+     *         or an error message if the list is not valid; never {@code null};
+     *         a copy beyond the limits is an error result
      */
     @NotNull
     @Override
@@ -694,9 +711,13 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         if (!list.isJsonArray() && !list.isJsonNull()) {
             return DataResult.error("Not an array: " + kindOf(list));
         }
-        final JsonArray result = list.isJsonNull() ? new JsonArray() : list.getAsJsonArray().deepCopy();
-        result.add(value.deepCopy());
-        return DataResult.success(result);
+        try {
+            final JsonArray result = list.isJsonNull() ? new JsonArray() : copy(list, 0).getAsJsonArray();
+            result.add(copy(value, 1));
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
     }
 
     /**
@@ -816,15 +837,20 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link JsonObject#deepCopy()} before the entry is added. The value is
+     * is created before the entry is added. The value is
      * copied as well, so the result shares no list or object with the arguments.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link JsonNull} (treated as empty object)
      * @param key   the key for the entry; must not be {@code null}; must be a string primitive
      * @param value the value for the entry; must not be {@code null}
      * @return a {@link DataResult} containing the new object with the added entry,
-     *         or an error message if parameters are invalid; never {@code null}
+     *         or an error message if parameters are invalid; never {@code null};
+     *         a copy beyond the limits is an error result
      */
     @NotNull
     @Override
@@ -840,9 +866,13 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         if (!key.isJsonPrimitive() || !key.getAsJsonPrimitive().isString()) {
             return DataResult.error("Key is not a string: " + kindOf(key));
         }
-        final JsonObject result = map.isJsonNull() ? new JsonObject() : map.getAsJsonObject().deepCopy();
-        result.add(key.getAsString(), value.deepCopy());
-        return DataResult.success(result);
+        try {
+            final JsonObject result = map.isJsonNull() ? new JsonObject() : copy(map, 0).getAsJsonObject();
+            result.add(key.getAsString(), copy(value, 1));
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
     }
 
     /**
@@ -872,14 +902,19 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link JsonObject#deepCopy()} before merging. The values of
+     * of the first map is created before merging. The values of
      * the second one are copied as well, so the result shares no list or object with the arguments.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link JsonNull}
      * @param other the object to merge into the base; must not be {@code null}; may be
      *              {@link JsonNull}
      * @return a {@link DataResult} containing the merged object, or an error message
-     *         if either input is invalid; never {@code null}
+     *         if either input is invalid; never {@code null};
+     *         a copy beyond the limits is an error result
      */
     @NotNull
     @Override
@@ -893,13 +928,17 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         if (!other.isJsonObject() && !other.isJsonNull()) {
             return DataResult.error("Second argument is not an object: " + kindOf(other));
         }
-        final JsonObject result = map.isJsonNull() ? new JsonObject() : map.getAsJsonObject().deepCopy();
-        if (!other.isJsonNull()) {
-            for (final Map.Entry<String, JsonElement> entry : other.getAsJsonObject().entrySet()) {
-                result.add(entry.getKey(), entry.getValue().deepCopy());
+        try {
+            final JsonObject result = map.isJsonNull() ? new JsonObject() : copy(map, 0).getAsJsonObject();
+            if (!other.isJsonNull()) {
+                for (final Map.Entry<String, JsonElement> entry : other.getAsJsonObject().entrySet()) {
+                    result.add(entry.getKey(), copy(entry.getValue(), 1));
+                }
             }
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
-        return DataResult.success(result);
     }
 
     /**
@@ -951,14 +990,20 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonObject#deepCopy()} is used to create the copy.
+     * input is an object, it is copied.
      * The new value is copied as well, so a value that is set in several documents is not shared
      * between them.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param input    the JSON element to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link JsonObject} with the field set; never {@code null}
+     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH} or {@link #MAX_REPEATED_VALUES}, or
+     *                                  if a list or map contains itself
      */
     @NotNull
     @Override
@@ -970,11 +1015,11 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         if (!input.isJsonObject()) {
             final JsonObject result = new JsonObject();
-            result.add(key, newValue.deepCopy());
+            result.add(key, copy(newValue, 1));
             return result;
         }
-        final JsonObject result = input.getAsJsonObject().deepCopy();
-        result.add(key, newValue.deepCopy());
+        final JsonObject result = copy(input, 0).getAsJsonObject();
+        result.add(key, copy(newValue, 1));
         return result;
     }
 
@@ -992,12 +1037,18 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonObject#deepCopy()} is used to create the copy.</p>
+     * input is an object, it is copied.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param input the JSON element to remove the field from; must not be {@code null}
      * @param key   the field name to remove; must not be {@code null}
      * @return a {@link JsonElement} with the field removed (or unchanged if not applicable);
      *         never {@code null}
+     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH} or {@link #MAX_REPEATED_VALUES}, or
+     *                                  if a list or map contains itself
      */
     @NotNull
     @Override
@@ -1007,7 +1058,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         if (!input.isJsonObject()) {
             return input;
         }
-        final JsonObject result = input.getAsJsonObject().deepCopy();
+        final JsonObject result = copy(input, 0).getAsJsonObject();
         result.remove(key);
         return result;
     }
@@ -1101,35 +1152,81 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     }
 
     /**
-     * Copies a tree of the same format, at most {@link #MAX_DEPTH} arrays and objects deep.
+     * Copies a tree of the same format, at most {@link #MAX_DEPTH} arrays and objects deep, with {@link TreeCopy}.
      *
-     * <p>Primitives and {@link JsonNull} cannot be changed, so they are kept.</p>
+     * <p>The copy needs no more stack for a deep tree than for a flat one. An array or object that occurs more than
+     * once is copied once per place, up to {@link #MAX_REPEATED_VALUES} values in all; one that contains itself is
+     * refused.</p>
      *
      * @param value the tree
      * @param depth the number of arrays and objects around it
      * @return the copy
-     * @throws IllegalArgumentException if arrays and objects are nested deeper than {@link #MAX_DEPTH}
+     * @throws IllegalArgumentException if arrays and objects are nested deeper than {@link #MAX_DEPTH}, if one of them
+     *                                  contains itself, or if the ones that occur more than once would make more than
+     *                                  {@link #MAX_REPEATED_VALUES} values again
      */
     @NotNull
     private static JsonElement copy(@NotNull final JsonElement value, final int depth) {
-        if (value.isJsonObject()) {
-            Conversions.checkDepth(depth);
-            final JsonObject copy = new JsonObject();
-            for (final Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
-                copy.add(entry.getKey(), copy(entry.getValue(), depth + 1));
-            }
-            return copy;
-        }
-        if (value.isJsonArray()) {
-            Conversions.checkDepth(depth);
-            final JsonArray copy = new JsonArray();
-            for (final JsonElement element : value.getAsJsonArray()) {
-                copy.add(copy(element, depth + 1));
-            }
-            return copy;
-        }
-        return value;
+        return TreeCopy.copy(SHAPE, value, depth);
     }
+
+    /**
+     * The objects and arrays of Gson, as {@link TreeCopy} needs them. Primitives and {@link JsonNull} cannot be
+     * changed, so they are kept.
+     */
+    private static final TreeCopy.Shape<JsonElement> SHAPE = new TreeCopy.Shape<>() {
+
+        @Override
+        public boolean isObject(@NotNull final JsonElement node) {
+            return node.isJsonObject();
+        }
+
+        @Override
+        public boolean isArray(@NotNull final JsonElement node) {
+            return node.isJsonArray();
+        }
+
+        @NotNull
+        @Override
+        public Iterator<Map.Entry<String, JsonElement>> fields(@NotNull final JsonElement object) {
+            return object.getAsJsonObject().entrySet().iterator();
+        }
+
+        @NotNull
+        @Override
+        public Iterator<JsonElement> elements(@NotNull final JsonElement array) {
+            return array.getAsJsonArray().iterator();
+        }
+
+        @NotNull
+        @Override
+        public JsonElement newObject() {
+            return new JsonObject();
+        }
+
+        @NotNull
+        @Override
+        public JsonElement newArray() {
+            return new JsonArray();
+        }
+
+        @Override
+        public void put(@NotNull final JsonElement object, @NotNull final String key,
+                        @NotNull final JsonElement value) {
+            object.getAsJsonObject().add(key, value);
+        }
+
+        @Override
+        public void add(@NotNull final JsonElement array, @NotNull final JsonElement value) {
+            array.getAsJsonArray().add(value);
+        }
+
+        @NotNull
+        @Override
+        public JsonElement leaf(@NotNull final JsonElement node) {
+            return node;
+        }
+    };
 
     /**
      * Names the kind of a value for an error message.

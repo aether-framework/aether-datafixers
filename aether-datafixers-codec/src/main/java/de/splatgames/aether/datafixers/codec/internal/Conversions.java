@@ -32,11 +32,8 @@ import org.jetbrains.annotations.NotNull;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -373,76 +370,5 @@ public final class Conversions {
                 : "";
         return new IllegalArgumentException(
                 "Cannot convert a value of " + value.getClass().getName() + " from " + ops + reason);
-    }
-
-    /**
-     * The lists and maps of one conversion, told apart by identity, never by {@code equals} or {@code hashCode},
-     * which would not end for one that contains itself.
-     *
-     * <p>Used for one conversion on one thread.</p>
-     */
-    private static final class Repeats {
-
-        /**
-         * The lists and maps that are being converted, from the root down to the current one.
-         */
-        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The lists and maps that were reached before.
-         */
-        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The number of lists and maps on the current path that were reached before.
-         */
-        private int repeats;
-
-        /**
-         * The number of values converted inside lists and maps that were reached before.
-         */
-        private int repeatedValues;
-
-        /**
-         * Starts the conversion of a list or map.
-         *
-         * @param collection the list or map
-         * @return whether it was reached before; to be passed to {@link #leave(Object, boolean)}
-         * @throws IllegalArgumentException if it contains itself
-         */
-        boolean enter(@NotNull final Object collection) {
-            if (!this.open.add(collection)) {
-                throw containsItself();
-            }
-            final boolean repeated = !this.reached.add(collection);
-            if (repeated) {
-                this.repeats++;
-            }
-            return repeated;
-        }
-
-        /**
-         * Counts one value of the current list or map.
-         *
-         * @throws IllegalArgumentException if more than {@link #MAX_REPEATED_VALUES} values were converted again
-         */
-        void count() {
-            if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
-                throw repeatsTooMuch();
-            }
-        }
-
-        /**
-         * Ends the conversion of a list or map.
-         *
-         * @param collection the list or map
-         * @param repeated   the result of {@link #enter(Object)}
-         */
-        void leave(@NotNull final Object collection, final boolean repeated) {
-            if (repeated) {
-                this.repeats--;
-            }
-            this.open.remove(collection);
-        }
     }
 }

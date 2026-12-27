@@ -292,15 +292,19 @@ class RecursiveTypeTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("heavyFormats")
-    @DisplayName("a stack too small for data within the limit is an error of the result and no StackOverflowError")
+    @DisplayName("a stack too small for data within the limit is an error of reading and writing, no StackOverflowError")
     @SuppressWarnings("unchecked")
     void stackTooSmall(final String format, final DynamicOps<Object> ops) throws InterruptedException {
         final Type<Object> type = (Type<Object>) HEAVY.apply(TypeFamily.empty());
         final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, TypeFamily.MAX_RECURSION_DEPTH));
+        final AtomicReference<Object> value = new AtomicReference<>();
+        onNewThread(DEFAULT_STACK, () -> value.set(type.read(data).getOrThrow(AssertionError::new)));
         final String message = "Recursive type 'heavy' is nested too deeply for the stack of this thread";
 
         onNewThread(SMALL_STACK, () -> {
             assertThat(type.read(data).error()).hasValueSatisfying(error -> assertThat(error).contains(message));
+            assertThat(type.write(value.get(), ops).error())
+                    .hasValueSatisfying(error -> assertThat(error).contains(message));
             assertThat(type.read(new Dynamic<>(ops, heavy(ops, 2))).isSuccess()).as("the count starts at 0 again")
                     .isTrue();
         });

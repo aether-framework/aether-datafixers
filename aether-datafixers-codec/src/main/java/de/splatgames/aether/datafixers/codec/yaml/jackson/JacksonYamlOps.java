@@ -43,6 +43,7 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.TreeCopy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -171,8 +172,8 @@ import java.util.stream.StreamSupport;
  *   <li>{@link #mergeToList(JsonNode, JsonNode)} creates a deep copy of the target list</li>
  * </ul>
  * <p>This ensures that original data structures are never modified, enabling safe concurrent
- * access and functional programming patterns. Deep copies are created using Jackson's
- * {@link JsonNode#deepCopy()} method, which recursively copies all nested structures.</p>
+ * access and functional programming patterns. Deep copies follow all nested structures, at most
+ * {@link #MAX_DEPTH} levels deep.</p>
  *
  * <p>{@code set}, {@code mergeToMap} and {@code mergeToList} also copy the value they insert.
  * {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the
@@ -242,6 +243,16 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * @since 1.0.0
      */
     public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
+     * The most values that the copies of this class make again for arrays and objects that occur more than once in
+     * their input: {@value}. A tree built in Java can hold one node in several places; each place after the first one
+     * adds the values of the node. A copy that would make more values again, and an array or object that contains
+     * itself, is an {@link IllegalArgumentException}, or an error result of the merge methods.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
      * The singleton instance of {@code JacksonYamlOps} with a {@link YAMLMapper} in default settings.
@@ -950,14 +961,19 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link ArrayNode#deepCopy()} before the new element is appended. The value is
+     * is created before the new element is appended. The value is
      * copied as well, so the result shares no list or object with the arguments.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty array)
      * @param value the value to append; must not be {@code null}
      * @return a {@link DataResult} containing the new array with the appended value,
-     *         or an error message if the list is not valid; never {@code null}
+     *         or an error message if the list is not valid; never {@code null};
+     *         a copy beyond the limits is an error result
      */
     @NotNull
     @Override
@@ -968,9 +984,13 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         if (!list.isArray() && !list.isNull()) {
             return DataResult.error("Not an array: " + kindOf(list));
         }
-        final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : ((ArrayNode) list).deepCopy();
-        result.add(value.<JsonNode>deepCopy());
-        return DataResult.success(result);
+        try {
+            final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : (ArrayNode) copy(list, 0);
+            result.add(copy(value, 1));
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
     }
 
     /**
@@ -1094,15 +1114,20 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link ObjectNode#deepCopy()} before the entry is added. The value is
+     * is created before the entry is added. The value is
      * copied as well, so the result shares no list or object with the arguments.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty object)
      * @param key   the key for the entry; must not be {@code null}; must be a text node
      * @param value the value for the entry; must not be {@code null}
      * @return a {@link DataResult} containing the new object with the added entry,
-     *         or an error message if parameters are invalid; never {@code null}
+     *         or an error message if parameters are invalid; never {@code null};
+     *         a copy beyond the limits is an error result
      */
     @NotNull
     @Override
@@ -1118,9 +1143,13 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         if (!key.isTextual()) {
             return DataResult.error("Key is not a string: " + kindOf(key));
         }
-        final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
-        result.set(key.asText(), value.<JsonNode>deepCopy());
-        return DataResult.success(result);
+        try {
+            final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : (ObjectNode) copy(map, 0);
+            result.set(key.asText(), copy(value, 1));
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
     }
 
     /**
@@ -1150,14 +1179,19 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link ObjectNode#deepCopy()} before merging. The values of
+     * of the first map is created before merging. The values of
      * the second one are copied as well, so the result shares no list or object with the arguments.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link NullNode}
      * @param other the object to merge into the base; must not be {@code null}; may be
      *              {@link NullNode}
      * @return a {@link DataResult} containing the merged object, or an error message
-     *         if either input is invalid; never {@code null}
+     *         if either input is invalid; never {@code null};
+     *         a copy beyond the limits is an error result
      */
     @NotNull
     @Override
@@ -1171,15 +1205,19 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         if (!other.isObject() && !other.isNull()) {
             return DataResult.error("Second argument is not an object: " + kindOf(other));
         }
-        final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
-        if (!other.isNull()) {
-            final Iterator<Map.Entry<String, JsonNode>> fields = other.fields();
-            while (fields.hasNext()) {
-                final Map.Entry<String, JsonNode> entry = fields.next();
-                result.set(entry.getKey(), entry.getValue().<JsonNode>deepCopy());
+        try {
+            final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : (ObjectNode) copy(map, 0);
+            if (!other.isNull()) {
+                final Iterator<Map.Entry<String, JsonNode>> fields = other.fields();
+                while (fields.hasNext()) {
+                    final Map.Entry<String, JsonNode> entry = fields.next();
+                    result.set(entry.getKey(), copy(entry.getValue(), 1));
+                }
             }
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
-        return DataResult.success(result);
     }
 
     /**
@@ -1230,14 +1268,20 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.
+     * input is an object, it is copied.
      * The new value is copied as well, so a value that is set in several documents is not shared
      * between them.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param input    the YAML node to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link ObjectNode} with the field set; never {@code null}
+     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH} or {@link #MAX_REPEATED_VALUES}, or
+     *                                  if a list or map contains itself
      */
     @NotNull
     @Override
@@ -1249,11 +1293,11 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         if (!input.isObject()) {
             final ObjectNode result = this.nodeFactory.objectNode();
-            result.set(key, newValue.<JsonNode>deepCopy());
+            result.set(key, copy(newValue, 1));
             return result;
         }
-        final ObjectNode result = input.deepCopy();
-        result.set(key, newValue.<JsonNode>deepCopy());
+        final ObjectNode result = (ObjectNode) copy(input, 0);
+        result.set(key, copy(newValue, 1));
         return result;
     }
 
@@ -1271,12 +1315,18 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.</p>
+     * input is an object, it is copied.</p>
+     *
+     * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
+     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
+     * occur more than once. They need no more stack for deep data than for flat data.</p>
      *
      * @param input the YAML node to remove the field from; must not be {@code null}
      * @param key   the field name to remove; must not be {@code null}
      * @return a {@link JsonNode} with the field removed (or unchanged if not applicable);
      *         never {@code null}
+     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH} or {@link #MAX_REPEATED_VALUES}, or
+     *                                  if a list or map contains itself
      */
     @NotNull
     @Override
@@ -1287,7 +1337,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         if (!input.isObject()) {
             return input;
         }
-        final ObjectNode result = input.deepCopy();
+        final ObjectNode result = (ObjectNode) copy(input, 0);
         result.remove(key);
         return result;
     }
@@ -1384,36 +1434,82 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
     }
 
     /**
-     * Copies a tree of the same format, at most {@link #MAX_DEPTH} arrays and objects deep.
+     * Copies a tree of the same format, at most {@link #MAX_DEPTH} arrays and objects deep, with {@link TreeCopy}.
+     *
+     * <p>The copy needs no more stack for a deep tree than for a flat one. An array or object that occurs more than
+     * once is copied once per place, up to {@link #MAX_REPEATED_VALUES} values in all; one that contains itself is
+     * refused.</p>
      *
      * <p>All other nodes are kept, as {@link JsonNode#deepCopy()} does.</p>
      *
      * @param value the tree
      * @param depth the number of arrays and objects around it
      * @return the copy
-     * @throws IllegalArgumentException if arrays and objects are nested deeper than {@link #MAX_DEPTH}
+     * @throws IllegalArgumentException if arrays and objects are nested deeper than {@link #MAX_DEPTH}, if one of them
+     *                                  contains itself, or if the ones that occur more than once would make more than
+     *                                  {@link #MAX_REPEATED_VALUES} values again
      */
     @NotNull
     private JsonNode copy(@NotNull final JsonNode value, final int depth) {
-        if (value.isObject()) {
-            Conversions.checkDepth(depth);
-            final ObjectNode copy = this.nodeFactory.objectNode();
-            final Iterator<Map.Entry<String, JsonNode>> fields = value.fields();
-            while (fields.hasNext()) {
-                final Map.Entry<String, JsonNode> entry = fields.next();
-                copy.set(entry.getKey(), copy(entry.getValue(), depth + 1));
-            }
-            return copy;
+        return TreeCopy.copy(new NodeShape(this.nodeFactory), value, depth);
+    }
+
+    /**
+     * The objects and arrays of Jackson, as {@link TreeCopy} needs them.
+     *
+     * @param factory the factory for new objects and arrays
+     */
+    private record NodeShape(@NotNull JsonNodeFactory factory) implements TreeCopy.Shape<JsonNode> {
+
+        @Override
+        public boolean isObject(@NotNull final JsonNode node) {
+            return node.isObject();
         }
-        if (value.isArray()) {
-            Conversions.checkDepth(depth);
-            final ArrayNode copy = this.nodeFactory.arrayNode();
-            for (final JsonNode element : value) {
-                copy.add(copy(element, depth + 1));
-            }
-            return copy;
+
+        @Override
+        public boolean isArray(@NotNull final JsonNode node) {
+            return node.isArray();
         }
-        return value.deepCopy();
+
+        @NotNull
+        @Override
+        public Iterator<Map.Entry<String, JsonNode>> fields(@NotNull final JsonNode object) {
+            return object.fields();
+        }
+
+        @NotNull
+        @Override
+        public Iterator<JsonNode> elements(@NotNull final JsonNode array) {
+            return array.elements();
+        }
+
+        @NotNull
+        @Override
+        public JsonNode newObject() {
+            return this.factory.objectNode();
+        }
+
+        @NotNull
+        @Override
+        public JsonNode newArray() {
+            return this.factory.arrayNode();
+        }
+
+        @Override
+        public void put(@NotNull final JsonNode object, @NotNull final String key, @NotNull final JsonNode value) {
+            ((ObjectNode) object).set(key, value);
+        }
+
+        @Override
+        public void add(@NotNull final JsonNode array, @NotNull final JsonNode value) {
+            ((ArrayNode) array).add(value);
+        }
+
+        @NotNull
+        @Override
+        public JsonNode leaf(@NotNull final JsonNode node) {
+            return node.deepCopy();
+        }
     }
 
     /**
