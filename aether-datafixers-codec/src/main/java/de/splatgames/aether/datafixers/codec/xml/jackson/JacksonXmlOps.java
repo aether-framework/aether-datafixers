@@ -44,10 +44,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Spliterator;
 import java.util.Spliterators;
 import java.util.stream.Stream;
@@ -265,6 +268,12 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * @since 0.5.1
      */
     public static final int MAX_DEPTH = 512;
+
+    /**
+     * The most values that {@link #convertTo(DynamicOps, Object)} converts again for lists and maps that occur more
+     * than once in its input, the same limit as {@code SnakeYamlOps.MAX_REPEATED_VALUES}.
+     */
+    private static final int MAX_REPEATED_VALUES = 100_000;
 
     /**
      * The singleton instance of {@code JacksonXmlOps} with a default {@link XmlMapper}.
@@ -1523,7 +1532,9 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * @return the converted {@link JsonNode}; never {@code null}; returns {@link NullNode}
      *         if conversion is not possible
      * @throws IllegalArgumentException if lists and maps in the input are nested deeper than
-     *                                  {@link #MAX_DEPTH}
+     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
+     *                                  occur more than once, such as the targets of YAML aliases, would be
+     *                                  converted with more than 100,000 values again
      */
     @NotNull
     @Override
@@ -1531,7 +1542,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
                                   @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        return convertTo(sourceOps, input, 0);
+        return convertTo(sourceOps, input, 0, new SharedValues());
     }
 
     /**
@@ -1543,14 +1554,18 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * @param sourceOps the operations of the input's format; must not be {@code null}
      * @param input     the value; must not be {@code null}
      * @param depth     the number of lists and maps around the value
+     * @param shared    the lists and maps of this conversion; must not be {@code null}
      * @param <U>       the type of the input
      * @return the converted value; never {@code null}
-     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}, if one of them
+     *                                  contains itself, or if the ones that occur more than once would be converted
+     *                                  with more than 100,000 values again
      */
     @NotNull
     private <U> JsonNode convertTo(@NotNull final DynamicOps<U> sourceOps,
                                    @NotNull final U input,
-                                   final int depth) {
+                                   final int depth,
+                                   @NotNull final SharedValues shared) {
         // Boolean first, so that 0 and 1 of a format without booleans stay numbers
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
         if (boolResult.isSuccess()) {
@@ -1570,31 +1585,43 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
         final DataResult<Stream<U>> listResult = sourceOps.getList(input);
         if (listResult.isSuccess()) {
             checkDepth(depth);
-            final List<JsonNode> elements = new ArrayList<>();
-            final Iterator<U> iterator = listResult.result().orElseThrow().iterator();
-            while (iterator.hasNext()) {
-                final U element = Preconditions.checkNotNull(iterator.next(), "input must not be null");
-                elements.add(convertTo(sourceOps, element, depth + 1));
+            final boolean repeated = shared.enter(input);
+            try {
+                final List<JsonNode> elements = new ArrayList<>();
+                final Iterator<U> iterator = listResult.result().orElseThrow().iterator();
+                while (iterator.hasNext()) {
+                    final U element = Preconditions.checkNotNull(iterator.next(), "input must not be null");
+                    shared.count();
+                    elements.add(convertTo(sourceOps, element, depth + 1, shared));
+                }
+                return createList(elements.stream());
+            } finally {
+                shared.leave(input, repeated);
             }
-            return createList(elements.stream());
         }
 
         final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
         if (mapResult.isSuccess()) {
             checkDepth(depth);
-            final List<Pair<JsonNode, JsonNode>> entries = new ArrayList<>();
-            final Iterator<Pair<U, U>> iterator = mapResult.result().orElseThrow().iterator();
-            while (iterator.hasNext()) {
-                final Pair<U, U> entry = iterator.next();
-                final U key = entry.first();
-                if (key == null) {
-                    continue; // Skip entries with null keys
+            final boolean repeated = shared.enter(input);
+            try {
+                final List<Pair<JsonNode, JsonNode>> entries = new ArrayList<>();
+                final Iterator<Pair<U, U>> iterator = mapResult.result().orElseThrow().iterator();
+                while (iterator.hasNext()) {
+                    final Pair<U, U> entry = iterator.next();
+                    final U key = entry.first();
+                    if (key == null) {
+                        continue; // Skip entries with null keys
+                    }
+                    shared.count();
+                    final U value = entry.second();
+                    entries.add(Pair.of(convertTo(sourceOps, key, depth + 1, shared),
+                            value != null ? convertTo(sourceOps, value, depth + 1, shared) : empty()));
                 }
-                final U value = entry.second();
-                entries.add(Pair.of(convertTo(sourceOps, key, depth + 1),
-                        value != null ? convertTo(sourceOps, value, depth + 1) : empty()));
+                return createMap(entries.stream());
+            } finally {
+                shared.leave(input, repeated);
             }
-            return createMap(entries.stream());
         }
 
         // Fallback for unknown types
@@ -1626,6 +1653,80 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
     @NotNull
     private static String kindOf(@NotNull final JsonNode value) {
         return value.getNodeType().name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * Follows the lists and maps of one conversion by identity, as {@link #convertTo(DynamicOps, Object)} needs it.
+     *
+     * <p>Data of SnakeYAML can hold the same list or map in many places, one for each alias, and even inside itself.
+     * Lists and maps are told apart by identity, never by {@code equals} or {@code hashCode}, which would not end for a
+     * list that contains itself. The first occurrence of a list or map is free; values inside later occurrences are
+     * counted. A tracker is used for one conversion on one thread.</p>
+     */
+    private static final class SharedValues {
+
+        /**
+         * The lists and maps that are being converted, from the root down to the current one.
+         */
+        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * The lists and maps that were reached before.
+         */
+        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * The number of lists and maps on the current path that were reached before.
+         */
+        private int repeats;
+
+        /**
+         * The number of values converted inside lists and maps that were reached before.
+         */
+        private int repeatedValues;
+
+        /**
+         * Starts to convert a list or map.
+         *
+         * @param value the list or map of the source format; must not be {@code null}
+         * @return whether it was reached before; to be passed to {@link #leave(Object, boolean)}
+         * @throws IllegalArgumentException if the list or map contains itself
+         */
+        boolean enter(@NotNull final Object value) {
+            if (!this.open.add(value)) {
+                throw new IllegalArgumentException("A list or map contains itself");
+            }
+            final boolean repeated = !this.reached.add(value);
+            if (repeated) {
+                this.repeats++;
+            }
+            return repeated;
+        }
+
+        /**
+         * Ends the conversion of a list or map.
+         *
+         * @param value    the list or map; must not be {@code null}
+         * @param repeated what {@link #enter(Object)} returned for it
+         */
+        void leave(@NotNull final Object value, final boolean repeated) {
+            if (repeated) {
+                this.repeats--;
+            }
+            this.open.remove(value);
+        }
+
+        /**
+         * Counts one value of a list or map, if the list or map was reached before.
+         *
+         * @throws IllegalArgumentException if more than {@link #MAX_REPEATED_VALUES} such values were converted
+         */
+        void count() {
+            if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
+                throw new IllegalArgumentException("Lists and maps that occur more than once repeat more than "
+                        + MAX_REPEATED_VALUES + " values");
+            }
+        }
     }
 
     /**
