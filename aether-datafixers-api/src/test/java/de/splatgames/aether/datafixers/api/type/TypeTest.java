@@ -158,7 +158,7 @@ class TypeTest {
         void field() {
             final Type<Integer> type = Type.field("a", Type.INT);
             assertThat(type.read(dynamic(Map.of())).error()).contains("Missing field: a");
-            assertThat(type.read(dynamic(List.of(1))).error()).contains("Expected an object, but found: [1]");
+            assertThat(type.read(dynamic(List.of(1))).error()).contains("Expected an object, but found: a list");
             assertThat(type.write(3, TestOps.INSTANCE).result().map(Dynamic::value)).contains(Map.of("a", 3));
         }
 

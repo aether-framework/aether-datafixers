@@ -104,7 +104,7 @@ class RecordCodecErrorsTest {
             assertThat(required.parse(json.apply(text)).error().orElseThrow()).as(text)
                     .contains("object").doesNotContain("Missing field");
         }
-        assertThat(Settings.CODEC.parse(json.apply("7")).error().orElseThrow()).contains("7");
+        assertThat(Settings.CODEC.parse(json.apply("7")).error().orElseThrow()).endsWith(": a number");
         assertThat(Settings.CODEC.parse(json.apply("{}")).result()).contains(Settings.DEFAULTS);
         assertThat(required.parse(json.apply("{}")).error()).contains("Missing field: fontSize");
     }

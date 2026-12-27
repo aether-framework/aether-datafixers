@@ -1566,7 +1566,7 @@ public interface Type<A> {
                     return Type.mergeBelow(ops, value.convert(ops).value(), prefix).flatMap(fields -> {
                         if (!ops.isMap(fields) && !fields.equals(ops.empty())) {
                             return DataResult.error("Value of tag '" + tag + "' is not an object: "
-                                    + ValueText.of(fields));
+                                    + ValueText.kindOf(ops, fields));
                         }
                         final T name = ops.createString(tagField);
                         if (ops.has(fields, tagField)) {

@@ -66,6 +66,7 @@ Some results change without a compiler error:
 - Recursive types can refer to themselves (#352).
 - Reading or writing data of a recursive type passes through its self-reference at most `TypeFamily.MAX_RECURSION_DEPTH` times. Deeper data is an error of the result instead of a `StackOverflowError`.
 - `Dynamic.convert` returns the same `Dynamic` for its own ops instead of a copy, so a rule no longer copies data that already has the ops of the rule. The result shares its value with the original; use `convertTo` of the ops for a copy.
+- Error messages of codecs and types name the kind of a value instead of its content, for example `Expected an object, but found: a list`.
 - `Codecs.pair` writes two field codecs into one object. For two plain values, it reports an error instead of dropping the first one (#353).
 - An exception from the constructor of a record becomes an error of the codec. `decode` and `encode` throw `DecodeException` and `EncodeException` with the cause (#364).
 - A tagged choice writes the changed tag instead of the old one (#365).

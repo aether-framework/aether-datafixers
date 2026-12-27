@@ -67,6 +67,6 @@ class TaggedChoiceWriteTest {
     @DisplayName("data that is not an object is an error and not dropped")
     void dataThatIsNoObject() {
         assertThat(TYPE.write(Pair.of("npc", Formats.gson("[1]")), GsonOps.INSTANCE).error().orElseThrow())
-                .contains("[1]");
+                .contains("not an object: a list");
     }
 }

@@ -381,7 +381,7 @@ public interface MapCodec<A> {
                     return self.encode(input, ops, ops.emptyMap());
                 }
                 return DataResult.error("Cannot write fields into a value that is not an object: "
-                        + ValueText.of(prefix));
+                        + ValueText.kindOf(ops, prefix));
             }
 
             /**
@@ -398,7 +398,7 @@ public interface MapCodec<A> {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
                 if (!ops.isMap(input)) {
-                    return DataResult.error("Expected an object, but found: " + ValueText.of(input));
+                    return DataResult.error("Expected an object, but found: " + ValueText.kindOf(ops, input));
                 }
                 return self.decode(ops, input).map(a -> Pair.of(a, input));
             }

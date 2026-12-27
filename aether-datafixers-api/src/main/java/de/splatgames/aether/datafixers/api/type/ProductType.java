@@ -193,7 +193,7 @@ final class ProductType<A, B> implements Type<Pair<A, B>> {
                                                               @NotNull final T input) {
                 // All components read the same object; parts that may be absent would read anything else as empty
                 if (!ops.isMap(input)) {
-                    return DataResult.error("Expected an object, but found: " + ValueText.of(input));
+                    return DataResult.error("Expected an object, but found: " + ValueText.kindOf(ops, input));
                 }
                 return pair.decode(ops, input);
             }

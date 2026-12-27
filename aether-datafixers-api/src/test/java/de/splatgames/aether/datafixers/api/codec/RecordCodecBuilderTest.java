@@ -602,19 +602,19 @@ class RecordCodecBuilderTest {
         }
 
         @Test
-        @DisplayName("data that is no object is an error that names it")
+        @DisplayName("data that is no object is an error that names its kind, not its content")
         void nonObjectIsError() {
-            for (final Object data : List.of("text", 7, List.of(1), true)) {
-                assertThat(Positive.CODEC.parse(this.ops, data).error()).as("%s", data)
-                        .contains("Expected an object, but found: " + data);
-            }
+            final Map<Object, String> kinds = Map.of("text", "a string", 7, "a number", List.of(1), "a list",
+                    true, "a boolean");
+            kinds.forEach((data, kind) -> assertThat(Positive.CODEC.parse(this.ops, data).error()).as("%s", data)
+                    .hasValue("Expected an object, but found: " + kind));
         }
 
         @Test
         @DisplayName("writing into a prefix that is no object is an error, and into an object adds the fields")
         void writingIntoPrefix() {
             assertThat(Positive.CODEC.encode(new Positive(1), this.ops, "text").error())
-                    .contains("Cannot write fields into a value that is not an object: text");
+                    .contains("Cannot write fields into a value that is not an object: a string");
             assertThat(Positive.CODEC.encode(new Positive(1), this.ops, Map.of("other", true)).result())
                     .contains(Map.of("other", true, "value", 1));
         }

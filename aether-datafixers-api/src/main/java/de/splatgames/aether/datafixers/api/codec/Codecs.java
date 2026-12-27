@@ -1060,7 +1060,7 @@ public final class Codecs {
             return DataResult.success(result);
         }
         return DataResult.error("Both elements of a pair must be written into the same object, but the first is "
-                + ValueText.of(first) + " and the second is " + ValueText.of(result));
+                + ValueText.kindOf(ops, first) + " and the second is " + ValueText.kindOf(ops, result));
     }
 
     /**

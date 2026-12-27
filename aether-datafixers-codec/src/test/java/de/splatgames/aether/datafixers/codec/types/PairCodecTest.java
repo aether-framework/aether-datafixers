@@ -44,7 +44,7 @@ class PairCodecTest {
     @DisplayName("reports an error instead of dropping one of two values")
     void neverDropsAValue() {
         assertThat(Codecs.pair(Codecs.STRING, Codecs.INT).encodeStart(GsonOps.INSTANCE, Pair.of("Alice", 30))
-                .error().orElseThrow()).contains("pair").contains("Alice").contains("30");
+                .error().orElseThrow()).contains("pair").contains("a string").contains("a number");
         assertThat(Codecs.pair(Codecs.STRING, Codecs.STRING).encodeStart(GsonOps.INSTANCE, Pair.of("a", "a"))
                 .isError()).isTrue();
         assertThat(Codecs.pair(Codecs.STRING.fieldOf("name").codec(), Codecs.INT)

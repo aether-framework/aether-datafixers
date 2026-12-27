@@ -34,6 +34,7 @@ import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -155,9 +156,10 @@ class BuiltInCodecsTest {
         assertThat(write(withDefault, 12).result()).contains(json("{}"));
         assertThat(write(withDefault, 14).result()).contains(json("{'size':14}"));
         assertThat(List.of(required, optional, withDefault)).allSatisfy(codec -> {
-            for (String noObject : List.of("7", "null", "'large'", "[1]")) {
-                assertThat(read(codec, noObject).error())
-                        .contains("Expected an object, but found: " + json(noObject));
+            Map<String, String> kinds = Map.of("7", "a number", "null", "null", "'large'", "a string", "[1]", "a list");
+            for (Map.Entry<String, String> noObject : kinds.entrySet()) {
+                assertThat(read(codec, noObject.getKey()).error())
+                        .contains("Expected an object, but found: " + noObject.getValue());
             }
         });
     }

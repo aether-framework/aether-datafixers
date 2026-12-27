@@ -174,7 +174,7 @@ class ProductTypeRoundTripTest {
         final Codec<Integer> field = Codecs.INT.fieldOf("a").codec();
 
         assertThat(field.encode(1, GsonOps.INSTANCE, GsonOps.INSTANCE.createString("text")).error().orElseThrow())
-                .contains("not an object").contains("text");
+                .contains("not an object: a string");
         assertThat(field.encode(1, GsonOps.INSTANCE, Formats.gson("{\"b\":2}").convert(GsonOps.INSTANCE).value())
                 .result().orElseThrow()).hasToString("{\"b\":2,\"a\":1}");
         assertThat(Type.product(Type.PASSTHROUGH, Type.field("a", Type.INT))
