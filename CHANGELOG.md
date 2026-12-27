@@ -84,6 +84,7 @@ Some results change without a compiler error:
 - `SnakeYamlOps.wrap`, `unwrap`, and the copies of the adapter end with an `IllegalArgumentException` for a list, map, or set that contains itself, such as `a: &a [*a]`, and when nested aliases would repeat more than `MAX_REPEATED_VALUES` values. They follow at most `MAX_DEPTH` levels. Until now, a list that contains itself ended in a `StackOverflowError`. An alias used a few times still gives its value at each place.
 - Converted numbers keep their kind and all digits (#369).
 - TOML: whole numbers with 19 or more digits are read correctly with the mapper of `JacksonTomlOps.INSTANCE`.
+- TOML: the mapper of `JacksonTomlOps.INSTANCE` refuses a number with more digits than its parser accepts without reading it first.
 - TOML: the mapper of `JacksonTomlOps.INSTANCE` reads a decimal such as `-1234567890123456789.0000000000000000000000000000000000000000` (19 or more digits before the point, 40 zeros after it) as that decimal, not as a whole number. Trees built with the mapper in Java keep such a decimal too, and a `copy()` of the mapper reads long negative whole numbers correctly.
 - The mapper of `JacksonYamlOps.INSTANCE` reads and writes infinity and NaN as `.inf` and `.nan` (#392).
 - `asInt` and the other number methods return an error for a Gson number that Java cannot convert, such as `1e20000`, instead of an exception.

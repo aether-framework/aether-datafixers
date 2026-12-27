@@ -310,6 +310,9 @@ final class TomlLongIntegers extends InputDecorator {
     /**
      * Returns the spelling of a value that the parser is to read instead of the given one.
      *
+     * <p>A value with more than {@link #MAX_NUMBER_LENGTH} digits is kept: the parser refuses it in any spelling, and
+     * reading it as a {@link BigDecimal} would take time that grows with the square of its length.</p>
+     *
      * @param text  the text
      * @param start the index of the first character of the value
      * @param end   the index after the last character of the value
@@ -317,6 +320,9 @@ final class TomlLongIntegers extends InputDecorator {
      */
     @Nullable
     private static String replacement(@NotNull final String text, final int start, final int end) {
+        if (digits(text, start, end) > MAX_NUMBER_LENGTH) {
+            return null; // Too long for the parser, which reports it
+        }
         if (isLongInteger(text, start, end)) {
             return spelling(text.substring(start, end));
         }
@@ -330,6 +336,24 @@ final class TomlLongIntegers extends InputDecorator {
             return null; // An exponent beyond the range of an int; the parser reports it
         }
         return isMarked(decimal) ? decimal.setScale(decimal.scale() + 1).toPlainString() : null;
+    }
+
+    /**
+     * Counts the digits of a word.
+     *
+     * @param text  the text
+     * @param start the index of the first character of the word
+     * @param end   the index after the last character of the word
+     * @return the number of characters from {@code 0} to {@code 9}
+     */
+    private static int digits(@NotNull final String text, final int start, final int end) {
+        int digits = 0;
+        for (int i = start; i < end; i++) {
+            if (isDigit(text.charAt(i))) {
+                digits++;
+            }
+        }
+        return digits;
     }
 
     /**
