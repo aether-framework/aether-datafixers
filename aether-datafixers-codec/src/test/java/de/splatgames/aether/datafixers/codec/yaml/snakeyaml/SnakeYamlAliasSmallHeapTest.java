@@ -22,6 +22,9 @@
 
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -85,5 +88,21 @@ class SnakeYamlAliasSmallHeapTest {
         assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(SnakeYamlOps.INSTANCE.mergeToMap(map, new LinkedHashMap<>()).error()).isPresent();
+    }
+
+    @Test
+    @DisplayName("nested aliases that were not passed through wrap are refused by a conversion to another format")
+    void conversionWithoutWrap() {
+        final StringBuilder text = new StringBuilder("a0: &a0 [1,1]\n");
+        for (int i = 1; i <= 24; i++) {
+            text.append("a").append(i).append(": &a").append(i)
+                    .append(" [*a").append(i - 1).append(",*a").append(i - 1).append("]\n");
+        }
+        final Object loaded = new Yaml().load(text.toString());
+
+        assertThatThrownBy(() -> new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

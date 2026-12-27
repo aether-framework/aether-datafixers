@@ -73,6 +73,12 @@ import java.util.stream.Stream;
  *   <li>Native Java types require no library-specific configuration</li>
  * </ul>
  *
+ * <h2>Loaded Data</h2>
+ * <p>Pass everything that SnakeYAML loaded through {@link #wrap(Object)} before other code uses it. The copy that
+ * {@code wrap} makes replaces {@code null}, turns keys into strings and resolves aliases once, within the limits
+ * {@link #MAX_DEPTH} and {@link #MAX_REPEATED_VALUES}. A conversion to another format applies the same limits to
+ * data that did not pass through {@code wrap}; codecs and error messages read such data as it is.</p>
+ *
  * <h2>Usage Examples</h2>
  *
  * <h3>Basic Parsing and Wrapping</h3>

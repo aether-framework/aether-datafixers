@@ -1,0 +1,118 @@
+/*
+ * Copyright (c) 2025 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+package de.splatgames.aether.datafixers.codec;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Checks that a conversion between formats counts the values of lists and maps that occur more than once in its input,
+ * as the copies of {@link SnakeYamlOps} do, and refuses a list or map that contains itself.
+ *
+ * @author Erik Pförtner
+ * @since 1.0.0
+ */
+@DisplayName("Repeated lists and maps in conversions")
+class ConversionRepeatsTest {
+
+    private static final String REPEATS = "Lists, maps or sets that occur more than once repeat more than "
+            + Conversions.MAX_REPEATED_VALUES + " values";
+
+    /**
+     * Returns a list of numbers with one value more than {@link Conversions#MAX_REPEATED_VALUES}.
+     */
+    private static List<Integer> aboveTheLimit() {
+        return IntStream.rangeClosed(0, Conversions.MAX_REPEATED_VALUES).boxed()
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    @Test
+    @DisplayName("YAML aliases that were not passed through wrap are counted")
+    void yamlWithoutWrap() {
+        final Object loaded = new Yaml().load("a: &a [1, 2]\nb: [*a, *a]\n");
+
+        final JsonElement converted = new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE).value();
+
+        assertThat(converted.toString()).isEqualTo("{\"a\":[1,2],\"b\":[[1,2],[1,2]]}");
+    }
+
+    @Test
+    @DisplayName("a list of SnakeYAML used twice with more than MAX_REPEATED_VALUES values is refused")
+    void repeatedSnakeYamlList() {
+        final List<Integer> list = aboveTheLimit();
+
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, List.of(list, list)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, Map.of("a", list, "b", list)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+    }
+
+    @Test
+    @DisplayName("an array of Gson used twice with more than MAX_REPEATED_VALUES values is refused")
+    void repeatedGsonArray() {
+        final JsonArray array = new JsonArray();
+        aboveTheLimit().forEach(array::add);
+        final JsonArray twice = new JsonArray();
+        twice.add(array);
+        twice.add(array);
+
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, twice))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+    }
+
+    @Test
+    @DisplayName("a list used twice with MAX_REPEATED_VALUES values is converted")
+    void atTheLimit() {
+        final List<Integer> list = aboveTheLimit();
+        list.remove(list.size() - 1);
+
+        final JsonElement converted = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, List.of(list, list));
+
+        assertThat(converted.getAsJsonArray().get(1).getAsJsonArray()).hasSize(Conversions.MAX_REPEATED_VALUES);
+    }
+
+    @Test
+    @DisplayName("a list that contains itself is an IllegalArgumentException that says so")
+    void listThatContainsItself() {
+        final Object loaded = new Yaml().load("a: &a [*a]");
+
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("A list, map or set contains itself");
+    }
+}
