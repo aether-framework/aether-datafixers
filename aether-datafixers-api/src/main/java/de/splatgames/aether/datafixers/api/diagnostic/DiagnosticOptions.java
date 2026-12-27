@@ -51,7 +51,7 @@ import org.jetbrains.annotations.NotNull;
  *
  * @param captureSnapshots     whether to capture before/after data snapshots
  * @param captureRuleDetails   whether to capture individual rule application details
- * @param maxSnapshotLength    maximum length for snapshot strings (0 for unlimited)
+ * @param maxSnapshotLength    maximum length for snapshot strings (0 for the largest length, 1,048,576 characters)
  * @param prettyPrintSnapshots whether to format snapshots for readability
  * @author Erik Pförtner
  * @see DiagnosticContext
@@ -167,9 +167,11 @@ public record DiagnosticOptions(
          * Sets the maximum length for snapshot strings.
          *
          * <p>Snapshots exceeding this length will be truncated with a
-         * {@code "... (truncated)"} suffix. Set to 0 for unlimited length.</p>
+         * {@code "... (truncated)"} suffix. Set to 0 for the largest length, 1,048,576 characters: the same
+         * list, map or text can occur in many places of the data, for example through YAML aliases, so that its
+         * text could be far longer than the data in memory.</p>
          *
-         * @param maxSnapshotLength maximum length in characters (0 for unlimited)
+         * @param maxSnapshotLength maximum length in characters (0 for the largest length, 1,048,576 characters)
          * @return this builder
          * @throws IllegalArgumentException if maxSnapshotLength is negative
          */

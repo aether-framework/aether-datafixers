@@ -27,21 +27,16 @@ import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
-import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
-import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Optional;
-import java.util.stream.Stream;
 
 /**
  * Default implementation of {@link DataFixer}.
@@ -230,179 +225,6 @@ public final class DataFixerImpl implements DataFixer {
     ) {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
         Preconditions.checkNotNull(ctx, "ctx must not be null");
-        final int maxLength = ctx.options().maxSnapshotLength();
-        final StringBuilder out = new StringBuilder();
-        try {
-            printSnapshot(dynamic.ops(), dynamic.value(), out, maxLength, 0);
-        } catch (final SnapshotFull full) {
-            // The text is longer than maxLength; the rest is not written at all
-        }
-        if (maxLength > 0 && out.length() > maxLength) {
-            out.setLength(maxLength);
-            out.append("... (truncated)");
-        }
-        return out.toString();
+        return SnapshotWriter.write(dynamic, ctx.options().maxSnapshotLength());
     }
-
-    /**
-     * The deepest nesting of lists and maps that a snapshot writes out; deeper values are written as {@code ...}.
-     */
-    private static final int MAX_SNAPSHOT_DEPTH = 512;
-
-    /**
-     * Writes a value as compact JSON text through its ops, and stops as soon as the text is longer than
-     * {@code maxLength}.
-     *
-     * <p>The text is written while the tree is walked, so that a large or deep value costs no more than the part of
-     * it that is kept. {@code toString} of the value would build the whole text first, by recursion and once per
-     * reference to a shared list or map.</p>
-     *
-     * @param ops       the ops of the value; must not be {@code null}
-     * @param value     the value; must not be {@code null}
-     * @param out       the text so far; must not be {@code null}
-     * @param maxLength the length after which writing stops, or {@code 0} for no limit
-     * @param depth     the number of lists and maps around the value
-     * @param <T>       the type of the value
-     * @throws SnapshotFull if the text is longer than {@code maxLength}
-     */
-    private static <T> void printSnapshot(@NotNull final DynamicOps<T> ops,
-                                          @NotNull final T value,
-                                          @NotNull final StringBuilder out,
-                                          final int maxLength,
-                                          final int depth) {
-        if (maxLength > 0 && out.length() > maxLength) {
-            throw SnapshotFull.INSTANCE;
-        }
-        final Optional<Boolean> bool = ops.getBooleanValue(value).result();
-        if (bool.isPresent()) {
-            out.append(bool.get());
-            return;
-        }
-        final Optional<Number> number = ops.getNumberValue(value).result();
-        if (number.isPresent()) {
-            out.append(number.get());
-            return;
-        }
-        final Optional<String> string = ops.getStringValue(value).result();
-        if (string.isPresent()) {
-            printString(string.get(), out, maxLength);
-            return;
-        }
-        final Optional<Stream<T>> list = ops.getList(value).result();
-        if (list.isPresent()) {
-            if (depth >= MAX_SNAPSHOT_DEPTH) {
-                out.append("...");
-                return;
-            }
-            out.append('[');
-            final Iterator<T> elements = list.get().iterator();
-            boolean first = true;
-            while (elements.hasNext()) {
-                final T element = elements.next();
-                if (!first) {
-                    out.append(',');
-                }
-                first = false;
-                if (element == null) {
-                    out.append("null");
-                } else {
-                    printSnapshot(ops, element, out, maxLength, depth + 1);
-                }
-            }
-            out.append(']');
-            return;
-        }
-        final Optional<Stream<Pair<T, T>>> map = ops.getMapEntries(value).result();
-        if (map.isPresent()) {
-            if (depth >= MAX_SNAPSHOT_DEPTH) {
-                out.append("...");
-                return;
-            }
-            out.append('{');
-            final Iterator<Pair<T, T>> entries = map.get().iterator();
-            boolean first = true;
-            while (entries.hasNext()) {
-                final Pair<T, T> entry = entries.next();
-                if (!first) {
-                    out.append(',');
-                }
-                first = false;
-                final T key = entry.first();
-                final Optional<String> name = key == null ? Optional.empty() : ops.getStringValue(key).result();
-                if (name.isPresent()) {
-                    printString(name.get(), out, maxLength);
-                } else if (key == null) {
-                    out.append("null");
-                } else {
-                    printSnapshot(ops, key, out, maxLength, depth + 1);
-                }
-                out.append(':');
-                final T entryValue = entry.second();
-                if (entryValue == null) {
-                    out.append("null");
-                } else {
-                    printSnapshot(ops, entryValue, out, maxLength, depth + 1);
-                }
-            }
-            out.append('}');
-            return;
-        }
-        out.append("null");
-    }
-
-    /**
-     * Writes a text as a JSON string, and stops as soon as the snapshot is longer than {@code maxLength}.
-     *
-     * @param text      the text; must not be {@code null}
-     * @param out       the snapshot so far; must not be {@code null}
-     * @param maxLength the length after which writing stops, or {@code 0} for no limit
-     * @throws SnapshotFull if the snapshot is longer than {@code maxLength}
-     */
-    private static void printString(@NotNull final String text,
-                                    @NotNull final StringBuilder out,
-                                    final int maxLength) {
-        out.append('"');
-        for (int i = 0; i < text.length(); i++) {
-            if (maxLength > 0 && out.length() > maxLength) {
-                throw SnapshotFull.INSTANCE;
-            }
-            final char c = text.charAt(i);
-            switch (c) {
-                case '"' -> out.append("\\\"");
-                case '\\' -> out.append("\\\\");
-                case '\n' -> out.append("\\n");
-                case '\r' -> out.append("\\r");
-                case '\t' -> out.append("\\t");
-                default -> {
-                    if (c < 0x20) {
-                        out.append(String.format("\\u%04x", (int) c));
-                    } else {
-                        out.append(c);
-                    }
-                }
-            }
-        }
-        out.append('"');
-    }
-
-    /**
-     * Ends the writing of a snapshot that has reached its maximum length.
-     */
-    private static final class SnapshotFull extends RuntimeException {
-
-        private static final long serialVersionUID = 1L;
-
-        /**
-         * The one instance; it carries no stack trace.
-         */
-        private static final SnapshotFull INSTANCE = new SnapshotFull();
-
-        /**
-         * Creates the instance.
-         */
-        private SnapshotFull() {
-            super(null, null, false, false);
-        }
-    }
-
 }

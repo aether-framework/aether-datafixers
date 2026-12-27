@@ -42,6 +42,8 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -78,9 +80,13 @@ class SnapshotLimitsTest {
     };
 
     private static MigrationReport migrate(final JsonElement data) {
+        return migrate(data, 100);
+    }
+
+    private static MigrationReport migrate(final JsonElement data, final int maxSnapshotLength) {
         final DataFixer fixer = new DataFixerBuilder(new DataVersion(2)).addFix(PLAYER, PASS_THROUGH).build();
         final DiagnosticContext context = DiagnosticContext.create(
-                DiagnosticOptions.builder().captureSnapshots(true).maxSnapshotLength(100).build());
+                DiagnosticOptions.builder().captureSnapshots(true).maxSnapshotLength(maxSnapshotLength).build());
         fixer.update(PLAYER, new Dynamic<>(GsonOps.INSTANCE, data), new DataVersion(1), new DataVersion(2), context);
         return context.getReport();
     }
@@ -127,5 +133,47 @@ class SnapshotLimitsTest {
 
         assertThat(migrate(data).inputSnapshot())
                 .hasValueSatisfying(text -> assertThat(text).hasSizeLessThan(120).endsWith("... (truncated)"));
+    }
+
+    @Test
+    @DisplayName("data nested 50000 levels deep is written on a thread with a quarter of the usual stack")
+    void smallStack() throws Exception {
+        JsonElement data = new JsonPrimitive(1);
+        for (int i = 0; i < 50_000; i++) {
+            final JsonObject object = new JsonObject();
+            object.add("k", data);
+            data = object;
+        }
+        final JsonElement deep = data;
+        final AtomicReference<Throwable> thrown = new AtomicReference<>();
+        final AtomicReference<MigrationReport> report = new AtomicReference<>();
+        final Thread thread = new Thread(null, () -> {
+            try {
+                report.set(migrate(deep, 0));
+            } catch (final Throwable t) {
+                thrown.set(t);
+            }
+        }, "small-stack", 256 * 1024);
+        thread.start();
+        thread.join();
+
+        assertThat(thrown.get()).isNull();
+        assertThat(report.get().inputSnapshot()).hasValueSatisfying(text -> assertThat(text)
+                .startsWith("{\"k\":{\"k\":").contains("...").endsWith("}}"));
+    }
+
+    @Test
+    @DisplayName("without a limit, a text held in many places ends the snapshot after 1048576 characters")
+    void repeatedTextWithoutLimit() {
+        final JsonPrimitive text = new JsonPrimitive("x".repeat(1000));
+        final JsonArray data = new JsonArray();
+        for (int i = 0; i < 200_000; i++) {
+            data.add(text);
+        }
+
+        final MigrationReport report = migrate(data, 0);
+
+        assertThat(report.inputSnapshot()).hasValueSatisfying(snapshot -> assertThat(snapshot)
+                .hasSize(1_048_576 + "... (truncated)".length()).endsWith("xxx... (truncated)"));
     }
 }

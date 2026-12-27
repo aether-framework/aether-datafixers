@@ -18,6 +18,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The messages of `Codecs.either` and `Codecs.list` keep at most 1,000 characters of each nested message, and a list keeps the errors of its elements up to 1,000 characters and names the number of errors it leaves out. Until now, they contained every nested message in full.
 - `SnakeYamlOps.wrap` and `SnakeYamlOps.unwrap` keep keys of a map that are not texts, such as the number in `1: a`, as they are. Until now, `wrap` ended in a `ClassCastException` for such a key. `set` and the merge methods keep these keys too, and `convertTo` of the other adapters writes them as texts.
 - `convertTo` of all format adapters and the copies of `SnakeYamlOps` (`wrap`, `unwrap`, `set` and the merge methods) keep their own list of the open lists and maps instead of calling themselves for each level. Data nested up to `MAX_DEPTH` levels is converted and copied with the same small amount of stack at every depth, also on threads with a small stack, where it ended in a `StackOverflowError` before. The six adapters share this code in the package `codec.internal`, which is no API.
+- Snapshots of a migration report are written with the same small amount of stack at every depth, also on threads with a small stack. A `maxSnapshotLength` of 0 now means the largest length of 1,048,576 characters instead of no limit, because a text, list or map that occurs in many places of the data could make a snapshot far longer than the data in memory.
 
 ---
 
