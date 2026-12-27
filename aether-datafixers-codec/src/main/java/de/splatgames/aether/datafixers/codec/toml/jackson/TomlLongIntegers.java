@@ -157,7 +157,10 @@ final class TomlLongIntegers extends InputDecorator {
     static TomlMapper newMapper() {
         final TomlFactory factory = TomlFactory.builder()
                 .inputDecorator(new TomlLongIntegers())
-                .streamReadConstraints(StreamReadConstraints.builder().maxNumberLength(MAX_NUMBER_LENGTH).build())
+                .streamReadConstraints(StreamReadConstraints.builder()
+                        .maxNumberLength(MAX_NUMBER_LENGTH)
+                        .maxNestingDepth(JacksonTomlOps.MAX_NESTING_DEPTH)
+                        .build())
                 .build();
         return Mapper.create(factory);
     }
@@ -449,11 +452,19 @@ final class TomlLongIntegers extends InputDecorator {
      * Returns the spelling of an integer that Jackson reads correctly.
      *
      * @param integer a valid integer with at least {@value #MIN_DIGITS} digits
-     * @return an octal number, a decimal with the marker, or {@code null} if Jackson can read the integer
+     * @return an octal number, a decimal with the marker, a spelling too long for the parser for an integer with more
+     *     than {@link StreamReadConstraints#DEFAULT_MAX_NUM_LEN} digits, or {@code null} if Jackson can read the
+     *     integer
      */
     @Nullable
     private static String spelling(@NotNull final String integer) {
         final String plain = integer.replace("_", "");
+        final int digits = plain.charAt(0) == '-' || plain.charAt(0) == '+' ? plain.length() - 1 : plain.length();
+        if (digits > StreamReadConstraints.DEFAULT_MAX_NUM_LEN) {
+            // Longer than the parser reads, whatever the sign: a negative integer with the marker would be refused
+            // anyway, so a positive one gets a spelling that the parser refuses in the same way
+            return plain + MARKER + "0";
+        }
         if (plain.charAt(0) == '-') {
             return plain + MARKER;
         }

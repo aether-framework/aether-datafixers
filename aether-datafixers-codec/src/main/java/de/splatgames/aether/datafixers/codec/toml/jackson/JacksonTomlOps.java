@@ -235,6 +235,19 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
 
     /**
+     * The deepest nesting of arrays and inline tables that the mapper of {@link #INSTANCE} reads from a TOML text:
+     * {@value}. The table of the document counts as the first level, so a value of a top-level key can hold arrays
+     * and inline tables nested 255 levels deep. A deeper document is refused with the exception of the parser.
+     *
+     * <p>Jackson's TOML parser reads nested arrays and inline tables by recursion, and its default limit of 1000
+     * levels needs more stack than a thread with a small stack has. This limit leaves room for such a thread. It is
+     * for reading text only; trees built in Java follow {@link #MAX_DEPTH}.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_NESTING_DEPTH = 256;
+
+    /**
      * The most values that the copies of this class make again for arrays and objects that occur more than once in
      * their input: {@value}. A tree built in Java can hold one node in several places; each place after the first one
      * adds the values of the node. A copy that would make more values again, and an array or object that contains
@@ -258,6 +271,10 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *   <li>Every number is read as it is written: integers with 19 or more digits, which Jackson reads wrong,
      *       and decimals with all their digits, such as
      *       {@code -1234567890123456789.0000000000000000000000000000000000000000}</li>
+     *   <li>An integer may have up to 1000 digits, as in JSON with the defaults of Jackson, whatever its sign; a
+     *       longer one is refused</li>
+     *   <li>Arrays and inline tables may be nested up to {@link #MAX_NESTING_DEPTH} levels, the table of the
+     *       document included</li>
      *   <li>Decimals keep their digits: {@code 2.0} is not written as {@code 2}, nor {@code 1.0e1} as
      *       {@code 10}</li>
      *   <li>{@code inf}, {@code -inf} and {@code nan} are written in the spelling of TOML</li>
