@@ -52,7 +52,20 @@ import java.util.concurrent.ConcurrentHashMap;
 final class DataPath {
 
     /**
-     * Cache for parsed paths, because a fix can create its rules again for every migration.
+     * The most paths that the cache keeps: {@value}. Paths of rules are few and fixed, so this is far more than a
+     * fixer needs, and the cache stays small also when paths are built from data.
+     */
+    static final int MAX_CACHED_PATHS = 1_024;
+
+    /**
+     * The longest path that the cache keeps: {@value} characters. A longer path is parsed each time.
+     */
+    static final int MAX_CACHED_LENGTH = 256;
+
+    /**
+     * Cache for parsed paths, because a fix can create its rules again for every migration. It holds at most
+     * {@link #MAX_CACHED_PATHS} paths of at most {@link #MAX_CACHED_LENGTH} characters; when it is full, it is
+     * emptied and fills again with the paths in use.
      */
     private static final Map<String, DataPath> CACHE = new ConcurrentHashMap<>();
 
@@ -81,7 +94,28 @@ final class DataPath {
     @NotNull
     static DataPath parse(@NotNull final String path) {
         Preconditions.checkNotNull(path, "path must not be null");
-        return CACHE.computeIfAbsent(path, DataPath::parseUncached);
+        final DataPath cached = CACHE.get(path);
+        if (cached != null) {
+            return cached;
+        }
+        final DataPath parsed = parseUncached(path);
+        if (path.length() > MAX_CACHED_LENGTH) {
+            return parsed;
+        }
+        if (CACHE.size() >= MAX_CACHED_PATHS) {
+            CACHE.clear();
+        }
+        final DataPath earlier = CACHE.putIfAbsent(path, parsed);
+        return earlier != null ? earlier : parsed;
+    }
+
+    /**
+     * Returns the number of paths in the cache, for tests.
+     *
+     * @return the number of cached paths
+     */
+    static int cachedPaths() {
+        return CACHE.size();
     }
 
     /**

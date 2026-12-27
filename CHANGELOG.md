@@ -49,6 +49,7 @@ Some results change without a compiler error:
 #### Rules and fixes (`aether-datafixers-api`, `aether-datafixers-core`)
 
 - Fixes with rules work with schemas that declare fields or a tagged choice, also with the rules of `Fixes` (#350).
+- The cache of parsed paths of rules keeps at most 1,024 paths of at most 256 characters, A full cache is emptied; longer paths are parsed each time.
 - A number in a path reads and writes an entry of a list, where the rule replaced the list by an object before. `removeFieldAt` takes the entry out (#349).
 - `moveField` between two entries of one list moves the entry to the target index and replaces nothing: `[1,2,3]` with `l.0` to `l.1` becomes `[2,1,3]`, where the value landed one index too low and overwrote another entry. The target path counts without the moved entry, also for a target inside a later entry of the same list.
 - `groupFields` without any of its source fields no longer writes an empty object (#357).
