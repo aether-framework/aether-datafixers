@@ -28,10 +28,13 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -66,6 +69,16 @@ public final class Conversions {
      * has few distinct values either way, whether it comes from YAML aliases or from a tree built in Java.</p>
      */
     public static final int MAX_REPEATED_VALUES = 100_000;
+
+    /**
+     * The most characters of texts, and bytes of binary values, that a copy or conversion makes again for texts and
+     * binary values that occur more than once in its input, such as YAML aliases to a text. {@code SnakeYamlOps}
+     * publishes it as its {@code MAX_REPEATED_TEXT}.
+     *
+     * <p>Such a value is converted once and its result is reused, so it costs little memory. The limit is for the
+     * text that a writer makes of the result, which repeats the value at every place.</p>
+     */
+    public static final int MAX_REPEATED_TEXT = 10_000_000;
 
     /**
      * The largest number of bits, without the sign, that fit into an {@code int}.
@@ -223,28 +236,91 @@ public final class Conversions {
         Preconditions.checkNotNull(source, "source must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
         Preconditions.checkNotNull(target, "target must not be null");
-        return convert(source, input, target, 0, new Repeats());
+        return Repeats.run(repeats -> walk(source, input, target, repeats));
     }
 
     /**
-     * Converts a value that lies below a known number of lists and maps.
+     * Converts a value in one walk, without recursion: the lists and maps that are being converted wait on a stack of
+     * their own, so that the walk needs the same small part of the Java stack for every depth.
      *
-     * @param source the operations of the input's format
-     * @param input  the value
-     * @param target the operations of the result's format
-     * @param depth   the number of lists and maps around the value
-     * @param repeats the lists and maps of this conversion
+     * @param source  the format of the input
+     * @param input   the value
+     * @param target  the format of the result
+     * @param repeats the limits of this walk
      * @param <U>     the type of the input
      * @param <T>     the type of the result
      * @return the converted value
-     * @throws IllegalArgumentException if a value has no counterpart, or if a limit is reached
      */
     @NotNull
-    private static <U, T> T convert(@NotNull final DynamicOps<U> source,
-                                    @NotNull final U input,
-                                    @NotNull final DynamicOps<T> target,
-                                    final int depth,
-                                    @NotNull final Repeats repeats) {
+    private static <U, T> T walk(@NotNull final DynamicOps<U> source,
+                                 @NotNull final U input,
+                                 @NotNull final DynamicOps<T> target,
+                                 @NotNull final Repeats repeats) {
+        final Deque<Level<U, T>> open = new ArrayDeque<>();
+        T result = start(source, input, target, repeats, open);
+        while (!open.isEmpty()) {
+            final Level<U, T> level = open.peek();
+            if (result != null) {
+                level.accept(result);
+                result = null;
+            }
+            final U next;
+            if (level.awaitsValue()) {
+                next = level.value();
+                if (next == null) {
+                    result = target.empty();
+                    continue;
+                }
+            } else if (level.children.hasNext()) {
+                if (level.map) {
+                    @SuppressWarnings("unchecked")
+                    final Pair<U, U> entry = (Pair<U, U>) level.children.next();
+                    if (entry.first() == null) {
+                        continue; // An entry without a key has no counterpart
+                    }
+                    repeats.count();
+                    level.expect(entry.second());
+                    next = entry.first();
+                } else {
+                    @SuppressWarnings("unchecked")
+                    final U element = (U) level.children.next();
+                    repeats.count();
+                    if (element == null) {
+                        result = target.empty();
+                        continue;
+                    }
+                    next = element;
+                }
+            } else {
+                open.pop();
+                repeats.leave(level.source, level.repeated);
+                result = level.build(target);
+                if (open.isEmpty()) {
+                    return result;
+                }
+                continue;
+            }
+            result = start(source, next, target, repeats, open);
+        }
+        return Preconditions.checkNotNull(result);
+    }
+
+    /**
+     * Converts a value that is no list or map, or opens a list or map on top of the stack.
+     *
+     * @return the converted value, or {@code null} if a list or map was opened
+     */
+    @Nullable
+    private static <U, T> T start(@NotNull final DynamicOps<U> source,
+                                  @NotNull final U input,
+                                  @NotNull final DynamicOps<T> target,
+                                  @NotNull final Repeats repeats,
+                                  @NotNull final Deque<Level<U, T>> open) {
+        @SuppressWarnings("unchecked")
+        final T earlier = (T) repeats.earlier(input);
+        if (earlier != null) {
+            return earlier;
+        }
         // Boolean first, so that 0 and 1 of a format without booleans stay numbers
         final DataResult<Boolean> bool = source.getBooleanValue(input);
         if (bool.isSuccess()) {
@@ -256,54 +332,143 @@ public final class Conversions {
         }
         final DataResult<String> string = source.getStringValue(input);
         if (string.isSuccess()) {
-            return target.createString(string.result().orElseThrow());
+            final String text = string.result().orElseThrow();
+            final T converted = target.createString(text);
+            repeats.remember(input, converted, text.length());
+            return converted;
         }
         final DataResult<Stream<U>> list = source.getList(input);
         if (list.isSuccess()) {
-            checkDepth(depth);
+            repeats.checkDepth(open.size());
             final boolean repeated = repeats.enter(input);
-            try {
-                final List<T> elements = new ArrayList<>();
-                final Iterator<U> iterator = list.result().orElseThrow().iterator();
-                while (iterator.hasNext()) {
-                    final U element = iterator.next();
-                    repeats.count();
-                    elements.add(element != null
-                            ? convert(source, element, target, depth + 1, repeats)
-                            : target.empty());
-                }
-                return target.createList(elements.stream());
-            } finally {
-                repeats.leave(input, repeated);
-            }
+            open.push(new Level<>(input, repeated, false, list.result().orElseThrow().iterator()));
+            return null;
         }
         final DataResult<Stream<Pair<U, U>>> map = source.getMapEntries(input);
         if (map.isSuccess()) {
-            checkDepth(depth);
+            repeats.checkDepth(open.size());
             final boolean repeated = repeats.enter(input);
-            try {
-                final List<Pair<T, T>> entries = new ArrayList<>();
-                final Iterator<Pair<U, U>> iterator = map.result().orElseThrow().iterator();
-                while (iterator.hasNext()) {
-                    final Pair<U, U> entry = iterator.next();
-                    final U key = entry.first();
-                    if (key == null) {
-                        continue; // An entry without a key has no counterpart
-                    }
-                    final U value = entry.second();
-                    repeats.count();
-                    entries.add(Pair.of(convert(source, key, target, depth + 1, repeats),
-                            value != null ? convert(source, value, target, depth + 1, repeats) : target.empty()));
-                }
-                return target.createMap(entries.stream());
-            } finally {
-                repeats.leave(input, repeated);
-            }
+            open.push(new Level<>(input, repeated, true, map.result().orElseThrow().iterator()));
+            return null;
         }
         if (isNull(source, input)) {
             return target.empty();
         }
         throw unsupported(source, input);
+    }
+
+    /**
+     * A list or map whose values are being converted.
+     *
+     * @param <U> the type of the input
+     * @param <T> the type of the result
+     */
+    private static final class Level<U, T> {
+
+        /**
+         * The list or map of the input.
+         */
+        @NotNull
+        private final U source;
+
+        /**
+         * Whether it was reached before, see {@link Repeats#enter(Object)}.
+         */
+        private final boolean repeated;
+
+        /**
+         * Whether it is a map.
+         */
+        private final boolean map;
+
+        /**
+         * The elements or entries that are left.
+         */
+        @NotNull
+        private final Iterator<?> children;
+
+        /**
+         * The converted elements, or the converted keys and values by turns.
+         */
+        private final List<T> converted = new ArrayList<>();
+
+        /**
+         * The value of the current entry of a map, whose key is being converted or was converted.
+         */
+        @Nullable
+        private U value;
+
+        /**
+         * Whether the key of the current entry was converted and its value is next.
+         */
+        private boolean keyDone;
+
+        /**
+         * Whether an entry is being converted.
+         */
+        private boolean inEntry;
+
+        Level(@NotNull final U source, final boolean repeated, final boolean map, @NotNull final Iterator<?> children) {
+            this.source = source;
+            this.repeated = repeated;
+            this.map = map;
+            this.children = children;
+        }
+
+        /**
+         * Starts an entry of a map, whose key is converted next.
+         */
+        void expect(@Nullable final U entryValue) {
+            this.value = entryValue;
+            this.inEntry = true;
+            this.keyDone = false;
+        }
+
+        /**
+         * Tells whether the value of the current entry is next.
+         */
+        boolean awaitsValue() {
+            return this.inEntry && this.keyDone;
+        }
+
+        /**
+         * Returns the value of the current entry.
+         */
+        @Nullable
+        U value() {
+            return this.value;
+        }
+
+        /**
+         * Takes a converted element, key or value.
+         */
+        void accept(@NotNull final T result) {
+            this.converted.add(result);
+            if (this.map) {
+                if (this.keyDone) {
+                    this.inEntry = false;
+                    this.keyDone = false;
+                    this.value = null;
+                } else {
+                    this.keyDone = true;
+                }
+            }
+        }
+
+        /**
+         * Creates the converted list or map.
+         */
+        @NotNull
+        T build(@NotNull final DynamicOps<T> target) {
+            if (!this.map) {
+                return target.createList(this.converted.stream());
+            }
+            final List<Pair<T, T>> entries = new ArrayList<>(this.converted.size() / 2);
+            for (int i = 0; i < this.converted.size(); i += 2) {
+                entries.add(Pair.of(this.converted.get(i), this.converted.get(i + 1)));
+            }
+            return target.createMap(entries.stream());
+        }
     }
 
     /**
@@ -336,6 +501,18 @@ public final class Conversions {
     @NotNull
     public static IllegalArgumentException containsItself() {
         return new IllegalArgumentException("A list, map or set contains itself");
+    }
+
+    /**
+     * Returns the exception for texts and binary values that occur more than once and repeat more than
+     * {@link #MAX_REPEATED_TEXT} characters.
+     *
+     * @return the exception, never {@code null}
+     */
+    @NotNull
+    public static IllegalArgumentException repeatsTooMuchText() {
+        return new IllegalArgumentException("Texts or binary values that occur more than once repeat more than "
+                + MAX_REPEATED_TEXT + " characters");
     }
 
     /**

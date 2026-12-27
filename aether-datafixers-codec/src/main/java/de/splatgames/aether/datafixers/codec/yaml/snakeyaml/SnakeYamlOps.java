@@ -28,16 +28,18 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.Repeats;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Date;
-import java.util.IdentityHashMap;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -252,6 +254,21 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @since 1.0.0
      */
     public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
+
+    /**
+     * The most characters of texts, and bytes of binary values and dates, that {@link #wrap(Object)},
+     * {@link #unwrap(Object)}, the copies of this class and a conversion to another format make again for values that
+     * occur more than once: {@value}.
+     *
+     * <p>A YAML alias can refer to a text, a binary value or a date. SnakeYAML gives each reference the same Java
+     * object, and does not count it against its limit for aliases, which only counts collections. Such a value is
+     * copied or converted once and takes each of its places, so it costs little memory, but a writer repeats its text at
+     * every place. A tree built in Java that holds one text in several places counts the same way. An input that
+     * would repeat more is an {@link IllegalArgumentException}.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEATED_TEXT = Conversions.MAX_REPEATED_TEXT;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
@@ -1048,8 +1065,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         try {
             final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
             if (!isNull(other)) {
-                final Copier copier = new Copier(UnaryOperator.identity());
-                result.putAll(convertKeys((Map<?, ?>) other, value -> copier.copy(value, 1)));
+                @SuppressWarnings("unchecked")
+                final Map<String, Object> copy = (Map<String, Object>) Objects.requireNonNull(deepCopy(other));
+                result.putAll(copy);
             }
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
@@ -1343,43 +1361,6 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     }
 
     /**
-     * Copies one level of a value and applies a function to everything directly below it.
-     *
-     * @param value    the value; may be {@code null}
-     * @param function the function for the values of a map and the elements of a list or set
-     * @return a new map with string keys, a new list or a new set; a copy of a {@link Date} or
-     *         {@code byte[]}; any other value itself
-     * @throws IllegalArgumentException if two keys of a map become the same string
-     */
-    @Nullable
-    private static Object mapChildren(@Nullable final Object value, @NotNull final UnaryOperator<Object> function) {
-        if (value instanceof Map<?, ?> map) {
-            return convertKeys(map, function);
-        }
-        if (value instanceof List<?> list) {
-            final List<Object> copy = new ArrayList<>(list.size());
-            for (final Object element : list) {
-                copy.add(function.apply(element));
-            }
-            return copy;
-        }
-        if (value instanceof Set<?> set) {
-            final Set<Object> copy = new LinkedHashSet<>();
-            for (final Object element : set) {
-                copy.add(function.apply(element));
-            }
-            return copy;
-        }
-        if (value instanceof Date date) {
-            return date.clone();
-        }
-        if (value instanceof byte[] bytes) {
-            return bytes.clone();
-        }
-        return value;
-    }
-
-    /**
      * Copies a map, turns its keys into strings and applies a function to its values.
      *
      * <p>A key that is a list, map or set passes through the function as well before it becomes text, so that a
@@ -1454,7 +1435,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (key == null) {
             return "null";
         }
-        return textOf(isCollection(key) ? Objects.requireNonNull(deepCopy(key)) : key);
+        return isCollection(key) ? collectionText(Objects.requireNonNull(deepCopy(key))) : textOf(key);
     }
 
     /**
@@ -1671,45 +1652,39 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * Copies a tree of Java collections once, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
      * {@link #deepCopy(Object)} need it.
      *
-     * <p>Maps, lists and sets are copied with {@link #mapChildren(Object, UnaryOperator)}; every other value is
-     * copied by that method too and then passed through the function for null. Keys of maps that are collections are
-     * copied and counted like values before they become text. Collections are told apart by
-     * identity, never by {@code equals} or {@code hashCode}, which would not end for a collection that contains
-     * itself. The copy stops with an {@link IllegalArgumentException}:</p>
+     * <p>The copy keeps the collections that are being copied on a stack of its own instead of the Java stack, so
+     * that it needs the same small part of the Java stack for every depth. Maps become maps with string keys, lists
+     * and sets are copied in their order, and every other value passes through the function for null. Keys of maps
+     * that are collections are copied and counted like values before they become text. The limits come from
+     * {@link Repeats}, which tells collections apart by identity, never by {@code equals} or {@code hashCode}. The copy
+     * stops with an {@link IllegalArgumentException}:</p>
      * <ul>
      *   <li>below {@link #MAX_DEPTH} levels of collections</li>
      *   <li>at a collection that contains itself</li>
      *   <li>when collections that came before would make more than {@link #MAX_REPEATED_VALUES} values again</li>
+     *   <li>when texts, binary values and dates that came before would repeat more than {@link #MAX_REPEATED_TEXT}
+     *       characters or bytes</li>
      * </ul>
      *
-     * <p>A copier is used for one copy on one thread.</p>
+     * <p>A binary value or date that occurs more than once, such as through an alias, is copied once, and the copy
+     * takes each of its places, as the value did in the input.</p>
      */
     private static final class Copier {
+
+        /**
+         * Stands for a collection that was opened and whose copy is not finished.
+         */
+        private static final Object OPENED = new Object();
+
+        /**
+         * The length that a date counts with, the length of its longest text.
+         */
+        private static final int DATE_LENGTH = 24;
 
         /**
          * The function that the copy of every value that is no collection passes through.
          */
         private final UnaryOperator<Object> nulls;
-
-        /**
-         * The collections that are being copied, from the root down to the current one.
-         */
-        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The collections that were reached before.
-         */
-        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The number of collections on the current path that were reached before.
-         */
-        private int repeats;
-
-        /**
-         * The number of values copied inside collections that were reached before.
-         */
-        private int repeatedValues;
 
         /**
          * Creates a copier.
@@ -1731,30 +1706,284 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         @Nullable
         Object copy(@Nullable final Object value, final int depth) {
             if (!isCollection(value)) {
-                return this.nulls.apply(mapChildren(value, UnaryOperator.identity()));
+                return leaf(value, null);
             }
-            if (depth >= MAX_DEPTH) {
-                throw Conversions.tooDeep();
-            }
-            if (!this.open.add(value)) {
-                throw Conversions.containsItself();
-            }
-            final boolean repeated = !this.reached.add(value);
-            if (repeated) {
-                this.repeats++;
-            }
-            try {
-                return mapChildren(value, child -> {
-                    if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
-                        throw Conversions.repeatsTooMuch();
-                    }
-                    return copy(child, depth + 1);
-                });
-            } finally {
-                if (repeated) {
-                    this.repeats--;
+            return Repeats.run(repeats -> walk(value, depth, repeats));
+        }
+
+        /**
+         * Copies a collection in one walk with the given limits.
+         */
+        @Nullable
+        private Object walk(@NotNull final Object value, final int depth, @NotNull final Repeats repeats) {
+            final Deque<Level> open = new ArrayDeque<>();
+            start(value, depth, repeats, open);
+            Object done = OPENED;
+            while (true) {
+                final Level level = Objects.requireNonNull(open.peek());
+                if (done != OPENED) {
+                    level.accept(done);
+                    done = OPENED;
                 }
-                this.open.remove(value);
+                final Object next;
+                if (level.phase == Level.VALUE_NEXT) {
+                    level.phase = Level.VALUE;
+                    repeats.count();
+                    next = level.value;
+                } else if (level.phase == Level.NO_ENTRY && level.children.hasNext()) {
+                    final Object child = level.children.next();
+                    if (level.map != null) {
+                        final Map.Entry<?, ?> entry = (Map.Entry<?, ?>) child;
+                        level.value = entry.getValue();
+                        final Object rawKey = entry.getKey();
+                        if (!isCollection(rawKey)) {
+                            level.key = leafKeyText(rawKey, repeats);
+                            level.phase = Level.VALUE_NEXT;
+                            continue;
+                        }
+                        level.phase = Level.KEY;
+                        next = rawKey;
+                    } else {
+                        next = child;
+                    }
+                    repeats.count();
+                } else {
+                    open.pop();
+                    repeats.leave(level.source, level.repeated);
+                    final Object copy = level.copy();
+                    if (open.isEmpty()) {
+                        return copy;
+                    }
+                    done = copy;
+                    continue;
+                }
+                if (isCollection(next)) {
+                    start(next, depth + open.size(), repeats, open);
+                } else {
+                    done = leaf(next, repeats);
+                }
+            }
+        }
+
+        /**
+         * Opens a collection on top of the stack.
+         */
+        private static void start(@NotNull final Object collection,
+                                  final int depth,
+                                  @NotNull final Repeats repeats,
+                                  @NotNull final Deque<Level> open) {
+            repeats.checkDepth(depth);
+            final boolean repeated = repeats.enter(collection);
+            open.push(new Level(collection, repeated));
+        }
+
+        /**
+         * Copies a value that is no collection and passes it through the function for null.
+         *
+         * @param value   the value; may be {@code null}
+         * @param repeats the limits of the walk, or {@code null} for a value outside of any collection
+         */
+        @Nullable
+        private Object leaf(@Nullable final Object value, @Nullable final Repeats repeats) {
+            if (value == null) {
+                return this.nulls.apply(null);
+            }
+            final Object earlier = repeats != null ? repeats.earlier(value) : null;
+            if (earlier != null) {
+                return earlier;
+            }
+            final Object copy;
+            final int length;
+            if (value instanceof String text) {
+                copy = text;
+                length = text.length();
+            } else if (value instanceof byte[] bytes) {
+                copy = bytes.clone();
+                length = bytes.length;
+            } else if (value instanceof Date date) {
+                copy = date.clone();
+                length = DATE_LENGTH;
+            } else {
+                return this.nulls.apply(value);
+            }
+            if (repeats != null) {
+                repeats.remember(value, copy, length);
+            }
+            return copy;
+        }
+
+        /**
+         * Returns the text of a key that is no collection; the text of a binary value or date is made once.
+         */
+        @NotNull
+        private static String leafKeyText(@Nullable final Object key, @NotNull final Repeats repeats) {
+            if (!(key instanceof byte[]) && !(key instanceof Date)) {
+                return keyText(key);
+            }
+            final String earlier = repeats.earlierKey(key);
+            if (earlier != null) {
+                return earlier;
+            }
+            final String text = textOf(key);
+            repeats.rememberKey(key, text);
+            return text;
+        }
+
+        /**
+         * A collection whose children are being copied.
+         */
+        private static final class Level {
+
+            /** No entry of a map is being copied. */
+            static final int NO_ENTRY = 0;
+
+            /** The key of the current entry is a collection that is being copied. */
+            static final int KEY = 1;
+
+            /** The key of the current entry is done, its value is next. */
+            static final int VALUE_NEXT = 2;
+
+            /** The value of the current entry is being copied. */
+            static final int VALUE = 3;
+
+            /** The collection of the input. */
+            @NotNull
+            final Object source;
+
+            /** Whether it was reached before, see {@link Repeats#enter(Object)}. */
+            final boolean repeated;
+
+            /** The children that are left: entries of a map, or elements. */
+            @NotNull
+            final Iterator<?> children;
+
+            /** The copy of a map, or {@code null}. */
+            @Nullable
+            final Map<String, Object> map;
+
+            /** The copy of a list or set, or {@code null}. */
+            @Nullable
+            final Collection<Object> elements;
+
+            /** The state of the current entry of a map. */
+            int phase = NO_ENTRY;
+
+            /** The text of the key of the current entry. */
+            @Nullable
+            String key;
+
+            /** The value of the current entry. */
+            @Nullable
+            Object value;
+
+            Level(@NotNull final Object source, final boolean repeated) {
+                this.source = source;
+                this.repeated = repeated;
+                if (source instanceof Map<?, ?> input) {
+                    this.map = Maps.newLinkedHashMapWithExpectedSize(input.size());
+                    this.elements = null;
+                    this.children = input.entrySet().iterator();
+                } else if (source instanceof List<?> input) {
+                    this.map = null;
+                    this.elements = new ArrayList<>(input.size());
+                    this.children = input.iterator();
+                } else {
+                    this.map = null;
+                    this.elements = new LinkedHashSet<>();
+                    this.children = ((Set<?>) source).iterator();
+                }
+            }
+
+            /**
+             * Takes the copy of a child.
+             *
+             * @throws IllegalArgumentException if two keys of a map become the same string
+             */
+            void accept(@Nullable final Object copy) {
+                if (this.map == null) {
+                    Objects.requireNonNull(this.elements).add(copy);
+                } else if (this.phase == KEY) {
+                    this.key = collectionText(Objects.requireNonNull(copy));
+                    this.phase = VALUE_NEXT;
+                } else {
+                    final String name = Objects.requireNonNull(this.key);
+                    final int size = this.map.size();
+                    this.map.put(name, copy);
+                    if (this.map.size() == size) { // The result of put does not tell it if the first value was null
+                        throw new IllegalArgumentException("Two keys of a YAML map become the same string: \""
+                                + name + "\"");
+                    }
+                    this.phase = NO_ENTRY;
+                    this.key = null;
+                    this.value = null;
+                }
+            }
+
+            /**
+             * Returns the finished copy.
+             */
+            @NotNull
+            Object copy() {
+                return this.map != null ? this.map : Objects.requireNonNull(this.elements);
+            }
+        }
+    }
+
+    /**
+     * Returns the text of a copied collection in the form of {@link java.util.AbstractMap#toString()} and
+     * {@link java.util.AbstractCollection#toString()}, without recursion.
+     *
+     * @param copy a collection made by a {@link Copier}, which has string keys and contains no collection twice on
+     *             one path
+     * @return the text
+     */
+    @NotNull
+    private static String collectionText(@NotNull final Object copy) {
+        final StringBuilder out = new StringBuilder();
+        final Deque<Iterator<?>> open = new ArrayDeque<>();
+        final Deque<Character> closers = new ArrayDeque<>();
+        final Deque<Boolean> first = new ArrayDeque<>();
+        Object next = copy;
+        while (true) {
+            if (next instanceof Map<?, ?> map) {
+                out.append('{');
+                open.push(map.entrySet().iterator());
+                closers.push('}');
+                first.push(Boolean.TRUE);
+            } else if (next instanceof Collection<?> collection) {
+                out.append('[');
+                open.push(collection.iterator());
+                closers.push(']');
+                first.push(Boolean.TRUE);
+            } else {
+                out.append(next);
+            }
+            next = null;
+            while (next == null && !open.isEmpty()) {
+                final Iterator<?> iterator = open.peek();
+                if (!iterator.hasNext()) {
+                    open.pop();
+                    first.pop();
+                    out.append(closers.pop());
+                    continue;
+                }
+                if (!first.pop()) {
+                    out.append(", ");
+                }
+                first.push(Boolean.FALSE);
+                final Object child = iterator.next();
+                if (child instanceof Map.Entry<?, ?> entry) {
+                    out.append(entry.getKey()).append('=');
+                    next = entry.getValue();
+                } else {
+                    next = child;
+                }
+                if (next == null) {
+                    out.append("null");
+                }
+            }
+            if (next == null) {
+                return out.toString();
             }
         }
     }

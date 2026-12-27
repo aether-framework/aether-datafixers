@@ -115,9 +115,9 @@ class RuleConversionSmallHeapTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(Format.class)
-    @DisplayName("YAML with many aliases of one text is converted")
+    @DisplayName("YAML with many aliases of one text is converted up to MAX_REPEATED_TEXT characters")
     void repeatedYamlText(final Format target) {
-        final String yaml = "a: &a " + "x".repeat(12_000) + "\nb: [" + "*a ,".repeat(3_000) + "1]\n";
+        final String yaml = "a: &a " + "x".repeat(12_000) + "\nb: [" + "*a ,".repeat(800) + "1]\n";
         final LoaderOptions limits = new LoaderOptions();
         limits.setMaxAliasesForCollections(0);
         final Object data = new Yaml(limits).load(yaml);

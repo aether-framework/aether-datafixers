@@ -50,7 +50,9 @@
             unchanged. The versions 1 and 2 stand for the version of the file and the current one.</p>
         <p>If you forget <code>wrap</code>, a fix without rules skips fields whose value is <code>null</code>, and
             aliases reach your code unchecked. <code>wrap</code> resolves them once, within the limits
-            <code>SnakeYamlOps.MAX_DEPTH</code> and <code>SnakeYamlOps.MAX_REPEATED_VALUES</code>. Beyond a limit, it
+            <code>SnakeYamlOps.MAX_DEPTH</code> and <code>SnakeYamlOps.MAX_REPEATED_VALUES</code>, and counts the
+            characters of texts and binary values that aliases repeat against
+            <code>SnakeYamlOps.MAX_REPEATED_TEXT</code>. Beyond a limit, it
             throws an <code>IllegalArgumentException</code>. If you forget
             <code>unwrap</code>, the file contains a <code>!!</code> tag with a class name instead of
             <code>null</code>.</p>

@@ -37,7 +37,9 @@ import java.util.Map;
  * <p>The copy keeps its own list of the open objects and arrays instead of the Java stack, so that it needs the same
  * small amount of stack for every depth. It follows at most {@link Conversions#MAX_DEPTH} levels, refuses an object
  * or array that contains itself, and counts the values below objects and arrays that occur more than once with
- * {@link Repeats}. Each adapter describes its tree with a {@link Shape}.</p>
+ * {@link Repeats}, which needs identity sets only for large trees. Leaves are kept or copied by the shape; texts are
+ * not counted, as the libraries of this class share them without cost. Each adapter describes its tree with a
+ * {@link Shape}.</p>
  *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
@@ -164,7 +166,17 @@ public final class TreeCopy {
         if (!isContainer(shape, value)) {
             return shape.leaf(value);
         }
-        final Repeats repeats = new Repeats();
+        return Repeats.run(repeats -> walk(shape, value, depth, repeats));
+    }
+
+    /**
+     * Copies an object or array in one walk with the given limits.
+     */
+    @NotNull
+    private static <N> N walk(@NotNull final Shape<N> shape,
+                              @NotNull final N value,
+                              final int depth,
+                              @NotNull final Repeats repeats) {
         final Deque<Level<N>> open = new ArrayDeque<>();
         final N root = enter(shape, value, depth, repeats, open);
         while (!open.isEmpty()) {
@@ -215,7 +227,7 @@ public final class TreeCopy {
                                final int depth,
                                @NotNull final Repeats repeats,
                                @NotNull final Deque<Level<N>> open) {
-        Conversions.checkDepth(depth);
+        repeats.checkDepth(depth);
         final boolean object = shape.isObject(source);
         final boolean repeated = repeats.enter(source);
         final N target = object ? shape.newObject() : shape.newArray();
