@@ -112,7 +112,7 @@ class SameFormatCopyTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(Format.class)
-    @DisplayName("very deep data in merges, set and remove is an error and no StackOverflowError")
+    @DisplayName("merges and set refuse a very deep value, and change a very deep map at its outer level only")
     void veryDeepData(final Format format) {
         final DynamicOps<Object> ops = format.ops();
         final Object deep = nested(ops, VERY_DEEP);
@@ -120,13 +120,16 @@ class SameFormatCopyTest {
 
         assertThat(ops.mergeToList(ops.emptyList(), deep).isError()).isTrue();
         assertThat(ops.mergeToMap(ops.emptyMap(), deepMap).isError()).isTrue();
-        if (format == Format.SNAKE_YAML) {
-            return; // It copies only the outer level of the map it changes
-        }
-        assertThat(ops.mergeToMap(deepMap, ops.createString("a"), ops.createInt(1)).isError()).isTrue();
-        assertThatThrownBy(() -> ops.set(deepMap, "a", ops.createInt(1)))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ops.remove(deepMap, "a")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ops.set(ops.emptyMap(), "a", deep)).isInstanceOf(IllegalArgumentException.class);
+        final Object merged = ops.mergeToMap(deepMap, ops.createString("a"), ops.createInt(1)).result().orElseThrow();
+        final Object set = ops.set(deepMap, "a", ops.createInt(1));
+        final Object removed = ops.remove(set, "a");
+
+        assertThat(ops.get(merged, "k")).isSameAs(deep);
+        assertThat(ops.get(set, "k")).isSameAs(deep);
+        assertThat(ops.get(removed, "k")).isSameAs(deep);
+        assertThat(ops.get(removed, "a")).isNull();
+        assertThat(ops.get(deepMap, "a")).isNull();
     }
 
     @ParameterizedTest(name = "{0}")

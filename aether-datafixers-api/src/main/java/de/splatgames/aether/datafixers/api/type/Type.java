@@ -1048,6 +1048,12 @@ public interface Type<A> {
      * DataResult<Dynamic<Tag>> nbtResult = personType.write(person, NbtOps.INSTANCE);
      * }</pre>
      *
+     * <h4>Shared Values</h4>
+     * <p>The result may hold parts of the value instead of copies: a type that keeps data as it was read, such as the
+     * remainder of a product or {@link #PASSTHROUGH}, writes the same tree that it read. Read and written trees are
+     * not meant to be changed. To change a result in place, copy it first with
+     * {@link DynamicOps#convertTo(DynamicOps, Object)} of its own ops.</p>
+     *
      * @param value the value to serialize, must not be {@code null}
      * @param ops   the dynamic operations for the target format, must not be {@code null}
      * @param <T>   the underlying data format type (e.g., JsonElement, Tag)

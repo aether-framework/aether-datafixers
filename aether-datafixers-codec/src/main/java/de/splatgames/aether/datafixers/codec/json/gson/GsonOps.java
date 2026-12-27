@@ -105,19 +105,21 @@ import java.util.stream.StreamSupport;
  * </table>
  *
  * <h2>Immutability Contract</h2>
- * <p>All modification operations in this class preserve immutability of input data:</p>
+ * <p>The modification methods never change their arguments:</p>
  * <ul>
- *   <li>{@link #set(JsonElement, String, JsonElement)} creates a deep copy before modification</li>
- *   <li>{@link #remove(JsonElement, String)} creates a deep copy before removal</li>
- *   <li>{@link #mergeToMap(JsonElement, JsonElement, JsonElement)} creates a deep copy of the target map</li>
- *   <li>{@link #mergeToList(JsonElement, JsonElement)} creates a deep copy of the target list</li>
+ *   <li>{@link #set(JsonElement, String, JsonElement)} and {@link #remove(JsonElement, String)} return a new
+ *       object</li>
+ *   <li>{@link #mergeToMap(JsonElement, JsonElement, JsonElement)} and
+ *       {@link #mergeToMap(JsonElement, JsonElement)} return a new object</li>
+ *   <li>{@link #mergeToList(JsonElement, JsonElement)} returns a new array</li>
  * </ul>
- * <p>This ensures that original data structures are never modified, enabling safe concurrent
- * access and functional programming patterns.</p>
- *
- * <p>{@code set}, {@code mergeToMap} and {@code mergeToList} also copy the value they insert.
- * {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the
- * given objects.</p>
+ * <p><b>Shared values.</b> The new object or array holds the values of the given one, not copies of them, as
+ * {@code SnakeYamlOps} does. A change takes as long as the outer object has fields, however deep the values below
+ * are. The value that a method puts in is copied, so that a value that is put into several documents is not shared
+ * between them. Trees are not meant to be changed after they were passed to an adapter: change a result only after a
+ * {@link #convertTo(de.splatgames.aether.datafixers.api.dynamic.DynamicOps, Object)} with this adapter, which copies
+ * every level. {@link #createMap(Stream)} and {@link #createList(Stream)} do not copy: their result holds the given
+ * objects.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -137,7 +139,9 @@ import java.util.stream.StreamSupport;
  *
  * <h2>Performance Considerations</h2>
  * <ul>
- *   <li>Deep copy operations have O(n) complexity where n is the structure size</li>
+ *   <li>{@code set}, {@code remove} and the merge methods take time in the number of fields or elements of the outer
+ *       object or array, plus the size of the value they put in; {@code convertTo} with this adapter copies every
+ *       level</li>
  *   <li>Prefer batch modifications via {@link #createMap(Stream)} over repeated {@link #set} calls</li>
  *   <li>Stream-based operations are lazy and support short-circuiting</li>
  * </ul>
@@ -674,7 +678,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * {@inheritDoc}
      *
      * <p>Creates a new array by appending a value to an existing array. This operation
-     * creates a deep copy of the input array to preserve immutability.</p>
+     * creates a new input array to preserve immutability.</p>
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
@@ -687,9 +691,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *   <li>Input list is not an array or null (e.g., object, primitive)</li>
      * </ul>
      *
-     * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created before the new element is appended. The value is
-     * copied as well, so the result shares no list or object with the arguments.</p>
+     * <p><strong>Immutability:</strong> The original list is never modified. The result is a new
+     * list that holds the elements of the given one, not copies of them, and a copy of the value. See the class
+     * documentation on shared values.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
      * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
@@ -712,7 +716,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             return DataResult.error("Not an array: " + kindOf(list));
         }
         try {
-            final JsonArray result = list.isJsonNull() ? new JsonArray() : copy(list, 0).getAsJsonArray();
+            final JsonArray result = list.isJsonNull() ? new JsonArray() : shallowCopy(list.getAsJsonArray());
             result.add(copy(value, 1));
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
@@ -821,7 +825,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * {@inheritDoc}
      *
      * <p>Creates a new object by adding or updating a key-value pair in an existing map.
-     * This operation creates a deep copy of the input map to preserve immutability.</p>
+     * This operation creates a new input map to preserve immutability.</p>
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
@@ -836,9 +840,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *   <li>Key is not a string primitive</li>
      * </ul>
      *
-     * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created before the entry is added. The value is
-     * copied as well, so the result shares no list or object with the arguments.</p>
+     * <p><strong>Immutability:</strong> The original map is never modified. The result is a new
+     * map that holds the values of the given one, not copies of them, and a copy of the value. See the class
+     * documentation on shared values.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
      * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
@@ -867,7 +871,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             return DataResult.error("Key is not a string: " + kindOf(key));
         }
         try {
-            final JsonObject result = map.isJsonNull() ? new JsonObject() : copy(map, 0).getAsJsonObject();
+            final JsonObject result = map.isJsonNull() ? new JsonObject() : shallowCopy(map.getAsJsonObject());
             result.add(key.getAsString(), copy(value, 1));
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
@@ -879,7 +883,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * {@inheritDoc}
      *
      * <p>Creates a new object by merging all entries from a second object into a copy
-     * of the first object. This operation creates a deep copy of the first map to
+     * of the first object. This operation creates a new outer object or list of the first map to
      * preserve immutability.</p>
      *
      * <p><b>Success Conditions</b></p>
@@ -901,9 +905,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *   <li>Order is not guaranteed (depends on {@link JsonObject} implementation)</li>
      * </ul>
      *
-     * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created before merging. The values of
-     * the second one are copied as well, so the result shares no list or object with the arguments.</p>
+     * <p><strong>Immutability:</strong> Neither input object is modified. The result is a new
+     * map that holds the values of the first one, not copies of them, and copies of the values of the second one.
+     * See the class documentation on shared values.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
      * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
@@ -929,7 +933,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             return DataResult.error("Second argument is not an object: " + kindOf(other));
         }
         try {
-            final JsonObject result = map.isJsonNull() ? new JsonObject() : copy(map, 0).getAsJsonObject();
+            final JsonObject result = map.isJsonNull() ? new JsonObject() : shallowCopy(map.getAsJsonObject());
             if (!other.isJsonNull()) {
                 for (final Map.Entry<String, JsonElement> entry : other.getAsJsonObject().entrySet()) {
                     result.add(entry.getKey(), copy(entry.getValue(), 1));
@@ -981,18 +985,17 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * {@inheritDoc}
      *
      * <p>Creates a new object with a field set to the specified value. This operation
-     * creates a deep copy of the input to preserve immutability.</p>
+     * creates a new input to preserve immutability.</p>
      *
      * <p><b>Behavior</b></p>
      * <ul>
-     *   <li>If input is a {@link JsonObject}: creates a deep copy and sets the field</li>
+     *   <li>If input is a {@link JsonObject}: creates a new object with its fields and sets the field</li>
      *   <li>If input is not a {@link JsonObject}: creates a new object with just the field</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, it is copied.
-     * The new value is copied as well, so a value that is set in several documents is not shared
-     * between them.</p>
+     * input is an object, the result is a new object that holds the values of its other fields, not copies of them.
+     * The new value is copied, so a value that is set in several documents is not shared between them.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
      * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
@@ -1018,7 +1021,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             result.add(key, copy(newValue, 1));
             return result;
         }
-        final JsonObject result = copy(input, 0).getAsJsonObject();
+        final JsonObject result = shallowCopy(input.getAsJsonObject());
         result.add(key, copy(newValue, 1));
         return result;
     }
@@ -1026,18 +1029,19 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     /**
      * {@inheritDoc}
      *
-     * <p>Creates a new object with a field removed. This operation creates a deep copy
-     * of the input to preserve immutability.</p>
+     * <p>Creates a new object with a field removed. This operation creates a new object, so that
+     * the input stays as it is.</p>
      *
      * <p><b>Behavior</b></p>
      * <ul>
-     *   <li>If input is a {@link JsonObject}: creates a deep copy and removes the field</li>
+     *   <li>If input is a {@link JsonObject}: creates a new object with its fields and removes the field</li>
      *   <li>If input is not a {@link JsonObject}: returns the input unchanged</li>
-     *   <li>If the key does not exist: returns a deep copy without modification</li>
+     *   <li>If the key does not exist: returns a new object with the same fields</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, it is copied.</p>
+     * input is an object, the result is a new object that holds the values of its other fields, not copies of
+     * them.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
      * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
@@ -1058,7 +1062,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         if (!input.isJsonObject()) {
             return input;
         }
-        final JsonObject result = copy(input, 0).getAsJsonObject();
+        final JsonObject result = shallowCopy(input.getAsJsonObject());
         result.remove(key);
         return result;
     }
@@ -1130,6 +1134,13 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *   <li>Empty collections are preserved as empty arrays/objects</li>
      * </ul>
      *
+     * <p><b>Limits</b></p>
+     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
+     * deep stack. A list or map that occurs more than once in the input is converted at each place; a tree built in
+     * Java can hold one node in many places, as YAML aliases do, and such repeats make at most
+     * {@link #MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A text or binary value
+     * that occurs more than once is converted once, and repeats at most {@code 10,000,000} characters.</p>
+     *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
@@ -1137,7 +1148,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * @return the converted {@link JsonElement}; never {@code null}; {@link JsonNull#INSTANCE} if the input
      *         is the null of its format
      * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
-     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or if a limit for repeated
+     *                                  values is reached
      */
     @NotNull
     @Override
@@ -1149,6 +1161,36 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             return copy((JsonElement) input, 0); // Same format: keep every value as it is
         }
         return Conversions.convert(sourceOps, input, this);
+    }
+
+    /**
+     * Copies an object without its values: the result is a new object with the same fields, whose values are the
+     * values of the given object. A change of the result leaves the given object as it is, which is all that
+     * {@code set}, {@code remove} and the merge methods need, and it costs no walk over the values.
+     *
+     * @param object the object
+     * @return the new object; never {@code null}
+     */
+    @NotNull
+    private static JsonObject shallowCopy(@NotNull final JsonObject object) {
+        final JsonObject copy = new JsonObject();
+        for (final Map.Entry<String, JsonElement> entry : object.entrySet()) {
+            copy.add(entry.getKey(), entry.getValue());
+        }
+        return copy;
+    }
+
+    /**
+     * Copies an array without its elements: the result is a new array with the same elements.
+     *
+     * @param array the array
+     * @return the new array; never {@code null}
+     */
+    @NotNull
+    private static JsonArray shallowCopy(@NotNull final JsonArray array) {
+        final JsonArray copy = new JsonArray(array.size());
+        copy.addAll(array);
+        return copy;
     }
 
     /**

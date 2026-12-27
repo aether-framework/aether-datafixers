@@ -90,6 +90,14 @@ import java.util.function.Function;
  *   <li>{@link #orElse(Codec)} - Try alternative codec on failure</li>
  * </ul>
  *
+ * <h2>Shared Values</h2>
+ * <p>Encoded and decoded values may hold parts of their input instead of copies.
+ * A codec for {@link de.splatgames.aether.datafixers.api.dynamic.Dynamic}, for
+ * example, encodes the tree it holds as it is. Trees that pass through a codec
+ * are not meant to be changed afterwards; copy one with
+ * {@link de.splatgames.aether.datafixers.api.dynamic.DynamicOps#convertTo} of
+ * its own ops to change it in place.</p>
+ *
  * <h2>Thread Safety</h2>
  * <p>Codec implementations should be stateless and thread-safe. The standard
  * codecs in {@link Codecs} are all thread-safe.</p>

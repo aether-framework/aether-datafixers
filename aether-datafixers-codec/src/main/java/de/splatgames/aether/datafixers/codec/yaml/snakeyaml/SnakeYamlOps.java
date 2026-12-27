@@ -262,8 +262,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p>A YAML alias can refer to a text, a binary value or a date. SnakeYAML gives each reference the same Java
      * object, and does not count it against its limit for aliases, which only counts collections. Such a value is
-     * copied or converted once and takes each of its places, so it costs little memory, but a writer repeats its text at
-     * every place. A tree built in Java that holds one text in several places counts the same way. An input that
+     * copied or converted once and takes each of its places, so it costs little memory, but a writer repeats its text
+     * at every place. A tree built in Java that holds one text in several places counts the same way. An input that
      * would repeat more is an {@link IllegalArgumentException}.</p>
      *
      * @since 1.0.0
@@ -1274,6 +1274,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *   <li>Numeric types are preserved where the source format supports them</li>
      * </ul>
      *
+     * <p><b>Limits</b></p>
+     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
+     * deep stack. A list or map that occurs more than once in the input is converted at each place; a tree built in
+     * Java can hold one node in many places, as YAML aliases do, and such repeats make at most
+     * {@link #MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A text or binary value
+     * that occurs more than once is converted once, and repeats at most {@link #MAX_REPEATED_TEXT} characters.</p>
+     *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
@@ -1281,7 +1288,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return the converted value as a SnakeYAML native type; returns the {@link #NULL}
      *         sentinel for the null of the source format; never {@code null}
      * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
-     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or if a limit for repeated
+     *                                  values is reached, or
      *                                  if two keys of a map become the same string
      */
     @NotNull

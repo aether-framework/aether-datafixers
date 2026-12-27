@@ -122,6 +122,12 @@ public interface DataFixer {
      * <p>If {@code from} and {@code to} are equal, no fixes are applied and
      * {@code input} is returned unchanged.</p>
      *
+     * <p>The result may hold parts of the input instead of copies, such as the
+     * values of fields that no fix changed, or the whole input. Neither the
+     * input nor the result is meant to be changed afterwards; copy the result
+     * with {@link de.splatgames.aether.datafixers.api.dynamic.DynamicOps#convertTo}
+     * of its own ops to change it in place.</p>
+     *
      * @param type  the type reference identifying what kind of data is being updated, must not be {@code null}
      * @param input the input data to update, must not be {@code null}
      * @param from  the source version of the input data, must not be {@code null}
@@ -151,6 +157,9 @@ public interface DataFixer {
      * here enables the migration-report capture described in the package-level
      * documentation of
      * {@link de.splatgames.aether.datafixers.api.diagnostic}.</p>
+     *
+     * <p>The result may hold parts of the input instead of copies, as
+     * described at {@link #update(TypeReference, Dynamic, DataVersion, DataVersion)}.</p>
      *
      * @param type    the type reference identifying what kind of data is being updated, must not be {@code null}
      * @param input   the input data to update, must not be {@code null}
