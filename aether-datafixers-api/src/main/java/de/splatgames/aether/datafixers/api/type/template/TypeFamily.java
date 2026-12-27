@@ -122,6 +122,12 @@ public interface TypeFamily {
      * of the JVM. A thread whose stack runs out before the limit gets an error of the result as well, and no
      * {@link StackOverflowError}: the outermost self-reference of a read or write turns it into an error.</p>
      *
+     * <p>The counter belongs to the thread, not to one call. A read or write that starts while another one is running
+     * on the same thread, such as a codec that decodes an embedded value or runs a fixer of its own, adds its levels to
+     * those of the outer one. Together they may pass through self-references at most {@value} times, and a
+     * {@link StackOverflowError} in the inner one is turned into an error by the outermost self-reference of the
+     * thread. Work started on another thread has a counter of its own.</p>
+     *
      * @see #recursive(String, Function)
      * @since 1.0.0
      */
