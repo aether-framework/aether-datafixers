@@ -32,7 +32,9 @@ import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -112,5 +114,46 @@ class SnakeYamlAliasSmallHeapTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * Returns YAML with a binary value of 100,000 bytes and a list that refers to it 3,000 times.
+     */
+    static String binaryAliasYaml() {
+        return "a: &a !!binary " + Base64.getEncoder().encodeToString(new byte[100_000])
+                + "\nb: [" + "*a,".repeat(3000) + "1]\n";
+    }
+
+    @Test
+    @DisplayName("a binary value that an alias puts in many places stays one object in wrap, unwrap and the copies")
+    @SuppressWarnings("unchecked")
+    void binaryAliases() {
+        final Object loaded = new Yaml().load(binaryAliasYaml());
+        final Object binary = ((Map<String, Object>) loaded).get("a");
+
+        final Object wrapped = SnakeYamlOps.wrap(loaded);
+        final Object unwrapped = SnakeYamlOps.unwrap(loaded);
+        final Object set = SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded);
+        final Object merged = SnakeYamlOps.INSTANCE.mergeToMap(new LinkedHashMap<>(), Map.of("k", loaded))
+                .result().orElseThrow();
+
+        for (final Object copy : List.of(wrapped, unwrapped, ((Map<String, Object>) set).get("k"),
+                ((Map<String, Object>) merged).get("k"))) {
+            final List<Object> list = (List<Object>) ((Map<String, Object>) copy).get("b");
+            assertThat(list).hasSize(3001);
+            assertThat(list.get(0)).isSameAs(binary);
+            assertThat(list.get(2999)).isSameAs(binary);
+        }
+    }
+
+    @Test
+    @DisplayName("a binary value that an alias puts in many places is converted without a copy per place")
+    void binaryAliasesConverted() {
+        final Object loaded = new Yaml().load(binaryAliasYaml());
+
+        assertThat(new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE).value().isJsonObject())
+                .isTrue();
+        assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded).isObject()).isTrue();
+        assertThat(SnakeYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded)).isInstanceOf(Map.class);
     }
 }
