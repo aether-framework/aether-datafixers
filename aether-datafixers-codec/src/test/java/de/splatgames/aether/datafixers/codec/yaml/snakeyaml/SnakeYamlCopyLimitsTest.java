@@ -23,6 +23,7 @@
 
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -237,6 +238,19 @@ class SnakeYamlCopyLimitsTest {
             final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load("m: {? [1, [2, 3]] : x}"));
 
             assertThat(wrapped.get("m")).isEqualTo(Map.of(List.of(1, List.of(2, 3)), "x"));
+        }
+
+        @Test
+        @DisplayName("a key that is a number is kept by wrap, set, the merges and unwrap, and becomes a text in JSON")
+        void numberAsKey() {
+            final Object wrapped = SnakeYamlOps.wrap(new Yaml().load("1: a\nb: c\n"));
+
+            assertThat(wrapped).isEqualTo(Map.of(1, "a", "b", "c"));
+            assertThat(OPS.set(wrapped, "d", "e")).isEqualTo(Map.of(1, "a", "b", "c", "d", "e"));
+            assertThat(OPS.mergeToMap(wrapped, Map.of("d", "e")).result())
+                    .hasValue(Map.of(1, "a", "b", "c", "d", "e"));
+            assertThat(SnakeYamlOps.unwrap(wrapped)).isEqualTo(Map.of(1, "a", "b", "c"));
+            assertThat(GsonOps.INSTANCE.convertTo(OPS, wrapped).toString()).isEqualTo("{\"1\":\"a\",\"b\":\"c\"}");
         }
 
         @Test

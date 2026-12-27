@@ -16,6 +16,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - `convertTo` of all format adapters applies the same limits to data of SnakeYAML that was not passed through `SnakeYamlOps.wrap`: a list or map that contains itself, and more than `SnakeYamlOps.MAX_REPEATED_VALUES` values converted again for lists and maps that occur more than once, end in an `IllegalArgumentException`.
 - The snapshots of a migration report (`DiagnosticOptions.captureSnapshots`) are written as compact JSON through the ops of the data, and writing stops at `maxSnapshotLength`. Before, the whole value was turned into text with `toString` and cut afterwards, which for deeply nested data or data that holds the same list in many places could fail or take very long. Snapshots of SnakeYAML data are now JSON as well instead of the text of Java maps and lists.
 - The messages of `Codecs.either` and `Codecs.list` keep at most 1,000 characters of each nested message, and a list keeps the errors of its elements up to 1,000 characters and names the number of errors it leaves out. Until now, they contained every nested message in full.
+- `SnakeYamlOps.wrap` and `SnakeYamlOps.unwrap` keep keys of a map that are not texts, such as the number in `1: a`, as they are. Until now, `wrap` ended in a `ClassCastException` for such a key. `set` and the merge methods keep these keys too, and `convertTo` of the other adapters writes them as texts.
 
 ---
 
