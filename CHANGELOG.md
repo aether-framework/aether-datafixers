@@ -11,6 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 
 - The error messages of the getters and merge methods of all format adapters, including the deprecated `codec.gson.GsonOps` and `codec.jackson.JacksonOps`, name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Converting nested data no longer builds text that nobody reads.
+- `convertTo` of all format adapters follows at most `MAX_DEPTH` (512) levels of nested lists and maps, published as `MAX_DEPTH` of each adapter. Deeper data ends in an `IllegalArgumentException` instead of a `StackOverflowError`, also when a rule converts data of its own format.
 
 ---
 

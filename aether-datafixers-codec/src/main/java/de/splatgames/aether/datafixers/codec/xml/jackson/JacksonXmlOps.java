@@ -43,7 +43,9 @@ import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Spliterator;
@@ -253,6 +255,16 @@ import java.util.stream.StreamSupport;
  * @since 0.4.0
  */
 public final class JacksonXmlOps implements DynamicOps<JsonNode> {
+
+    /**
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}.
+     *
+     * <p>A deeper value ends the conversion with an {@link IllegalArgumentException} instead of a
+     * {@link StackOverflowError}, which {@code catch (Exception e)} would not see.</p>
+     *
+     * @since 0.5.1
+     */
+    public static final int MAX_DEPTH = 512;
 
     /**
      * The singleton instance of {@code JacksonXmlOps} with a default {@link XmlMapper}.
@@ -1510,6 +1522,8 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * @param <U>       the type parameter of the source format
      * @return the converted {@link JsonNode}; never {@code null}; returns {@link NullNode}
      *         if conversion is not possible
+     * @throws IllegalArgumentException if lists and maps in the input are nested deeper than
+     *                                  {@link #MAX_DEPTH}
      */
     @NotNull
     @Override
@@ -1517,6 +1531,27 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
                                   @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        return convertTo(sourceOps, input, 0);
+    }
+
+    /**
+     * Converts a value that lies below a known number of lists and maps.
+     *
+     * <p>The kind of the value is found in the order that {@link #convertTo(DynamicOps, Object)} describes. Lists
+     * and maps are followed with loops and one call per level, at most {@link #MAX_DEPTH} levels deep.</p>
+     *
+     * @param sourceOps the operations of the input's format; must not be {@code null}
+     * @param input     the value; must not be {@code null}
+     * @param depth     the number of lists and maps around the value
+     * @param <U>       the type of the input
+     * @return the converted value; never {@code null}
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}
+     */
+    @NotNull
+    private <U> JsonNode convertTo(@NotNull final DynamicOps<U> sourceOps,
+                                   @NotNull final U input,
+                                   final int depth) {
+        // Boolean first, so that 0 and 1 of a format without booleans stay numbers
         final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
         if (boolResult.isSuccess()) {
             return createBoolean(boolResult.result().orElseThrow());
@@ -1534,28 +1569,48 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
 
         final DataResult<Stream<U>> listResult = sourceOps.getList(input);
         if (listResult.isSuccess()) {
-            return createList(
-                    listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
-            );
+            checkDepth(depth);
+            final List<JsonNode> elements = new ArrayList<>();
+            final Iterator<U> iterator = listResult.result().orElseThrow().iterator();
+            while (iterator.hasNext()) {
+                final U element = Preconditions.checkNotNull(iterator.next(), "input must not be null");
+                elements.add(convertTo(sourceOps, element, depth + 1));
+            }
+            return createList(elements.stream());
         }
 
         final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
         if (mapResult.isSuccess()) {
-            return createMap(
-                    mapResult.result().orElseThrow()
-                            .filter(entry -> entry.first() != null)
-                            .map(entry -> {
-                                final U second = entry.second();
-                                return Pair.of(
-                                        convertTo(sourceOps, entry.first()),
-                                        second != null ? convertTo(sourceOps, second) : empty()
-                                );
-                            })
-            );
+            checkDepth(depth);
+            final List<Pair<JsonNode, JsonNode>> entries = new ArrayList<>();
+            final Iterator<Pair<U, U>> iterator = mapResult.result().orElseThrow().iterator();
+            while (iterator.hasNext()) {
+                final Pair<U, U> entry = iterator.next();
+                final U key = entry.first();
+                if (key == null) {
+                    continue; // Skip entries with null keys
+                }
+                final U value = entry.second();
+                entries.add(Pair.of(convertTo(sourceOps, key, depth + 1),
+                        value != null ? convertTo(sourceOps, value, depth + 1) : empty()));
+            }
+            return createMap(entries.stream());
         }
 
+        // Fallback for unknown types
         return empty();
+    }
+
+    /**
+     * Checks that a list or map may be followed at a depth.
+     *
+     * @param depth the number of lists and maps around it
+     * @throws IllegalArgumentException if there are already {@link #MAX_DEPTH} of them
+     */
+    private static void checkDepth(final int depth) {
+        if (depth >= MAX_DEPTH) {
+            throw new IllegalArgumentException("Lists and maps are nested deeper than " + MAX_DEPTH + " levels");
+        }
     }
 
     /**
