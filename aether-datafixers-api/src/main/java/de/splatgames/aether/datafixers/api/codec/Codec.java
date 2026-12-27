@@ -930,6 +930,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * Codec<LocalDate> dateCodec = isoDateCodec.orElse(timestampCodec);
      * }</pre>
      *
+     * <p><b>Running time:</b> when this codec fails, the other one reads or writes the same value again. If both codecs
+     * are alternatives of a recursive type that both read a nested value, a value that neither matches is read twice
+     * per level, and the time doubles with every level of the data, as described for
+     * {@link Codecs#either(Codec, Codec)}. Let the first codec fail fast, for example by checking the kind of the
+     * value before it reads nested values.</p>
+     *
      * @param other the fallback codec to try if this codec fails
      * @return a codec that tries this codec first, then the other, never {@code null}
      * @throws NullPointerException if {@code other} is {@code null}
