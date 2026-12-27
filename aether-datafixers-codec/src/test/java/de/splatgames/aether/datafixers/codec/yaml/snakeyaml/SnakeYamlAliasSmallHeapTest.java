@@ -65,7 +65,8 @@ class SnakeYamlAliasSmallHeapTest {
         final Object loaded = new Yaml().load(text.toString());
 
         assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+                .hasMessage("Lists, maps or sets that occur more than once repeat more than "
+                        + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
         assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
     }
 

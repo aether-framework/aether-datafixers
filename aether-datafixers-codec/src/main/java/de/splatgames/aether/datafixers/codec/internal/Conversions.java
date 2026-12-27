@@ -59,6 +59,15 @@ public final class Conversions {
     public static final int MAX_DEPTH = 512;
 
     /**
+     * The most values that a copy makes again for lists, maps and sets that occur more than once in its input.
+     * {@code SnakeYamlOps} publishes it as its {@code MAX_REPEATED_VALUES}.
+     *
+     * <p>The limit counts values and not distinct values: an input in which a few collections occur in many places
+     * has few distinct values either way, whether it comes from YAML aliases or from a tree built in Java.</p>
+     */
+    public static final int MAX_REPEATED_VALUES = 100_000;
+
+    /**
      * The largest number of bits, without the sign, that fit into an {@code int}.
      */
     private static final int INT_BITS = Integer.SIZE - 1;
@@ -295,6 +304,28 @@ public final class Conversions {
     @NotNull
     public static IllegalArgumentException tooDeep() {
         return new IllegalArgumentException("Lists and maps are nested deeper than " + MAX_DEPTH + " levels");
+    }
+
+    /**
+     * Creates the exception for a list, map or set that contains itself.
+     *
+     * @return the exception to throw; never {@code null}
+     */
+    @NotNull
+    public static IllegalArgumentException containsItself() {
+        return new IllegalArgumentException("A list, map or set contains itself");
+    }
+
+    /**
+     * Creates the exception for collections that occur more than once and would make more than
+     * {@link #MAX_REPEATED_VALUES} values again.
+     *
+     * @return the exception to throw; never {@code null}
+     */
+    @NotNull
+    public static IllegalArgumentException repeatsTooMuch() {
+        return new IllegalArgumentException("Lists, maps or sets that occur more than once repeat more than "
+                + MAX_REPEATED_VALUES + " values");
     }
 
     /**

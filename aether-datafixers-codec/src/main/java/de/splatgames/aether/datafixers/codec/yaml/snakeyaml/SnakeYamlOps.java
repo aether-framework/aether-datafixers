@@ -238,9 +238,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * that would make more values again stops with an {@link IllegalArgumentException}. A collection that contains
      * itself is an {@link IllegalArgumentException} as well.</p>
      *
+     * <p>A tree built in Java that puts one list, map or set in several places counts the same way: each place after
+     * the first one adds the values of the collection.</p>
+     *
      * @since 1.0.0
      */
-    public static final int MAX_REPEATED_VALUES = 100_000;
+    public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
@@ -1711,7 +1714,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                 throw Conversions.tooDeep();
             }
             if (!this.open.add(value)) {
-                throw new IllegalArgumentException("A YAML list, map or set contains itself");
+                throw Conversions.containsItself();
             }
             final boolean repeated = !this.reached.add(value);
             if (repeated) {
@@ -1720,8 +1723,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             try {
                 return mapChildren(value, child -> {
                     if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
-                        throw new IllegalArgumentException("YAML aliases repeat more than " + MAX_REPEATED_VALUES
-                                + " values");
+                        throw Conversions.repeatsTooMuch();
                     }
                     return copy(child, depth + 1);
                 });

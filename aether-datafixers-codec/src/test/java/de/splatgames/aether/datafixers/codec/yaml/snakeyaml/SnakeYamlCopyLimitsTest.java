@@ -135,7 +135,7 @@ class SnakeYamlCopyLimitsTest {
         void listThatContainsItself() {
             final Object loaded = new Yaml().load("a: &a [*a]");
             final Object self = ((Map<?, ?>) loaded).get("a");
-            final String message = "A YAML list, map or set contains itself";
+            final String message = "A list, map or set contains itself";
 
             assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
@@ -185,9 +185,25 @@ class SnakeYamlCopyLimitsTest {
             assertThat(((List<?>) SnakeYamlOps.wrap(List.of(atTheLimit, atTheLimit))).get(1)).isEqualTo(atTheLimit);
             assertThatThrownBy(() -> SnakeYamlOps.wrap(List.of(aboveTheLimit, aboveTheLimit)))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+                    .hasMessage("Lists, maps or sets that occur more than once repeat more than "
+                            + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
             assertThat(OPS.mergeToList(new ArrayList<>(), List.of(aboveTheLimit, aboveTheLimit)).error())
-                    .contains("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+                    .contains("Lists, maps or sets that occur more than once repeat more than "
+                            + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+        }
+
+        @Test
+        @DisplayName("a list that a tree of Java shares in many places is refused with a message that names no YAML")
+        void sharedListOfJava() {
+            final List<String> shared = IntStream.range(0, 200).mapToObj(i -> "v" + i).toList();
+            final Map<String, Object> root = new LinkedHashMap<>();
+            for (int i = 0; i < 1000; i++) {
+                root.put("k" + i, shared);
+            }
+
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(root)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Lists, maps or sets that occur more than once repeat more than "
+                            + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
         }
 
         @Test
@@ -225,7 +241,7 @@ class SnakeYamlCopyLimitsTest {
             map.put(outer, "x");
 
             assertThatThrownBy(() -> SnakeYamlOps.wrap(map))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A YAML list, map or set contains itself");
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage("A list, map or set contains itself");
             assertThat(OPS.mergeToMap(map, new LinkedHashMap<>()).error()).isPresent();
         }
 
