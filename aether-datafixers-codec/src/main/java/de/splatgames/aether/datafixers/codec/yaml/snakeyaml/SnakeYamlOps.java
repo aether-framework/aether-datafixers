@@ -175,6 +175,8 @@ import java.util.stream.Stream;
  *   <li>{@link #mergeToList(Object, Object)} copies the outer level of the list and makes a deep copy
  *       of the value</li>
  *   <li>{@link #remove(Object, String)} copies the outer level of the map</li>
+ *   <li>The copied values count the list or map they are put into as one level: a value with
+ *       {@link #MAX_DEPTH} or more levels is an error, so that the result can be copied again</li>
  *   <li>{@link #createMap(Stream)} and {@link #createList(Stream)} copy nothing: their result holds the
  *       given objects</li>
  * </ul>
@@ -830,7 +832,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         }
         final List<Object> result = isNull(list) ? new ArrayList<>() : new ArrayList<>((Collection<Object>) list);
         try {
-            result.add(deepCopy(value));
+            result.add(copyAsChild(value));
         } catch (final IllegalArgumentException e) {
             return DataResult.error(String.valueOf(e.getMessage()));
         }
@@ -989,7 +991,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         }
         try {
             final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
-            result.put((String) key, deepCopy(value));
+            result.put((String) key, copyAsChild(value));
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
             return DataResult.error(String.valueOf(e.getMessage()));
@@ -1117,8 +1119,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
      * @throws IllegalArgumentException if two keys of a map become the same string, see
-     *                                  {@link #wrap(Object)}, or if lists and maps in the value are nested deeper
-     *                                  than {@link #MAX_DEPTH}
+     *                                  {@link #wrap(Object)}, or if the value has {@link #MAX_DEPTH} or more levels
+     *                                  of lists and maps, so that the result would be deeper than {@link #MAX_DEPTH}
      */
     @NotNull
     @Override
@@ -1134,7 +1136,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         } else {
             result = new LinkedHashMap<>();
         }
-        result.put(key, deepCopy(newValue));
+        result.put(key, copyAsChild(newValue));
         return result;
     }
 
@@ -1323,6 +1325,21 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Nullable
     private static Object deepCopy(@Nullable final Object value) {
         return new Copier(UnaryOperator.identity()).copy(value, 0);
+    }
+
+    /**
+     * Copies a value that becomes an element of a list or the value of a map, with the limits of
+     * {@link #deepCopy(Object)}. The copy counts the new list or map around it as one level, so that the result is
+     * at most {@link #MAX_DEPTH} levels deep, as deep as {@link #convertTo(DynamicOps, Object)} copies.
+     *
+     * @param value the value to copy; may be {@code null}
+     * @return the copy
+     * @throws IllegalArgumentException if the result would be deeper than {@link #MAX_DEPTH}, or if
+     *                                  {@link #deepCopy(Object)} refuses the value for another reason
+     */
+    @Nullable
+    private static Object copyAsChild(@Nullable final Object value) {
+        return new Copier(UnaryOperator.identity()).copy(value, 1);
     }
 
     /**

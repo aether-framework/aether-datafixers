@@ -67,13 +67,13 @@ class SnakeYamlCopyLimitsTest {
     }
 
     @Nested
-    @DisplayName("A value nested deeper than MAX_DEPTH")
+    @DisplayName("A value that would make the result deeper than MAX_DEPTH")
     class TooDeep {
 
         @Test
-        @DisplayName("is an error result of mergeToList and mergeToMap")
+        @DisplayName("is an error result of mergeToList and of both mergeToMap methods")
         void mergeReportsAnError() {
-            final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH + 1);
+            final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH);
 
             assertThat(OPS.mergeToList(new ArrayList<>(), deep).error()).contains(TOO_DEEP);
             assertThat(OPS.mergeToMap(new LinkedHashMap<>(), "key", deep).error()).contains(TOO_DEEP);
@@ -83,18 +83,26 @@ class SnakeYamlCopyLimitsTest {
         @Test
         @DisplayName("is an IllegalArgumentException of set, as documented")
         void setThrowsTheDocumentedException() {
-            final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH + 1);
+            final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH);
 
             assertThatThrownBy(() -> OPS.set(new LinkedHashMap<>(), "key", deep))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage(TOO_DEEP);
         }
 
         @Test
-        @DisplayName("is copied by the merges if it is exactly MAX_DEPTH deep")
+        @DisplayName("is put in by all merges and by set if the result is exactly MAX_DEPTH deep, and converts")
         void atTheLimitIsCopied() {
-            final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH);
+            final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH - 1);
 
-            assertThat(OPS.mergeToList(new ArrayList<>(), deep).result()).contains(List.of(deep));
+            final Object list = OPS.mergeToList(new ArrayList<>(), deep).result().orElseThrow();
+            final Object map = OPS.mergeToMap(new LinkedHashMap<>(), "key", deep).result().orElseThrow();
+
+            assertThat(list).isEqualTo(List.of(deep));
+            assertThat(map).isEqualTo(Map.of("key", deep));
+            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), Map.of("key", deep)).result()).contains(map);
+            assertThat(OPS.set(new LinkedHashMap<>(), "key", deep)).isEqualTo(map);
+            assertThat(GsonOps.INSTANCE.convertTo(OPS, list).isJsonArray()).isTrue();
+            assertThat(GsonOps.INSTANCE.convertTo(OPS, map).isJsonObject()).isTrue();
         }
     }
 
