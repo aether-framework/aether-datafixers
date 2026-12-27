@@ -959,8 +959,19 @@ class CodecsTest {
             final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(this.ops, text).error().orElseThrow();
 
             assertThat(message).startsWith("Neither left nor right codec matched: Not a number: xxx")
-                    .contains(" more characters) / Not a boolean: xxx")
+                    .contains(" characters left out) ... xxx")
+                    .contains("xxx / Not a boolean: xxx")
                     .hasSizeLessThan(2 * Codecs.MAX_NESTED_MESSAGE_LENGTH + 200);
+        }
+
+        @Test
+        @DisplayName("a shortened message keeps its end, where the innermost cause stands")
+        void shortenedMessageKeepsTheEnd() {
+            final String text = "x".repeat(Codecs.MAX_NESTED_MESSAGE_LENGTH * 3) + "-the-end";
+
+            final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(this.ops, text).error().orElseThrow();
+
+            assertThat(message).contains("-the-end / Not a boolean: xxx").endsWith("-the-end");
         }
 
         @Test

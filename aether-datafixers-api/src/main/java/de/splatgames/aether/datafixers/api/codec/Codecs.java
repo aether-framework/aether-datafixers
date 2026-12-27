@@ -110,8 +110,9 @@ public final class Codecs {
      * The most characters of a nested error message that the message of {@link #either(Codec, Codec)} keeps for each
      * side, and the most characters of the element errors that the message of {@link #list(Codec)} keeps: {@value}.
      *
-     * <p>A longer message is cut and ends with the number of characters left out; a list names the number of element
-     * errors left out. Without the limit, the message of two recursive alternatives that both fail would double with
+     * <p>A longer message keeps its first and last {@value} / 2 characters, so that the innermost cause at its end
+     * stays, with the number of characters left out between them; a list names the number of element errors left
+     * out. Without the limit, the message of two recursive alternatives that both fail would double with
      * every level of the data.</p>
      *
      * @since 1.0.0
@@ -1092,22 +1093,30 @@ public final class Codecs {
     }
 
     /**
-     * Cuts a nested error message after {@link #MAX_NESTED_MESSAGE_LENGTH} characters.
+     * Shortens a nested error message to its first and last {@link #MAX_NESTED_MESSAGE_LENGTH} / 2 characters.
+     *
+     * <p>The beginning names the outer value and the end names the innermost cause, such as a limit that was reached,
+     * so both are kept, and the number of characters left out stands between them. A character outside the Basic
+     * Multilingual Plane is never split.</p>
      *
      * @param message the message
-     * @return the message itself if it is short enough, otherwise its start and the number of characters left out;
-     *     never {@code null}
+     * @return the message, or its beginning and end
      */
     @NotNull
     private static String shorten(@NotNull final String message) {
         if (message.length() <= MAX_NESTED_MESSAGE_LENGTH) {
             return message;
         }
-        int end = MAX_NESTED_MESSAGE_LENGTH;
-        if (Character.isHighSurrogate(message.charAt(end - 1))) {
-            end--; // Do not split a character outside the Basic Multilingual Plane
+        int head = MAX_NESTED_MESSAGE_LENGTH / 2;
+        if (Character.isHighSurrogate(message.charAt(head - 1))) {
+            head--; // Do not split a character outside the Basic Multilingual Plane
         }
-        return message.substring(0, end) + "... (" + (message.length() - end) + " more characters)";
+        int tail = message.length() - MAX_NESTED_MESSAGE_LENGTH / 2;
+        if (Character.isLowSurrogate(message.charAt(tail))) {
+            tail++;
+        }
+        return message.substring(0, head) + " ... (" + (tail - head) + " characters left out) ... "
+                + message.substring(tail);
     }
 
     /**
