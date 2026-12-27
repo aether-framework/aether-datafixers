@@ -106,6 +106,12 @@ import java.util.Optional;
 public final class Codecs {
 
     /**
+     * The most characters of a nested error message that the message of {@link #either(Codec, Codec)} keeps for each
+     * side, and the most characters of the element errors that the message of {@link #list(Codec)} keeps.
+     */
+    private static final int MAX_NESTED_MESSAGE_LENGTH = 1_000;
+
+    /**
      * Codec for {@link Boolean} values.
      *
      * <p>Encodes boolean values using {@link DynamicOps#createBoolean(boolean)}
@@ -461,7 +467,8 @@ public final class Codecs {
      * <ul>
      *   <li>Each element in the input list is decoded individually</li>
      *   <li>Partial success is supported: successfully decoded elements are preserved</li>
-     *   <li>Error messages for failed elements are aggregated</li>
+     *   <li>Error messages for failed elements are aggregated, up to 1,000 characters; each element error is cut
+     *       after 1,000 characters, and the message names the number of errors left out</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -515,7 +522,7 @@ public final class Codecs {
                 Preconditions.checkNotNull(input, "input must not be null");
                 return ops.getList(input).flatMap(stream -> {
                     final List<A> result = new ArrayList<>();
-                    final List<String> errors = new ArrayList<>();
+                    final ListErrors errors = new ListErrors();
 
                     stream.forEach(element -> {
                         final DataResult<A> decoded = elementCodec.parse(ops, element);
@@ -526,9 +533,8 @@ public final class Codecs {
                         }
                     });
 
-                    if (!errors.isEmpty()) {
-                        final String errorMessage = "Errors decoding list: " + String.join(", ", errors);
-                        return DataResult.error(errorMessage, Pair.of(result, ops.empty()));
+                    if (errors.any()) {
+                        return DataResult.error(errors.message(), Pair.of(result, ops.empty()));
                     }
                     return DataResult.success(Pair.of(result, ops.empty()));
                 });
@@ -620,7 +626,8 @@ public final class Codecs {
      *   <li><b>Encoding:</b> Uses the left codec for {@link Either#left(Object)} values,
      *       the right codec for {@link Either#right(Object)} values</li>
      *   <li><b>Decoding:</b> Attempts the left codec first; if it fails, attempts
-     *       the right codec; if both fail, returns an error with both messages</li>
+     *       the right codec; if both fail, returns an error with both messages, each cut after 1,000
+     *       characters</li>
      * </ul>
      *
      * <h4>Usage Example</h4>
@@ -701,8 +708,8 @@ public final class Codecs {
                     });
                 }
 
-                return DataResult.error("Neither left nor right codec matched: " +
-                        leftResult.error().orElse("?") + " / " + rightResult.error().orElse("?"));
+                return DataResult.error("Neither left nor right codec matched: "
+                        + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
             }
         };
     }
@@ -954,5 +961,92 @@ public final class Codecs {
                         ? DataResult.error("String cannot be empty")
                         : DataResult.success(value)
         );
+    }
+
+    /**
+     * Collects the message for the elements of a list that could not be read.
+     *
+     * <p>The errors are joined until {@link #MAX_NESTED_MESSAGE_LENGTH} characters are reached; each one is shortened
+     * with {@link #shorten(String)}. Later errors are only counted, and their number ends the message.</p>
+     */
+    private static final class ListErrors {
+
+        /**
+         * The start of the message.
+         */
+        private static final String PREFIX = "Errors decoding list: ";
+
+        /**
+         * The message so far.
+         */
+        private final StringBuilder message = new StringBuilder(PREFIX);
+
+        /**
+         * The number of errors in the message.
+         */
+        private int shown;
+
+        /**
+         * The number of errors left out of the message.
+         */
+        private int omitted;
+
+        /**
+         * Adds the error of one element.
+         *
+         * @param error the message of the element, must not be {@code null}
+         */
+        void add(@NotNull final String error) {
+            if (this.shown > 0) {
+                if (this.omitted > 0 || this.message.length() - PREFIX.length() >= MAX_NESTED_MESSAGE_LENGTH) {
+                    this.omitted++;
+                    return;
+                }
+                this.message.append(", ");
+            }
+            this.message.append(shorten(error));
+            this.shown++;
+        }
+
+        /**
+         * Returns whether an error was added.
+         *
+         * @return {@code true} if {@link #add(String)} was called
+         */
+        boolean any() {
+            return this.shown > 0;
+        }
+
+        /**
+         * Returns the message.
+         *
+         * @return the joined errors and the number of errors left out, never {@code null}
+         */
+        @NotNull
+        String message() {
+            if (this.omitted > 0) {
+                return this.message + ", and " + this.omitted + " more errors";
+            }
+            return this.message.toString();
+        }
+    }
+
+    /**
+     * Cuts a nested error message after {@link #MAX_NESTED_MESSAGE_LENGTH} characters.
+     *
+     * @param message the message
+     * @return the message itself if it is short enough, otherwise its start and the number of characters left out;
+     *     never {@code null}
+     */
+    @NotNull
+    private static String shorten(@NotNull final String message) {
+        if (message.length() <= MAX_NESTED_MESSAGE_LENGTH) {
+            return message;
+        }
+        int end = MAX_NESTED_MESSAGE_LENGTH;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) {
+            end--; // Do not split a character outside the Basic Multilingual Plane
+        }
+        return message.substring(0, end) + "... (" + (message.length() - end) + " more characters)";
     }
 }

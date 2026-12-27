@@ -30,6 +30,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -413,6 +414,30 @@ class CodecsTest {
     class EitherCodec {
 
         private final Codec<Either<String, Integer>> eitherCodec = Codecs.either(Codecs.STRING, Codecs.INT);
+
+        @Test
+        @DisplayName("keeps at most 1000 characters of the message of each side")
+        void shortensLongMessages() {
+            final String text = "x".repeat(3000);
+
+            final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(ops, text).error().orElseThrow();
+
+            assertThat(message).startsWith("Neither left nor right codec matched: Not a number: xxx")
+                    .contains("... (2014 more characters) / Not a boolean: xxx")
+                    .endsWith("... (2015 more characters)")
+                    .hasSizeLessThan(2200);
+        }
+
+        @Test
+        @DisplayName("a list keeps the errors of its elements up to 1000 characters and counts the rest")
+        void listShortensManyErrors() {
+            final List<String> texts = Collections.nCopies(1000, "y".repeat(100));
+
+            final String message = Codecs.list(Codecs.INT).parse(ops, texts).error().orElseThrow();
+
+            assertThat(message).startsWith("Errors decoding list: Not a number: yyy").endsWith(", and 991 more errors")
+                    .hasSizeLessThan(1300);
+        }
 
         @Test
         @DisplayName("encodes left value")
