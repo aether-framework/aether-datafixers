@@ -31,7 +31,6 @@ import de.splatgames.aether.datafixers.api.exception.FixException;
 import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.api.fix.DataFixerContext;
-import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.rewrite.RuleWarnings;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -289,9 +288,8 @@ public final class DataFixerImpl implements DataFixer {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
         Preconditions.checkNotNull(ctx, "ctx must not be null");
         final int maxLength = ctx.options().maxSnapshotLength();
-        String snapshot = ctx.options().prettyPrintSnapshots()
-                ? SnapshotPrinter.print(dynamic, maxLength)
-                : ValueText.of(dynamic.value());
+        // The printer stops soon after maxLength, so a large document is not printed in full before the cut
+        String snapshot = SnapshotPrinter.print(dynamic, maxLength, ctx.options().prettyPrintSnapshots());
 
         if (maxLength > 0 && snapshot.length() > maxLength) {
             // A cut between the two halves of a surrogate pair would leave half a character

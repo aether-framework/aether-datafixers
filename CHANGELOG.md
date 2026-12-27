@@ -58,6 +58,7 @@ Some results change without a compiler error:
 - `DiagnosticContextImpl.clear()` also resets the report, and an update between equal versions gives a report (#358).
 - An `Error` in a fix reaches the caller, and the report stays readable (#358).
 - A snapshot cut by `maxSnapshotLength` no longer ends in half a surrogate pair.
+- Snapshots stop printing soon after `maxSnapshotLength` instead of printing the whole document before the cut, also without `prettyPrintSnapshots`. A snapshot in one line has the form of JSON for every format, like a snapshot over several lines. Lists and maps deeper than 256 levels appear as `[...]` and `{...}`, so very deep data gives a snapshot instead of a `StackOverflowError`.
 - The default context fills each `{}` of a message with the next argument, and never a `{}` inside an argument.
 
 #### Types, codecs, and optics (`aether-datafixers-api`)

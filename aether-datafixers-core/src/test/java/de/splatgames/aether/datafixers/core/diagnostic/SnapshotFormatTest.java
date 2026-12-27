@@ -34,9 +34,11 @@ import de.splatgames.aether.datafixers.core.fix.DataFixerBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -135,6 +137,83 @@ class SnapshotFormatTest {
 
         assertThat(snapshot.replaceAll("\\s", "")).isEqualTo(nested);
         assertThat(snapshot).hasSizeLessThan(20_000);
+    }
+
+    @Test
+    @DisplayName("stop printing a large document at maxSnapshotLength, in one line and over several lines")
+    void largeDocumentStopsAtTheLimit() {
+        final AtomicInteger printed = new AtomicInteger();
+        final List<Object> large = new ArrayList<>();
+        for (int i = 0; i < 100_000; i++) {
+            large.add(new Counted(printed));
+        }
+        final List<Object> deep = deep(large, 100);
+
+        for (final boolean pretty : new boolean[]{false, true}) {
+            for (final Object data : List.of(large, deep)) {
+                printed.set(0);
+
+                final String snapshot = snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, data), pretty, 1_000);
+
+                assertThat(snapshot).endsWith("... (truncated)").hasSizeLessThanOrEqualTo(1_000 + 15);
+                assertThat(printed.get()).as("pretty " + pretty).isLessThan(1_000);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("of data nested deeper than any stack holds end in brackets, not in a StackOverflowError")
+    void veryDeepData() {
+        final Object data = deep(List.of(1), 100_000);
+
+        for (final boolean pretty : new boolean[]{false, true}) {
+            final String snapshot = snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, data), pretty, 0);
+
+            assertThat(snapshot).as("pretty " + pretty).contains("[...]");
+            assertThat(snapshot.replaceAll("\\s", "")).startsWith("[".repeat(100)).endsWith("]".repeat(100));
+        }
+    }
+
+    @Test
+    @DisplayName("of a long text stop at maxSnapshotLength")
+    void longText() {
+        final String text = "x".repeat(1_000_000);
+
+        for (final boolean pretty : new boolean[]{false, true}) {
+            assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, (Object) List.of(text)), pretty, 10))
+                    .as("pretty " + pretty).hasSizeLessThanOrEqualTo(10 + 15);
+        }
+    }
+
+    /**
+     * Puts a value into {@code levels} lists.
+     */
+    private static List<Object> deep(final Object value, final int levels) {
+        Object current = value;
+        for (int i = 0; i < levels; i++) {
+            current = new ArrayList<>(List.of(current));
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> result = (List<Object>) current;
+        return result;
+    }
+
+    /**
+     * A value that counts how often its text is made.
+     */
+    private static final class Counted {
+
+        private final AtomicInteger printed;
+
+        Counted(final AtomicInteger printed) {
+            this.printed = printed;
+        }
+
+        @Override
+        public String toString() {
+            this.printed.incrementAndGet();
+            return "value";
+        }
     }
 
     private static <T> String snapshot(final Dynamic<T> data, final boolean pretty, final int maxLength) {

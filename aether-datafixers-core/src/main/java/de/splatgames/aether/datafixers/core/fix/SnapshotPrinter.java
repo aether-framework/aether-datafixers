@@ -31,15 +31,18 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Iterator;
-import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
- * Prints data over several lines for the snapshots of a migration report.
+ * Prints data for the snapshots of a migration report, over several lines or in one line.
  *
  * <p>The printer reads the data only through {@link DynamicOps}. The output has the form of JSON, whatever format
  * the data comes from. It is meant for people and is not a replacement for the writer of the format.</p>
+ *
+ * <p>The printer stops soon after the given length, so that the snapshot of a large document costs no more than the
+ * part that is kept. Lists and maps deeper than {@link #MAX_NESTING} levels are printed as {@code [...]} and
+ * {@code {...}}.</p>
  *
  * @author Erik Pförtner
  * @see DataFixerImpl
@@ -59,10 +62,33 @@ final class SnapshotPrinter {
     private static final int MAX_DEPTH = 64;
 
     /**
-     * Private constructor to prevent instantiation.
+     * The number of levels that are printed at all. A deeper list or map is printed as {@code [...]} or
+     * {@code {...}}, so that the printer needs a bounded stack.
      */
-    private SnapshotPrinter() {
-        // private constructor to prevent instantiation
+    private static final int MAX_NESTING = 256;
+
+    /**
+     * The length after which nothing more is printed.
+     */
+    private final int limit;
+
+    /**
+     * Whether the first {@link #MAX_DEPTH} levels are printed over several lines.
+     */
+    private final boolean pretty;
+
+    /**
+     * Receives the text.
+     */
+    @NotNull
+    private final StringBuilder out = new StringBuilder();
+
+    /**
+     * Creates a printer for one value.
+     */
+    private SnapshotPrinter(final int maxLength, final boolean pretty) {
+        this.limit = maxLength > 0 ? maxLength : Integer.MAX_VALUE;
+        this.pretty = pretty;
     }
 
     /**
@@ -75,10 +101,24 @@ final class SnapshotPrinter {
      */
     @NotNull
     static <T> String print(@NotNull final Dynamic<T> dynamic, final int maxLength) {
+        return print(dynamic, maxLength, true);
+    }
+
+    /**
+     * Prints a value over several lines or in one line.
+     *
+     * @param dynamic   the value to print, must not be {@code null}
+     * @param maxLength the length after which the printer may stop, or 0 to print everything
+     * @param pretty    {@code true} for several lines with indentation, {@code false} for one line without spaces
+     * @param <T>       the type of the underlying value
+     * @return the printed value; longer than {@code maxLength} if the printer stopped early, never {@code null}
+     */
+    @NotNull
+    static <T> String print(@NotNull final Dynamic<T> dynamic, final int maxLength, final boolean pretty) {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
-        final StringBuilder out = new StringBuilder();
-        print(dynamic.ops(), dynamic.value(), 0, maxLength > 0 ? maxLength : Integer.MAX_VALUE, out);
-        return out.toString();
+        final SnapshotPrinter printer = new SnapshotPrinter(maxLength, pretty);
+        printer.print(dynamic.ops(), dynamic.value(), 0);
+        return printer.out.toString();
     }
 
     /**
@@ -87,96 +127,103 @@ final class SnapshotPrinter {
      * @param ops   the operations for the format of the value, must not be {@code null}
      * @param value the value to print; {@code null} is printed as {@code null}
      * @param depth the number of objects and lists around the value
-     * @param limit the length after which nothing more is printed
-     * @param out   receives the text, must not be {@code null}
      * @param <T>   the type of the underlying value
      */
-    private static <T> void print(@NotNull final DynamicOps<T> ops,
-                                  @Nullable final T value,
-                                  final int depth,
-                                  final int limit,
-                                  @NotNull final StringBuilder out) {
+    private <T> void print(@NotNull final DynamicOps<T> ops, @Nullable final T value, final int depth) {
         if (value == null) {
-            out.append("null");
-        } else if (depth < MAX_DEPTH && ops.isMap(value)) {
-            final List<Pair<T, T>> entries = ops.getMapEntries(value).result().orElseGet(Stream::empty).toList();
-            printBlock('{', '}', entries, depth, limit, out, entry -> {
+            this.out.append("null");
+        } else if (ops.isMap(value)) {
+            if (depth >= MAX_NESTING) {
+                this.out.append("{...}");
+                return;
+            }
+            final Stream<Pair<T, T>> entries = ops.getMapEntries(value).result().orElseGet(Stream::empty);
+            printBlock('{', '}', entries.iterator(), depth, entry -> {
                 final T key = entry.first();
                 printText(key == null ? "null" : ops.getStringValue(key).result()
-                        .orElseGet(() -> ValueText.of(key)), out);
-                out.append(": ");
-                print(ops, entry.second(), depth + 1, limit, out);
+                        .orElseGet(() -> ValueText.of(key)));
+                this.out.append(isMultiline(depth) ? ": " : ":");
+                print(ops, entry.second(), depth + 1);
             });
-        } else if (depth < MAX_DEPTH && ops.isList(value)) {
-            final List<T> elements = ops.getList(value).result().orElseGet(Stream::empty).toList();
-            printBlock('[', ']', elements, depth, limit, out,
-                    element -> print(ops, element, depth + 1, limit, out));
+        } else if (ops.isList(value)) {
+            if (depth >= MAX_NESTING) {
+                this.out.append("[...]");
+                return;
+            }
+            final Stream<T> elements = ops.getList(value).result().orElseGet(Stream::empty);
+            printBlock('[', ']', elements.iterator(), depth, element -> print(ops, element, depth + 1));
         } else if (ops.isString(value)) {
-            printText(ops.getStringValue(value).result().orElseGet(() -> ValueText.of(value)), out);
+            printText(ops.getStringValue(value).result().orElseGet(() -> ValueText.of(value)));
         } else {
-            out.append(ValueText.of(value));
+            this.out.append(ValueText.of(value));
         }
     }
 
     /**
-     * Prints the parts of an object or a list, each on its own line.
+     * Tells whether the parts of a block at this level go on lines of their own.
+     */
+    private boolean isMultiline(final int depth) {
+        return this.pretty && depth < MAX_DEPTH;
+    }
+
+    /**
+     * Prints the parts of an object or a list, until the text is longer than the limit.
      *
      * @param open    the opening bracket
      * @param close   the closing bracket
      * @param parts   the parts to print, must not be {@code null}
      * @param depth   the number of objects and lists around the block
-     * @param limit   the length after which nothing more is printed
-     * @param out     receives the text, must not be {@code null}
      * @param printer prints a single part, must not be {@code null}
      * @param <E>     the type of a part
      */
-    private static <E> void printBlock(final char open,
-                                       final char close,
-                                       @NotNull final List<E> parts,
-                                       final int depth,
-                                       final int limit,
-                                       @NotNull final StringBuilder out,
-                                       @NotNull final Consumer<E> printer) {
-        out.append(open);
-        final Iterator<E> iterator = parts.iterator();
-        while (iterator.hasNext() && out.length() <= limit) {
-            out.append('\n').append(INDENT.repeat(depth + 1));
-            printer.accept(iterator.next());
-            if (iterator.hasNext()) {
-                out.append(',');
+    private <E> void printBlock(final char open,
+                                final char close,
+                                @NotNull final Iterator<E> parts,
+                                final int depth,
+                                @NotNull final Consumer<E> printer) {
+        final boolean multiline = isMultiline(depth);
+        this.out.append(open);
+        boolean any = false;
+        while (parts.hasNext() && this.out.length() <= this.limit) {
+            if (any) {
+                this.out.append(',');
             }
+            if (multiline) {
+                this.out.append('\n').append(INDENT.repeat(depth + 1));
+            }
+            printer.accept(parts.next());
+            any = true;
         }
-        if (!parts.isEmpty()) {
-            out.append('\n').append(INDENT.repeat(depth));
+        if (any && multiline) {
+            this.out.append('\n').append(INDENT.repeat(depth));
         }
-        out.append(close);
+        this.out.append(close);
     }
 
     /**
-     * Prints a text in quotes and escapes the characters that would break its line.
+     * Prints a text in quotes, with the escapes of JSON, until the text is longer than the limit.
      *
-     * @param text the text to print, must not be {@code null}
-     * @param out  receives the text, must not be {@code null}
+     * @param text the text, must not be {@code null}
      */
-    private static void printText(@NotNull final String text, @NotNull final StringBuilder out) {
-        out.append('"');
-        for (int i = 0; i < text.length(); i++) {
+    private void printText(@NotNull final String text) {
+        this.out.append('"');
+        for (int i = 0; i < text.length() && this.out.length() <= this.limit; i++) {
             final char c = text.charAt(i);
             switch (c) {
-                case '"' -> out.append("\\\"");
-                case '\\' -> out.append("\\\\");
-                case '\n' -> out.append("\\n");
-                case '\r' -> out.append("\\r");
-                case '\t' -> out.append("\\t");
+                case '"' -> this.out.append("\\\"");
+                case '\\' -> this.out.append("\\\\");
+                case '\n' -> this.out.append("\\n");
+                case '\r' -> this.out.append("\\r");
+                case '\t' -> this.out.append("\\t");
                 default -> {
                     if (c < ' ') {
-                        out.append(String.format("\\u%04x", (int) c));
+                        this.out.append(String.format("\\u%04x", (int) c));
                     } else {
-                        out.append(c);
+                        this.out.append(c);
                     }
                 }
             }
         }
-        out.append('"');
+        this.out.append('"');
     }
 }
