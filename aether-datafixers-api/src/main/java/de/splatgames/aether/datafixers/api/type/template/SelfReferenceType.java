@@ -42,8 +42,8 @@ import java.util.List;
  * description is its name, because the description of the target contains this type.</p>
  *
  * <p>Its codec counts on each thread how many self-references a read or write is inside. At
- * {@link TypeFamily#MAX_RECURSION_DEPTH} it returns an error instead of going deeper, so that deep data cannot exhaust
- * the stack.</p>
+ * {@link TypeFamily#MAX_RECURSION_DEPTH} it returns an error instead of going deeper. If the stack of the thread runs
+ * out before, the outermost self-reference turns the {@link StackOverflowError} into an error result.</p>
  *
  * @param <A> the Java type of the recursive type
  * @see TypeFamily#recursive(String, java.util.function.Function)
@@ -53,7 +53,7 @@ final class SelfReferenceType<A> implements Type<A> {
 
     /**
      * The number of self-references that the codecs of the current thread are inside, for all recursive types.
-     * The entry is removed when the count returns to zero, so that no thread keeps it after its last read.
+     * The entry is removed when the outermost self-reference ends, so that no thread keeps it after its last read.
      */
     private static final ThreadLocal<int[]> DEPTH = new ThreadLocal<>();
 
@@ -144,10 +144,16 @@ final class SelfReferenceType<A> implements Type<A> {
                 if (depth == null) {
                     return DataResult.error(tooDeep());
                 }
+                final boolean outermost = depth[0] == 1;
                 try {
                     return target().codec().encode(input, ops, prefix);
+                } catch (final StackOverflowError e) {
+                    if (!outermost) {
+                        throw e; // Without a call, which would need the stack that ran out
+                    }
+                    return DataResult.error(outOfStack());
                 } finally {
-                    leave(depth);
+                    leave(depth, outermost);
                 }
             }
 
@@ -166,10 +172,16 @@ final class SelfReferenceType<A> implements Type<A> {
                 if (depth == null) {
                     return DataResult.error(tooDeep());
                 }
+                final boolean outermost = depth[0] == 1;
                 try {
                     return target().codec().decode(ops, input);
+                } catch (final StackOverflowError e) {
+                    if (!outermost) {
+                        throw e; // Without a call, which would need the stack that ran out
+                    }
+                    return DataResult.error(outOfStack());
                 } finally {
-                    leave(depth);
+                    leave(depth, outermost);
                 }
             }
         };
@@ -196,14 +208,35 @@ final class SelfReferenceType<A> implements Type<A> {
     }
 
     /**
-     * Counts one self-reference less, and forgets the counter of the thread at zero.
+     * Counts one self-reference less, and forgets the counter of the thread when the outermost one ends.
      *
-     * @param depth the counter that {@link #enter()} returned
+     * <p>The outermost self-reference sets the counter to zero instead of counting down. After a
+     * {@link StackOverflowError}, a deeper self-reference may have had no stack left to count down.</p>
+     *
+     * @param depth     the counter that {@link #enter()} returned
+     * @param outermost whether it is the outermost self-reference of the thread
      */
-    private static void leave(final int @NotNull [] depth) {
-        if (--depth[0] == 0) {
+    private static void leave(final int @NotNull [] depth, final boolean outermost) {
+        if (outermost) {
+            depth[0] = 0;
             DEPTH.remove();
+        } else {
+            depth[0]--;
         }
+    }
+
+    /**
+     * Returns the message for a stack that ran out before {@link TypeFamily#MAX_RECURSION_DEPTH} was reached.
+     *
+     * <p>Only the outermost self-reference of a thread catches the {@link StackOverflowError}: the frames of all
+     * deeper levels are gone by then, so there is room for the message, and one message describes the read or
+     * write. Deeper self-references pass the error on.</p>
+     *
+     * @return the message, never {@code null}
+     */
+    @NotNull
+    private String outOfStack() {
+        return "Recursive type '" + this.name + "' is nested too deeply for the stack of this thread";
     }
 
     /**

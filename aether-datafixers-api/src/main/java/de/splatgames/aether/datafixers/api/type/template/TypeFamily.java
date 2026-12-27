@@ -112,16 +112,20 @@ public interface TypeFamily {
      * The most times that reading or writing one value may pass through the self-reference of a recursive type:
      * {@value}.
      *
-     * <p>A recursive type reads and writes nested data by recursion, one level of the Java stack per level of the
-     * data. Data nested deeper than this, such as a linked list of more than {@value} nodes in one another, is an
-     * error of the {@link de.splatgames.aether.datafixers.api.result.DataResult} and not a
-     * {@link StackOverflowError}. The count is kept per thread and covers all recursive types that a value passes
-     * through.</p>
+     * <p>A recursive type reads and writes nested data by recursion. Each level of the data takes several frames of
+     * the Java stack per combinator of the template, such as a field, an optional value, a list and an alternative.
+     * Data nested deeper than this, such as a linked list of more than {@value} nodes in one another, is an error of
+     * the {@link de.splatgames.aether.datafixers.api.result.DataResult}. The count is kept per thread and covers all
+     * recursive types that a value passes through.</p>
+     *
+     * <p>The limit leaves room for templates with several combinators per level on a thread with the default stack
+     * of the JVM. A thread whose stack runs out before the limit gets an error of the result as well, and no
+     * {@link StackOverflowError}: the outermost self-reference of a read or write turns it into an error.</p>
      *
      * @see #recursive(String, Function)
      * @since 1.0.0
      */
-    int MAX_RECURSION_DEPTH = 256;
+    int MAX_RECURSION_DEPTH = 128;
 
     /**
      * Creates a type family from a fixed array of types.

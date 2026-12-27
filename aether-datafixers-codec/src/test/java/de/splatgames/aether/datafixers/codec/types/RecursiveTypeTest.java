@@ -27,6 +27,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.rewrite.Rules;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
@@ -34,15 +35,20 @@ import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,6 +58,25 @@ class RecursiveTypeTest {
 
     private static final TypeTemplate NODE = DSL.recursive("node", self ->
             DSL.and(DSL.field("value", DSL.string()), DSL.optionalField("next", self)));
+
+    /**
+     * A recursive type with several combinators per level, each of which needs frames of the stack.
+     */
+    private static final TypeTemplate HEAVY = DSL.recursive("heavy", self -> DSL.and(
+            DSL.field("v", DSL.string()),
+            DSL.optionalField("o", DSL.optional(DSL.list(DSL.or(DSL.intType(),
+                    DSL.and(DSL.field("type", DSL.string()), DSL.field("child", self), DSL.remainder())))))));
+
+    /**
+     * The stack size of a thread that asks for none: the default of the JVM.
+     */
+    private static final long DEFAULT_STACK = 0;
+
+    /**
+     * A stack that holds only a few levels of {@link #HEAVY}, also once the JIT compiler has made the frames smaller.
+     * The JVM raises a size this small to the smallest stack it allows.
+     */
+    private static final long SMALL_STACK = 64 * 1024;
 
     @SuppressWarnings("unchecked")
     private static <T> void assertRoundTrip(final Type<?> type, final Dynamic<T> data) {
@@ -248,6 +273,79 @@ class RecursiveTypeTest {
 
         assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH + 1)).isError()).isTrue();
         assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH)).isSuccess()).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("heavyFormats")
+    @DisplayName("a template with several combinators per level reads and writes MAX_RECURSION_DEPTH levels with the "
+            + "default stack")
+    @SuppressWarnings("unchecked")
+    void heavyTemplateAtTheLimit(final String format, final DynamicOps<Object> ops) throws InterruptedException {
+        final Type<Object> type = (Type<Object>) HEAVY.apply(TypeFamily.empty());
+        final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, TypeFamily.MAX_RECURSION_DEPTH));
+
+        onNewThread(DEFAULT_STACK, () -> {
+            final Object value = type.read(data).getOrThrow(AssertionError::new);
+            assertThat(type.write(value, ops).getOrThrow(AssertionError::new).value()).isEqualTo(data.value());
+        });
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("heavyFormats")
+    @DisplayName("a stack too small for data within the limit is an error of the result and no StackOverflowError")
+    @SuppressWarnings("unchecked")
+    void stackTooSmall(final String format, final DynamicOps<Object> ops) throws InterruptedException {
+        final Type<Object> type = (Type<Object>) HEAVY.apply(TypeFamily.empty());
+        final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, TypeFamily.MAX_RECURSION_DEPTH));
+        final String message = "Recursive type 'heavy' is nested too deeply for the stack of this thread";
+
+        onNewThread(SMALL_STACK, () -> {
+            assertThat(type.read(data).error()).hasValueSatisfying(error -> assertThat(error).contains(message));
+            assertThat(type.read(new Dynamic<>(ops, heavy(ops, 2))).isSuccess()).as("the count starts at 0 again")
+                    .isTrue();
+        });
+    }
+
+    /**
+     * The three formats with their own trees for the heavy template.
+     */
+    private static Stream<Arguments> heavyFormats() {
+        return Stream.of(Arguments.of("Gson", GsonOps.INSTANCE), Arguments.of("Jackson", JacksonJsonOps.INSTANCE),
+                Arguments.of("SnakeYAML", SnakeYamlOps.INSTANCE));
+    }
+
+    /**
+     * Builds data for {@link #HEAVY} in the tree of a format, {@code depth} levels deep.
+     */
+    private static <T> T heavy(final DynamicOps<T> ops, final int depth) {
+        T node = ops.createMap(Stream.of(Pair.of(ops.createString("v"), ops.createString("end"))));
+        for (int i = 0; i < depth; i++) {
+            final T child = ops.createMap(Stream.of(Pair.of(ops.createString("type"), ops.createString("node")),
+                    Pair.of(ops.createString("child"), node)));
+            final T others = ops.createList(Stream.of(ops.createInt(1), child));
+            node = ops.createMap(Stream.of(Pair.of(ops.createString("v"), ops.createString("x")),
+                    Pair.of(ops.createString("o"), others)));
+        }
+        return node;
+    }
+
+    /**
+     * Runs an action on a new thread with the given stack size and passes on what it throws.
+     */
+    private static void onNewThread(final long stackSize, final Runnable action) throws InterruptedException {
+        final AtomicReference<Throwable> thrown = new AtomicReference<>();
+        final Thread thread = new Thread(null, () -> {
+            try {
+                action.run();
+            } catch (final Throwable t) {
+                thrown.set(t);
+            }
+        }, "recursive-type-test", stackSize);
+        thread.start();
+        thread.join();
+        if (thrown.get() != null) {
+            throw new AssertionError("The action threw " + thrown.get(), thrown.get());
+        }
     }
 
     /**

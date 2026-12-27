@@ -64,7 +64,7 @@ Some results change without a compiler error:
 
 - Writing a product of fields keeps every field and the remainder (#351). An optional field that was emptied does not come back from the remainder.
 - Recursive types can refer to themselves (#352).
-- Reading or writing data of a recursive type passes through its self-reference at most `TypeFamily.MAX_RECURSION_DEPTH` times. Deeper data is an error of the result instead of a `StackOverflowError`.
+- Reading or writing data of a recursive type passes through its self-reference at most `TypeFamily.MAX_RECURSION_DEPTH` (128) times. Deeper data is an error of the result instead of a `StackOverflowError`, and so is data that needs more stack than the thread has.
 - `Dynamic.convert` returns the same `Dynamic` for its own ops instead of a copy, so a rule no longer copies data that already has the ops of the rule. The result shares its value with the original; use `convertTo` of the ops for a copy.
 - Error messages of codecs and types name the kind of a value instead of its content, for example `Expected an object, but found: a list`.
 - `Codecs.either` and `Codecs.list` cut nested error messages after `Codecs.MAX_NESTED_MESSAGE_LENGTH` characters, so that the message of two alternatives that both fail stays short on deeply nested data. The JavaDoc of `Codecs.either` and `DSL.or` describes the running time of two alternatives that both read a nested value.
