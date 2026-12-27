@@ -184,11 +184,11 @@ class JavaDataTest {
 
         assertThat(ops.mergeToMap(map, "b", 2).result()).contains(Map.of("a", 1, "b", 2));
         assertThat(ops.mergeToMap(map, Map.of("a", 3)).result()).contains(Map.of("a", 3));
-        assertThat(ops.mergeToMap("x", Map.of()).error()).contains("Not a map: x");
-        assertThat(ops.mergeToMap(map, 1, 2).error()).contains("Not a string: 1");
+        assertThat(ops.mergeToMap("x", Map.of()).error()).contains("Not a map: string");
+        assertThat(ops.mergeToMap(map, 1, 2).error()).contains("Not a string: number");
         assertThat(ops.getStringValue(ops.empty()).error()).contains("Not a string: null");
         assertThat(ops.mergeToList(List.of(1), 2).result()).contains(List.of(1, 2));
-        assertThat(ops.getNumberValue("x").error()).contains("Not a number: x");
+        assertThat(ops.getNumberValue("x").error()).contains("Not a number: string");
         assertThat(ops.remove(map, "a")).isEqualTo(Map.of());
         assertThat(ops.get("x", "a")).isNull();
     }

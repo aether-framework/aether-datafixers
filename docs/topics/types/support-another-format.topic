@@ -44,7 +44,10 @@
             and do not throw.</p>
         <code-block lang="java" src="regions/howto-ops-read.java"/>
         <p>Do not convert here. If <code>"14"</code> counted as a number, fixes and codecs could no longer tell the two
-            apart. The message contains the value, so keep that in mind if your data is private and you log it.</p>
+            apart.</p>
+        <p>The message names the kind of the value, not the value. A message about nested data repeats the message of
+            each level, and the text of a big value would make it big:</p>
+        <code-block lang="java" src="regions/howto-ops-kind.java"/>
     </chapter>
     <chapter title="Handle lists" id="handle-lists">
         <p>A list keeps the order of the stream. <code>mergeToList</code> adds one value and starts a new list if it

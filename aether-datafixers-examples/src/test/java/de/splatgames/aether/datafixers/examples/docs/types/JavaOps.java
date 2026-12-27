@@ -107,7 +107,19 @@ public final class JavaOps implements DynamicOps<Object> {
             Class<A> type, Object input, String expected) {
         return type.isInstance(input)
                 ? DataResult.success(type.cast(input))
-                : DataResult.error("Not a " + expected + ": " + input);
+                : DataResult.error("Not a " + expected + ": " + kind(input));
+    }
+    // @end
+
+    // @start region="howto-ops-kind"
+    private static String kind(Object input) {
+        return input == EMPTY ? "null"
+                : input instanceof Map ? "map"
+                : input instanceof List ? "list"
+                : input instanceof String ? "string"
+                : input instanceof Number ? "number"
+                : input instanceof Boolean ? "boolean"
+                : input.getClass().getSimpleName();
     }
     // @end
 

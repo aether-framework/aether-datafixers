@@ -23,5 +23,5 @@ private static <A> DataResult<A> cast(
         Class<A> type, Object input, String expected) {
     return type.isInstance(input)
             ? DataResult.success(type.cast(input))
-            : DataResult.error("Not a " + expected + ": " + input);
+            : DataResult.error("Not a " + expected + ": " + kind(input));
 }
