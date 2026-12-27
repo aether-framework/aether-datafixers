@@ -150,6 +150,14 @@ import java.util.stream.StreamSupport;
 public final class GsonOps implements DynamicOps<JsonElement> {
 
     /**
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}. A deeper
+     * value is an {@link IllegalArgumentException} and not a {@link StackOverflowError}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
      * The singleton instance of {@code GsonOps}.
      *
      * <p>This instance should be used for all Gson JSON operations throughout the application.
@@ -1077,7 +1085,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * @param <U>       the type parameter of the source format
      * @return the converted {@link JsonElement}; never {@code null}; {@link JsonNull#INSTANCE} if the input
      *         is the null of its format
-     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}
      */
     @NotNull
     @Override
@@ -1086,55 +1095,40 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
         if (sourceOps instanceof GsonOps && !Conversions.isNull(sourceOps, input)) {
-            return ((JsonElement) input).deepCopy(); // Same format: keep every value as it is
+            return copy((JsonElement) input, 0); // Same format: keep every value as it is
         }
-        // Attempt boolean conversion first (before number to avoid int 0/1 ambiguity)
-        final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
-        if (boolResult.isSuccess()) {
-            return createBoolean(boolResult.result().orElseThrow());
-        }
+        return Conversions.convert(sourceOps, input, this);
+    }
 
-        // Attempt number conversion
-        final DataResult<Number> numberResult = sourceOps.getNumberValue(input);
-        if (numberResult.isSuccess()) {
-            return createNumeric(numberResult.result().orElseThrow());
+    /**
+     * Copies a tree of the same format, at most {@link #MAX_DEPTH} arrays and objects deep.
+     *
+     * <p>Primitives and {@link JsonNull} cannot be changed, so they are kept.</p>
+     *
+     * @param value the tree
+     * @param depth the number of arrays and objects around it
+     * @return the copy
+     * @throws IllegalArgumentException if arrays and objects are nested deeper than {@link #MAX_DEPTH}
+     */
+    @NotNull
+    private static JsonElement copy(@NotNull final JsonElement value, final int depth) {
+        if (value.isJsonObject()) {
+            Conversions.checkDepth(depth);
+            final JsonObject copy = new JsonObject();
+            for (final Map.Entry<String, JsonElement> entry : value.getAsJsonObject().entrySet()) {
+                copy.add(entry.getKey(), copy(entry.getValue(), depth + 1));
+            }
+            return copy;
         }
-
-        // Attempt string conversion
-        final DataResult<String> stringResult = sourceOps.getStringValue(input);
-        if (stringResult.isSuccess()) {
-            return createString(stringResult.result().orElseThrow());
+        if (value.isJsonArray()) {
+            Conversions.checkDepth(depth);
+            final JsonArray copy = new JsonArray();
+            for (final JsonElement element : value.getAsJsonArray()) {
+                copy.add(copy(element, depth + 1));
+            }
+            return copy;
         }
-
-        // Attempt list conversion (recursive)
-        final DataResult<Stream<U>> listResult = sourceOps.getList(input);
-        if (listResult.isSuccess()) {
-            return createList(
-                    listResult.result().orElseThrow()
-                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
-            );
-        }
-
-        // Attempt map conversion (recursive)
-        final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
-        if (mapResult.isSuccess()) {
-            return createMap(
-                    mapResult.result().orElseThrow()
-                            .filter(entry -> entry.first() != null)
-                            .map(entry -> {
-                                final U second = entry.second();
-                                return Pair.of(
-                                        convertTo(sourceOps, entry.first()),
-                                        second != null ? convertTo(sourceOps, second) : empty()
-                                );
-                            })
-            );
-        }
-
-        if (Conversions.isNull(sourceOps, input)) {
-            return empty();
-        }
-        throw Conversions.unsupported(sourceOps, input);
+        return value;
     }
 
     /**

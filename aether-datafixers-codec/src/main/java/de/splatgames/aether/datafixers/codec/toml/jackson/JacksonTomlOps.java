@@ -229,6 +229,14 @@ import java.util.stream.StreamSupport;
 public final class JacksonTomlOps implements DynamicOps<JsonNode> {
 
     /**
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}. A deeper
+     * value is an {@link IllegalArgumentException} and not a {@link StackOverflowError}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
      * The singleton instance of {@code JacksonTomlOps} with a {@link TomlMapper} for exact round trips.
      *
      * <p>This instance should be used for standard TOML operations throughout the application
@@ -1430,7 +1438,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * @param <U>       the type parameter of the source format
      * @return the converted {@link JsonNode}; never {@code null}; {@link NullNode#getInstance()} if the input
      *         is the null of its format
-     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format,
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH},
      *                                  or if a list contains null
      */
     @NotNull
@@ -1440,50 +1449,9 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
         if (sourceOps instanceof JacksonTomlOps && !Conversions.isNull(sourceOps, input)) {
-            return copyWithoutNull((JsonNode) input); // Same format: keep every other value as it is
+            return copyWithoutNull((JsonNode) input, 0); // Same format: keep every other value as it is
         }
-        final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
-        if (boolResult.isSuccess()) {
-            return createBoolean(boolResult.result().orElseThrow());
-        }
-
-        final DataResult<Number> numberResult = sourceOps.getNumberValue(input);
-        if (numberResult.isSuccess()) {
-            return createNumeric(numberResult.result().orElseThrow());
-        }
-
-        final DataResult<String> stringResult = sourceOps.getStringValue(input);
-        if (stringResult.isSuccess()) {
-            return createString(stringResult.result().orElseThrow());
-        }
-
-        final DataResult<Stream<U>> listResult = sourceOps.getList(input);
-        if (listResult.isSuccess()) {
-            return createList(
-                    listResult.result().orElseThrow()
-                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
-            );
-        }
-
-        final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
-        if (mapResult.isSuccess()) {
-            return createMap(
-                    mapResult.result().orElseThrow()
-                            .filter(entry -> entry.first() != null)
-                            .map(entry -> {
-                                final U second = entry.second();
-                                return Pair.of(
-                                        convertTo(sourceOps, entry.first()),
-                                        second != null ? convertTo(sourceOps, second) : empty()
-                                );
-                            })
-            );
-        }
-
-        if (Conversions.isNull(sourceOps, input)) {
-            return empty();
-        }
-        throw Conversions.unsupported(sourceOps, input);
+        return Conversions.convert(sourceOps, input, this);
     }
 
     /**
@@ -1491,22 +1459,44 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * @param value the value to copy; must not be null in the sense of {@link JsonNode#isNull()}
      * @return a deep copy without null; never {@code null}
-     * @throws IllegalArgumentException if a list contains null
+     * @throws IllegalArgumentException if a list contains null, or if arrays and objects are nested deeper than
+     *                                  {@link #MAX_DEPTH}
      */
     @NotNull
     private JsonNode copyWithoutNull(@NotNull final JsonNode value) {
+        return copyWithoutNull(value, 0);
+    }
+
+    /**
+     * Copies a value that lies below a known number of arrays and objects, and leaves out every field whose value is
+     * null.
+     *
+     * @param value the value to copy; must not be null in the sense of {@link JsonNode#isNull()}
+     * @param depth the number of arrays and objects around the value
+     * @return a deep copy without null; never {@code null}
+     * @throws IllegalArgumentException if a list contains null, or if arrays and objects are nested deeper than
+     *                                  {@link #MAX_DEPTH}
+     */
+    @NotNull
+    private JsonNode copyWithoutNull(@NotNull final JsonNode value, final int depth) {
         if (value.isObject()) {
+            Conversions.checkDepth(depth);
             final ObjectNode copy = this.nodeFactory.objectNode();
-            value.fields().forEachRemaining(entry -> putWithoutNull(copy, entry.getKey(), entry.getValue()));
+            final Iterator<Map.Entry<String, JsonNode>> fields = value.fields();
+            while (fields.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = fields.next();
+                putWithoutNull(copy, entry.getKey(), entry.getValue(), depth + 1);
+            }
             return copy;
         }
         if (value.isArray()) {
+            Conversions.checkDepth(depth);
             final ArrayNode copy = this.nodeFactory.arrayNode();
             for (final JsonNode element : value) {
                 if (element.isNull()) {
                     throw new IllegalArgumentException(NULL_IN_LIST);
                 }
-                copy.add(copyWithoutNull(element));
+                copy.add(copyWithoutNull(element, depth + 1));
             }
             return copy;
         }
@@ -1519,15 +1509,34 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * @param target the object to change
      * @param key    the name of the field
      * @param value  the value to copy
-     * @throws IllegalArgumentException if a list in the value contains null
+     * @throws IllegalArgumentException if a list in the value contains null, or if arrays and objects in it are nested
+     *                                  deeper than {@link #MAX_DEPTH}
      */
     private void putWithoutNull(@NotNull final ObjectNode target,
                                 @NotNull final String key,
                                 @NotNull final JsonNode value) {
+        putWithoutNull(target, key, value, 0);
+    }
+
+    /**
+     * Sets a field to a copy of a value that lies below a known number of arrays and objects, or removes the field
+     * if the value is null.
+     *
+     * @param target the object to change
+     * @param key    the name of the field
+     * @param value  the value to copy
+     * @param depth  the number of arrays and objects around the value
+     * @throws IllegalArgumentException if a list in the value contains null, or if arrays and objects in it are nested
+     *                                  deeper than {@link #MAX_DEPTH}
+     */
+    private void putWithoutNull(@NotNull final ObjectNode target,
+                                @NotNull final String key,
+                                @NotNull final JsonNode value,
+                                final int depth) {
         if (value.isNull()) {
             target.remove(key);
         } else {
-            target.set(key, copyWithoutNull(value));
+            target.set(key, copyWithoutNull(value, depth));
         }
     }
 

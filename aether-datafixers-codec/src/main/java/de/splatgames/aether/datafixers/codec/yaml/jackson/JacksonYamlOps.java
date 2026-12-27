@@ -236,6 +236,14 @@ import java.util.stream.StreamSupport;
 public final class JacksonYamlOps implements DynamicOps<JsonNode> {
 
     /**
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}. A deeper
+     * value is an {@link IllegalArgumentException} and not a {@link StackOverflowError}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
      * The singleton instance of {@code JacksonYamlOps} with a {@link YAMLMapper} in default settings.
      *
      * <p>This instance uses a {@link YAMLMapper} with default settings, which includes:</p>
@@ -1360,7 +1368,8 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * @param <U>       the type parameter of the source format
      * @return the converted {@link JsonNode}; never {@code null}; {@link NullNode#getInstance()} if the input
      *         is the null of its format
-     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}
      */
     @NotNull
     @Override
@@ -1369,53 +1378,42 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
         if (sourceOps instanceof JacksonYamlOps && !Conversions.isNull(sourceOps, input)) {
-            return ((JsonNode) input).<JsonNode>deepCopy(); // Same format: keep every value as it is
+            return copy((JsonNode) input, 0); // Same format: keep every value as it is
         }
-        // Check primitives via the source ops
-        final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
-        if (boolResult.isSuccess()) {
-            return createBoolean(boolResult.result().orElseThrow());
-        }
+        return Conversions.convert(sourceOps, input, this);
+    }
 
-        final DataResult<Number> numberResult = sourceOps.getNumberValue(input);
-        if (numberResult.isSuccess()) {
-            return createNumeric(numberResult.result().orElseThrow());
+    /**
+     * Copies a tree of the same format, at most {@link #MAX_DEPTH} arrays and objects deep.
+     *
+     * <p>All other nodes are kept, as {@link JsonNode#deepCopy()} does.</p>
+     *
+     * @param value the tree
+     * @param depth the number of arrays and objects around it
+     * @return the copy
+     * @throws IllegalArgumentException if arrays and objects are nested deeper than {@link #MAX_DEPTH}
+     */
+    @NotNull
+    private JsonNode copy(@NotNull final JsonNode value, final int depth) {
+        if (value.isObject()) {
+            Conversions.checkDepth(depth);
+            final ObjectNode copy = this.nodeFactory.objectNode();
+            final Iterator<Map.Entry<String, JsonNode>> fields = value.fields();
+            while (fields.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = fields.next();
+                copy.set(entry.getKey(), copy(entry.getValue(), depth + 1));
+            }
+            return copy;
         }
-
-        final DataResult<String> stringResult = sourceOps.getStringValue(input);
-        if (stringResult.isSuccess()) {
-            return createString(stringResult.result().orElseThrow());
+        if (value.isArray()) {
+            Conversions.checkDepth(depth);
+            final ArrayNode copy = this.nodeFactory.arrayNode();
+            for (final JsonNode element : value) {
+                copy.add(copy(element, depth + 1));
+            }
+            return copy;
         }
-
-        // Check list
-        final DataResult<Stream<U>> listResult = sourceOps.getList(input);
-        if (listResult.isSuccess()) {
-            return createList(
-                    listResult.result().orElseThrow()
-                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
-            );
-        }
-
-        // Check map
-        final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
-        if (mapResult.isSuccess()) {
-            return createMap(
-                    mapResult.result().orElseThrow()
-                            .filter(entry -> entry.first() != null) // Skip entries with null keys
-                            .map(entry -> {
-                                final U second = entry.second();
-                                return Pair.of(
-                                        convertTo(sourceOps, entry.first()),
-                                        second != null ? convertTo(sourceOps, second) : empty()
-                                );
-                            })
-            );
-        }
-
-        if (Conversions.isNull(sourceOps, input)) {
-            return empty();
-        }
-        throw Conversions.unsupported(sourceOps, input);
+        return value.deepCopy();
     }
 
     /**

@@ -219,6 +219,14 @@ import java.util.stream.Stream;
 public final class SnakeYamlOps implements DynamicOps<Object> {
 
     /**
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} and the copies of this class
+     * follow: {@value}. A deeper value is an {@link IllegalArgumentException} and not a {@link StackOverflowError}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
      * The singleton instance of {@code SnakeYamlOps}.
      *
      * <p>This instance should be used for all SnakeYAML operations throughout the application.
@@ -1225,7 +1233,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param <U>       the type parameter of the source format
      * @return the converted value as a SnakeYAML native type; returns the {@link #NULL}
      *         sentinel for the null of the source format; never {@code null}
-     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or
      *                                  if two keys of a map become the same string
      */
     @NotNull
@@ -1237,58 +1246,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (sourceOps instanceof SnakeYamlOps) {
             return wrap(input); // Same format: keep every value as it is
         }
-        // Check primitives via the source ops
-        // Boolean first to avoid integer 0/1 being interpreted as boolean
-        final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
-        if (boolResult.isSuccess()) {
-            return createBoolean(boolResult.result().orElseThrow());
-        }
-
-        final DataResult<Number> numberResult = sourceOps.getNumberValue(input);
-        if (numberResult.isSuccess()) {
-            return createNumeric(numberResult.result().orElseThrow());
-        }
-
-        final DataResult<String> stringResult = sourceOps.getStringValue(input);
-        if (stringResult.isSuccess()) {
-            return createString(stringResult.result().orElseThrow());
-        }
-
-        // Check list (recursive conversion)
-        final DataResult<Stream<U>> listResult = sourceOps.getList(input);
-        if (listResult.isSuccess()) {
-            return createList(
-                    listResult.result().orElseThrow()
-                            .map(element -> element != null ? convertTo(sourceOps, element) : empty())
-            );
-        }
-
-        // Check map (recursive conversion)
-        final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
-        if (mapResult.isSuccess()) {
-            return createMap(
-                    mapResult.result().orElseThrow()
-                            .filter(entry -> entry.first() != null) // Skip entries with null keys
-                            .map(entry -> {
-                                final U second = entry.second();
-                                return Pair.of(
-                                        convertTo(sourceOps, entry.first()),
-                                        second != null ? convertTo(sourceOps, second) : empty()
-                                );
-                            })
-            );
-        }
-
-        if (Conversions.isNull(sourceOps, input)) {
-            return empty();
-        }
-        throw Conversions.unsupported(sourceOps, input);
+        return Conversions.convert(sourceOps, input, this);
     }
-
-    /**
-     * The deepest nesting that {@link #deepCopy(Object)} follows.
-     */
-    private static final int MAX_DEEP_COPY_DEPTH = 512;
 
     /**
      * Creates a deep copy of the given value.
@@ -1346,9 +1305,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @Nullable
     private Object deepCopy(@Nullable final Object value, final int depth) {
-        if (depth > MAX_DEEP_COPY_DEPTH) {
+        if (depth > MAX_DEPTH) {
             throw new IllegalStateException(
-                    "YAML structure too deeply nested (depth > " + MAX_DEEP_COPY_DEPTH + ")");
+                    "YAML structure too deeply nested (depth > " + MAX_DEPTH + ")");
         }
         return mapChildren(value, child -> deepCopy(child, depth + 1));
     }
