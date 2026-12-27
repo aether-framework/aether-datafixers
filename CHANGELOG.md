@@ -12,6 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - The error messages of the getters and merge methods of all format adapters, including the deprecated `codec.gson.GsonOps` and `codec.jackson.JacksonOps`, name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Converting nested data no longer builds text that nobody reads.
 - `convertTo` of all format adapters follows at most `MAX_DEPTH` (512) levels of nested lists and maps, published as `MAX_DEPTH` of each adapter. Deeper data ends in an `IllegalArgumentException` instead of a `StackOverflowError`, also when a rule converts data of its own format.
+- `SnakeYamlOps.wrap`, `SnakeYamlOps.unwrap` and the copies that `set` and the merge methods of `SnakeYamlOps` make tell lists and maps apart by identity. A list or map that contains itself, nesting deeper than `MAX_DEPTH`, and more than `SnakeYamlOps.MAX_REPEATED_VALUES` values copied again for lists and maps that occur more than once (such as YAML aliases, or a list that a tree built in Java shares in many places) end in an `IllegalArgumentException`; the merge methods return it as an error result. Keys of a map that are lists or maps are copied with the same limits. An alias used a few times still gives a copy of its own at each place. Before, a list or map that contains itself ended in a `StackOverflowError`, and a list or map as a key in a `ClassCastException`.
 
 ---
 

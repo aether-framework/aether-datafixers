@@ -1,0 +1,100 @@
+/*
+ * Copyright (c) 2025 Splatgames.de Software and Contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+
+package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
+
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * Copies YAML whose aliases stand for far more values than its text has. The build runs this class with a small
+ * heap, in which the copy must end with an exception.
+ */
+@DisplayName("SnakeYamlOps with nested aliases in a small heap")
+class SnakeYamlAliasSmallHeapTest {
+
+    private static final long MAX_HEAP = 300L * 1024 * 1024;
+
+    private static final int LEVELS = 24;
+
+    @BeforeAll
+    static void smallHeap() {
+        assumeTrue(Boolean.getBoolean("aether.test.smallHeap"), "runs in the execution small-heap of the build");
+        assertThat(Runtime.getRuntime().maxMemory())
+                .as("the build runs this class with a small heap, see the pom of the module")
+                .isLessThanOrEqualTo(MAX_HEAP);
+    }
+
+    /**
+     * Returns YAML in which each level of aliases refers twice to the level before.
+     */
+    static String nestedAliases() {
+        final StringBuilder text = new StringBuilder("a0: &a0 [1,1]\n");
+        for (int i = 1; i <= LEVELS; i++) {
+            text.append("a").append(i).append(": &a").append(i)
+                    .append(" [*a").append(i - 1).append(",*a").append(i - 1).append("]\n");
+        }
+        return text.toString();
+    }
+
+    @Test
+    @DisplayName("nested aliases are refused by wrap, unwrap and set")
+    void nestedAliasesAreRefused() {
+        final Object loaded = new Yaml().load(nestedAliases());
+
+        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Lists and maps that occur more than once repeat more than "
+                        + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(SnakeYamlOps.INSTANCE.mergeToList(new ArrayList<>(), loaded).error()).isPresent();
+    }
+
+    @Test
+    @DisplayName("nested aliases in the key of a map are refused by wrap, unwrap and the copies")
+    void aliasesInAKey() {
+        final StringBuilder key = new StringBuilder("[&a0 [1,1]");
+        for (int i = 1; i <= LEVELS; i++) {
+            key.append(", &a").append(i).append(" [*a").append(i - 1).append(",*a").append(i - 1).append("]");
+        }
+        final Object loaded = new Yaml().load("m: {? " + key + "] : 1}\n");
+        final Object map = ((Map<?, ?>) loaded).get("m");
+
+        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(SnakeYamlOps.INSTANCE.mergeToMap(new LinkedHashMap<>(), Map.of("m", map)).error()).isPresent();
+    }
+}

@@ -30,10 +30,14 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -207,7 +211,8 @@ import java.util.stream.Stream;
 public final class SnakeYamlOps implements DynamicOps<Object> {
 
     /**
-     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}.
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)}, {@link #wrap(Object)},
+     * {@link #unwrap(Object)} and the copies inside this class follow: {@value}.
      *
      * <p>A deeper value ends the conversion with an {@link IllegalArgumentException} instead of a
      * {@link StackOverflowError}, which {@code catch (Exception e)} would not see.</p>
@@ -215,6 +220,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @since 0.5.1
      */
     public static final int MAX_DEPTH = 512;
+
+    /**
+     * The most values that {@link #wrap(Object)}, {@link #unwrap(Object)} and the copies inside this class make again
+     * for lists and maps that occur more than once in their input: {@value}.
+     *
+     * <p>SnakeYAML loads an alias as a second reference to the same list or map, and a copy writes it out once per
+     * reference. Nested aliases multiply, so that a short text can stand for a very large number of values. A copy
+     * that would make more values again stops with an {@link IllegalArgumentException}. A list or map that contains
+     * itself is an {@link IllegalArgumentException} as well. The first occurrence of a list or map is not counted.</p>
+     *
+     * @since 0.5.1
+     */
+    public static final int MAX_REPEATED_VALUES = 100_000;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
@@ -779,7 +797,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return DataResult.error("Not a list: " + kindOf(list));
         }
         final List<Object> result = new ArrayList<>((List<Object>) list);
-        result.add(deepCopy(value));
+        try {
+            result.add(deepCopy(value));
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         return DataResult.success(result);
     }
 
@@ -931,7 +953,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return DataResult.error("Key is not a string: " + kindOf(key));
         }
         final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
-        result.put((String) key, deepCopy(value));
+        try {
+            result.put((String) key, deepCopy(value));
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         return DataResult.success(result);
     }
 
@@ -982,8 +1008,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
         final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
-        for (final Map.Entry<String, Object> entry : ((Map<String, Object>) other).entrySet()) {
-            result.put(entry.getKey(), deepCopy(entry.getValue()));
+        final Copier copier = new Copier(UnaryOperator.identity());
+        try {
+            for (final Map.Entry<String, Object> entry : ((Map<String, Object>) other).entrySet()) {
+                result.put(entry.getKey(), copier.copy(entry.getValue(), 0));
+            }
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
         }
         return DataResult.success(result);
     }
@@ -1046,6 +1077,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
+     * @throws IllegalArgumentException if lists and maps in the value are nested deeper than {@link #MAX_DEPTH},
+     *                                  if one of them contains itself, or if the ones that occur more than once
+     *                                  would make more than {@link #MAX_REPEATED_VALUES} values again
      */
     @NotNull
     @Override
@@ -1303,34 +1337,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}, if one of them
+     *                                  contains itself, or if the ones that occur more than once would make more
+     *                                  than {@link #MAX_REPEATED_VALUES} values again
      */
     @Nullable
-    @SuppressWarnings("unchecked")
-    private Object deepCopy(@Nullable final Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value == YamlNull.INSTANCE) {
-            return YamlNull.INSTANCE;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> copy = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                copy.put(entry.getKey(), deepCopy(entry.getValue()));
-            }
-            return copy;
-        }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> copy = new ArrayList<>();
-            for (final Object element : original) {
-                copy.add(deepCopy(element));
-            }
-            return copy;
-        }
-        // Primitives (String, Number, Boolean) are immutable, return as-is
-        return value;
+    private static Object deepCopy(@Nullable final Object value) {
+        return new Copier(UnaryOperator.identity()).copy(value, 0);
     }
 
     /**
@@ -1427,30 +1440,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * @param value the value to unwrap; may be {@code null}
      * @return the value with all sentinel instances replaced by Java {@code null}
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}; if one of them
+     *                                  contains itself, such as the list of {@code a: &a [*a]}; or if the ones that
+     *                                  occur more than once would make more than {@link #MAX_REPEATED_VALUES}
+     *                                  values again
      */
     @Nullable
-    @SuppressWarnings("unchecked")
     public static Object unwrap(@Nullable final Object value) {
-        if (value == null || value == YamlNull.INSTANCE) {
-            return null;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> result = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                result.put(entry.getKey(), unwrap(entry.getValue()));
-            }
-            return result;
-        }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> result = new ArrayList<>();
-            for (final Object element : original) {
-                result.add(unwrap(element));
-            }
-            return result;
-        }
-        return value;
+        return new Copier(child -> child == YamlNull.INSTANCE ? null : child).copy(value, 0);
     }
 
     /**
@@ -1484,33 +1481,135 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to wrap; may be {@code null}
      * @return the value with all Java {@code null} instances replaced by the sentinel;
      *         never {@code null} (returns {@link #NULL} if input is {@code null})
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}; if one of them
+     *                                  contains itself, such as the list of {@code a: &a [*a]}; or if the ones that
+     *                                  occur more than once would make more than {@link #MAX_REPEATED_VALUES}
+     *                                  values again
      */
     @NotNull
-    @SuppressWarnings("unchecked")
     public static Object wrap(@Nullable final Object value) {
-        if (value == null) {
-            return YamlNull.INSTANCE;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> result = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                result.put(entry.getKey(), wrap(entry.getValue()));
-            }
-            return result;
-        }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> result = new ArrayList<>();
-            for (final Object element : original) {
-                result.add(wrap(element));
-            }
-            return result;
-        }
-        return value;
+        final Object wrapped = new Copier(child -> child != null ? child : YamlNull.INSTANCE).copy(value, 0);
+        return wrapped != null ? wrapped : YamlNull.INSTANCE;
     }
 
     // ==================== Inner Classes ====================
+
+    /**
+     * Copies a tree of Java maps and lists once, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
+     * {@link #deepCopy(Object)} need it.
+     *
+     * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. A key of a map that is a map or list
+     * is copied the same way, with the same limits; other keys are kept as they are. Every value that is no map or list is passed through the function for null. Maps and lists are told apart
+     * by identity, never by {@code equals} or {@code hashCode}, which would not end for a list that contains itself.
+     * The copy stops with an {@link IllegalArgumentException}:</p>
+     * <ul>
+     *   <li>below {@link #MAX_DEPTH} levels of maps and lists</li>
+     *   <li>at a map or list that contains itself</li>
+     *   <li>when maps and lists that occur more than once would make more than {@link #MAX_REPEATED_VALUES} values
+     *       again</li>
+     * </ul>
+     *
+     * <p>A copier is used for one copy on one thread.</p>
+     */
+    private static final class Copier {
+
+        /**
+         * The function that every value that is no map or list passes through.
+         */
+        private final UnaryOperator<Object> leaves;
+
+        /**
+         * The maps and lists that are being copied, from the root down to the current one.
+         */
+        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * The maps and lists that were reached before.
+         */
+        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * The number of maps and lists on the current path that were reached before.
+         */
+        private int repeats;
+
+        /**
+         * The number of values copied inside maps and lists that were reached before.
+         */
+        private int repeatedValues;
+
+        /**
+         * Creates a copier.
+         *
+         * @param leaves the function for every value that is no map or list, such as one that replaces null
+         */
+        Copier(@NotNull final UnaryOperator<Object> leaves) {
+            this.leaves = leaves;
+        }
+
+        /**
+         * Copies a value that lies below a known number of maps and lists.
+         *
+         * @param value the value; may be {@code null}
+         * @param depth the number of maps and lists around the value
+         * @return the copy
+         * @throws IllegalArgumentException if a limit is reached
+         */
+        @Nullable
+        @SuppressWarnings("unchecked")
+        Object copy(@Nullable final Object value, final int depth) {
+            if (!(value instanceof Map || value instanceof List)) {
+                return this.leaves.apply(value);
+            }
+            if (depth >= MAX_DEPTH) {
+                throw new IllegalArgumentException("Lists and maps are nested deeper than " + MAX_DEPTH + " levels");
+            }
+            if (!this.open.add(value)) {
+                throw new IllegalArgumentException("A list or map contains itself");
+            }
+            final boolean repeated = !this.reached.add(value);
+            if (repeated) {
+                this.repeats++;
+            }
+            try {
+                if (value instanceof Map) {
+                    final Map<Object, Object> copy = new LinkedHashMap<>();
+                    for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) value).entrySet()) {
+                        count();
+                        final Object key = entry.getKey();
+                        // A key that is a list or map is copied with the same limits, so that its hash code is
+                        // computed on a copy of limited size
+                        final Object keyCopy = key instanceof Map || key instanceof List ? copy(key, depth + 1) : key;
+                        copy.put(keyCopy, copy(entry.getValue(), depth + 1));
+                    }
+                    return copy;
+                }
+                final List<Object> copy = new ArrayList<>();
+                for (final Object element : (List<Object>) value) {
+                    count();
+                    copy.add(copy(element, depth + 1));
+                }
+                return copy;
+            } finally {
+                if (repeated) {
+                    this.repeats--;
+                }
+                this.open.remove(value);
+            }
+        }
+
+        /**
+         * Counts one value that is copied, if it lies inside a map or list that was reached before.
+         *
+         * @throws IllegalArgumentException if more than {@link #MAX_REPEATED_VALUES} such values were copied
+         */
+        private void count() {
+            if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
+                throw new IllegalArgumentException("Lists and maps that occur more than once repeat more than "
+                        + MAX_REPEATED_VALUES + " values");
+            }
+        }
+    }
 
     /**
      * Sentinel class representing the YAML null value.
