@@ -1091,7 +1091,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
      * @throws IllegalArgumentException if two keys of a map become the same string, see
-     *                                  {@link #wrap(Object)}
+     *                                  {@link #wrap(Object)}, or if lists and maps in the value are nested deeper
+     *                                  than {@link #MAX_DEPTH}
      */
     @NotNull
     @Override
@@ -1288,7 +1289,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
-     * @throws IllegalArgumentException if two keys of a map become the same string
+     * @throws IllegalArgumentException if two keys of a map become the same string, or if lists and maps are nested
+     *                                  deeper than {@link #MAX_DEPTH}
      */
     @Nullable
     private Object deepCopy(@Nullable final Object value) {
@@ -1301,13 +1303,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
      * @param depth the depth of the value in the structure that is copied
      * @return a deep copy of the value, or the value itself if it is immutable
-     * @throws IllegalArgumentException if two keys of a map become the same string
+     * @throws IllegalArgumentException if two keys of a map become the same string, or if lists and maps are nested
+     *                                  deeper than {@link #MAX_DEPTH}
      */
     @Nullable
     private Object deepCopy(@Nullable final Object value, final int depth) {
-        if (depth > MAX_DEPTH) {
-            throw new IllegalStateException(
-                    "YAML structure too deeply nested (depth > " + MAX_DEPTH + ")");
+        if (depth >= MAX_DEPTH && (value instanceof Map || value instanceof List || value instanceof Set)) {
+            throw Conversions.tooDeep(); // An IllegalArgumentException, which the merge methods report as an error
         }
         return mapChildren(value, child -> deepCopy(child, depth + 1));
     }
