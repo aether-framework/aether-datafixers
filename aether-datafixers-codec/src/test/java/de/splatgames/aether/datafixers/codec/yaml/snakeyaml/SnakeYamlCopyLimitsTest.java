@@ -22,14 +22,19 @@
 
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -89,6 +94,109 @@ class SnakeYamlCopyLimitsTest {
             final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH);
 
             assertThat(OPS.mergeToList(new ArrayList<>(), deep).result()).contains(List.of(deep));
+        }
+    }
+
+    @Nested
+    @DisplayName("wrap and unwrap")
+    class WrapAndUnwrap {
+
+        @Test
+        @DisplayName("follow exactly MAX_DEPTH levels and refuse one more")
+        void depth() {
+            final Object atTheLimit = nestedLists(SnakeYamlOps.MAX_DEPTH);
+            final Object tooDeep = nestedLists(SnakeYamlOps.MAX_DEPTH + 1);
+
+            assertThat(SnakeYamlOps.wrap(atTheLimit)).isEqualTo(atTheLimit);
+            assertThat(SnakeYamlOps.unwrap(atTheLimit)).isEqualTo(atTheLimit);
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(tooDeep))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(TOO_DEEP);
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(tooDeep))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(TOO_DEEP);
+        }
+
+        @Test
+        @DisplayName("refuse very deep nesting with an exception instead of a StackOverflowError")
+        void veryDeep() {
+            final Object deep = nestedLists(100_000);
+
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(deep)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(deep)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Aliases")
+    class Aliases {
+
+        @Test
+        @DisplayName("a list that contains itself is an IllegalArgumentException everywhere it is copied")
+        void listThatContainsItself() {
+            final Object loaded = new Yaml().load("a: &a [*a]");
+            final Object self = ((Map<?, ?>) loaded).get("a");
+            final String message = "A YAML list, map or set contains itself";
+
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+            assertThatThrownBy(() -> OPS.convertTo(OPS, loaded))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+            assertThat(OPS.mergeToList(new ArrayList<>(), self).error()).contains(message);
+            assertThatThrownBy(() -> OPS.set(new LinkedHashMap<>(), "a", self))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+            assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(OPS, loaded))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("a normal alias used twice gives both values, as copies of their own")
+        void aliasUsedTwice() {
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load(
+                    "base: &base {size: 1, tags: [a, b]}\nfirst: *base\nsecond: *base\n"));
+
+            assertThat(wrapped.get("first")).isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
+            assertThat(wrapped.get("second")).isEqualTo(wrapped.get("first")).isNotSameAs(wrapped.get("first"));
+            assertThat(SnakeYamlOps.unwrap(wrapped)).isEqualTo(wrapped);
+        }
+
+        @Test
+        @DisplayName("nested aliases are copied while they repeat at most MAX_REPEATED_VALUES values")
+        void nestedAliasesBelowTheLimit() {
+            final StringBuilder text = new StringBuilder("a0: &a0 [1, 1]\n");
+            for (int i = 1; i <= 10; i++) {
+                text.append("a").append(i).append(": &a").append(i)
+                        .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
+            }
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load(text.toString()));
+
+            assertThat(leaves(wrapped.get("a10"))).isEqualTo(2048);
+        }
+
+        @Test
+        @DisplayName("a list used twice repeats its values, and one value more than MAX_REPEATED_VALUES is refused")
+        void repeatedValuesLimit() {
+            final List<Integer> atTheLimit = IntStream.range(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
+                    .collect(Collectors.toCollection(ArrayList::new));
+            final List<Integer> aboveTheLimit = new ArrayList<>(atTheLimit);
+            aboveTheLimit.add(0);
+
+            assertThat(((List<?>) SnakeYamlOps.wrap(List.of(atTheLimit, atTheLimit))).get(1)).isEqualTo(atTheLimit);
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(List.of(aboveTheLimit, aboveTheLimit)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+            assertThat(OPS.mergeToList(new ArrayList<>(), List.of(aboveTheLimit, aboveTheLimit)).error())
+                    .contains("YAML aliases repeat more than " + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+        }
+
+        /**
+         * Counts the values in nested lists that are no list.
+         */
+        private int leaves(final Object value) {
+            if (value instanceof List<?> list) {
+                return list.stream().mapToInt(this::leaves).sum();
+            }
+            return 1;
         }
     }
 }

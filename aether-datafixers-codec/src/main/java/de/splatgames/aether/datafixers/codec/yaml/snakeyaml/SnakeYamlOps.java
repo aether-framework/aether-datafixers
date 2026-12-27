@@ -35,7 +35,9 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -225,6 +227,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @since 1.0.0
      */
     public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
+     * The most values that {@link #wrap(Object)}, {@link #unwrap(Object)} and the copies of this class make again
+     * for lists, maps and sets that occur more than once in their input: {@value}.
+     *
+     * <p>SnakeYAML loads an alias as a second reference to the same collection, and a copy writes it out once per
+     * reference. Nested aliases multiply, so that a short text can stand for far more values than it has. A copy
+     * that would make more values again stops with an {@link IllegalArgumentException}. A collection that contains
+     * itself is an {@link IllegalArgumentException} as well.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEATED_VALUES = 100_000;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
@@ -1021,7 +1036,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         try {
             final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
             if (!isNull(other)) {
-                result.putAll(convertKeys((Map<?, ?>) other, this::deepCopy));
+                final Copier copier = new Copier(UnaryOperator.identity());
+                result.putAll(convertKeys((Map<?, ?>) other, value -> copier.copy(value, 1)));
             }
             return DataResult.success(result);
         } catch (final IllegalArgumentException e) {
@@ -1289,29 +1305,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
-     * @throws IllegalArgumentException if two keys of a map become the same string, or if lists and maps are nested
-     *                                  deeper than {@link #MAX_DEPTH}
+     * @throws IllegalArgumentException if two keys of a map become the same string, if lists and maps are nested
+     *                                  deeper than {@link #MAX_DEPTH}, if a collection contains itself, or if
+     *                                  collections that occur more than once would make more than
+     *                                  {@link #MAX_REPEATED_VALUES} values again
      */
     @Nullable
-    private Object deepCopy(@Nullable final Object value) {
-        return deepCopy(value, 0);
-    }
-
-    /**
-     * Copies a value at a known depth.
-     *
-     * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
-     * @param depth the depth of the value in the structure that is copied
-     * @return a deep copy of the value, or the value itself if it is immutable
-     * @throws IllegalArgumentException if two keys of a map become the same string, or if lists and maps are nested
-     *                                  deeper than {@link #MAX_DEPTH}
-     */
-    @Nullable
-    private Object deepCopy(@Nullable final Object value, final int depth) {
-        if (depth >= MAX_DEPTH && (value instanceof Map || value instanceof List || value instanceof Set)) {
-            throw Conversions.tooDeep(); // An IllegalArgumentException, which the merge methods report as an error
-        }
-        return mapChildren(value, child -> deepCopy(child, depth + 1));
+    private static Object deepCopy(@Nullable final Object value) {
+        return new Copier(UnaryOperator.identity()).copy(value, 0);
     }
 
     /**
@@ -1561,11 +1562,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to unwrap; may be {@code null}
      * @return the value with all sentinel instances replaced by Java {@code null}
      * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
-     *                                  and {@code "1"}; the message names the key
+     *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
+     *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
+     *                                  itself, such as the list of {@code a: &a [*a]}; or if the ones that occur
+     *                                  more than once would make more than {@link #MAX_REPEATED_VALUES} values again
      */
     @Nullable
     public static Object unwrap(@Nullable final Object value) {
-        return isNull(value) ? null : mapChildren(value, SnakeYamlOps::unwrap);
+        return new Copier(child -> isNull(child) ? null : child).copy(value, 0);
     }
 
     /**
@@ -1602,12 +1606,107 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return the value with all Java {@code null} instances replaced by the sentinel;
      *         never {@code null} (returns {@link #NULL} if input is {@code null})
      * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
-     *                                  and {@code "1"}; the message names the key
+     *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
+     *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
+     *                                  itself, such as the list of {@code a: &a [*a]}; or if the ones that occur
+     *                                  more than once would make more than {@link #MAX_REPEATED_VALUES} values again
      */
     @NotNull
     public static Object wrap(@Nullable final Object value) {
-        final Object wrapped = mapChildren(value, SnakeYamlOps::wrap);
+        final Object wrapped = new Copier(child -> child != null ? child : YamlNull.INSTANCE).copy(value, 0);
         return wrapped != null ? wrapped : YamlNull.INSTANCE;
+    }
+
+    /**
+     * Copies a tree of Java collections once, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
+     * {@link #deepCopy(Object)} need it.
+     *
+     * <p>Maps, lists and sets are copied with {@link #mapChildren(Object, UnaryOperator)}; every other value is
+     * copied by that method too and then passed through the function for null. Collections are told apart by
+     * identity, never by {@code equals} or {@code hashCode}, which would not end for a collection that contains
+     * itself. The copy stops with an {@link IllegalArgumentException}:</p>
+     * <ul>
+     *   <li>below {@link #MAX_DEPTH} levels of collections</li>
+     *   <li>at a collection that contains itself</li>
+     *   <li>when collections that came before would make more than {@link #MAX_REPEATED_VALUES} values again</li>
+     * </ul>
+     *
+     * <p>A copier is used for one copy on one thread.</p>
+     */
+    private static final class Copier {
+
+        /**
+         * The function that the copy of every value that is no collection passes through.
+         */
+        private final UnaryOperator<Object> nulls;
+
+        /**
+         * The collections that are being copied, from the root down to the current one.
+         */
+        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * The collections that were reached before.
+         */
+        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * The number of collections on the current path that were reached before.
+         */
+        private int repeats;
+
+        /**
+         * The number of values copied inside collections that were reached before.
+         */
+        private int repeatedValues;
+
+        /**
+         * Creates a copier.
+         *
+         * @param nulls the function for every value that is no collection, such as one that replaces {@code null}
+         */
+        Copier(@NotNull final UnaryOperator<Object> nulls) {
+            this.nulls = nulls;
+        }
+
+        /**
+         * Copies a value that lies below a known number of collections.
+         *
+         * @param value the value; may be {@code null}
+         * @param depth the number of collections around the value
+         * @return the copy
+         * @throws IllegalArgumentException if two keys of a map become the same string, or if a limit is reached
+         */
+        @Nullable
+        Object copy(@Nullable final Object value, final int depth) {
+            if (!(value instanceof Map<?, ?> || value instanceof List<?> || value instanceof Set<?>)) {
+                return this.nulls.apply(mapChildren(value, UnaryOperator.identity()));
+            }
+            if (depth >= MAX_DEPTH) {
+                throw Conversions.tooDeep();
+            }
+            if (!this.open.add(value)) {
+                throw new IllegalArgumentException("A YAML list, map or set contains itself");
+            }
+            final boolean repeated = !this.reached.add(value);
+            if (repeated) {
+                this.repeats++;
+            }
+            try {
+                return mapChildren(value, child -> {
+                    if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
+                        throw new IllegalArgumentException("YAML aliases repeat more than " + MAX_REPEATED_VALUES
+                                + " values");
+                    }
+                    return copy(child, depth + 1);
+                });
+            } finally {
+                if (repeated) {
+                    this.repeats--;
+                }
+                this.open.remove(value);
+            }
+        }
     }
 
     /**
