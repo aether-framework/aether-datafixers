@@ -26,17 +26,18 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.Repeats;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -159,8 +160,9 @@ import java.util.stream.Stream;
  * </ul>
  * <p>Deep copying is essential because SnakeYAML's native types ({@link ArrayList},
  * {@link LinkedHashMap}) are mutable. Without deep copying, modifications would affect the
- * original data structures. The {@link #deepCopy(Object)} helper method recursively copies
- * all nested collections while leaving immutable primitives unchanged.</p>
+ * original data structures. The {@link #deepCopy(Object)} helper method copies all nested
+ * collections, at most {@link #MAX_DEPTH} levels deep and without recursion, while leaving
+ * other values unchanged.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -1227,102 +1229,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                                 @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        return convertTo(sourceOps, input, 0, new SharedValues());
-    }
-
-    /**
-     * Converts a value that lies below a known number of lists and maps.
-     *
-     * <p>The kind of the value is found in the order that {@link #convertTo(DynamicOps, Object)} describes. Lists
-     * and maps are followed with loops and one call per level, at most {@link #MAX_DEPTH} levels deep.</p>
-     *
-     * @param sourceOps the operations of the input's format; must not be {@code null}
-     * @param input     the value; must not be {@code null}
-     * @param depth     the number of lists and maps around the value
-     * @param shared    the lists and maps of this conversion; must not be {@code null}
-     * @param <U>       the type of the input
-     * @return the converted value; never {@code null}
-     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}, if one of them
-     *                                  contains itself, or if the ones that occur more than once would be converted
-     *                                  with more than {@link #MAX_REPEATED_VALUES} values again
-     */
-    @NotNull
-    private <U> Object convertTo(@NotNull final DynamicOps<U> sourceOps,
-                                 @NotNull final U input,
-                                 final int depth,
-                                 @NotNull final SharedValues shared) {
-        // Boolean first, so that 0 and 1 of a format without booleans stay numbers
-        final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
-        if (boolResult.isSuccess()) {
-            return createBoolean(boolResult.result().orElseThrow());
-        }
-
-        final DataResult<Number> numberResult = sourceOps.getNumberValue(input);
-        if (numberResult.isSuccess()) {
-            return createNumeric(numberResult.result().orElseThrow());
-        }
-
-        final DataResult<String> stringResult = sourceOps.getStringValue(input);
-        if (stringResult.isSuccess()) {
-            return createString(stringResult.result().orElseThrow());
-        }
-
-        final DataResult<Stream<U>> listResult = sourceOps.getList(input);
-        if (listResult.isSuccess()) {
-            checkDepth(depth);
-            final boolean repeated = shared.enter(input);
-            try {
-                final List<Object> elements = new ArrayList<>();
-                final Iterator<U> iterator = listResult.result().orElseThrow().iterator();
-                while (iterator.hasNext()) {
-                    final U element = Preconditions.checkNotNull(iterator.next(), "input must not be null");
-                    shared.count();
-                    elements.add(convertTo(sourceOps, element, depth + 1, shared));
-                }
-                return createList(elements.stream());
-            } finally {
-                shared.leave(input, repeated);
-            }
-        }
-
-        final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
-        if (mapResult.isSuccess()) {
-            checkDepth(depth);
-            final boolean repeated = shared.enter(input);
-            try {
-                final List<Pair<Object, Object>> entries = new ArrayList<>();
-                final Iterator<Pair<U, U>> iterator = mapResult.result().orElseThrow().iterator();
-                while (iterator.hasNext()) {
-                    final Pair<U, U> entry = iterator.next();
-                    final U key = entry.first();
-                    if (key == null) {
-                        continue; // Skip entries with null keys
-                    }
-                    shared.count();
-                    final U value = entry.second();
-                    entries.add(Pair.of(convertTo(sourceOps, key, depth + 1, shared),
-                            value != null ? convertTo(sourceOps, value, depth + 1, shared) : empty()));
-                }
-                return createMap(entries.stream());
-            } finally {
-                shared.leave(input, repeated);
-            }
-        }
-
-        // Fallback for unknown types
-        return empty();
-    }
-
-    /**
-     * Checks that a list or map may be followed at a depth.
-     *
-     * @param depth the number of lists and maps around it
-     * @throws IllegalArgumentException if there are already {@link #MAX_DEPTH} of them
-     */
-    private static void checkDepth(final int depth) {
-        if (depth >= MAX_DEPTH) {
-            throw new IllegalArgumentException("Lists and maps are nested deeper than " + MAX_DEPTH + " levels");
-        }
+        return Conversions.convert(this, sourceOps, input);
     }
 
     // ==================== Helper Methods ====================
@@ -1339,10 +1246,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <ul>
      *   <li><strong>null:</strong> Returns {@code null}</li>
      *   <li><strong>YamlNull sentinel:</strong> Returns the sentinel as-is (it's a singleton)</li>
-     *   <li><strong>Map:</strong> Creates a new {@link LinkedHashMap} with recursively
-     *       deep-copied values (keys are assumed to be immutable strings)</li>
-     *   <li><strong>List:</strong> Creates a new {@link ArrayList} with recursively
-     *       deep-copied elements</li>
+     *   <li><strong>Map:</strong> Creates a new {@link LinkedHashMap} with deep-copied
+     *       values; a key that is a map or list is copied the same way, other keys are kept</li>
+     *   <li><strong>List:</strong> Creates a new {@link ArrayList} with deep-copied
+     *       elements</li>
      *   <li><strong>Primitives:</strong> Returns the value as-is (String, Number, Boolean
      *       are immutable in Java)</li>
      * </ul>
@@ -1396,80 +1303,6 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return "boolean";
         }
         return value.getClass().getName();
-    }
-
-    /**
-     * Follows the lists and maps of one conversion by identity, as {@link #convertTo(DynamicOps, Object)} needs it.
-     *
-     * <p>Data of SnakeYAML can hold the same list or map in many places, one for each alias, and even inside itself.
-     * Lists and maps are told apart by identity, never by {@code equals} or {@code hashCode}, which would not end for a
-     * list that contains itself. The first occurrence of a list or map is free; values inside later occurrences are
-     * counted. A tracker is used for one conversion on one thread.</p>
-     */
-    private static final class SharedValues {
-
-        /**
-         * The lists and maps that are being converted, from the root down to the current one.
-         */
-        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The lists and maps that were reached before.
-         */
-        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The number of lists and maps on the current path that were reached before.
-         */
-        private int repeats;
-
-        /**
-         * The number of values converted inside lists and maps that were reached before.
-         */
-        private int repeatedValues;
-
-        /**
-         * Starts to convert a list or map.
-         *
-         * @param value the list or map of the source format; must not be {@code null}
-         * @return whether it was reached before; to be passed to {@link #leave(Object, boolean)}
-         * @throws IllegalArgumentException if the list or map contains itself
-         */
-        boolean enter(@NotNull final Object value) {
-            if (!this.open.add(value)) {
-                throw new IllegalArgumentException("A list or map contains itself");
-            }
-            final boolean repeated = !this.reached.add(value);
-            if (repeated) {
-                this.repeats++;
-            }
-            return repeated;
-        }
-
-        /**
-         * Ends the conversion of a list or map.
-         *
-         * @param value    the list or map; must not be {@code null}
-         * @param repeated what {@link #enter(Object)} returned for it
-         */
-        void leave(@NotNull final Object value, final boolean repeated) {
-            if (repeated) {
-                this.repeats--;
-            }
-            this.open.remove(value);
-        }
-
-        /**
-         * Counts one value of a list or map, if the list or map was reached before.
-         *
-         * @throws IllegalArgumentException if more than {@link #MAX_REPEATED_VALUES} such values were converted
-         */
-        void count() {
-            if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
-                throw new IllegalArgumentException("Lists and maps that occur more than once repeat more than "
-                        + MAX_REPEATED_VALUES + " values");
-            }
-        }
     }
 
     /**
@@ -1592,9 +1425,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * {@link #deepCopy(Object)} need it.
      *
      * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. A key of a map that is a map or list
-     * is copied the same way, with the same limits; other keys are kept as they are. Every value that is no map or list is passed through the function for null. Maps and lists are told apart
-     * by identity, never by {@code equals} or {@code hashCode}, which would not end for a list that contains itself.
-     * The copy stops with an {@link IllegalArgumentException}:</p>
+     * is copied the same way, with the same limits; other keys are kept as they are. Every value that is no map or
+     * list is passed through the function for leaves; it is not copied, so a value that occurs in many places, such
+     * as the target of a YAML alias, stays one object. Maps and lists are told apart by identity, never by
+     * {@code equals} or {@code hashCode}, which would not end for a list that contains itself. The copy stops with an
+     * {@link IllegalArgumentException}:</p>
      * <ul>
      *   <li>below {@link #MAX_DEPTH} levels of maps and lists</li>
      *   <li>at a map or list that contains itself</li>
@@ -1602,7 +1437,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *       again</li>
      * </ul>
      *
-     * <p>A copier is used for one copy on one thread.</p>
+     * <p>The copier keeps its own list of the open maps and lists instead of the Java stack, so that it needs the same
+     * small amount of stack for every depth. A copier is used for one copy on one thread.</p>
      */
     private static final class Copier {
 
@@ -1612,24 +1448,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         private final UnaryOperator<Object> leaves;
 
         /**
-         * The maps and lists that are being copied, from the root down to the current one.
+         * The maps and lists of this copy.
          */
-        private final Set<Object> open = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Repeats repeats = new Repeats();
 
         /**
-         * The maps and lists that were reached before.
+         * The open maps and lists, the innermost one first.
          */
-        private final Set<Object> reached = Collections.newSetFromMap(new IdentityHashMap<>());
-
-        /**
-         * The number of maps and lists on the current path that were reached before.
-         */
-        private int repeats;
-
-        /**
-         * The number of values copied inside maps and lists that were reached before.
-         */
-        private int repeatedValues;
+        private final Deque<Level> open = new ArrayDeque<>();
 
         /**
          * Creates a copier.
@@ -1649,57 +1475,136 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          * @throws IllegalArgumentException if a limit is reached
          */
         @Nullable
-        @SuppressWarnings("unchecked")
         Object copy(@Nullable final Object value, final int depth) {
-            if (!(value instanceof Map || value instanceof List)) {
+            if (!isCollection(value)) {
                 return this.leaves.apply(value);
             }
-            if (depth >= MAX_DEPTH) {
-                throw new IllegalArgumentException("Lists and maps are nested deeper than " + MAX_DEPTH + " levels");
-            }
-            if (!this.open.add(value)) {
-                throw new IllegalArgumentException("A list or map contains itself");
-            }
-            final boolean repeated = !this.reached.add(value);
-            if (repeated) {
-                this.repeats++;
-            }
-            try {
-                if (value instanceof Map) {
-                    final Map<Object, Object> copy = new LinkedHashMap<>();
-                    for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) value).entrySet()) {
-                        count();
-                        final Object key = entry.getKey();
-                        // A key that is a list or map is copied with the same limits, so that its hash code is
-                        // computed on a copy of limited size
-                        final Object keyCopy = key instanceof Map || key instanceof List ? copy(key, depth + 1) : key;
-                        copy.put(keyCopy, copy(entry.getValue(), depth + 1));
+            final Object root = enter(value, depth);
+            while (!this.open.isEmpty()) {
+                final Level level = this.open.peek();
+                if (!level.children.hasNext()) {
+                    this.open.pop();
+                    this.repeats.leave(level.source, level.repeated);
+                    final Level parent = this.open.peek();
+                    if (parent != null && parent.awaitingKey) {
+                        // A key is put into its map only when it is complete, as its hash code depends on its content
+                        parent.awaitingKey = false;
+                        final Object entryValue = parent.value;
+                        parent.value = null;
+                        put(parent, level.target, entryValue);
                     }
-                    return copy;
+                    continue;
                 }
-                final List<Object> copy = new ArrayList<>();
-                for (final Object element : (List<Object>) value) {
-                    count();
-                    copy.add(copy(element, depth + 1));
+                final Object next = level.children.next();
+                this.repeats.count();
+                if (level.target instanceof Map) {
+                    @SuppressWarnings("unchecked")
+                    final Map.Entry<Object, Object> entry = (Map.Entry<Object, Object>) next;
+                    final Object key = entry.getKey();
+                    if (isCollection(key)) {
+                        level.awaitingKey = true;
+                        level.value = entry.getValue();
+                        enter(key, level.depth + 1);
+                    } else {
+                        put(level, key, entry.getValue());
+                    }
+                } else {
+                    @SuppressWarnings("unchecked")
+                    final List<Object> list = (List<Object>) level.target;
+                    list.add(isCollection(next) ? enter(next, level.depth + 1) : this.leaves.apply(next));
                 }
-                return copy;
-            } finally {
-                if (repeated) {
-                    this.repeats--;
-                }
-                this.open.remove(value);
             }
+            return root;
         }
 
         /**
-         * Counts one value that is copied, if it lies inside a map or list that was reached before.
-         *
-         * @throws IllegalArgumentException if more than {@link #MAX_REPEATED_VALUES} such values were copied
+         * Puts an entry into the copy of a map. A value that is a map or list is put in at once and filled later.
          */
-        private void count() {
-            if (this.repeats > 0 && ++this.repeatedValues > MAX_REPEATED_VALUES) {
-                throw new IllegalArgumentException("Lists and maps that occur more than once repeat more than "
-                        + MAX_REPEATED_VALUES + " values");
+        private void put(@NotNull final Level level, @Nullable final Object key, @Nullable final Object value) {
+            @SuppressWarnings("unchecked")
+            final Map<Object, Object> map = (Map<Object, Object>) level.target;
+            map.put(key, isCollection(value) ? enter(value, level.depth + 1) : this.leaves.apply(value));
+        }
+
+        /**
+         * Opens a map or list: checks the limits, creates its empty copy and puts it on top of the open levels.
+         *
+         * @return the new, still empty copy
+         */
+        @NotNull
+        @SuppressWarnings("unchecked")
+        private Object enter(@NotNull final Object source, final int depth) {
+            Conversions.checkDepth(depth);
+            final boolean repeated = this.repeats.enter(source);
+            final Level level;
+            if (source instanceof Map) {
+                final Map<Object, Object> map = (Map<Object, Object>) source;
+                level = new Level(source, new LinkedHashMap<>(), map.entrySet().iterator(), depth, repeated);
+            } else {
+                final List<Object> list = (List<Object>) source;
+                level = new Level(source, new ArrayList<>(list.size()), list.iterator(), depth, repeated);
+            }
+            this.open.push(level);
+            return level.target;
+        }
+
+        /**
+         * Tells whether a value is a map or list.
+         */
+        private static boolean isCollection(@Nullable final Object value) {
+            return value instanceof Map || value instanceof List;
+        }
+
+        /**
+         * A map or list whose children are being copied.
+         */
+        private static final class Level {
+
+            /**
+             * The original.
+             */
+            final Object source;
+
+            /**
+             * The copy.
+             */
+            final Object target;
+
+            /**
+             * The entries or elements that are left.
+             */
+            final Iterator<?> children;
+
+            /**
+             * The number of maps and lists around the original.
+             */
+            final int depth;
+
+            /**
+             * Whether the original was reached before, see {@link Repeats#enter(Object)}.
+             */
+            final boolean repeated;
+
+            /**
+             * Whether the key of the current entry, a map or list, is being copied.
+             */
+            boolean awaitingKey;
+
+            /**
+             * The value of the current entry while its key is being copied.
+             */
+            Object value;
+
+            /**
+             * Opens a level.
+             */
+            Level(@NotNull final Object source, @NotNull final Object target, @NotNull final Iterator<?> children,
+                  final int depth, final boolean repeated) {
+                this.source = source;
+                this.target = target;
+                this.children = children;
+                this.depth = depth;
+                this.repeated = repeated;
             }
         }
     }
