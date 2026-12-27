@@ -416,15 +416,17 @@ class CodecsTest {
         private final Codec<Either<String, Integer>> eitherCodec = Codecs.either(Codecs.STRING, Codecs.INT);
 
         @Test
-        @DisplayName("keeps at most 1000 characters of the message of each side")
+        @DisplayName("keeps the beginning and the end of a long message of each side")
         void shortensLongMessages() {
-            final String text = "x".repeat(3000);
+            final String text = "x".repeat(3000) + "END";
 
             final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(ops, text).error().orElseThrow();
 
             assertThat(message).startsWith("Neither left nor right codec matched: Not a number: xxx")
-                    .contains("... (2014 more characters) / Not a boolean: xxx")
-                    .endsWith("... (2015 more characters)")
+                    .contains("xxx ... (2017 characters left out) ... xxx")
+                    .contains("xxxEND / Not a boolean: xxx")
+                    .contains("xxx ... (2018 characters left out) ... xxx")
+                    .endsWith("xxxEND")
                     .hasSizeLessThan(2200);
         }
 

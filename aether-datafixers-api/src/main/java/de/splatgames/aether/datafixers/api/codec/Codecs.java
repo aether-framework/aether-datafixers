@@ -112,6 +112,11 @@ public final class Codecs {
     private static final int MAX_NESTED_MESSAGE_LENGTH = 1_000;
 
     /**
+     * The number of characters at the end of a nested message that {@link #shorten(String)} keeps.
+     */
+    private static final int MESSAGE_TAIL_LENGTH = 400;
+
+    /**
      * Codec for {@link Boolean} values.
      *
      * <p>Encodes boolean values using {@link DynamicOps#createBoolean(boolean)}
@@ -467,8 +472,9 @@ public final class Codecs {
      * <ul>
      *   <li>Each element in the input list is decoded individually</li>
      *   <li>Partial success is supported: successfully decoded elements are preserved</li>
-     *   <li>Error messages for failed elements are aggregated, up to 1,000 characters; each element error is cut
-     *       after 1,000 characters, and the message names the number of errors left out</li>
+     *   <li>Error messages for failed elements are aggregated, up to 1,000 characters; an element error that is
+     *       longer keeps its first 600 and last 400 characters, and the message names the number of errors left
+     *       out</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -626,8 +632,8 @@ public final class Codecs {
      *   <li><b>Encoding:</b> Uses the left codec for {@link Either#left(Object)} values,
      *       the right codec for {@link Either#right(Object)} values</li>
      *   <li><b>Decoding:</b> Attempts the left codec first; if it fails, attempts
-     *       the right codec; if both fail, returns an error with both messages, each cut after 1,000
-     *       characters</li>
+     *       the right codec; if both fail, returns an error with both messages; a message that is longer than
+     *       1,000 characters keeps its first 600 and last 400 characters</li>
      * </ul>
      *
      * <h4>Usage Example</h4>
@@ -1032,21 +1038,30 @@ public final class Codecs {
     }
 
     /**
-     * Cuts a nested error message after {@link #MAX_NESTED_MESSAGE_LENGTH} characters.
+     * Shortens a nested error message to about {@link #MAX_NESTED_MESSAGE_LENGTH} characters.
+     *
+     * <p>A longer message keeps its beginning and its end, with the number of characters left out between them. The
+     * end of a nested message usually names the innermost cause, such as the value that could not be read, and the
+     * beginning names the outermost field.</p>
      *
      * @param message the message
-     * @return the message itself if it is short enough, otherwise its start and the number of characters left out;
-     *     never {@code null}
+     * @return the message itself if it is short enough, otherwise its first 600 and last 400 characters and the number
+     *     of characters left out; never {@code null}
      */
     @NotNull
     private static String shorten(@NotNull final String message) {
         if (message.length() <= MAX_NESTED_MESSAGE_LENGTH) {
             return message;
         }
-        int end = MAX_NESTED_MESSAGE_LENGTH;
-        if (Character.isHighSurrogate(message.charAt(end - 1))) {
-            end--; // Do not split a character outside the Basic Multilingual Plane
+        int headEnd = MAX_NESTED_MESSAGE_LENGTH - MESSAGE_TAIL_LENGTH;
+        if (Character.isHighSurrogate(message.charAt(headEnd - 1))) {
+            headEnd--; // Do not split a character outside the Basic Multilingual Plane
         }
-        return message.substring(0, end) + "... (" + (message.length() - end) + " more characters)";
+        int tailStart = message.length() - MESSAGE_TAIL_LENGTH;
+        if (Character.isLowSurrogate(message.charAt(tailStart))) {
+            tailStart++;
+        }
+        return message.substring(0, headEnd) + " ... (" + (tailStart - headEnd) + " characters left out) ... "
+                + message.substring(tailStart);
     }
 }
