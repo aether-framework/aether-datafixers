@@ -1109,6 +1109,10 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      * while transforming the underlying representation. {@link DynamicOps#convertTo(DynamicOps, Object)} describes what
      * happens to values that the target format does not have.</p>
      *
+     * <p>If {@code targetOps} is the very instance that this Dynamic already has, this Dynamic itself is returned:
+     * nothing is converted or copied. Types and rules convert their data to the ops of the rule before every change, so
+     * data that already has these ops costs nothing.</p>
+     *
      * <h4>Example</h4>
      * <pre>{@code
      * // Convert from Gson to Jackson
@@ -1122,13 +1126,18 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      *
      * @param <U>       the target format's value type
      * @param targetOps the DynamicOps for the target format; must not be {@code null}
-     * @return a new Dynamic in the target format representation; never {@code null}
+     * @return a new Dynamic in the target format representation, or this Dynamic if it already has
+     *         {@code targetOps}; never {@code null}
      * @throws NullPointerException if {@code targetOps} is {@code null}
      * @throws IllegalArgumentException if a value has no counterpart in the target format
      */
     @NotNull
+    @SuppressWarnings("unchecked")
     public <U> Dynamic<U> convert(@NotNull final DynamicOps<U> targetOps) {
         Preconditions.checkNotNull(targetOps, "targetOps must not be null");
+        if (targetOps == this.ops) {
+            return (Dynamic<U>) this; // Same ops, so U is T
+        }
         final U converted = targetOps.convertTo(this.ops, this.value);
         return new Dynamic<>(targetOps, converted);
     }

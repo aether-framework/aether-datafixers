@@ -178,6 +178,23 @@ final class DataPath {
     }
 
     /**
+     * Copies a value that goes into a list as an entry.
+     *
+     * <p>A list is built from the given values themselves, so the entry has to be a copy. {@link Dynamic#convert}
+     * returns a value with the same ops as it is, therefore the copy comes from
+     * {@link de.splatgames.aether.datafixers.api.dynamic.DynamicOps#convertTo}.</p>
+     *
+     * @param list  the list, must not be {@code null}
+     * @param value the value, must not be {@code null}
+     * @return a copy of the value with the ops of the list, never {@code null}
+     */
+    @NotNull
+    private static Dynamic<Object> copy(@NotNull final Dynamic<Object> list,
+                                        @NotNull final Dynamic<Object> value) {
+        return new Dynamic<>(list.ops(), list.ops().convertTo(value.ops(), value.value()));
+    }
+
+    /**
      * Writes a value below one of the parents of this path.
      *
      * @param current the parent, must not be {@code null}
@@ -204,11 +221,10 @@ final class DataPath {
                 return current;
             }
             if (adds) {
-                // A list is built from the given values themselves, so the new one has to be a copy
-                entries.add(position, value.convert(current.ops()));
+                entries.add(position, copy(current, value));
             } else {
                 entries.set(position, last
-                        ? value.convert(current.ops())
+                        ? copy(current, value)
                         : this.set(entries.get(position), index + 1, value, insert));
             }
             return current.createList(entries.stream());

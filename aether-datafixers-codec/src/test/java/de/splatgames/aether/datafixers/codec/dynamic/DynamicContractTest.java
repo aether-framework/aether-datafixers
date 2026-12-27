@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
 import de.splatgames.aether.datafixers.api.result.DataResult;
+import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.codec.testsupport.Format;
 import de.splatgames.aether.datafixers.codec.testsupport.Mutator;
 import de.splatgames.aether.datafixers.codec.testsupport.Trees;
@@ -477,6 +478,18 @@ class DynamicContractTest {
                     () -> assertThat(mapped.ops()).isSameAs(format.ops()),
                     () -> assertThat(converted.ops()).isSameAs(other.ops()),
                     () -> assertThat(converted.asString().result()).contains("x"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Format.class)
+        @DisplayName("convert to its own ops returns the same Dynamic, and the pass-through type writes the tree as it is")
+        void convertToOwnOps(@NotNull final Format format) {
+            final Dynamic<Object> data = settings(format);
+            final Object written = Type.PASSTHROUGH.codec().encode(data, format.ops(), format.ops().empty())
+                    .result().orElseThrow();
+            assertAll(
+                    () -> assertThat(data.convert(format.ops())).isSameAs(data),
+                    () -> assertThat(written).isSameAs(data.value()));
         }
 
         @Test
