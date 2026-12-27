@@ -30,15 +30,19 @@
             <tr><td>Data version</td><td>0 to 2,147,483,647</td></tr>
             <tr><td>Fields in one record codec</td><td>8 for each <code>group</code></td></tr>
             <tr><td>Data before and after a fix in a report</td><td>10,000 characters each</td></tr>
-            <tr><td>Depth of a value set into SnakeYAML data</td><td>512 levels, deeper values make the fix fail</td></tr>
+            <tr><td>Depth of lists and maps that a conversion or a change follows</td><td>1,000 levels
+                (<code>MAX_DEPTH</code> of each adapter), deeper data makes the fix fail</td></tr>
+            <tr><td>Values that repeated lists and maps make again, such as YAML aliases</td><td>100,000</td></tr>
+            <tr><td>Characters that repeated texts and binary values make again</td><td>10,000,000</td></tr>
+            <tr><td>Nesting of a TOML text read by <code>JacksonTomlOps.INSTANCE</code></td><td>256 levels, the table of the document included</td></tr>
             <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
             <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>
         </table>
         <p>Larger records <a href="read-data-into-a-record.topic" anchor="more-than-eight-fields">are split into
             groups</a>. For files from strangers, <a href="migrate-untrusted-data.topic">limit size and depth in the
             parser</a>, because deep data can exhaust the stack.</p>
-        <p>The library remembers every path that a rule was created with, until the program ends. Write paths as
-            constants, and do not build them from names in the data.</p>
+        <p>The library remembers up to 1,024 paths that rules were created with, and starts again when it is full.
+            Write paths as constants, and do not build them from names in the data.</p>
     </chapter>
     <chapter title="Defaults of a migration" id="migration-defaults">
         <p>This is what happens if you call <code>update</code> with the data and two versions and set nothing else.</p>
