@@ -133,12 +133,12 @@ class RecordCodecErrorsTest {
     @DisplayName("a bad list entry and another bad field give one error with both messages and no partial value")
     void badEntryAndBadField(final String format, final Function<String, Dynamic<?>> json) {
         final DataResult<Recent> three = Recent.CODEC.parse(json.apply("{\"recent\":[\"a\",7],\"size\":1}"));
-        assertThat(three.error().orElseThrow()).contains("7").contains("Missing field: theme");
+        assertThat(three.error().orElseThrow()).contains("Not a string: number").contains("Missing field: theme");
         assertThat(three.partialResult()).isEmpty();
         assertThat(three.promotePartial(message -> { }).isError()).isTrue();
 
         final DataResult<Two> two = Two.CODEC.parse(json.apply("{\"recent\":[\"a\",7],\"theme\":1}"));
-        assertThat(two.error().orElseThrow()).contains("7").contains("1");
+        assertThat(two.error().orElseThrow().split("Not a string: number", -1)).as("one message per bad value").hasSize(3);
         assertThat(two.partialResult()).isEmpty();
 
         final DataResult<Recent> partial =
@@ -162,7 +162,7 @@ class RecordCodecErrorsTest {
     void constructorThrowsForPartialValues() {
         final DataResult<NonEmpty> result = NonEmpty.CODEC.parse(Formats.gson("{\"values\":[\"x\"],\"size\":0}"));
 
-        assertThat(result.error().orElseThrow()).contains("x");
+        assertThat(result.error().orElseThrow()).contains("Not a number: string");
         assertThat(result.partialResult()).isEmpty();
     }
 

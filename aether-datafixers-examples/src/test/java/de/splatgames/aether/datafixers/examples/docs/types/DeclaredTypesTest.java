@@ -118,7 +118,7 @@ class DeclaredTypesTest {
     void severalMistakesGiveAMessageThatNamesAtLeastOne() {
         Dynamic<JsonElement> data = new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString("{\"width\":\"wide\"}"));
         assertThat(EditorTypes.window().apply(TypeFamily.empty()).read(data).error())
-                .hasValueSatisfying(message -> assertThat(message).contains("Not a number: \"wide\""));
+                .hasValueSatisfying(message -> assertThat(message).contains("Not a number: string"));
     }
 
     @Test
@@ -138,7 +138,7 @@ class DeclaredTypesTest {
 
         assertThat(EditorTypes.settings().apply(TypeFamily.empty()).read(data).error())
                 .hasValueSatisfying(message -> assertThat(message)
-                        .contains("Not a string: 1", "Not a string: 2"));
+                        .containsSubsequence("Not a string: number", "Not a string: number"));
     }
 
     private static boolean reads(Schema schema, String json) {

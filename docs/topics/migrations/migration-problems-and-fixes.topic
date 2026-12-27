@@ -118,9 +118,9 @@
         <p>Either add the field to the record, or change the migrated data directly and save that.
             <a href="read-data-into-a-record.topic">Read migrated data into a record</a> has the details.</p>
     </chapter>
-    <chapter title="FixException: Fix 'font-size' failed: Not a number: &quot;14px&quot;" id="fix-exception">
+    <chapter title="FixException: Fix 'font-size' failed: Not a number: string" id="fix-exception">
         <p>A fix threw an exception, and the fixer added the name of the fix, its versions, and the type name:</p>
-        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: "14px" [context: fix=font-size, version=1->2, type=settings]</code-block>
+        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: string [context: fix=font-size, version=1->2, type=settings]</code-block>
         <p>The first stack trace points into the library. The line in your code is under <code>Caused by</code>. Your old
             data is unchanged, so you can keep it and <a href="when-a-fix-fails.topic">handle the failure</a>.</p>
         <p>The text after <code>failed:</code> is the reason. This one comes from <code>getOrThrow</code> on a value of

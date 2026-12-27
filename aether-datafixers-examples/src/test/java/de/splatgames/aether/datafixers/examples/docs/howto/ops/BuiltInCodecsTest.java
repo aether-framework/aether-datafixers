@@ -96,7 +96,7 @@ class BuiltInCodecsTest {
         assertThat(read(sizes, "[]").result()).contains(List.of());
         assertThat(read(sizes, "1").isError()).isTrue();
         assertThat(read(sizes, "[1,'a',3,'b']").error())
-                .contains("Errors decoding list: Not a number: \"a\", Not a number: \"b\"");
+                .contains("Errors decoding list: Not a number: string, Not a number: string");
         assertThat(read(sizes, "[1,'a',3,'b']").partialResult()).contains(List.of(1, 3));
     }
 
@@ -106,7 +106,7 @@ class BuiltInCodecsTest {
 
         assertThat(read(size, "14").result()).contains(Optional.of(14));
         assertThat(read(size, "null").result()).contains(Optional.empty());
-        assertThat(read(size, "'large'").error()).contains("Not a number: \"large\"");
+        assertThat(read(size, "'large'").error()).contains("Not a number: string");
         assertThat(write(size, Optional.empty()).result()).contains(json("null"));
     }
 
@@ -169,7 +169,7 @@ class BuiltInCodecsTest {
 
         assertThat(read(size, "{}").result()).contains(Optional.empty());
         assertThat(read(size, "{'size':null}").result()).contains(Optional.empty());
-        assertThat(read(size, "{'size':'large'}").error()).contains("Not a number: \"large\"");
+        assertThat(read(size, "{'size':'large'}").error()).contains("Not a number: string");
         assertThat(read(size, "{'size':14}").result()).contains(Optional.of(14));
         assertThat(write(size, Optional.empty()).result()).contains(json("{}"));
     }

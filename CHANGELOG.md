@@ -76,6 +76,7 @@ Some results change without a compiler error:
 
 #### Format adapters (`aether-datafixers-codec`)
 
+- Error messages of the six adapters name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Messages about deeply nested data stay small, also when a rule of one format converts data of another.
 - Converted numbers keep their kind and all digits (#369).
 - TOML: whole numbers with 19 or more digits are read correctly with the mapper of `JacksonTomlOps.INSTANCE`.
 - TOML: the mapper of `JacksonTomlOps.INSTANCE` reads a decimal such as `-1234567890123456789.0000000000000000000000000000000000000000` (19 or more digits before the point, 40 zeros after it) as that decimal, not as a whole number. Trees built with the mapper in Java keep such a decimal too, and a `copy()` of the mapper reads long negative whole numbers correctly.

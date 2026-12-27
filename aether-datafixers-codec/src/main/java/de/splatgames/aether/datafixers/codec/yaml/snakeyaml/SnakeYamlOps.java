@@ -180,8 +180,8 @@ import java.util.stream.Stream;
  *   <li>Successful operations return {@link DataResult#success(Object)}</li>
  *   <li>Callers should check {@link DataResult#isSuccess()} or use {@link DataResult#result()}</li>
  * </ul>
- * <p>Error messages include the actual value that caused the error for debugging purposes.
- * For example: {@code "Not a string: {key=value}"} or {@code "Not a map: [1, 2, 3]"}.</p>
+ * <p>Error messages name the kind of the value and not its content, which can be large or private.
+ * For example: {@code "Not a string: map"} or {@code "Not a map: list"}.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This class is fully thread-safe:</p>
@@ -614,7 +614,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<String> getStringValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!isString(input)) {
-            return DataResult.error("Not a string: " + input);
+            return DataResult.error("Not a string: " + kindOf(input));
         }
         return DataResult.success(textOf(input));
     }
@@ -649,7 +649,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Number> getNumberValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Number)) {
-            return DataResult.error("Not a number: " + input);
+            return DataResult.error("Not a number: " + kindOf(input));
         }
         return DataResult.success((Number) input);
     }
@@ -679,7 +679,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Boolean> getBooleanValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Boolean)) {
-            return DataResult.error("Not a boolean: " + input);
+            return DataResult.error("Not a boolean: " + kindOf(input));
         }
         return DataResult.success((Boolean) input);
     }
@@ -754,7 +754,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Stream<Object>> getList(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!isList(input)) {
-            return DataResult.error("Not a list: " + input);
+            return DataResult.error("Not a list: " + kindOf(input));
         }
         return DataResult.success(((Collection<Object>) input).stream());
     }
@@ -793,7 +793,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!isList(list) && !isNull(list)) {
-            return DataResult.error("Not a list: " + list);
+            return DataResult.error("Not a list: " + kindOf(list));
         }
         final List<Object> result = isNull(list) ? new ArrayList<>() : new ArrayList<>((Collection<Object>) list);
         try {
@@ -895,7 +895,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Stream<Pair<Object, Object>>> getMapEntries(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Map)) {
-            return DataResult.error("Not a map: " + input);
+            return DataResult.error("Not a map: " + kindOf(input));
         }
         final Map<String, Object> map;
         try {
@@ -949,10 +949,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!(map instanceof Map) && !isNull(map)) {
-            return DataResult.error("Not a map: " + map);
+            return DataResult.error("Not a map: " + kindOf(map));
         }
         if (!(key instanceof String)) {
-            return DataResult.error("Key is not a string: " + key);
+            return DataResult.error("Key is not a string: " + kindOf(key));
         }
         try {
             final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
@@ -1005,10 +1005,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
         if (!(map instanceof Map) && !isNull(map)) {
-            return DataResult.error("First argument is not a map: " + map);
+            return DataResult.error("First argument is not a map: " + kindOf(map));
         }
         if (!(other instanceof Map) && !isNull(other)) {
-            return DataResult.error("Second argument is not a map: " + other);
+            return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
         try {
             final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
@@ -1496,6 +1496,45 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         final SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ROOT);
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
         return format.format(date);
+    }
+
+    /**
+     * Names the kind of a value for an error message.
+     *
+     * <p>Messages name the kind and not the content: text for a large map or list would cost time and memory in
+     * proportion to its size for every failed check, and the content can be private.</p>
+     *
+     * @param value the value
+     * @return {@code "null"}, {@code "map"}, {@code "list"}, {@code "set"}, {@code "string"}, {@code "number"},
+     *         {@code "boolean"}, {@code "date"}, {@code "binary"}, or the name of the class of any other value
+     */
+    @NotNull
+    private static String kindOf(@NotNull final Object value) {
+        if (isNull(value)) {
+            return "null";
+        }
+        if (value instanceof Map<?, ?>) {
+            return "map";
+        }
+        if (value instanceof List<?>) {
+            return "list";
+        }
+        if (value instanceof Set<?>) {
+            return "set";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        if (value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        if (value instanceof Date) {
+            return "date";
+        }
+        return value instanceof byte[] ? "binary" : value.getClass().getName();
     }
 
     /**

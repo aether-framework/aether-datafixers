@@ -62,7 +62,7 @@
             <tr><td><code>{"width":1280}</code></td><td><code>window()</code></td>
                 <td><code>Missing field: height</code></td></tr>
             <tr><td><code>{"width":"wide","height":800}</code></td><td><code>window()</code></td>
-                <td><code>Not a number: "wide"</code></td></tr>
+                <td><code>Not a number: string</code></td></tr>
             <tr><td><code>{"kind":"outline"}</code></td><td><code>panel()</code></td>
                 <td><code>Unknown tag value: outline</code></td></tr>
             <tr><td><code>7</code></td><td><code>window()</code></td>

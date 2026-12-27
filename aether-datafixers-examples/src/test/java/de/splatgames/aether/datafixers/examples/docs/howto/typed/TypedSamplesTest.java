@@ -92,7 +92,7 @@ class TypedSamplesTest {
         assertThat(error("{}")).isEqualTo(
                 "Missing field: theme; Missing field: fontSize; Missing field: window");
         assertThat(error("{\"fontSize\":\"14\"}")).isEqualTo(
-                "Missing field: theme; Not a number: \"14\"; Missing field: window");
+                "Missing field: theme; Not a number: string; Missing field: window");
     }
 
     @Test
@@ -160,7 +160,7 @@ class TypedSamplesTest {
                 "{\"recent\":[\"notes.md\",7]}")));
         assertThat(noTheme.promotePartial(message -> { }).isError()).isTrue();
         assertThat(noTheme.error()).hasValueSatisfying(message -> assertThat(message)
-                .contains("Missing field: theme", "Not a string: 7"));
+                .contains("Missing field: theme", "Not a string: number"));
     }
 
     @Test

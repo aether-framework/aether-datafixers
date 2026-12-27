@@ -74,7 +74,7 @@ class ReportSamplesTest {
         assertThatThrownBy(() -> fixer.update(settings, new DataVersion(1), new DataVersion(2)))
                 .isInstanceOfSatisfying(FixException.class,
                         e -> assertThat(e.getFixName()).isEqualTo("normalize-theme"))
-                .hasRootCauseMessage("Not a string: 7");
+                .hasRootCauseMessage("Not a string: number");
     }
 
     private static AetherDataFixer fixer() {

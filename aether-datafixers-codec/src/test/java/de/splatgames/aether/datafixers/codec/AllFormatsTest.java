@@ -296,10 +296,10 @@ class AllFormatsTest {
                 ops.getList(day), ops.getMapEntries(day), ops.mergeToList(day, text), ops.mergeToMap(day, text, text),
                 ops.mergeToMap(ops.emptyMap(), day, text), ops.mergeToMap(day, object), ops.mergeToMap(object, day)))
                 .allSatisfy(result -> assertThat(result.error().orElseThrow())
-                        .endsWith(": a value of com.fasterxml.jackson.databind.node.POJONode"));
+                        .endsWith(": pojo"));
         assertThat(ops.getBooleanValue(object).isError()).isTrue();
         assertThat(ops.getBooleanValue(list).isError()).isTrue();
-        assertThat(ops.getBooleanValue(text).error()).contains("Not a boolean: \"a\"");
+        assertThat(ops.getBooleanValue(text).error()).contains("Not a boolean: string");
     }
 
     @ParameterizedTest

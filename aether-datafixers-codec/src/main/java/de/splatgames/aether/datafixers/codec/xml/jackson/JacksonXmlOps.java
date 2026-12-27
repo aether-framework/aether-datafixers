@@ -39,7 +39,6 @@ import com.fasterxml.jackson.databind.node.ShortNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
-import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -50,6 +49,7 @@ import org.jetbrains.annotations.Nullable;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Spliterator;
 import java.util.Spliterators;
@@ -231,8 +231,8 @@ import java.util.stream.StreamSupport;
  *   <li>Successful operations return {@link DataResult#success(Object)}</li>
  *   <li>Callers should check {@link DataResult#isSuccess()} or use {@link DataResult#result()}</li>
  * </ul>
- * <p>Error messages include the problematic value's string representation to aid debugging.
- * For example: {@code "Not an array: {\"name\":\"value\"}"}</p>
+ * <p>Error messages name the kind of the value and not its content, which can be large or private.
+ * For example: {@code "Not an array: object"}</p>
  *
  * <h2>Thread Safety</h2>
  * <p>Thread safety depends on the {@link XmlMapper} configuration:</p>
@@ -837,7 +837,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
     public DataResult<String> getStringValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isTextual() && !input.isBinary()) {
-            return DataResult.error("Not a string: " + ValueText.of(input));
+            return DataResult.error("Not a string: " + kindOf(input));
         }
         return DataResult.success(input.asText());
     }
@@ -879,7 +879,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
     public DataResult<Number> getNumberValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isNumber()) {
-            return DataResult.error("Not a number: " + ValueText.of(input));
+            return DataResult.error("Not a number: " + kindOf(input));
         }
         return DataResult.success(input.numberValue());
     }
@@ -916,7 +916,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
     public DataResult<Boolean> getBooleanValue(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isBoolean()) {
-            return DataResult.error("Not a boolean: " + ValueText.of(input));
+            return DataResult.error("Not a boolean: " + kindOf(input));
         }
         return DataResult.success(input.asBoolean());
     }
@@ -1008,7 +1008,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
     public DataResult<Stream<JsonNode>> getList(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isArray()) {
-            return DataResult.error("Not an array: " + ValueText.of(input));
+            return DataResult.error("Not an array: " + kindOf(input));
         }
         return DataResult.success(
                 StreamSupport.stream(
@@ -1060,7 +1060,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!list.isArray() && !list.isNull()) {
-            return DataResult.error("Not an array: " + ValueText.of(list));
+            return DataResult.error("Not an array: " + kindOf(list));
         }
         final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : ((ArrayNode) list).deepCopy();
         result.add(value.<JsonNode>deepCopy());
@@ -1176,7 +1176,7 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
     public DataResult<Stream<Pair<JsonNode, JsonNode>>> getMapEntries(@NotNull final JsonNode input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!input.isObject()) {
-            return DataResult.error("Not an object: " + ValueText.of(input));
+            return DataResult.error("Not an object: " + kindOf(input));
         }
         final Iterator<Map.Entry<String, JsonNode>> fields = input.fields();
         return DataResult.success(
@@ -1233,10 +1233,10 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
         if (!map.isObject() && !map.isNull()) {
-            return DataResult.error("Not an object: " + ValueText.of(map));
+            return DataResult.error("Not an object: " + kindOf(map));
         }
         if (!key.isTextual()) {
-            return DataResult.error("Key is not a string: " + ValueText.of(key));
+            return DataResult.error("Key is not a string: " + kindOf(key));
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
         result.set(key.asText(), value.<JsonNode>deepCopy());
@@ -1294,10 +1294,10 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
         if (!map.isObject() && !map.isNull()) {
-            return DataResult.error("First argument is not an object: " + ValueText.of(map));
+            return DataResult.error("First argument is not an object: " + kindOf(map));
         }
         if (!other.isObject() && !other.isNull()) {
-            return DataResult.error("Second argument is not an object: " + ValueText.of(other));
+            return DataResult.error("Second argument is not an object: " + kindOf(other));
         }
         final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
         if (!other.isNull()) {
@@ -1606,6 +1606,21 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
             throw new IllegalArgumentException(
                     "XML serialization requires an object node as root, but got: " + node.getNodeType());
         }
+    }
+
+    /**
+     * Names the kind of a value for an error message.
+     *
+     * <p>Messages name the kind and not the content: text for a large object or array would cost time and memory in
+     * proportion to its size for every failed check, and the content can be private.</p>
+     *
+     * @param value the value
+     * @return the {@linkplain JsonNode#getNodeType() node type} in lower case, such as {@code "object"},
+     *         {@code "array"}, {@code "string"} or {@code "number"}
+     */
+    @NotNull
+    private static String kindOf(@NotNull final JsonNode value) {
+        return value.getNodeType().name().toLowerCase(Locale.ROOT);
     }
 
     /**

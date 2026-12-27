@@ -31,7 +31,7 @@ A migration that
     <chapter title="Reasons why a fix failed" id="fix-exception">
         <p>The message has the form <code>Fix 'NAME' failed: REASON</code>. The printed exception adds the versions and the
             type name:</p>
-        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: "14px" [context: fix=font-size, version=1->2, type=settings]</code-block>
+        <code-block lang="plain text">FixException: Fix 'font-size' failed: Not a number: string [context: fix=font-size, version=1->2, type=settings]</code-block>
         <p>These are the frequent reasons that come from the library. Most other texts come from your own code or from a
             library you use.</p>
         <deflist type="full">
@@ -69,7 +69,7 @@ A migration that
                     with <code>settings.createInt(14)</code>.</p>
             </def>
             <def id="not-a-number">
-                <title><code>Not a number: "14px"</code></title>
+                <title><code>Not a number: string</code></title>
                 <p>The fix calls <code>getOrThrow</code> on a value of another type. Convert the value, keep it as it is, or
                     stop on purpose. The other texts of this kind are under
                     <a href="exceptions-and-messages.topic" anchor="values">Values of another type</a>.</p>
@@ -150,7 +150,7 @@ A migration that
             <tr><td>Message</td><td>Cause</td></tr>
             <tr><td><code>Missing field: fontSize</code></td><td>A field without a default is not in the data</td></tr>
             <tr><td><code>Expected an object, but found: 7</code></td><td>A record codec, or a type made with <code>and</code>, gets something else than an object</td></tr>
-            <tr><td><code>Not a number: "big"</code></td><td>The value has another type</td></tr>
+            <tr><td><code>Not a number: string</code></td><td>The value has another type</td></tr>
             <tr><td><code>Value 100 outside of range [6, 72]</code></td><td>A range codec rejects it</td></tr>
             <tr><td><code>String cannot be empty</code></td><td><code>nonEmptyString</code> rejects it</td></tr>
             <tr><td><code>Neither left nor right codec matched: </code></td>
@@ -164,16 +164,17 @@ A migration that
             error. They reach you as an exception only through <code>getOrThrow</code>.</p>
         <table>
             <tr><td>Message</td><td>Method</td></tr>
-            <tr><td><code>Not a string: 7</code></td><td><code>asString</code></td></tr>
-            <tr><td><code>Not a number: "14px"</code></td><td><code>asInt</code> and the other numbers</td></tr>
-            <tr><td><code>Not a boolean: 1</code></td><td><code>asBoolean</code></td></tr>
-            <tr><td><code>Not an array: 1</code></td><td><code>asListStream</code></td></tr>
-            <tr><td><code>Not an object: 1</code></td><td><code>asMapStream</code></td></tr>
-            <tr><td><code>Not a primitive: {"width":800}</code></td>
+            <tr><td><code>Not a string: number</code></td><td><code>asString</code></td></tr>
+            <tr><td><code>Not a number: string</code></td><td><code>asInt</code> and the other numbers</td></tr>
+            <tr><td><code>Not a boolean: number</code></td><td><code>asBoolean</code></td></tr>
+            <tr><td><code>Not an array: number</code></td><td><code>asListStream</code></td></tr>
+            <tr><td><code>Not an object: number</code></td><td><code>asMapStream</code></td></tr>
+            <tr><td><code>Not a primitive: object</code></td>
                 <td>Gson: an object or a list instead of a single value</td></tr>
         </table>
-        <p>The message holds the whole value. Mind that before you log private data. SnakeYAML says
-            <code>Not a list</code> and <code>Not a map</code>.</p>
+        <p>After the colon, the message names the kind of the value and not its content, so no data of the document
+            reaches the log. SnakeYAML says <code>Not a list</code> and <code>Not a map</code>, and calls the kinds
+            <code>list</code> and <code>map</code>.</p>
     </chapter>
     <chapter title="Warnings in the log" id="warnings">
         <p>The library logs these two warnings when it creates a fixer. Neither stops it.</p>

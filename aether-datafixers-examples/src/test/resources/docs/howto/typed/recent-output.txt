@@ -1,2 +1,2 @@
-Skipped: Errors decoding list: Not a string: 7
+Skipped: Errors decoding list: Not a string: number
 [notes.md, todo.md]

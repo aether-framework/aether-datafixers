@@ -276,7 +276,7 @@ class ConceptSamplesTest {
                 .hasMessage("Cannot update settings.json. The file was not changed.")
                 .cause().isInstanceOf(FixException.class)
                 .satisfies(e -> assertThat(e + "\n").isEqualTo(text("failure-message.txt")))
-                .satisfies(e -> assertThat(e.getMessage()).isEqualTo("Fix 'normalize-theme' failed: Not a string: 7"))
+                .satisfies(e -> assertThat(e.getMessage()).isEqualTo("Fix 'normalize-theme' failed: Not a string: number"))
                 .hasCauseInstanceOf(IllegalArgumentException.class);
         assertThat(file).hasContent("{\"version\":1,\"theme\":7}");
 

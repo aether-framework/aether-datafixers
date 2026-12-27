@@ -1,1 +1,1 @@
-FixException: Fix 'normalize-theme' failed: Not a string: 7 [context: fix=normalize-theme, version=1->2, type=settings]
+FixException: Fix 'normalize-theme' failed: Not a string: number [context: fix=normalize-theme, version=1->2, type=settings]

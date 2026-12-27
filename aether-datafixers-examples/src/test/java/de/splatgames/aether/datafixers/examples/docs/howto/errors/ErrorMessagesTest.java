@@ -77,10 +77,10 @@ class ErrorMessagesTest {
                 data.set("fontSize", data.createInt(data.get("fontSize").asInt()
                         .getOrThrow(IllegalArgumentException::new)))), "{\"fontSize\":\"14px\"}"));
         assertThat(failure).isInstanceOf(FixException.class).hasToString(
-                "FixException: Fix 'font-size' failed: Not a number: \"14px\" "
+                "FixException: Fix 'font-size' failed: Not a number: string "
                         + "[context: fix=font-size, version=1->2, type=settings]");
         assertThat(failure.getCause()).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Not a number: \"14px\"");
+                .hasMessage("Not a number: string");
     }
 
     @Test
@@ -210,7 +210,7 @@ class ErrorMessagesTest {
                 .isInstanceOf(DecodeException.class)
                 .hasToString("DecodeException: Failed to decode: Missing field: fontSize [context: settings]");
         assertThatThrownBy(() -> fixer.decode(version, settings("{\"fontSize\":\"big\"}")))
-                .isInstanceOf(DecodeException.class).hasMessage("Failed to decode: Not a number: \"big\"");
+                .isInstanceOf(DecodeException.class).hasMessage("Failed to decode: Not a number: string");
         assertThatThrownBy(() -> fixer.decode(new DataVersion(1), settings("{}")))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("No schema found for version: DataVersion{version=1}");
@@ -228,17 +228,17 @@ class ErrorMessagesTest {
     void valuesOfAnotherType() {
         Dynamic<JsonElement> object = new Dynamic<>(OPS, JsonParser.parseString("{\"a\":1}"));
         Dynamic<JsonElement> number = object.get("a");
-        assertThat(number.asString().error()).contains("Not a string: 1");
-        assertThat(number.asBoolean().error()).contains("Not a boolean: 1");
-        assertThat(number.asListStream().error()).contains("Not an array: 1");
-        assertThat(number.asMapStream().error()).contains("Not an object: 1");
-        assertThat(object.asInt().error()).contains("Not a primitive: {\"a\":1}");
-        assertThat(object.asString().error()).contains("Not a primitive: {\"a\":1}");
-        assertThat(object.asListStream().error()).contains("Not an array: {\"a\":1}");
+        assertThat(number.asString().error()).contains("Not a string: number");
+        assertThat(number.asBoolean().error()).contains("Not a boolean: number");
+        assertThat(number.asListStream().error()).contains("Not an array: number");
+        assertThat(number.asMapStream().error()).contains("Not an object: number");
+        assertThat(object.asInt().error()).contains("Not a primitive: object");
+        assertThat(object.asString().error()).contains("Not a primitive: object");
+        assertThat(object.asListStream().error()).contains("Not an array: object");
         assertThat(Codecs.intRange(6, 72).parse(OPS, OPS.createInt(100)).error())
                 .contains("Value 100 outside of range [6, 72]");
         assertThat(Codecs.either(Codecs.INT, Codecs.BOOL).parse(OPS, OPS.createString("x")).error())
-                .contains("Neither left nor right codec matched: Not a number: \"x\" / Not a boolean: \"x\"");
+                .contains("Neither left nor right codec matched: Not a number: string / Not a boolean: string");
         assertThat(Codecs.nonEmptyString().parse(OPS, OPS.createString("")).error())
                 .contains("String cannot be empty");
     }

@@ -99,9 +99,34 @@
                 <artifactId>maven-compiler-plugin</artifactId>
             </plugin>
 
+            <!-- Tests named *SmallHeapTest check that deep or repeated data fits into a small heap. They run in a JVM
+                 of their own with -Xmx256m; all other tests keep the heap of argLine. -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <excludes>
+                        <exclude>**/*SmallHeapTest.java</exclude>
+                    </excludes>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>small-heap</id>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <excludes combine.self="override"/>
+                            <includes>
+                                <include>**/*SmallHeapTest.java</include>
+                            </includes>
+                            <argLine>@{argLine} -Xmx256m</argLine>
+                            <systemPropertyVariables>
+                                <aether.test.smallHeap>true</aether.test.smallHeap>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>
