@@ -28,6 +28,12 @@ import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.representer.Represent;
+import org.yaml.snakeyaml.representer.Representer;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 /**
  * Format handler for YAML using the SnakeYAML library.
@@ -51,6 +57,13 @@ import org.yaml.snakeyaml.Yaml;
  *   <li>Native Java type representation for easy interoperability</li>
  * </ul>
  *
+ * <h2>Repeated Values</h2>
+ * <p>A YAML alias makes one value appear in many places of the parsed data. When the same text of at least
+ * 64 characters, or the same binary value of at least 48 bytes,
+ * occurs in several places of the data to write, it is written once with an anchor, and each further place refers
+ * to it with an alias, as in the input. The written text therefore stays within a small multiple of the size of the
+ * data and does not repeat such a value once per place. Shorter texts are written in full at each place.</p>
+ *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. New {@link Yaml} instances are created for each
  * serialization operation to ensure thread safety.</p>
@@ -62,6 +75,17 @@ import org.yaml.snakeyaml.Yaml;
  * @since 0.5.0
  */
 public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
+
+    /**
+     * The shortest text that is written once and then referred to by aliases when it occurs in several places.
+     */
+    static final int MIN_SHARED_LENGTH = 64;
+
+    /**
+     * The smallest binary value that is written once and then referred to by aliases when it occurs in several
+     * places.
+     */
+    static final int MIN_SHARED_BYTES = 48;
 
     /**
      * Yaml instance for parsing.
@@ -180,7 +204,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     /**
      * Serializes a Java object to a compact YAML string.
      *
-     * <p>The output uses flow style (inline maps and lists) for compact representation.</p>
+     * <p>The output uses flow style (inline maps and lists) for compact representation. Long texts and binary
+     * values that occur in several places are written once, see the class description.</p>
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the compact YAML string representation
@@ -190,14 +215,15 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Yaml compactYaml = new Yaml(this.compactOptions);
+        final Yaml compactYaml = new Yaml(new SharingRepresenter(this.compactOptions), this.compactOptions);
         return compactYaml.dump(data);
     }
 
     /**
      * Serializes a Java object to a pretty-printed YAML string.
      *
-     * <p>The output uses block style with proper indentation for human readability.</p>
+     * <p>The output uses block style with proper indentation for human readability. Long texts and binary
+     * values that occur in several places are written once, see the class description.</p>
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the formatted YAML string representation
@@ -207,7 +233,53 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Yaml prettyYaml = new Yaml(this.prettyOptions);
+        final Yaml prettyYaml = new Yaml(new SharingRepresenter(this.prettyOptions), this.prettyOptions);
         return prettyYaml.dump(data);
+    }
+
+    /**
+     * A representer that gives a long text or binary value that occurs in several places one node, so that it is
+     * written once with an anchor and then referred to by aliases.
+     *
+     * <p>Values are told apart by identity: only the same object in several places is shared, as a YAML alias
+     * produces it. SnakeYAML itself shares only lists and maps this way. A representer is used for one document.</p>
+     */
+    private static final class SharingRepresenter extends Representer {
+
+        /**
+         * The node of each long text or binary value written so far.
+         */
+        private final Map<Object, Node> nodes = new IdentityHashMap<>();
+
+        /**
+         * Creates a representer.
+         *
+         * @param options the options of the document
+         */
+        SharingRepresenter(@NotNull final DumperOptions options) {
+            super(options);
+            final Represent text = this.representers.get(String.class);
+            final Represent binary = this.representers.get(byte[].class);
+            this.representers.put(String.class,
+                    data -> share(data, text, ((String) data).length() >= MIN_SHARED_LENGTH));
+            this.representers.put(byte[].class,
+                    data -> share(data, binary, ((byte[]) data).length >= MIN_SHARED_BYTES));
+        }
+
+        /**
+         * Returns the node of a value, the same node for the same long value.
+         */
+        @NotNull
+        private Node share(@NotNull final Object data, @NotNull final Represent represent, final boolean large) {
+            if (!large) {
+                return represent.representData(data);
+            }
+            Node node = this.nodes.get(data);
+            if (node == null) {
+                node = represent.representData(data);
+                this.nodes.put(data, node);
+            }
+            return node;
+        }
     }
 }

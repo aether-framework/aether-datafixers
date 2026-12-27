@@ -315,4 +315,62 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(reparsedMap.get("value")).isEqualTo(originalMap.get("value"));
         }
     }
+
+    @Nested
+    @DisplayName("Repeated values")
+    class RepeatedValues {
+
+        @Test
+        @DisplayName("a long text that an alias puts in many places is written once and then referred to")
+        @SuppressWarnings("unchecked")
+        void longTextAlias() {
+            final String text = "x".repeat(1000);
+            final String yaml = "a: &a " + text + "\nb: [" + "*a, ".repeat(200_000) + "end]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final String pretty = handler.serializePretty(parsed);
+            final String compact = handler.serialize(parsed);
+
+            assertThat(pretty.length()).isLessThan(3 * yaml.length());
+            assertThat(compact.length()).isLessThan(3 * yaml.length());
+            final Map<String, Object> reparsed = (Map<String, Object>) handler.parse(pretty);
+            assertThat(reparsed.get("a")).isEqualTo(text);
+            final List<Object> list = (List<Object>) reparsed.get("b");
+            assertThat(list).hasSize(200_001).first().isEqualTo(text);
+            assertThat(list.get(199_999)).isEqualTo(text);
+            assertThat(list.get(200_000)).isEqualTo("end");
+        }
+
+        @Test
+        @DisplayName("a binary value that an alias puts in many places is written once and then referred to")
+        @SuppressWarnings("unchecked")
+        void binaryAlias() {
+            final byte[] bytes = new byte[100_000];
+            for (int i = 0; i < bytes.length; i++) {
+                bytes[i] = (byte) i;
+            }
+            final String yaml = "a: &a !!binary " + java.util.Base64.getEncoder().encodeToString(bytes)
+                    + "\nb: [" + "*a, ".repeat(3000) + "1]\n";
+
+            final String written = handler.serializePretty(handler.parse(yaml));
+
+            assertThat(written.length()).isLessThan(2 * yaml.length());
+            final List<Object> list = (List<Object>) ((Map<String, Object>) handler.parse(written)).get("b");
+            assertThat(list).hasSize(3001);
+            assertThat((byte[]) list.get(2999)).isEqualTo(bytes);
+        }
+
+        @Test
+        @DisplayName("short texts, and equal texts that are different objects, are written in full at each place")
+        void shortAndDistinctTexts() {
+            final Map<String, Object> data = new LinkedHashMap<>();
+            final String shortText = "y".repeat(63);
+            data.put("short", List.of(shortText, shortText));
+            data.put("equal", List.of("z".repeat(100), new String("z".repeat(100))));
+
+            final String written = handler.serialize(data);
+
+            assertThat(written).doesNotContain("&").doesNotContain("*");
+        }
+    }
 }
