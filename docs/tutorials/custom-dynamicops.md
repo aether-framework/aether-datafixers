@@ -154,7 +154,7 @@ public DataResult<String> getStringValue(Object input) {
     if (input instanceof String s) {
         return DataResult.success(s);
     }
-    return DataResult.error("Not a string: " + input);
+    return DataResult.error("Not a string: " + kindOf(input));
 }
 
 @Override
@@ -162,7 +162,7 @@ public DataResult<Number> getNumberValue(Object input) {
     if (input instanceof Number n) {
         return DataResult.success(n);
     }
-    return DataResult.error("Not a number: " + input);
+    return DataResult.error("Not a number: " + kindOf(input));
 }
 
 @Override
@@ -170,7 +170,7 @@ public DataResult<Boolean> getBooleanValue(Object input) {
     if (input instanceof Boolean b) {
         return DataResult.success(b);
     }
-    return DataResult.error("Not a boolean: " + input);
+    return DataResult.error("Not a boolean: " + kindOf(input));
 }
 
 @Override
@@ -179,7 +179,7 @@ public DataResult<Stream<Object>> getStream(Object input) {
     if (input instanceof List<?> list) {
         return DataResult.success(((List<Object>) list).stream());
     }
-    return DataResult.error("Not a list: " + input);
+    return DataResult.error("Not a list: " + kindOf(input));
 }
 
 @Override
@@ -190,7 +190,32 @@ public DataResult<Map<Object, Object>> getMapValues(Object input) {
         ((Map<String, Object>) map).forEach((k, v) -> result.put(k, v));
         return DataResult.success(result);
     }
-    return DataResult.error("Not a map: " + input);
+    return DataResult.error("Not a map: " + kindOf(input));
+}
+```
+
+`kindOf` names the kind of a value, not its content. A message that contains the whole value would cost time and
+memory in proportion to its size for every failed check, and `convertTo` asks for a boolean, a number and a text at
+every level before it reads a list or a map. The content can also be private:
+
+```java
+private static String kindOf(Object value) {
+    if (value instanceof Map<?, ?>) {
+        return "map";
+    }
+    if (value instanceof List<?>) {
+        return "list";
+    }
+    if (value instanceof String) {
+        return "string";
+    }
+    if (value instanceof Number) {
+        return "number";
+    }
+    if (value instanceof Boolean) {
+        return "boolean";
+    }
+    return value == null ? "null" : value.getClass().getName();
 }
 ```
 
@@ -204,7 +229,7 @@ public DataResult<Object> mergeToMap(Object map, Object key, Object value) {
         map = new LinkedHashMap<String, Object>();
     }
     if (!(key instanceof String keyStr)) {
-        return DataResult.error("Key must be string: " + key);
+        return DataResult.error("Key must be string: " + kindOf(key));
     }
 
     Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
@@ -250,7 +275,7 @@ public DataResult<Object> get(Object input, String key) {
         }
         return DataResult.error("Key not found: " + key);
     }
-    return DataResult.error("Not a map: " + input);
+    return DataResult.error("Not a map: " + kindOf(input));
 }
 
 @Override
@@ -258,7 +283,7 @@ public DataResult<MapLike<Object>> getMap(Object input) {
     if (input instanceof Map<?, ?>) {
         return DataResult.success(new MapLikeImpl(input));
     }
-    return DataResult.error("Not a map: " + input);
+    return DataResult.error("Not a map: " + kindOf(input));
 }
 
 // MapLike implementation
@@ -382,7 +407,7 @@ public class SimpleMapOps implements DynamicOps<Object> {
         if (input instanceof String s) {
             return DataResult.success(s);
         }
-        return DataResult.error("Not a string: " + input);
+        return DataResult.error("Not a string: " + kindOf(input));
     }
 
     @Override
@@ -390,7 +415,7 @@ public class SimpleMapOps implements DynamicOps<Object> {
         if (input instanceof Number n) {
             return DataResult.success(n);
         }
-        return DataResult.error("Not a number: " + input);
+        return DataResult.error("Not a number: " + kindOf(input));
     }
 
     @Override
@@ -398,7 +423,7 @@ public class SimpleMapOps implements DynamicOps<Object> {
         if (input instanceof Boolean b) {
             return DataResult.success(b);
         }
-        return DataResult.error("Not a boolean: " + input);
+        return DataResult.error("Not a boolean: " + kindOf(input));
     }
 
     @Override
@@ -407,7 +432,7 @@ public class SimpleMapOps implements DynamicOps<Object> {
         if (input instanceof List<?> list) {
             return DataResult.success(((List<Object>) list).stream());
         }
-        return DataResult.error("Not a list: " + input);
+        return DataResult.error("Not a list: " + kindOf(input));
     }
 
     @Override
@@ -418,7 +443,26 @@ public class SimpleMapOps implements DynamicOps<Object> {
             ((Map<String, Object>) map).forEach((k, v) -> result.put(k, v));
             return DataResult.success(result);
         }
-        return DataResult.error("Not a map: " + input);
+        return DataResult.error("Not a map: " + kindOf(input));
+    }
+
+    private static String kindOf(Object value) {
+        if (value instanceof Map<?, ?>) {
+            return "map";
+        }
+        if (value instanceof List<?>) {
+            return "list";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        if (value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        return value == null ? "null" : value.getClass().getName();
     }
 
     // === Structure Operations ===
@@ -430,7 +474,7 @@ public class SimpleMapOps implements DynamicOps<Object> {
             map = new LinkedHashMap<String, Object>();
         }
         if (!(key instanceof String keyStr)) {
-            return DataResult.error("Key must be string: " + key);
+            return DataResult.error("Key must be string: " + kindOf(key));
         }
 
         Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
@@ -570,7 +614,8 @@ public DataResult<String> getStringValue(Object input) {
 ### 3. Provide Clear Error Messages
 
 ```java
-return DataResult.error("Expected string but got " + input.getClass().getSimpleName() + ": " + input);
+// Name the kind of the value, not its content: the content can be large or private
+return DataResult.error("Expected string but got " + kindOf(input));
 ```
 
 ### 4. Make It Thread-Safe

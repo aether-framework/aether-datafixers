@@ -193,7 +193,8 @@ for (FixExecution fix : report.fixExecutions()) {
 
 ### Snapshot Truncation
 
-Large data structures are truncated to prevent memory issues:
+Snapshots are written as compact JSON through the `DynamicOps` of the data. Writing stops as soon as a snapshot is
+longer than `maxSnapshotLength`, so a large data structure costs no more than the part that is kept:
 
 ```java
 DiagnosticOptions options = DiagnosticOptions.builder()
