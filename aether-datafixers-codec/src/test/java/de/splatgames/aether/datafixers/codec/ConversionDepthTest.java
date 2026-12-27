@@ -146,14 +146,18 @@ class ConversionDepthTest {
     }
 
     @Test
-    @DisplayName("a rule of Gson on JSON as deep as Jackson reads by default ends in an exception, not in an Error")
+    @DisplayName("a rule of Gson migrates JSON as deep as Jackson reads by default, and one level more is an exception")
     void ruleOnJsonAtTheParserLimit() throws Exception {
         final int depth = 999;
         final String json = "{\"x\":".repeat(depth) + "\"text\"" + "}".repeat(depth);
         final JsonNode data = new ObjectMapper().readTree(json);
         final TypeRewriteRule rule = Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme");
         final Typed<Dynamic<?>> input = new Typed<>(Type.PASSTHROUGH, new Dynamic<>(JacksonJsonOps.INSTANCE, data));
+        final Object deeper = nested(Format.JACKSON_JSON.ops(), MAX_DEPTH + 1);
+        final Typed<Dynamic<?>> tooDeep = new Typed<>(Type.PASSTHROUGH,
+                new Dynamic<>(Format.JACKSON_JSON.ops(), deeper));
 
-        assertThatThrownBy(() -> rule.rewrite(input.type(), input)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(rule.rewrite(input.type(), input)).isPresent();
+        assertThatThrownBy(() -> rule.rewrite(tooDeep.type(), tooDeep)).isInstanceOf(IllegalArgumentException.class);
     }
 }

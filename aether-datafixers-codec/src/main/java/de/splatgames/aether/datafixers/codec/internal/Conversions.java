@@ -58,8 +58,11 @@ public final class Conversions {
     /**
      * The deepest nesting of lists and maps that a conversion follows. The adapters publish it as their
      * {@code MAX_DEPTH}.
+     *
+     * <p>It is the depth that Jackson's parsers accept by default, so that every document that Jackson reads can be
+     * migrated. All walks over data keep their own stack, so the limit does not depend on the stack of the thread.</p>
      */
-    public static final int MAX_DEPTH = 512;
+    public static final int MAX_DEPTH = 1_000;
 
     /**
      * The most values that a copy makes again for lists, maps and sets that occur more than once in its input.
