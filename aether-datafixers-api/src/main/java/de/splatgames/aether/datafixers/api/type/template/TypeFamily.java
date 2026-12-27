@@ -109,6 +109,21 @@ import java.util.function.IntFunction;
 public interface TypeFamily {
 
     /**
+     * The most times that reading or writing one value may pass through the self-reference of a recursive type:
+     * {@value}.
+     *
+     * <p>A recursive type reads and writes nested data by recursion, one level of the Java stack per level of the
+     * data. Data nested deeper than this, such as a linked list of more than {@value} nodes in one another, is an
+     * error of the {@link de.splatgames.aether.datafixers.api.result.DataResult} and not a
+     * {@link StackOverflowError}. The count is kept per thread and covers all recursive types that a value passes
+     * through.</p>
+     *
+     * @see #recursive(String, Function)
+     * @since 1.0.0
+     */
+    int MAX_RECURSION_DEPTH = 256;
+
+    /**
      * Creates a type family from a fixed array of types.
      *
      * <p>This is the simplest way to create a type family. The array elements
@@ -232,6 +247,9 @@ public interface TypeFamily {
      *
      * <p>This works like {@link #recursive(Function)}. The name appears in {@link Type#describe()} wherever the type
      * refers to itself.</p>
+     *
+     * <p>Reading or writing a value passes through the self-reference at most {@link #MAX_RECURSION_DEPTH} times;
+     * deeper data is an error of the result.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code

@@ -22,8 +22,12 @@
 
 package de.splatgames.aether.datafixers.codec.types;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.rewrite.Rules;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.type.Type;
@@ -188,5 +192,79 @@ class RecursiveTypeTest {
 
         assertThat(output.encode(GsonOps.INSTANCE).result().orElseThrow().value())
                 .hasToString("{\"value\":\"A\",\"next\":{\"value\":\"B\"}}");
+    }
+
+    /**
+     * Builds a linked list of {@link #NODE} whose first node has {@code nextLevels} nodes below it.
+     */
+    private static Dynamic<JsonElement> chain(final int nextLevels) {
+        JsonObject node = new JsonObject();
+        node.addProperty("value", "last");
+        for (int i = 0; i < nextLevels; i++) {
+            final JsonObject parent = new JsonObject();
+            parent.addProperty("value", "v" + i);
+            parent.add("next", node);
+            node = parent;
+        }
+        return new Dynamic<>(GsonOps.INSTANCE, node);
+    }
+
+    @Test
+    @DisplayName("data that refers to itself MAX_RECURSION_DEPTH times is read and written")
+    @SuppressWarnings("unchecked")
+    void atTheRecursionLimit() {
+        final Type<Object> type = (Type<Object>) NODE.apply(TypeFamily.empty());
+        final Dynamic<JsonElement> data = chain(TypeFamily.MAX_RECURSION_DEPTH);
+
+        final Object value = type.read(data).getOrThrow(AssertionError::new);
+
+        assertThat(type.write(value, GsonOps.INSTANCE).getOrThrow(AssertionError::new).value())
+                .isEqualTo(data.value());
+    }
+
+    @Test
+    @DisplayName("one self reference more than MAX_RECURSION_DEPTH is an error of the result")
+    void aboveTheRecursionLimit() {
+        final DataResult<?> result = NODE.apply(TypeFamily.empty()).read(chain(TypeFamily.MAX_RECURSION_DEPTH + 1));
+
+        assertThat(result.error()).contains("Recursive type 'node' is nested deeper than "
+                + TypeFamily.MAX_RECURSION_DEPTH + " levels");
+    }
+
+    @Test
+    @DisplayName("very deep data is an error of the result and no StackOverflowError")
+    void veryDeepData() {
+        assertThat(NODE.apply(TypeFamily.empty()).read(chain(20_000)).isError()).isTrue();
+        assertThat(DSL.recursive("Comment", self -> DSL.and(
+                DSL.field("text", DSL.string()),
+                DSL.field("replies", DSL.list(self))
+        )).apply(TypeFamily.empty()).read(comments(20_000)).isError()).isTrue();
+    }
+
+    @Test
+    @DisplayName("after an error the next read starts at depth 0 again")
+    void depthIsResetAfterAnError() {
+        final Type<?> type = NODE.apply(TypeFamily.empty());
+
+        assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH + 1)).isError()).isTrue();
+        assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH)).isSuccess()).isTrue();
+    }
+
+    /**
+     * Builds comments that each have one reply, {@code depth} levels deep.
+     */
+    private static Dynamic<JsonElement> comments(final int depth) {
+        JsonObject comment = new JsonObject();
+        comment.addProperty("text", "last");
+        comment.add("replies", new JsonArray());
+        for (int i = 0; i < depth; i++) {
+            final JsonObject parent = new JsonObject();
+            parent.addProperty("text", "t");
+            final JsonArray replies = new JsonArray();
+            replies.add(comment);
+            parent.add("replies", replies);
+            comment = parent;
+        }
+        return new Dynamic<>(GsonOps.INSTANCE, comment);
     }
 }

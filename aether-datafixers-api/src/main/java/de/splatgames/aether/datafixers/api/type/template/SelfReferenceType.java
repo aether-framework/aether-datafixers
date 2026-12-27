@@ -41,11 +41,21 @@ import java.util.List;
  * behaves like the target from then on: it has the same reference, the same children and an equivalent codec. Only its
  * description is its name, because the description of the target contains this type.</p>
  *
+ * <p>Its codec counts on each thread how many self-references a read or write is inside. At
+ * {@link TypeFamily#MAX_RECURSION_DEPTH} it returns an error instead of going deeper, so that deep data cannot exhaust
+ * the stack.</p>
+ *
  * @param <A> the Java type of the recursive type
  * @see TypeFamily#recursive(String, java.util.function.Function)
  * @since 1.0.0
  */
 final class SelfReferenceType<A> implements Type<A> {
+
+    /**
+     * The number of self-references that the codecs of the current thread are inside, for all recursive types.
+     * The entry is removed when the count returns to zero, so that no thread keeps it after its last read.
+     */
+    private static final ThreadLocal<int[]> DEPTH = new ThreadLocal<>();
 
     /**
      * The name that is printed instead of the target.
@@ -130,7 +140,15 @@ final class SelfReferenceType<A> implements Type<A> {
             public <T> DataResult<T> encode(@NotNull final A input,
                                             @NotNull final DynamicOps<T> ops,
                                             @NotNull final T prefix) {
-                return target().codec().encode(input, ops, prefix);
+                final int[] depth = enter();
+                if (depth == null) {
+                    return DataResult.error(tooDeep());
+                }
+                try {
+                    return target().codec().encode(input, ops, prefix);
+                } finally {
+                    leave(depth);
+                }
             }
 
             /**
@@ -144,9 +162,59 @@ final class SelfReferenceType<A> implements Type<A> {
             @Override
             public <T> DataResult<Pair<A, T>> decode(@NotNull final DynamicOps<T> ops,
                                                      @NotNull final T input) {
-                return target().codec().decode(ops, input);
+                final int[] depth = enter();
+                if (depth == null) {
+                    return DataResult.error(tooDeep());
+                }
+                try {
+                    return target().codec().decode(ops, input);
+                } finally {
+                    leave(depth);
+                }
             }
         };
+    }
+
+    /**
+     * Counts one more self-reference on the current thread, unless the limit is reached.
+     *
+     * @return the counter of the thread, to be passed to {@link #leave(int[])}; {@code null} if there are already
+     *     {@link TypeFamily#MAX_RECURSION_DEPTH} self-references, in which case nothing was counted
+     */
+    @Nullable
+    private static int[] enter() {
+        int[] depth = DEPTH.get();
+        if (depth == null) {
+            depth = new int[1];
+            DEPTH.set(depth);
+        }
+        if (depth[0] >= TypeFamily.MAX_RECURSION_DEPTH) {
+            return null;
+        }
+        depth[0]++;
+        return depth;
+    }
+
+    /**
+     * Counts one self-reference less, and forgets the counter of the thread at zero.
+     *
+     * @param depth the counter that {@link #enter()} returned
+     */
+    private static void leave(final int @NotNull [] depth) {
+        if (--depth[0] == 0) {
+            DEPTH.remove();
+        }
+    }
+
+    /**
+     * Returns the message for data that is nested too deeply.
+     *
+     * @return the message, never {@code null}
+     */
+    @NotNull
+    private String tooDeep() {
+        return "Recursive type '" + this.name + "' is nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH
+                + " levels";
     }
 
     /**
