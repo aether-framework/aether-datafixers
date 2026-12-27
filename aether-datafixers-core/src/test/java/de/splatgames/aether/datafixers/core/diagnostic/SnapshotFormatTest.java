@@ -39,6 +39,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -162,16 +163,40 @@ class SnapshotFormatTest {
     }
 
     @Test
-    @DisplayName("of data nested deeper than any stack holds end in brackets, not in a StackOverflowError")
+    @DisplayName("of data nested deeper than any stack holds are printed in full, without a StackOverflowError")
     void veryDeepData() {
-        final Object data = deep(List.of(1), 100_000);
+        final Object data = deep(1, 100_000);
 
         for (final boolean pretty : new boolean[]{false, true}) {
             final String snapshot = snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, data), pretty, 0);
 
-            assertThat(snapshot).as("pretty " + pretty).contains("[...]");
-            assertThat(snapshot.replaceAll("\\s", "")).startsWith("[".repeat(100)).endsWith("]".repeat(100));
+            assertThat(snapshot.replaceAll("\\s", "")).as("pretty " + pretty)
+                    .isEqualTo("[".repeat(100_000) + "1" + "]".repeat(100_000));
         }
+    }
+
+    @Test
+    @DisplayName("of deep data are made on a thread with a small stack, in one line and over several lines")
+    void smallStack() throws InterruptedException {
+        final Object data = deep(1, 5_000);
+        final AtomicReference<Throwable> thrown = new AtomicReference<>();
+        final List<String> snapshots = new ArrayList<>();
+
+        final Thread thread = new Thread(null, () -> {
+            try {
+                for (final boolean pretty : new boolean[]{false, true}) {
+                    snapshots.add(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, data), pretty, 0));
+                }
+            } catch (final Throwable e) {
+                thrown.set(e);
+            }
+        }, "small-stack", 256L * 1024);
+        thread.start();
+        thread.join();
+
+        assertThat(thrown.get()).isNull();
+        assertThat(snapshots).hasSize(2).allSatisfy(snapshot -> assertThat(snapshot.replaceAll("\\s", ""))
+                .isEqualTo("[".repeat(5_000) + "1" + "]".repeat(5_000)));
     }
 
     @Test

@@ -30,8 +30,9 @@ import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Iterator;
-import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -41,8 +42,8 @@ import java.util.stream.Stream;
  * the data comes from. It is meant for people and is not a replacement for the writer of the format.</p>
  *
  * <p>The printer stops soon after the given length, so that the snapshot of a large document costs no more than the
- * part that is kept. Lists and maps deeper than {@link #MAX_NESTING} levels are printed as {@code [...]} and
- * {@code {...}}.</p>
+ * part that is kept. It keeps the objects and lists that it prints on a stack of its own, so that deep data needs no
+ * deep Java stack.</p>
  *
  * @author Erik Pförtner
  * @see DataFixerImpl
@@ -61,11 +62,6 @@ final class SnapshotPrinter {
      */
     private static final int MAX_DEPTH = 64;
 
-    /**
-     * The number of levels that are printed at all. A deeper list or map is printed as {@code [...]} or
-     * {@code {...}}, so that the printer needs a bounded stack.
-     */
-    private static final int MAX_NESTING = 256;
 
     /**
      * The length after which nothing more is printed.
@@ -117,41 +113,71 @@ final class SnapshotPrinter {
     static <T> String print(@NotNull final Dynamic<T> dynamic, final int maxLength, final boolean pretty) {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
         final SnapshotPrinter printer = new SnapshotPrinter(maxLength, pretty);
-        printer.print(dynamic.ops(), dynamic.value(), 0);
+        printer.print(dynamic.ops(), dynamic.value());
         return printer.out.toString();
     }
 
     /**
-     * Prints a value at a nesting level.
+     * Prints a value without recursion: the objects and lists that are being printed wait on a stack of their own,
+     * so that the printer needs the same small part of the Java stack for every depth.
      *
      * @param ops   the operations for the format of the value, must not be {@code null}
      * @param value the value to print; {@code null} is printed as {@code null}
-     * @param depth the number of objects and lists around the value
      * @param <T>   the type of the underlying value
      */
-    private <T> void print(@NotNull final DynamicOps<T> ops, @Nullable final T value, final int depth) {
-        if (value == null) {
-            this.out.append("null");
-        } else if (ops.isMap(value)) {
-            if (depth >= MAX_NESTING) {
-                this.out.append("{...}");
-                return;
+    private <T> void print(@NotNull final DynamicOps<T> ops, @Nullable final T value) {
+        final Deque<Block<T>> open = new ArrayDeque<>();
+        start(ops, value, open);
+        while (!open.isEmpty()) {
+            final Block<T> block = open.peek();
+            final int depth = open.size() - 1;
+            final boolean multiline = isMultiline(depth);
+            if (!block.parts.hasNext() || this.out.length() > this.limit) {
+                if (block.any && multiline) {
+                    this.out.append('\n').append(INDENT.repeat(depth));
+                }
+                this.out.append(block.close);
+                open.pop();
+                continue;
             }
-            final Stream<Pair<T, T>> entries = ops.getMapEntries(value).result().orElseGet(Stream::empty);
-            printBlock('{', '}', entries.iterator(), depth, entry -> {
+            if (block.any) {
+                this.out.append(',');
+            }
+            if (multiline) {
+                this.out.append('\n').append(INDENT.repeat(depth + 1));
+            }
+            block.any = true;
+            final Object part = block.parts.next();
+            if (block.close == '}') {
+                @SuppressWarnings("unchecked")
+                final Pair<T, T> entry = (Pair<T, T>) part;
                 final T key = entry.first();
                 printText(key == null ? "null" : ops.getStringValue(key).result()
                         .orElseGet(() -> ValueText.of(key)));
-                this.out.append(isMultiline(depth) ? ": " : ":");
-                print(ops, entry.second(), depth + 1);
-            });
-        } else if (ops.isList(value)) {
-            if (depth >= MAX_NESTING) {
-                this.out.append("[...]");
-                return;
+                this.out.append(multiline ? ": " : ":");
+                start(ops, entry.second(), open);
+            } else {
+                @SuppressWarnings("unchecked")
+                final T element = (T) part;
+                start(ops, element, open);
             }
-            final Stream<T> elements = ops.getList(value).result().orElseGet(Stream::empty);
-            printBlock('[', ']', elements.iterator(), depth, element -> print(ops, element, depth + 1));
+        }
+    }
+
+    /**
+     * Prints a value that is no object or list, or opens an object or list on top of the stack.
+     */
+    private <T> void start(@NotNull final DynamicOps<T> ops,
+                           @Nullable final T value,
+                           @NotNull final Deque<Block<T>> open) {
+        if (value == null) {
+            this.out.append("null");
+        } else if (ops.isMap(value)) {
+            this.out.append('{');
+            open.push(new Block<>(ops.getMapEntries(value).result().orElseGet(Stream::empty).iterator(), '}'));
+        } else if (ops.isList(value)) {
+            this.out.append('[');
+            open.push(new Block<>(ops.getList(value).result().orElseGet(Stream::empty).iterator(), ']'));
         } else if (ops.isString(value)) {
             printText(ops.getStringValue(value).result().orElseGet(() -> ValueText.of(value)));
         } else {
@@ -167,37 +193,32 @@ final class SnapshotPrinter {
     }
 
     /**
-     * Prints the parts of an object or a list, until the text is longer than the limit.
+     * An object or list whose parts are being printed.
      *
-     * @param open    the opening bracket
-     * @param close   the closing bracket
-     * @param parts   the parts to print, must not be {@code null}
-     * @param depth   the number of objects and lists around the block
-     * @param printer prints a single part, must not be {@code null}
-     * @param <E>     the type of a part
+     * @param <T> the type of the underlying value
      */
-    private <E> void printBlock(final char open,
-                                final char close,
-                                @NotNull final Iterator<E> parts,
-                                final int depth,
-                                @NotNull final Consumer<E> printer) {
-        final boolean multiline = isMultiline(depth);
-        this.out.append(open);
-        boolean any = false;
-        while (parts.hasNext() && this.out.length() <= this.limit) {
-            if (any) {
-                this.out.append(',');
-            }
-            if (multiline) {
-                this.out.append('\n').append(INDENT.repeat(depth + 1));
-            }
-            printer.accept(parts.next());
-            any = true;
+    private static final class Block<T> {
+
+        /**
+         * The entries or elements that are left.
+         */
+        @NotNull
+        private final Iterator<?> parts;
+
+        /**
+         * The closing bracket, {@code '}'} for an object.
+         */
+        private final char close;
+
+        /**
+         * Whether a part was printed.
+         */
+        private boolean any;
+
+        Block(@NotNull final Iterator<?> parts, final char close) {
+            this.parts = parts;
+            this.close = close;
         }
-        if (any && multiline) {
-            this.out.append('\n').append(INDENT.repeat(depth));
-        }
-        this.out.append(close);
     }
 
     /**
