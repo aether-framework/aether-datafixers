@@ -245,8 +245,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p>Jackson's TOML parser reads nested arrays and inline tables by recursion, and its default limit of 1000
      * levels needs more stack than a thread with a small stack has. At this limit, arrays, inline tables and both
-     * mixed are read on a thread with a small stack, with room to spare. It is for reading text only; trees built
-     * in Java follow {@link #MAX_DEPTH}.</p>
+     * mixed are read on a thread with a stack of 256 KB, also before the code is compiled; a smaller stack may not
+     * be enough. It is for reading text only; trees built in Java follow {@link #MAX_DEPTH}.</p>
      *
      * @since 1.0.0
      */
