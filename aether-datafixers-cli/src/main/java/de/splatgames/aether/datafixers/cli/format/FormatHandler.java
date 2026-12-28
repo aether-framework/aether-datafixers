@@ -77,6 +77,17 @@ import org.jetbrains.annotations.NotNull;
 public interface FormatHandler<T> {
 
     /**
+     * The deepest nesting of lists and maps that the built-in handlers write with indentation: {@value}.
+     *
+     * <p>Indentation puts about two spaces per level in front of each value, so indented text of deep data grows
+     * with the number of values times the depth. Data nested deeper than this is written in the compact form, also when
+     * pretty printing is asked for: JSON and XML without line breaks, YAML in flow style on one line.</p>
+     *
+     * @since 1.0.0
+     */
+    int MAX_INDENTED_DEPTH = 32;
+
+    /**
      * Returns the unique identifier for this format.
      *
      * <p>This ID is used on the command line via the {@code --format} option.</p>

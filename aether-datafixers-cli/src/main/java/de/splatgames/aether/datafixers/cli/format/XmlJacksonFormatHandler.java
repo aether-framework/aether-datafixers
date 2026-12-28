@@ -243,7 +243,8 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
     /**
      * Serializes a {@link JsonNode} to a pretty-printed XML string.
      *
-     * <p>The output is formatted with proper indentation for human readability.</p>
+     * <p>The output is formatted with proper indentation for human readability. Data nested
+     * deeper than {@link #MAX_INDENTED_DEPTH} levels is written in the compact form.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the formatted XML string representation
@@ -258,7 +259,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
 
         try {
             checkElementNames(data);
-            return MAPPER_PRETTY.writeValueAsString(data);
+            return mapper(data, true).writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize XML: " + FormatParseException.describe(e), e);
         }
@@ -272,7 +273,8 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
      *
      * @param data   the JSON node to serialize, must not be {@code null}
      * @param source the XML text from which the data was parsed, must not be {@code null}
-     * @param pretty whether to indent the output
+     * @param pretty whether to indent the output; data nested deeper than
+     *               {@link #MAX_INDENTED_DEPTH} levels is written without indentation
      * @return the XML string representation
      * @throws FormatParseException     if the source has no root element
      * @throws IllegalArgumentException if the data holds an element with both text and
@@ -287,12 +289,24 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(source, "source must not be null");
 
         checkElementNames(data);
-        final XmlMapper mapper = pretty ? MAPPER_PRETTY : MAPPER;
         try {
-            return mapper.writer().withRootName(rootName(source)).writeValueAsString(data);
+            return mapper(data, pretty).writer().withRootName(rootName(source)).writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize XML: " + FormatParseException.describe(e), e);
         }
+    }
+
+    /**
+     * Chooses the mapper that writes data: the indenting one only for data that is no deeper than
+     * {@link #MAX_INDENTED_DEPTH} levels.
+     *
+     * @param data   the data to write
+     * @param pretty whether indented text is asked for
+     * @return the mapper
+     */
+    @NotNull
+    private static XmlMapper mapper(@NotNull final JsonNode data, final boolean pretty) {
+        return pretty && !Nesting.deeperThan(data, MAX_INDENTED_DEPTH) ? MAPPER_PRETTY : MAPPER;
     }
 
     /**

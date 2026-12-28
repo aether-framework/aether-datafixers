@@ -92,7 +92,8 @@ import java.util.Set;
  * places, until the rest stays below this size. The written text therefore stays within a small multiple of the size
  * of the input. A map key is written this way only from {@value #MIN_SHARED_KEY_LENGTH} characters, and a value only
  * from {@value #MIN_SHARED_LENGTH} characters, about the length of an anchor and an alias. Equal values that are
- * different objects are always written in full.</p>
+ * different objects are always written in full. Lines of nested data are indented as well; data nested deeper than
+ * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. New {@link Yaml} instances are created for each
@@ -170,6 +171,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     private final DumperOptions prettyOptions;
 
     /**
+     * Options for data nested deeper than {@link #MAX_INDENTED_DEPTH} levels, in both forms.
+     *
+     * <p>Uses flow style on one line: block style indents every value by its depth, and flow style that breaks long
+     * lines indents each new line by its depth as well.</p>
+     */
+    private final DumperOptions deepOptions;
+
+    /**
      * Creates a new SnakeYAML format handler with default configuration.
      */
     public YamlSnakeYamlFormatHandler() {
@@ -187,6 +196,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         pretty.setPrettyFlow(true);
         pretty.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
         this.prettyOptions = pretty;
+
+        final DumperOptions deep = new DumperOptions();
+        deep.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        deep.setSplitLines(false);
+        deep.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
+        this.deepOptions = deep;
     }
 
     /**
@@ -282,7 +297,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     /**
      * Serializes a Java object to a compact YAML string.
      *
-     * <p>The output uses flow style (inline maps and lists) for compact representation.</p>
+     * <p>The output uses flow style (inline maps and lists) for compact representation. Data nested deeper than
+     * {@link #MAX_INDENTED_DEPTH} levels is written on one line, without the breaks of long lines.</p>
      *
      * <p>{@link SnakeYamlOps#NULL} is written as {@code null}. A {@link BigDecimal} is written with all its digits
      * and always with a point, such as {@code 10.0} or {@code 1.0E+20000}, so that it is read as a decimal again.</p>
@@ -296,13 +312,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         final Object plain = SnakeYamlOps.unwrap(data);
-        return keepLeadingByteOrderMark(writer(this.compactOptions, plain).dump(plain));
+        return keepLeadingByteOrderMark(writer(options(plain, this.compactOptions), plain).dump(plain));
     }
 
     /**
      * Serializes a Java object to a pretty-printed YAML string.
      *
-     * <p>The output uses block style with proper indentation for human readability.</p>
+     * <p>The output uses block style with proper indentation for human readability. Data nested deeper than
+     * {@link #MAX_INDENTED_DEPTH} levels is written in flow style on one line.</p>
      *
      * <p>{@link SnakeYamlOps#NULL} is written as {@code null}. A {@link BigDecimal} is written as by
      * {@link #serialize(Object)}.</p>
@@ -316,7 +333,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         final Object plain = SnakeYamlOps.unwrap(data);
-        return keepLeadingByteOrderMark(writer(this.prettyOptions, plain).dump(plain));
+        return keepLeadingByteOrderMark(writer(options(plain, this.prettyOptions), plain).dump(plain));
     }
 
     /**
@@ -334,6 +351,19 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             }
         }
         return true;
+    }
+
+    /**
+     * Chooses the options for data: the given ones, or {@link #deepOptions} for data nested deeper than
+     * {@link #MAX_INDENTED_DEPTH} levels.
+     *
+     * @param plain   the data without wrappers
+     * @param options the options for data that is not so deep
+     * @return the options
+     */
+    @NotNull
+    private DumperOptions options(@NotNull final Object plain, @NotNull final DumperOptions options) {
+        return Nesting.deeperThanCollections(plain, MAX_INDENTED_DEPTH) ? this.deepOptions : options;
     }
 
     /**

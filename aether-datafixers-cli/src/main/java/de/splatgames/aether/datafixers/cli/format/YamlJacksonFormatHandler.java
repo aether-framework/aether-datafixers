@@ -30,12 +30,14 @@ import com.fasterxml.jackson.core.util.JsonParserDelegate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.NotNull;
+import org.yaml.snakeyaml.DumperOptions;
 
 import java.io.IOException;
 import java.io.StringWriter;
@@ -103,6 +105,19 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     private static final YAMLMapper MAPPER_PRETTY = YAMLMapper.builder(JacksonYamlOps.INSTANCE.mapper().getFactory().copy())
             .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .enable(SerializationFeature.INDENT_OUTPUT)
+            .build();
+
+    /**
+     * YAMLMapper instance for data nested deeper than {@link #MAX_INDENTED_DEPTH} levels.
+     *
+     * <p>Has the settings of {@link #MAPPER}, but writes lists and maps in flow style on one line. The block style
+     * of the other mappers indents every value by its depth, in the compact form too.</p>
+     */
+    private static final YAMLMapper MAPPER_FLOW = YAMLMapper.builder(
+                    ((YAMLFactory) JacksonYamlOps.INSTANCE.mapper().getFactory().copy()).rebuild()
+                            .dumperOptions(flowOptions())
+                            .build())
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .build();
 
     /**
@@ -194,7 +209,9 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * Serializes a {@link JsonNode} to a compact YAML string.
      *
      * <p>The output contains minimal whitespace, making it suitable
-     * for storage and transmission where size matters.</p>
+     * for storage and transmission where size matters. YAML in block style indents every
+     * value by its depth, so data nested deeper than {@link #MAX_INDENTED_DEPTH} levels is
+     * written in flow style on one line.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the compact YAML string representation
@@ -206,7 +223,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return write(MAPPER, data);
+            return write(Nesting.deeperThan(data, MAX_INDENTED_DEPTH) ? MAPPER_FLOW : MAPPER, data);
         } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize YAML", e);
         }
@@ -215,7 +232,8 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     /**
      * Serializes a {@link JsonNode} to a pretty-printed YAML string.
      *
-     * <p>The output is formatted with indentation for human readability.</p>
+     * <p>The output is formatted with indentation for human readability. Data nested deeper
+     * than {@link #MAX_INDENTED_DEPTH} levels is written in flow style on one line.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the formatted YAML string representation
@@ -227,10 +245,26 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return write(MAPPER_PRETTY, data);
+            return write(Nesting.deeperThan(data, MAX_INDENTED_DEPTH) ? MAPPER_FLOW : MAPPER_PRETTY, data);
         } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize YAML", e);
         }
+    }
+
+    /**
+     * Returns the options of the writer for deep data: flow style without line breaks, so that no line is indented.
+     *
+     * @return new options
+     */
+    @NotNull
+    private static DumperOptions flowOptions() {
+        final DumperOptions options = new DumperOptions();
+        options.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        options.setSplitLines(false);
+        options.setPrettyFlow(false);
+        options.setIndent(2);
+        options.setMaxSimpleKeyLength(1024);
+        return options;
     }
 
     /**

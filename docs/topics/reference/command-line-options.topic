@@ -41,7 +41,8 @@
             <tr><td><code>--backup</code>, <code>--no-backup</code></td><td>on</td>
                 <td>Keep the old file when a file is replaced in place</td></tr>
             <tr><td><code>--pretty</code>, <code>--no-pretty</code></td><td>on</td>
-                <td>Indented output, or the compact form</td></tr>
+                <td>Indented output, or the compact form. Data nested deeper than 32 levels is always written in
+                    the compact form</td></tr>
             <tr><td><code>--fail-fast</code></td><td>off</td>
                 <td>Stop at the first file with an error</td></tr>
             <tr><td><code>--report</code></td><td>off</td><td>Print one entry per migrated file</td></tr>

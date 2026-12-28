@@ -182,7 +182,8 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
      * Serializes a {@link JsonElement} to a pretty-printed JSON string.
      *
      * <p>The output is formatted with indentation and line breaks for
-     * human readability.</p>
+     * human readability. Data nested deeper than {@link #MAX_INDENTED_DEPTH} levels is
+     * written in the compact form.</p>
      *
      * @param data the JSON element to serialize, must not be {@code null}
      * @return the formatted JSON string representation
@@ -192,6 +193,9 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
     public String serializePretty(@NotNull final JsonElement data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
+        if (Nesting.deeperThan(data, MAX_INDENTED_DEPTH)) {
+            return GSON.toJson(data);
+        }
         return GSON_PRETTY.toJson(data);
     }
 }
