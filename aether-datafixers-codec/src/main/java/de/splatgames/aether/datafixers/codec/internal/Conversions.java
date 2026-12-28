@@ -76,20 +76,26 @@ public final class Conversions {
      * occur more than once in its input. {@code SnakeYamlOps} publishes it as its {@code MAX_REPEATED_VALUES}.
      *
      * <p>Such a conversion copies a list or map once for each place, because a tree of Gson or Jackson is changed in
-     * place by the programs that use it. Beyond this number, the values made again may be at most
-     * {@link #MAX_REPEAT_FACTOR} times the values that the conversion met once: a default map that a fix put into
-     * every entry adds a few values to each entry and passes, while a few lists and maps that refer to each other many
-     * times, as YAML aliases can, are refused before the tree grows far beyond its input. Copies of SnakeYAML and
+     * place by the programs that use it. The values made again may be at most this number, or
+     * {@link #MAX_REPEAT_FACTOR} times the values that occur once in the input if that is more. Each element of a list
+     * and each entry of a map counts as a value, an empty list or map included. A conversion from SnakeYAML counts
+     * before it builds anything, so that it refuses such an input before the tree grows. Copies of SnakeYAML and
      * conversions into SnakeYAML have no such limit, as they put one copy into all places of a list or map.</p>
      */
-    public static final int MAX_REPEATED_VALUES = 100_000;
+    public static final int MAX_REPEATED_VALUES = 1_000_000;
 
     /**
-     * How many times the values that a conversion into a tree of Gson or Jackson met once it may make again for
-     * lists, maps and sets that occur more than once, when it makes more than {@link #MAX_REPEATED_VALUES} values
-     * again. {@code SnakeYamlOps} publishes it as its {@code MAX_REPEAT_FACTOR}.
+     * How many times as many values as occur once in its input a conversion into a tree of Gson or Jackson may make
+     * again for lists, maps and sets that occur more than once, when that is more than {@link #MAX_REPEATED_VALUES}.
+     * {@code SnakeYamlOps} publishes it as its {@code MAX_REPEAT_FACTOR}.
      */
-    public static final int MAX_REPEAT_FACTOR = 64;
+    public static final int MAX_REPEAT_FACTOR = 4;
+
+    /**
+     * The values that the count before a conversion from SnakeYAML walks without telling lists and maps apart; an
+     * input with fewer values cannot reach {@link #MAX_REPEATED_VALUES}.
+     */
+    private static final int UNCOUNTED_VALUES = 10_000;
 
     /**
      * The most characters of text that a copy or conversion makes for the keys of maps that are no text, such as a
@@ -249,8 +255,9 @@ public final class Conversions {
      * Gson or Jackson, such as a YAML alias that SnakeYAML loaded as a second reference or one default map that a fix
      * put into many entries, is converted once. Into SnakeYAML, this one result takes all its places, as the list or
      * map did in the input. Into any other format, each further place gets a copy of the result, made with the
-     * target's {@link DynamicOps#convertTo(DynamicOps, Object)}; the values copied in this way may be more than
-     * {@link #MAX_REPEATED_VALUES} only while they are at most {@link #MAX_REPEAT_FACTOR} times the values met once. A
+     * target's {@link DynamicOps#convertTo(DynamicOps, Object)}; the values copied in this way may be at most
+     * {@link #MAX_REPEATED_VALUES}, or {@link #MAX_REPEAT_FACTOR} times the values that occur once if that is more. An
+     * input of SnakeYAML is counted before anything is built. A
      * tree of Gson or Jackson is converted once per place without this count: their parsers never share a node. A list
      * or map that contains itself is refused. A text, number or binary value of at least {@link #MIN_SHARED_TEXT}
      * characters that occurs in several places is converted once, and all its places share the result.</p>
@@ -274,10 +281,14 @@ public final class Conversions {
         Preconditions.checkNotNull(input, "input must not be null");
         Preconditions.checkNotNull(target, "target must not be null");
         if (isTree(source)) {
-            return Repeats.runTree(repeats -> walk(source, input, target, repeats, false));
+            return Repeats.runTree(repeats -> walk(source, input, target, repeats, false, true));
         }
         final boolean share = target instanceof SnakeYamlOps;
-        return Repeats.run(repeats -> walk(source, input, target, repeats, share));
+        final boolean counted = !share && source instanceof SnakeYamlOps;
+        if (counted) {
+            checkRepeats(input);
+        }
+        return Repeats.run(repeats -> walk(source, input, target, repeats, share, counted));
     }
 
     /**
@@ -303,6 +314,7 @@ public final class Conversions {
      * @param repeats the limits of this walk
      * @param share   whether a list or map that is reached again takes the same result in all its places, rather
      *                than a copy of it
+     * @param counted whether the copies for further places were counted before the walk
      * @param <U>     the type of the input
      * @param <T>     the type of the result
      * @return the converted value
@@ -312,10 +324,11 @@ public final class Conversions {
                                  @NotNull final U input,
                                  @NotNull final DynamicOps<T> target,
                                  @NotNull final Repeats repeats,
-                                 final boolean share) {
+                                 final boolean share,
+                                 final boolean counted) {
         final Deque<Level<U, T>> open = new ArrayDeque<>();
         final Done<T> done = new Done<>();
-        T result = start(source, input, target, repeats, open, share, done);
+        T result = start(source, input, target, repeats, open, share, counted, done);
         while (!open.isEmpty()) {
             final Level<U, T> level = open.peek();
             if (result != null) {
@@ -362,7 +375,7 @@ public final class Conversions {
                 }
                 continue;
             }
-            result = start(source, next, target, repeats, open, share, done);
+            result = start(source, next, target, repeats, open, share, counted, done);
         }
         return Preconditions.checkNotNull(result);
     }
@@ -382,6 +395,7 @@ public final class Conversions {
                                   @NotNull final Repeats repeats,
                                   @NotNull final Deque<Level<U, T>> open,
                                   final boolean share,
+                                  final boolean counted,
                                   @NotNull final Done<T> done) {
         done.leaf();
         final Object earlier = repeats.earlier(input, open.size());
@@ -392,7 +406,9 @@ public final class Conversions {
             if (share) {
                 return result;
             }
-            repeats.countAgain(made.values());
+            if (!counted) {
+                repeats.countAgain(made.values());
+            }
             return target.convertTo(target, result);
         }
         if (earlier != null) {
@@ -668,15 +684,171 @@ public final class Conversions {
     }
 
     /**
-     * Creates the exception for collections that occur more than once and would make more than
-     * {@link #MAX_REPEATED_VALUES} values again.
+     * Tells whether values made again for lists and maps in further places stay within {@link #MAX_REPEATED_VALUES}
+     * and {@link #MAX_REPEAT_FACTOR}.
      *
+     * @param again    the values made again
+     * @param distinct the values that occur once
+     * @return {@code true} if they stay within the limits
+     */
+    static boolean repeatsAllowed(final long again, final long distinct) {
+        return again <= Math.max(MAX_REPEATED_VALUES, (double) MAX_REPEAT_FACTOR * distinct);
+    }
+
+    /**
+     * Creates the exception for collections that occur more than once and would make too many values again. The
+     * message names the limit that applies.
+     *
+     * @param distinct the values that occur once in the input
      * @return the exception to throw; never {@code null}
      */
     @NotNull
-    public static IllegalArgumentException repeatsTooMuch() {
-        return new IllegalArgumentException("Lists, maps or sets that occur more than once repeat more than "
-                + MAX_REPEATED_VALUES + " values");
+    public static IllegalArgumentException repeatsTooMuch(final long distinct) {
+        if ((double) MAX_REPEAT_FACTOR * distinct <= MAX_REPEATED_VALUES) {
+            return new IllegalArgumentException("Lists, maps or sets that occur more than once would make more than "
+                    + MAX_REPEATED_VALUES + " values again");
+        }
+        return new IllegalArgumentException("Lists, maps or sets that occur more than once would make more than "
+                + MAX_REPEAT_FACTOR + " times as many values again as the " + distinct + " values that occur once");
+    }
+
+    /**
+     * Counts, before a conversion of SnakeYAML data into a format whose trees are not shared, the values that the
+     * conversion would make again for lists, maps and sets in further places, and refuses the input if they exceed
+     * the limits. Each list, map and set is counted once and remembered by identity; the count of a further place is
+     * the remembered number. First the data is walked without remembering anything, up to
+     * {@code UNCOUNTED_VALUES} values: so few values cannot exceed the limits, and most data ends there.
+     *
+     * <p>A list or map that contains itself, or data deeper than {@link #MAX_DEPTH}, ends the count without a result;
+     * the conversion refuses it with its own message. Map keys are not counted: they become texts, which
+     * {@link #MAX_KEY_TEXT} limits.</p>
+     *
+     * @param input the data of SnakeYAML
+     * @throws IllegalArgumentException if the values made again would exceed the limits
+     */
+    static void checkRepeats(@NotNull final Object input) {
+        if (!isJavaCollection(input) || countsBelow(input, UNCOUNTED_VALUES)) {
+            return;
+        }
+        final java.util.Map<Object, Long> placed = new java.util.IdentityHashMap<>();
+        final Deque<Object[]> open = new ArrayDeque<>();
+        open.push(new Object[] {input, javaChildren(input), 0L});
+        placed.put(input, -1L);
+        long distinct = 0;
+        long done = -1;
+        while (!open.isEmpty()) {
+            final Object[] level = open.peek();
+            long values = (long) level[2];
+            if (done >= 0) {
+                values = saturatedAdd(values, done);
+                done = -1;
+            }
+            final Iterator<?> children = (Iterator<?>) level[1];
+            if (!children.hasNext()) {
+                open.pop();
+                placed.put(level[0], values);
+                done = values;
+                continue;
+            }
+            Object child = children.next();
+            if (child instanceof java.util.Map.Entry<?, ?> entry) {
+                child = entry.getValue();
+            }
+            distinct++;
+            values = saturatedAdd(values, 1);
+            level[2] = values;
+            if (isJavaCollection(child)) {
+                final Long known = placed.get(child);
+                if (known == null) {
+                    if (open.size() >= MAX_DEPTH) {
+                        return; // The conversion refuses it
+                    }
+                    placed.put(child, -1L);
+                    open.push(new Object[] {child, javaChildren(child), 0L});
+                } else if (known < 0) {
+                    return; // Contains itself: the conversion refuses it
+                } else {
+                    done = known;
+                }
+            }
+        }
+        final long all = done;
+        final long again = all - distinct;
+        if (!repeatsAllowed(again, distinct)) {
+            throw repeatsTooMuch(distinct);
+        }
+    }
+
+    /**
+     * Tells whether a walk of the data that follows every place meets fewer than the given number of values. The
+     * walk ends at that number, or at {@link #MAX_DEPTH} levels.
+     *
+     * @param input the data of SnakeYAML, a list, map, set or array
+     * @param limit the number of values
+     * @return {@code true} if the data has fewer values at all its places and is not deeper than the limit
+     */
+    private static boolean countsBelow(@NotNull final Object input, final int limit) {
+        final Deque<Iterator<?>> open = new ArrayDeque<>();
+        open.push(javaChildren(input));
+        int values = 0;
+        while (!open.isEmpty()) {
+            final Iterator<?> children = open.peek();
+            if (!children.hasNext()) {
+                open.pop();
+                continue;
+            }
+            Object child = children.next();
+            if (++values >= limit || open.size() >= MAX_DEPTH) {
+                return false;
+            }
+            if (child instanceof java.util.Map.Entry<?, ?> entry) {
+                child = entry.getValue();
+            }
+            if (isJavaCollection(child)) {
+                open.push(javaChildren(child));
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Tells whether a value of SnakeYAML is a list, map or set, or an array.
+     *
+     * @param value the value
+     * @return {@code true} for a list, map, set or array of objects
+     */
+    private static boolean isJavaCollection(@Nullable final Object value) {
+        return value instanceof java.util.Map<?, ?> || value instanceof java.util.Collection<?>
+                || value instanceof Object[];
+    }
+
+    /**
+     * Returns the entries of a map, or the elements of a list, set or array.
+     *
+     * @param collection a value for which {@link #isJavaCollection(Object)} is {@code true}
+     * @return the entries or elements; never {@code null}
+     */
+    @NotNull
+    private static Iterator<?> javaChildren(@NotNull final Object collection) {
+        if (collection instanceof java.util.Map<?, ?> map) {
+            return map.entrySet().iterator();
+        }
+        if (collection instanceof Object[] array) {
+            return java.util.Arrays.asList(array).iterator();
+        }
+        return ((java.util.Collection<?>) collection).iterator();
+    }
+
+    /**
+     * Adds two counts and stops at half of {@link Long#MAX_VALUE}, so that further sums cannot overflow.
+     *
+     * @param a a count
+     * @param b another count
+     * @return the sum, at most half of {@link Long#MAX_VALUE}
+     */
+    private static long saturatedAdd(final long a, final long b) {
+        final long sum = a + b;
+        return sum < 0 ? Long.MAX_VALUE / 2 : Math.min(sum, Long.MAX_VALUE / 2);
     }
 
     /**

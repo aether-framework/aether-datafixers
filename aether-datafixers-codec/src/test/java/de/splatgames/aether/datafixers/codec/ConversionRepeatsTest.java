@@ -25,12 +25,14 @@ import com.google.gson.JsonArray;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.gson.JsonElement;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -60,8 +62,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("Repeated lists and maps in conversions")
 class ConversionRepeatsTest {
 
-    private static final String REPEATS = "Lists, maps or sets that occur more than once repeat more than "
-            + Conversions.MAX_REPEATED_VALUES + " values";
+    private static final String REPEATS = "Lists, maps or sets that occur more than once would make more than "
+            + Conversions.MAX_REPEATED_VALUES + " values again";
 
     /**
      * Returns a list of numbers with one value more than {@link Conversions#MAX_REPEATED_VALUES}.
@@ -193,13 +195,51 @@ class ConversionRepeatsTest {
     @MethodSource("walks")
     @DisplayName("a conversion into Jackson counts the copies of a list in further places exactly")
     void exactCount() {
-        // 101 places copy 1000 values again 100 times, 102 places 101 times, more than 64 times the values met once
+        // 1001 places copy 1000 values again 1000 times, 1002 places 1001 times, more than MAX_REPEATED_VALUES and
+        // more than MAX_REPEAT_FACTOR times the 2002 values that occur once
         final int atTheLimit = Conversions.MAX_REPEATED_VALUES / 1_000 + 1;
 
         assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, references(atTheLimit)))
                 .hasSize(atTheLimit);
         assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, references(atTheLimit + 1)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+    }
+
+    /**
+     * Returns a list that holds one list of the given number of empty maps the given number of times.
+     */
+    private static List<?> emptyMaps(final int maps, final int places) {
+        final List<Map<String, Object>> list = new ArrayList<>(maps);
+        for (int i = 0; i < maps; i++) {
+            list.add(new LinkedHashMap<>());
+        }
+        return new ArrayList<>(Collections.nCopies(places, list));
+    }
+
+    @Test
+    @DisplayName("empty maps count as values, and above MAX_REPEATED_VALUES the factor applies to the values met once")
+    void emptyMapsCount() {
+        // 300,005 values occur once; 5 places copy 1,200,000 again, 6 places 1,500,000
+        assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, emptyMaps(300_000, 5))).hasSize(5);
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, emptyMaps(300_000, 6)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Lists, maps or sets that occur more than once would make more than "
+                        + Conversions.MAX_REPEAT_FACTOR + " times as many values again as the 300006 values that"
+                        + " occur once");
+    }
+
+    @Test
+    @Timeout(10)
+    @DisplayName("a list of many empty maps in many places is refused before the conversion builds its copies")
+    void refusedBeforeBuilding() {
+        final List<?> input = emptyMaps(300_000, 49);
+
+        for (final DynamicOps<?> target : List.of(GsonOps.INSTANCE, JacksonJsonOps.INSTANCE)) {
+            assertThatThrownBy(() -> target.convertTo(SnakeYamlOps.INSTANCE, input))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("Lists, maps or sets that occur more than once would make more than "
+                            + Conversions.MAX_REPEAT_FACTOR + " times");
+        }
     }
 
     @ParameterizedTest(name = "{0}")

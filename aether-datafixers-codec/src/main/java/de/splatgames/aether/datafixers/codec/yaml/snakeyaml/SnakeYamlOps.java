@@ -258,10 +258,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p>SnakeYAML loads an alias as a second reference to the same collection, and a tree built in Java or a fix can
      * put one collection in several places as well. Gson and Jackson get a copy of such a collection for each place,
      * because their trees are changed in place by the programs that use them. Nested aliases multiply, so that a short
-     * text can stand for far more values than it has. Beyond this number, the conversion makes at most
-     * {@link #MAX_REPEAT_FACTOR} times as many values again as it met once; otherwise it stops with an
-     * {@link IllegalArgumentException}. A default map in each of many entries adds a few values to each entry and
-     * passes.</p>
+     * text can stand for far more values than it has. The conversion makes at most this number of values again, or
+     * {@link #MAX_REPEAT_FACTOR} times as many as occur once in the input if that is more; otherwise it stops with an
+     * {@link IllegalArgumentException} whose message names the limit. Each element of a list and each entry of a map
+     * counts as a value, an empty list or map included. The values are counted before the conversion builds anything,
+     * so that such an input is refused before the tree grows. A default map in each of many entries adds a few values
+     * to each entry and passes.</p>
      *
      * <p>{@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a conversion into this format
      * no longer count against this number: they copy each collection once and put the copy into all its places. A
@@ -272,9 +274,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
-     * How many times the values that a conversion of data of this format into Gson or Jackson met once it may copy
-     * again for lists, maps and sets that occur more than once, when it copies more than {@link #MAX_REPEATED_VALUES}
-     * values again: {@value}.
+     * How many times as many values as occur once in its input a conversion of data of this format into Gson or
+     * Jackson may copy again for lists, maps and sets that occur more than once, when that is more than
+     * {@link #MAX_REPEATED_VALUES}: {@value}.
      *
      * @since 1.0.0
      */

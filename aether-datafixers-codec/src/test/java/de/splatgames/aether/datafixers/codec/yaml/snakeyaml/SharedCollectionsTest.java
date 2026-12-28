@@ -153,7 +153,19 @@ class SharedCollectionsTest {
             assertThat(posOf(pattern, copied.get(ENTRIES - 1))).isSameAs(posOf(pattern, copied.get(0)))
                     .isNotSameAs(first);
         }
+        // Entries that are nothing but the default map of 10 fields copy about 2,000,000 values again, more than
+        // MAX_REPEATED_VALUES and more than MAX_REPEAT_FACTOR times the about 200,000 values that occur once
+        final boolean refused = pattern == Pattern.REPLACE
+                && (long) (ENTRIES - 1) * fields > Math.max(SnakeYamlOps.MAX_REPEATED_VALUES,
+                (long) SnakeYamlOps.MAX_REPEAT_FACTOR * (ENTRIES + fields + 1));
         for (final DynamicOps<?> target : TREES) {
+            if (refused) {
+                assertThatThrownBy(() -> result.convert(target)).as("conversion into %s", target)
+                        .isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("Lists, maps or sets that occur more than once would make more than "
+                                + SnakeYamlOps.MAX_REPEATED_VALUES + " values again");
+                continue;
+            }
             final Dynamic<?> converted = result.convert(target);
             assertThat(converted.get("entries").asListStream().getOrThrow(IllegalStateException::new).count())
                     .as("entries in %s", target).isEqualTo(ENTRIES);
@@ -231,7 +243,7 @@ class SharedCollectionsTest {
         for (final DynamicOps<?> target : TREES) {
             assertThatThrownBy(() -> target.convertTo(OPS, wrapped)).as("into %s", target)
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageStartingWith("Lists, maps or sets that occur more than once repeat more than");
+                    .hasMessageStartingWith("Lists, maps or sets that occur more than once would make more than");
         }
     }
 

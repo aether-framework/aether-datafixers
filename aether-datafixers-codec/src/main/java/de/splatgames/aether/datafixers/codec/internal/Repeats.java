@@ -354,15 +354,14 @@ public final class Repeats {
      * conversion into a tree of Gson or Jackson does, whose copies are not shared.
      *
      * @param count the values below the result, as {@link Made#values()} gives them
-     * @throws IllegalArgumentException if the values made again are more than both
-     *                                  {@link Conversions#MAX_REPEATED_VALUES} and
+     * @throws IllegalArgumentException if the values made again are more than
+     *                                  {@link Conversions#MAX_REPEATED_VALUES} and more than
      *                                  {@link Conversions#MAX_REPEAT_FACTOR} times the values met for the first time
      */
     public void countAgain(final long count) {
         this.again += count;
-        if (this.again > Conversions.MAX_REPEATED_VALUES
-                && this.again > Conversions.MAX_REPEAT_FACTOR * Math.max(1, this.values)) {
-            throw Conversions.repeatsTooMuch();
+        if (!Conversions.repeatsAllowed(this.again, this.values)) {
+            throw Conversions.repeatsTooMuch(this.values);
         }
     }
 
