@@ -237,15 +237,16 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     /**
      * The deepest nesting of arrays and inline tables that the mapper of {@link #INSTANCE} reads from a TOML text:
      * {@value}. The table of the document counts as the first level, so a value of a top-level key can hold arrays
-     * and inline tables nested 255 levels deep. A deeper document is refused with the exception of the parser.
+     * and inline tables nested 127 levels deep. A deeper document is refused with the exception of the parser.
      *
      * <p>Jackson's TOML parser reads nested arrays and inline tables by recursion, and its default limit of 1000
-     * levels needs more stack than a thread with a small stack has. This limit leaves room for such a thread. It is
-     * for reading text only; trees built in Java follow {@link #MAX_DEPTH}.</p>
+     * levels needs more stack than a thread with a small stack has. At this limit, arrays, inline tables and both
+     * mixed are read on a thread with a small stack, with room to spare. It is for reading text only; trees built
+     * in Java follow {@link #MAX_DEPTH}.</p>
      *
      * @since 1.0.0
      */
-    public static final int MAX_NESTING_DEPTH = 256;
+    public static final int MAX_NESTING_DEPTH = 128;
 
     /**
      * The most values that the copies of this class make again for arrays and objects that occur more than once in

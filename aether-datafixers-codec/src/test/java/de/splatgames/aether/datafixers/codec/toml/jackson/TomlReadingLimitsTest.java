@@ -24,8 +24,8 @@ package de.splatgames.aether.datafixers.codec.toml.jackson;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.concurrent.atomic.AtomicReference;
@@ -64,17 +64,28 @@ class TomlReadingLimitsTest {
                 .isInstanceOf(JacksonException.class);
     }
 
-    @Test
+    /**
+     * Returns TOML whose key x holds a value nested the given number of levels, each level opened by the given text.
+     */
+    private static String nested(final int depth, final String open, final String close) {
+        return "x = " + open.repeat(depth) + "1" + close.repeat(depth) + "\n";
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "arrays        | [     | ]",
+        "inline tables | '{a = ' | }",
+        "both          | '[{a = ' | }]"})
     @DisplayName("MAX_NESTING_DEPTH levels with the table of the document are read on a thread with a small stack, one more is refused")
-    void nesting() throws Exception {
-        // The table of the document is the first level.
-        final int depth = JacksonTomlOps.MAX_NESTING_DEPTH - 1;
-        final String atTheLimit = "x = " + "[".repeat(depth) + "1" + "]".repeat(depth) + "\n";
+    void nesting(final String name, final String open, final String close) throws Exception {
+        // The table of the document is the first level; "both" opens two levels at a time.
+        final int levels = open.startsWith("[{") ? 2 : 1;
+        final int depth = (JacksonTomlOps.MAX_NESTING_DEPTH - 1) / levels;
         final AtomicReference<Throwable> thrown = new AtomicReference<>();
         final AtomicReference<JsonNode> result = new AtomicReference<>();
         final Thread thread = new Thread(null, () -> {
             try {
-                result.set(read(atTheLimit));
+                result.set(read(nested(depth, open, close)));
             } catch (final Throwable e) {
                 thrown.set(e);
             }
@@ -83,10 +94,7 @@ class TomlReadingLimitsTest {
         thread.join();
 
         assertThat(thrown.get()).isNull();
-        assertThat(result.get().get("x").isArray()).isTrue();
-        assertThatThrownBy(() -> read("x = " + "[".repeat(depth + 1) + "1" + "]".repeat(depth + 1) + "\n"))
-                .isInstanceOf(JacksonException.class);
-        assertThatThrownBy(() -> read("x = " + "{a = ".repeat(depth + 1) + "1" + "}".repeat(depth + 1) + "\n"))
-                .isInstanceOf(JacksonException.class);
+        assertThat(result.get().get("x").isContainerNode()).isTrue();
+        assertThatThrownBy(() -> read(nested(depth + 1, open, close))).isInstanceOf(JacksonException.class);
     }
 }

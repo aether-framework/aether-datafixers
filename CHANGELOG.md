@@ -97,7 +97,7 @@ Some results change without a compiler error:
 - Converted numbers keep their kind and all digits (#369).
 - TOML: whole numbers with 19 or more digits are read correctly with the mapper of `JacksonTomlOps.INSTANCE`.
 - TOML: the mapper of `JacksonTomlOps.INSTANCE` refuses a number with more digits than its parser accepts without reading it first.
-- TOML: the mapper of `JacksonTomlOps.INSTANCE` reads integers with up to 1000 digits whatever their sign; until now a positive integer could have 1042 digits and a negative one 1000. It reads arrays and inline tables nested up to the new constant `JacksonTomlOps.MAX_NESTING_DEPTH` (256) levels, the table of the document included, and also works on a thread with a small stack.
+- TOML: the mapper of `JacksonTomlOps.INSTANCE` reads integers with up to 1000 digits whatever their sign; until now a positive integer could have 1042 digits and a negative one 1000. It reads arrays and inline tables nested up to the new constant `JacksonTomlOps.MAX_NESTING_DEPTH` (128) levels, the table of the document included, also on a thread with a small stack.
 - TOML: the mapper of `JacksonTomlOps.INSTANCE` reads a decimal such as `-1234567890123456789.0000000000000000000000000000000000000000` (19 or more digits before the point, 40 zeros after it) as that decimal, not as a whole number. Trees built with the mapper in Java keep such a decimal too, and a `copy()` of the mapper reads long negative whole numbers correctly.
 - The mapper of `JacksonYamlOps.INSTANCE` reads and writes infinity and NaN as `.inf` and `.nan` (#392).
 - `asInt` and the other number methods return an error for a Gson number that Java cannot convert, such as `1e20000`, instead of an exception.
