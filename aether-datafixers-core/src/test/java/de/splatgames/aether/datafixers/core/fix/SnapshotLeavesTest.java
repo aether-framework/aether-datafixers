@@ -24,6 +24,7 @@
 
 package de.splatgames.aether.datafixers.core.fix;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
@@ -86,6 +87,20 @@ class SnapshotLeavesTest {
 
         assertThat(SnapshotWriter.write(new Dynamic<>(GsonOps.INSTANCE, data), 10_000))
                 .isEqualTo("{\"t\":\"\\b\\f\\u2028\\u2029\\u0001\"}");
+    }
+
+    @Test
+    @DisplayName("the empty value of the ops is written as null, not as a text")
+    void emptyValues() {
+        final Map<String, Object> snake = new LinkedHashMap<>();
+        snake.put("n", SnakeYamlOps.INSTANCE.empty());
+        snake.put("l", new ArrayList<>(List.of(SnakeYamlOps.INSTANCE.empty())));
+        final JsonObject gson = new JsonObject();
+        gson.add("n", JsonNull.INSTANCE);
+
+        assertThat(SnapshotWriter.write(new Dynamic<>(SnakeYamlOps.INSTANCE, snake), 10_000))
+                .isEqualTo("{\"n\":null,\"l\":[null]}");
+        assertThat(SnapshotWriter.write(new Dynamic<>(GsonOps.INSTANCE, gson), 10_000)).isEqualTo("{\"n\":null}");
     }
 
     @Test

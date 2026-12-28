@@ -235,6 +235,10 @@ final class SnapshotWriter {
         if (map.isPresent()) {
             return open(map.get().iterator(), true);
         }
+        if (value.equals(this.ops.empty())) {
+            this.out.append("null"); // such as JsonNull, NullNode or the null marker of SnakeYamlOps
+            return false;
+        }
         return other(value);
     }
 
