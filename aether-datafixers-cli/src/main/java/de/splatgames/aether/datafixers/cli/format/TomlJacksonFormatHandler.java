@@ -32,6 +32,10 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
 import org.jetbrains.annotations.NotNull;
 
+import java.io.IOException;
+import java.io.StringWriter;
+import java.io.Writer;
+
 /**
  * Format handler for TOML using the Jackson Dataformat TOML library.
  *
@@ -53,6 +57,13 @@ import org.jetbrains.annotations.NotNull;
  *   <li>Robust error handling with descriptive messages</li>
  *   <li>Full Jackson feature set available for TOML processing</li>
  * </ul>
+ *
+ * <h2>Length of the Output</h2>
+ * <p>Jackson writes the full path of keys in front of every nested value, such as {@code a.b.c.x = 1}, also for data
+ * that the input nests in tables or inline tables. Deeply nested data with many values can therefore make a text far
+ * longer than its input. {@link #serialize(JsonNode, String, boolean)}, which the commands call, refuses to write more
+ * than {@value #MAX_OUTPUT_GROWTH} times the length of the input, or {@value #MIN_OUTPUT_LIMIT} characters for a short
+ * input.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. The internal {@link TomlMapper} instances are
@@ -89,6 +100,22 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * {@link SerializationFeature#INDENT_OUTPUT} to produce human-readable output with indentation.</p>
      */
     private static final ObjectWriter WRITER_PRETTY = MAPPER.writer(SerializationFeature.INDENT_OUTPUT);
+
+    /**
+     * How many times the length of the input the written text of {@link #serialize(JsonNode, String, boolean)} may
+     * have: {@value}. A longer text is refused.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_OUTPUT_GROWTH = 16;
+
+    /**
+     * The characters that {@link #serialize(JsonNode, String, boolean)} may always write, also for a short input:
+     * {@value}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MIN_OUTPUT_LIMIT = 1_048_576;
 
     /**
      * {@inheritDoc}
@@ -203,6 +230,104 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
             return WRITER_PRETTY.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize TOML", e);
+        }
+    }
+
+    /**
+     * Serializes migrated data and refuses a text more than {@link #MAX_OUTPUT_GROWTH} times as long as the source,
+     * or longer than {@link #MIN_OUTPUT_LIMIT} characters if that is more.
+     *
+     * <p>TOML repeats the path of the keys in front of every nested value, so the text of deeply nested data with
+     * many values grows with their number times their depth. The writer stops as soon as the text is too long.</p>
+     *
+     * @param data   the data to serialize, must not be {@code null}
+     * @param source the text from which the data was parsed, must not be {@code null}
+     * @param pretty whether to format the output for human readers; TOML is written the same way in both cases
+     * @return the TOML text
+     * @throws RuntimeException if the data cannot be written, or if the text would be too long
+     * @since 1.0.0
+     */
+    @Override
+    @NotNull
+    public String serialize(@NotNull final JsonNode data, @NotNull final String source, final boolean pretty) {
+        Preconditions.checkNotNull(data, "data must not be null");
+        Preconditions.checkNotNull(source, "source must not be null");
+
+        final long limit = Math.max(MIN_OUTPUT_LIMIT, (long) MAX_OUTPUT_GROWTH * source.length());
+        final StringWriter text = new StringWriter();
+        try {
+            (pretty ? WRITER_PRETTY : MAPPER.writer()).writeValue(new LimitedWriter(text, limit), data);
+        } catch (final IOException e) {
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                if (cause instanceof TooLongException) {
+                    throw new RuntimeException("The TOML text would be more than " + MAX_OUTPUT_GROWTH
+                            + " times as long as the input, because TOML writes the full path of every nested"
+                            + " value; nest the data less deeply or use another format");
+                }
+            }
+            throw new RuntimeException("Failed to serialize TOML", e);
+        }
+        return text.toString();
+    }
+
+    /**
+     * Signals that a {@link LimitedWriter} reached its limit.
+     */
+    private static final class TooLongException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Creates the signal.
+         */
+        TooLongException() {
+            super("The text is too long");
+        }
+    }
+
+    /**
+     * Passes characters to another writer up to a limit and throws {@link TooLongException} beyond it.
+     */
+    private static final class LimitedWriter extends Writer {
+
+        /**
+         * The writer that gets the characters.
+         */
+        private final Writer target;
+
+        /**
+         * The characters that may still be written.
+         */
+        private long left;
+
+        /**
+         * Creates a writer with a limit.
+         *
+         * @param target the writer that gets the characters
+         * @param limit  the most characters
+         */
+        LimitedWriter(@NotNull final Writer target, final long limit) {
+            this.target = target;
+            this.left = limit;
+        }
+
+        @Override
+        public void write(final char @NotNull [] buffer, final int offset, final int length) throws IOException {
+            if (length > this.left) {
+                throw new TooLongException();
+            }
+            this.left -= length;
+            this.target.write(buffer, offset, length);
+        }
+
+        @Override
+        public void flush() throws IOException {
+            this.target.flush();
+        }
+
+        @Override
+        public void close() throws IOException {
+            this.target.close();
         }
     }
 }

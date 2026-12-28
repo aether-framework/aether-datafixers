@@ -43,6 +43,9 @@
                 and the parts of dotted keys and table headers included</td></tr>
             <tr><td>Nesting that the command-line tool writes with indentation
                 (<code>FormatHandler.MAX_INDENTED_DEPTH</code>)</td><td>32 levels, deeper data is written compact</td></tr>
+            <tr><td>Length of a TOML text that the command-line tool writes
+                (<code>TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH</code>, <code>MIN_OUTPUT_LIMIT</code>)</td>
+                <td>16 times the input, at least 1,048,576 characters</td></tr>
             <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
             <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>
         </table>

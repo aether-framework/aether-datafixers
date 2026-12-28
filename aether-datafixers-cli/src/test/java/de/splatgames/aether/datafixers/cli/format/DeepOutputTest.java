@@ -23,6 +23,7 @@ package de.splatgames.aether.datafixers.cli.format;
 
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,10 +35,11 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Checks that the written text of deeply nested data stays within a small multiple of its input: indentation is
- * left out beyond {@link FormatHandler#MAX_INDENTED_DEPTH} levels.
+ * left out beyond {@link FormatHandler#MAX_INDENTED_DEPTH} levels, and TOML refuses a text that grows with its paths.
  *
  * @author Erik Pförtner
  * @since 1.0.0
@@ -133,5 +135,32 @@ class DeepOutputTest {
         assertThat(Nesting.deeperThanCollections(value, FormatHandler.MAX_INDENTED_DEPTH)).isFalse();
         assertThat(Nesting.deeperThanCollections(value, levels)).isTrue();
         assertThat(Nesting.deeperThanCollections(value, levels + 1)).isFalse();
+    }
+
+    @Test
+    @DisplayName("TOML refuses a text more than MAX_OUTPUT_GROWTH times as long as a deeply nested input")
+    void tomlRefusesLongPaths() {
+        final TomlJacksonFormatHandler format = new TomlJacksonFormatHandler();
+        final String document = "a = " + "{a = ".repeat(99) + "{"
+                + IntStream.range(0, 60_000).mapToObj(i -> "k" + i + " = 1").collect(Collectors.joining(", "))
+                + "}" + "}".repeat(99) + "\n";
+
+        assertThatThrownBy(() -> format.serialize(format.parse(document), document, true))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("The TOML text would be more than " + TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH
+                        + " times as long as the input, because TOML writes the full path of every nested value;"
+                        + " nest the data less deeply or use another format");
+    }
+
+    @Test
+    @DisplayName("TOML writes a text with short paths, and any text up to MIN_OUTPUT_LIMIT characters")
+    void tomlWritesShortPaths() {
+        final TomlJacksonFormatHandler format = new TomlJacksonFormatHandler();
+        final String flat = "[a.b]\n" + IntStream.range(0, 60_000).mapToObj(i -> "k" + i + " = 1")
+                .collect(Collectors.joining("\n")) + "\n";
+        final String small = "a = " + "{a = ".repeat(99) + "{k = 1}" + "}".repeat(99) + "\n";
+
+        assertThat(format.serialize(format.parse(flat), flat, true)).contains("a.b.k59999 = 1");
+        assertThat(format.serialize(format.parse(small), small, false)).endsWith(".a.k = 1\n");
     }
 }
