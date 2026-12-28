@@ -37,6 +37,7 @@ import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Represent;
 import org.yaml.snakeyaml.representer.Representer;
@@ -285,6 +286,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *       {@link FormatParseException}</li>
      *   <li>A decimal with an exponent beyond the range of {@link BigDecimal}, such as {@code 1.0e-9999999999},
      *       throws {@link FormatParseException}</li>
+     *   <li>A map key that is a list or map and holds an alias or an anchor, such as {@code ? [*a, *a]}, throws
+     *       {@link FormatParseException}</li>
      * </ul>
      *
      * <p>A decimal is a {@link Double} if a {@code double} holds its value exactly, as {@code 1.10} or
@@ -297,8 +300,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *
      * @param content the YAML string to parse, must not be {@code null}
      * @return the parsed Java object (Map, List, String, Number, or Boolean), never {@code null}
-     * @throws FormatParseException if the content is empty, parses to null, contains invalid YAML syntax, or
-     *                              holds a decimal beyond the range of {@link BigDecimal}
+     * @throws FormatParseException if the content is empty, parses to null, contains invalid YAML syntax,
+     *                              holds a decimal beyond the range of {@link BigDecimal}, or has a map key that
+     *                              is a list or map with an alias or an anchor
      */
     @Override
     @NotNull
@@ -753,6 +757,73 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             super(new LoaderOptions());
             this.yamlConstructors.put(Tag.FLOAT, new ConstructExactFloat());
             this.yamlConstructors.put(Tag.INT, new ConstructLimitedInt());
+        }
+
+        /**
+         * Refuses a map key that is a list or map and holds an alias or an anchor, before SnakeYAML builds the keys
+         * of the map and computes their hash codes. Such a key can stand for far more values than its text has,
+         * and SnakeYAML would walk all of them for each hash code. The keys of maps that a merge key {@code <<}
+         * brings in are checked as well. Keys that are lists or maps without aliases are walked once each.
+         *
+         * @param node            the map
+         * @param forceStringKeys whether all keys must be text
+         * @throws YAMLException if a key is a list or map with an alias or an anchor
+         */
+        @Override
+        protected void flattenMapping(@NotNull final MappingNode node, final boolean forceStringKeys) {
+            final Set<Node> maps = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Deque<MappingNode> open = new ArrayDeque<>();
+            open.push(node);
+            maps.add(node);
+            while (!open.isEmpty()) {
+                final MappingNode map = open.pop();
+                for (final NodeTuple tuple : map.getValue()) {
+                    final Node key = tuple.getKeyNode();
+                    if (Tag.MERGE.equals(key.getTag())) {
+                        final Node value = tuple.getValueNode();
+                        final List<Node> merged = value instanceof SequenceNode sequence
+                                ? sequence.getValue() : List.of(value);
+                        for (final Node source : merged) {
+                            if (source instanceof MappingNode mapping && maps.add(mapping)) {
+                                open.push(mapping);
+                            }
+                        }
+                    } else if (!(key instanceof ScalarNode) && holdsReference(key)) {
+                        throw new YAMLException("A key of the map at line " + (map.getStartMark().getLine() + 1)
+                                + ", column " + (map.getStartMark().getColumn() + 1)
+                                + " is a list or map that holds an alias or an anchor");
+                    }
+                }
+            }
+            super.flattenMapping(node, forceStringKeys);
+        }
+
+        /**
+         * Tells whether a key that is a list or map, or a node within it, has an anchor, which each alias refers
+         * to, or occurs twice. Without both, the key is a tree, and the walk ends after its nodes.
+         *
+         * @param key the key
+         * @return {@code true} if the key holds an alias or an anchor
+         */
+        private static boolean holdsReference(@NotNull final Node key) {
+            final Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Deque<Node> open = new ArrayDeque<>();
+            open.push(key);
+            while (!open.isEmpty()) {
+                final Node next = open.pop();
+                if (next.getAnchor() != null || !seen.add(next)) {
+                    return true;
+                }
+                if (next instanceof SequenceNode sequence) {
+                    sequence.getValue().forEach(open::push);
+                } else if (next instanceof MappingNode mapping) {
+                    for (final NodeTuple tuple : mapping.getValue()) {
+                        open.push(tuple.getKeyNode());
+                        open.push(tuple.getValueNode());
+                    }
+                }
+            }
+            return false;
         }
 
         /**

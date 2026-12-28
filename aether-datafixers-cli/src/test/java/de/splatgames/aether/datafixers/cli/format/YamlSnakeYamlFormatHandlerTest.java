@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -111,6 +112,41 @@ class YamlSnakeYamlFormatHandlerTest {
     @Nested
     @DisplayName("parse()")
     class Parse {
+
+        @Test
+        @Timeout(10)
+        @DisplayName("a map key that is a list with aliases that refer to each other is refused at once")
+        void keyWithNestedAliases() {
+            final StringBuilder yaml = new StringBuilder("x:\n  a0: &a0 [")
+                    .append(String.join(",", Collections.nCopies(1_000, "0"))).append("]\n");
+            for (int i = 1; i <= 24; i++) {
+                yaml.append("  a").append(i).append(": &a").append(i)
+                        .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
+            }
+            yaml.append("y:\n  ? *a24\n  : 1\n");
+
+            assertThatThrownBy(() -> handler.parse(yaml.toString()))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: A key of the map at line 28, column 3 is a list or map that"
+                            + " holds an alias or an anchor");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"? [*a]\n: 1\n", "? {k: *a}\n: 1\n", "b: !!set {? [*a]}\n",
+                "m: &m {? [*a] : 1}\nn: {<<: *m}\n", "? &k [1]\n: 1\n"})
+        @DisplayName("a map key that is a list or map with an alias or an anchor is refused")
+        void keyWithAlias(final String key) {
+            assertThatThrownBy(() -> handler.parse("a: &a [1]\n" + key))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageEndingWith(" is a list or map that holds an alias or an anchor");
+        }
+
+        @Test
+        @DisplayName("a map key that is a list without aliases is read")
+        void keyWithoutAlias() {
+            assertThat(handler.parse("a: &a 1\nb: {? [1, [2]] : x, *a : y}\n")).isEqualTo(
+                    handler.parse("a: 1\nb: {\"[1, [2]]\": x, \"1\": y}\n"));
+        }
 
         @Test
         @DisplayName("parses simple YAML object")
