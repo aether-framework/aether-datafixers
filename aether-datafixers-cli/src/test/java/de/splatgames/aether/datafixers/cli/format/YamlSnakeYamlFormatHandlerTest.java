@@ -613,6 +613,87 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("Keys of maps")
+    class Keys {
+
+        /**
+         * Returns YAML whose lists {@code a0} to {@code a<levels>} each hold the one before twice, and a map whose key
+         * is the last of them.
+         */
+        private String nestedAliasKey(final int levels) {
+            final StringBuilder yaml = new StringBuilder("x:\n  a0: &a0 [" + "0,".repeat(999) + "0]\n");
+            for (int i = 1; i <= levels; i++) {
+                yaml.append("  a").append(i).append(": &a").append(i).append(" [*a").append(i - 1).append(", *a")
+                        .append(i - 1).append("]\n");
+            }
+            return yaml.append("y:\n  ? *a").append(levels).append("\n  : 1\n").toString();
+        }
+
+        @Test
+        @DisplayName("a key that is a list with nested aliases is refused at once, without its content")
+        void nestedAliasesInAKey() {
+            final String yaml = nestedAliasKey(24);
+
+            assertThat(org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(20),
+                    () -> org.assertj.core.api.Assertions.catchThrowable(() -> handler.parse(yaml))))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageNotContaining("0,0")
+                    .cause().hasMessage("A key of a map that is a list or map contains an alias");
+        }
+
+        @Test
+        @DisplayName("a key that is an alias of a list inside a list is refused")
+        void aliasInsideAKey() {
+            assertThatThrownBy(() -> handler.parse("a: &a [1, 2]\nb:\n  ? [x, *a]\n  : 1\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .cause().hasMessageContaining("contains an alias");
+        }
+
+        @Test
+        @DisplayName("a key that is a list without aliases, and texts that are aliases, are read as before")
+        @SuppressWarnings("unchecked")
+        void keysWithoutAliases() {
+            final Map<Object, Object> parsed = (Map<Object, Object>) handler.parse(
+                    "a: &a text\nb: *a\nc:\n  ? [1, 2]\n  : 3\n");
+
+            assertThat(parsed.get("b")).isEqualTo("text");
+            assertThat((Map<Object, Object>) parsed.get("c")).containsValue(3);
+        }
+
+        @Test
+        @DisplayName("a key that occurs twice keeps its last value and logs no warning with the key")
+        @SuppressWarnings("unchecked")
+        void duplicateKeysWithoutWarning() {
+            final java.util.List<java.util.logging.LogRecord> records = new java.util.ArrayList<>();
+            final java.util.logging.Handler capture = new java.util.logging.Handler() {
+                @Override
+                public void publish(final java.util.logging.LogRecord record) {
+                    records.add(record);
+                }
+
+                @Override
+                public void flush() {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            final java.util.logging.Logger root = java.util.logging.Logger.getLogger("");
+            root.addHandler(capture);
+            try {
+                final Map<String, Object> parsed = (Map<String, Object>) handler.parse(
+                        "SECRET-TOKEN-4711: 1\nSECRET-TOKEN-4711: 2\n");
+
+                assertThat(parsed).containsEntry("SECRET-TOKEN-4711", 2);
+            } finally {
+                root.removeHandler(capture);
+            }
+            assertThat(records).noneMatch(record -> String.valueOf(record.getMessage()).contains("SECRET")
+                    || java.util.Arrays.toString(record.getParameters()).contains("SECRET"));
+        }
+    }
+    @Nested
     @DisplayName("Long integers")
     class LongIntegers {
 

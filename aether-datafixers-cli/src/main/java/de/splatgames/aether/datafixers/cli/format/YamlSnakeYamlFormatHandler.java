@@ -34,8 +34,11 @@ import org.yaml.snakeyaml.constructor.AbstractConstruct;
 import org.yaml.snakeyaml.constructor.Construct;
 import org.yaml.snakeyaml.constructor.Constructor;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Represent;
 import org.yaml.snakeyaml.representer.Representer;
@@ -87,6 +90,11 @@ import java.util.Set;
  * the most are written once as well, until the rest repeats no more than about {@value #MAX_REPEATED_CHARACTERS}
  * characters. So a short input with many aliases cannot produce an output far larger than the input. The written size
  * is estimated from the values, their escapes, separators and indentation, without writing the document.</p>
+ *
+ * <h2>Reading</h2>
+ * <p>A key of a map that is a list or map and contains an alias is refused before SnakeYAML compares the keys of the
+ * map, as comparing such keys can take time that grows with the key written out in full. A key that occurs twice in a
+ * map keeps its last value.</p>
  *
  * <h2>Deep Documents</h2>
  * <p>A document nested deeper than {@value OutputShape#MAX_INDENTED_DEPTH} levels is written in flow style on one
@@ -335,7 +343,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
      * The constructor of SnakeYAML that {@code new Yaml()} uses, which refuses integers of more than
-     * {@link #MAX_INTEGER_LENGTH} characters.
+     * {@link #MAX_INTEGER_LENGTH} characters, and keys of maps that are lists or maps containing an alias.
      */
     private static final class LimitedConstructor extends Constructor {
 
@@ -356,6 +364,50 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     return integers.construct(node);
                 }
             });
+        }
+
+        @Override
+        protected void constructMapping2ndStep(final MappingNode node, final Map<Object, Object> mapping) {
+            checkKeys(node);
+            super.constructMapping2ndStep(node, mapping);
+        }
+
+        @Override
+        protected void constructSet2ndStep(final MappingNode node, final Set<Object> set) {
+            checkKeys(node);
+            super.constructSet2ndStep(node, set);
+        }
+
+        /**
+         * Refuses a key of the map that is a list or map and contains an alias, before SnakeYAML hashes and compares
+         * the keys. An alias refers to a node with an anchor, so the walk stops at the first node with an anchor; a
+         * key without one is a tree, and the walks over all keys of a document visit each node once.
+         *
+         * @throws YAMLException if a key is such a list or map
+         */
+        private static void checkKeys(@NotNull final MappingNode node) {
+            for (final NodeTuple tuple : node.getValue()) {
+                final Node key = tuple.getKeyNode();
+                if (key instanceof ScalarNode) {
+                    continue;
+                }
+                final Deque<Node> open = new ArrayDeque<>();
+                open.push(key);
+                while (!open.isEmpty()) {
+                    final Node next = open.pop();
+                    if (next.getAnchor() != null) {
+                        throw new YAMLException("A key of a map that is a list or map contains an alias");
+                    }
+                    if (next instanceof SequenceNode sequence) {
+                        sequence.getValue().forEach(open::push);
+                    } else if (next instanceof MappingNode mapping) {
+                        for (final NodeTuple entry : mapping.getValue()) {
+                            open.push(entry.getKeyNode());
+                            open.push(entry.getValueNode());
+                        }
+                    }
+                }
+            }
         }
     }
 
