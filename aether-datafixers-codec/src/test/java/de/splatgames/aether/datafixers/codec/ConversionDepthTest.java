@@ -166,4 +166,21 @@ class ConversionDepthTest {
 
         SmallStack.run(() -> rule.rewrite(input.type(), input));
     }
+
+    @Test
+    @DisplayName("a rule that renames a field onto a deep field of the same name runs on a small stack")
+    void renameOntoADeepField() throws Throwable {
+        final String deep = "{\"x\":".repeat(998) + "\"a\"" + "}".repeat(998);
+        final String other = "{\"x\":".repeat(998) + "\"b\"" + "}".repeat(998);
+        final JsonNode data = new ObjectMapper().readTree("{\"colorScheme\":" + deep + ",\"theme\":" + other + "}");
+        final TypeRewriteRule rule = Rules.renameField(JacksonJsonOps.INSTANCE, "colorScheme", "theme");
+        final Typed<Dynamic<?>> input = new Typed<>(Type.PASSTHROUGH, new Dynamic<>(JacksonJsonOps.INSTANCE, data));
+
+        SmallStack.run(() -> {
+            final Typed<?> renamed = rule.rewrite(input.type(), input).orElseThrow();
+            final Dynamic<?> result = (Dynamic<?>) renamed.value();
+            assertThat(result.has("colorScheme")).isFalse();
+            assertThat(result.has("theme")).isTrue();
+        });
+    }
 }
