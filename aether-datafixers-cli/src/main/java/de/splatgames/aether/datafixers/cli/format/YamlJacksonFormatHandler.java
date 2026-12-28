@@ -154,7 +154,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     public JsonNode parse(@NotNull final String content) {
         Preconditions.checkNotNull(content, "content must not be null");
 
-        if (content.isBlank()) {
+        if (YamlSnakeYamlFormatHandler.isYamlBlank(content)) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
         try {

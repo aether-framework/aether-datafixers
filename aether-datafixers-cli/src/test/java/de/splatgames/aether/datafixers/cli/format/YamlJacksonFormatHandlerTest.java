@@ -281,4 +281,20 @@ class YamlJacksonFormatHandlerTest {
                     .isEqualTo(parsed.get("nested").get("key").asText());
         }
     }
+
+    @Nested
+    @DisplayName("Unicode white space")
+    class UnicodeWhiteSpace {
+
+        @Test
+        @DisplayName("a text of white space that YAML does not count as white space is read back from the output")
+        void roundTrip() {
+            for (final String text : new String[]{"\u2000", "\u3000", "\u1680"}) {
+                final JsonNode parsed = handler.parse("'" + text + "'");
+                final JsonNode reparsed = handler.parse(handler.serialize(parsed));
+
+                assertThat(reparsed.asText()).isEqualTo(text);
+            }
+        }
+    }
 }

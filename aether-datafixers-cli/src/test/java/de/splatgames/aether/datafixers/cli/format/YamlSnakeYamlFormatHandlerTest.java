@@ -412,6 +412,29 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("Unicode white space")
+    class UnicodeWhiteSpace {
+
+        @Test
+        @DisplayName("a text of white space that YAML does not count as white space is read back from the output")
+        void roundTrip() {
+            for (final String text : new String[]{"\u2000", "\u3000", "\u1680"}) {
+                final Object parsed = handler.parse("'" + text + "'");
+                final String written = handler.serialize(parsed);
+
+                assertThat(handler.parse(written)).isEqualTo(text);
+            }
+        }
+
+        @Test
+        @DisplayName("content of nothing but spaces, tabs and line breaks is still refused")
+        void blank() {
+            assertThatThrownBy(() -> handler.parse(" \t\r\n\uFEFF")).isInstanceOf(FormatParseException.class)
+                    .hasMessage("Cannot parse empty or whitespace-only content");
+        }
+    }
+
+    @Nested
     @DisplayName("Messages of the parser")
     class ParserMessages {
 

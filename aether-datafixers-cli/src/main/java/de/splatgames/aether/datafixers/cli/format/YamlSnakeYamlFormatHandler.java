@@ -189,7 +189,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public Object parse(@NotNull final String content) {
         Preconditions.checkNotNull(content, "content must not be null");
 
-        if (content.isBlank()) {
+        if (isYamlBlank(content)) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
         try {
@@ -201,6 +201,25 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         } catch (final Exception e) {
             throw new FormatParseException("Failed to parse YAML: " + ParseErrors.describe(e), e);
         }
+    }
+
+    /**
+     * Tells whether a text holds nothing but the white space of YAML: spaces, tabs, line breaks and a byte order mark.
+     *
+     * <p>Other white space of Unicode, such as U+2000 or U+3000, is content in YAML: a plain scalar can consist of
+     * it, and the writer writes such a text without quotes. {@link String#isBlank()} would refuse that output.</p>
+     *
+     * @param content the text; must not be {@code null}
+     * @return whether the text holds no YAML content
+     */
+    static boolean isYamlBlank(@NotNull final String content) {
+        for (int i = 0; i < content.length(); i++) {
+            final char c = content.charAt(i);
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\uFEFF') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
