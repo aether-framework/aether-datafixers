@@ -573,6 +573,15 @@ class CodecsTest {
         }
 
         @Test
+        @DisplayName("names the range but not the value in its message")
+        void messageWithoutTheValue() {
+            final DataResult<Object> result = ageCodec.encodeStart(ops, 4711);
+
+            assertThat(result.error()).hasValueSatisfying(message -> assertThat(message)
+                    .startsWith("Value outside of range [").doesNotContain("4711"));
+        }
+
+        @Test
         @DisplayName("decodes value in range")
         void decodesValueInRange() {
             final DataResult<Integer> result = ageCodec.parse(ops, 50);

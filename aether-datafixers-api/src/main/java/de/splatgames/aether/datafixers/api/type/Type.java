@@ -1219,7 +1219,7 @@ public interface Type<A> {
 
                     final Type<?> type = choices.get(tag);
                     if (type == null) {
-                        return DataResult.error("Unknown tag: " + tag);
+                        return DataResult.error("Unknown tag: a text of " + tag.length() + " characters");
                     }
 
                     // Create the output map with the tag and the value
@@ -1256,7 +1256,7 @@ public interface Type<A> {
                     final String tag = tagString.result().orElseThrow();
                     final Type<?> type = choices.get(tag);
                     if (type == null) {
-                        return DataResult.error("Unknown tag value: " + tag);
+                        return DataResult.error("Unknown tag value: a text of " + tag.length() + " characters");
                     }
 
                     // Create a Dynamic from the input (excluding the tag field)

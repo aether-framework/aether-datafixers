@@ -833,13 +833,13 @@ public final class Codecs {
         return INT.flatXmap(
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
@@ -877,13 +877,13 @@ public final class Codecs {
         return FLOAT.flatXmap(
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
@@ -921,13 +921,13 @@ public final class Codecs {
         return DOUBLE.flatXmap(
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
