@@ -33,6 +33,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -62,6 +63,11 @@ final class SnapshotPrinter {
      */
     private static final int MAX_DEPTH = 64;
 
+    /**
+     * A number, boolean or null as JSON writes it.
+     */
+    private static final Pattern JSON_LITERAL =
+            Pattern.compile("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|true|false|null");
 
     /**
      * The length after which nothing more is printed.
@@ -181,7 +187,14 @@ final class SnapshotPrinter {
         } else if (ops.isString(value)) {
             printText(ops.getStringValue(value).result().orElseGet(() -> ValueText.of(value)));
         } else {
-            this.out.append(ValueText.of(value));
+            final String text = ops.getNumberValue(value).result().map(ValueText::of)
+                    .orElseGet(() -> ValueText.of(value));
+            if (JSON_LITERAL.matcher(text).matches()) {
+                this.out.append(text);
+            } else {
+                // Such as NaN, a date or binary data: as text, so that the snapshot stays JSON
+                printText(ops.getStringValue(value).result().orElse(text));
+            }
         }
     }
 

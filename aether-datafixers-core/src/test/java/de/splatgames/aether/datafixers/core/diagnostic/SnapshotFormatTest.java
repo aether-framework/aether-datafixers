@@ -101,6 +101,26 @@ class SnapshotFormatTest {
     }
 
     @Test
+    @DisplayName("write a date, binary data and numbers that JSON has not as text, so that they stay JSON")
+    void leavesThatJsonHasNot() {
+        final Map<String, Object> data = new LinkedHashMap<>();
+        data.put("day", new java.util.Date(0));
+        data.put("bytes", new byte[] {1, 2, 3});
+        data.put("nan", Double.NaN);
+        data.put("inf", Double.NEGATIVE_INFINITY);
+        data.put("big", new java.math.BigDecimal("1E+5"));
+        final com.fasterxml.jackson.databind.node.ArrayNode jackson =
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode()
+                        .add(Double.NaN).add(new byte[] {1, 2, 3}).add(7);
+
+        assertThat(snapshot(new Dynamic<>(SnakeYamlOps.INSTANCE, (Object) data), false, 0)).isEqualTo(
+                "{\"day\":\"1970-01-01\",\"bytes\":\"AQID\",\"nan\":\"NaN\",\"inf\":\"-Infinity\",\"big\":1E+5}");
+        assertThat(snapshot(new Dynamic<>(
+                de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps.INSTANCE,
+                (com.fasterxml.jackson.databind.JsonNode) jackson), false, 0)).startsWith("[\"NaN\",\"").endsWith(",7]");
+    }
+
+    @Test
     @DisplayName("of a value that cannot be printed name its class, and the migration goes on")
     void unprintableValue() {
         final Object broken = new Object() {
@@ -109,7 +129,7 @@ class SnapshotFormatTest {
                 throw new IllegalStateException("not printable");
             }
         };
-        final String text = "a value of " + broken.getClass().getName();
+        final String text = "\"a value of " + broken.getClass().getName() + "\"";
         final Map<String, Object> data = new LinkedHashMap<>();
         data.put("day", broken);
 
