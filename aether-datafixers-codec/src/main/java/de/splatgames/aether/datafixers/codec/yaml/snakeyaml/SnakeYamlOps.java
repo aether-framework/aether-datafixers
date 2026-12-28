@@ -1404,10 +1404,33 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             final int size = copy.size();
             copy.put(key, function.apply(entry.getValue()));
             if (copy.size() == size) { // The result of put does not tell it if the first value was null
-                throw new IllegalArgumentException("Two keys of a YAML map become the same string: \"" + key + "\"");
+                throw sameKeys(copy, key);
             }
         }
         return copy;
+    }
+
+    /**
+     * Creates the exception for two keys of a map that become the same string, such as {@code 1} and {@code "1"}.
+     *
+     * <p>The message names the positions of the two entries and the length of the key, not the key: keys come from
+     * the data, and a message can reach a log.</p>
+     *
+     * @param copy the map with string keys, after the second key was put
+     * @param key  the string of both keys
+     * @return the exception, never {@code null}
+     */
+    @NotNull
+    private static IllegalArgumentException sameKeys(@NotNull final Map<String, ?> copy, @NotNull final String key) {
+        int first = 1;
+        for (final String other : copy.keySet()) {
+            if (other.equals(key)) {
+                break;
+            }
+            first++;
+        }
+        return new IllegalArgumentException("Two keys of a YAML map become the same string, a text of "
+                + key.length() + " characters: the keys of entries " + first + " and " + (copy.size() + 1));
     }
 
     /**
@@ -1971,8 +1994,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     final int size = this.map.size();
                     this.map.put(name, copy);
                     if (this.map.size() == size) { // The result of put does not tell it if the first value was null
-                        throw new IllegalArgumentException("Two keys of a YAML map become the same string: \""
-                                + name + "\"");
+                        throw sameKeys(this.map, name);
                     }
                     this.phase = NO_ENTRY;
                     this.key = null;

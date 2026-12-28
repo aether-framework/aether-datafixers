@@ -90,7 +90,7 @@ class TaggedChoiceTypeTest {
         void rejectsBadTags() {
             assertThat(entity().read(dynamic(Map.of("name", "Alice"))).error()).contains("Missing tag field: type");
             assertThat(entity().read(dynamic(Map.of("type", 3))).error()).contains("Tag field is not a string");
-            assertThat(entity().read(dynamic(Map.of("type", "ghost"))).error()).contains("Unknown tag value: ghost");
+            assertThat(entity().read(dynamic(Map.of("type", "ghost"))).error()).contains("Unknown tag value: a text of 5 characters, expected one of: monster, player");
         }
 
         @Test
@@ -131,7 +131,7 @@ class TaggedChoiceTypeTest {
             assertThat(entity().write(Pair.of("player", dynamic(Map.of("name", "A"))), TestOps.INSTANCE)
                     .result().orElseThrow().value()).isEqualTo(Map.of("type", "player", "name", "A"));
             assertThat(entity().write(Pair.of("ghost", dynamic(Map.of())), TestOps.INSTANCE).error())
-                    .contains("Unknown tag: ghost");
+                    .contains("Unknown tag: a text of 5 characters, expected one of: monster, player");
             assertThat(entity().write(Pair.of("player", dynamic("text")), TestOps.INSTANCE).isError()).isTrue();
         }
     }

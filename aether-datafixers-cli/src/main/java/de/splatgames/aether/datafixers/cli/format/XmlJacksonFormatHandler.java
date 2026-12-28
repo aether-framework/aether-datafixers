@@ -209,7 +209,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
             }
             return result;
         } catch (final JsonProcessingException e) {
-            throw new FormatParseException("Failed to parse XML: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse XML: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -234,7 +234,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
             checkElementNames(data);
             return MAPPER.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize XML: " + e.getOriginalMessage(), e);
+            throw new RuntimeException("Failed to serialize XML: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -258,7 +258,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
             checkElementNames(data);
             return MAPPER_PRETTY.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize XML: " + e.getOriginalMessage(), e);
+            throw new RuntimeException("Failed to serialize XML: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -289,7 +289,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
         try {
             return mapper.writer().withRootName(rootName(source)).writeValueAsString(data);
         } catch (final JsonProcessingException e) {
-            throw new RuntimeException("Failed to serialize XML: " + e.getOriginalMessage(), e);
+            throw new RuntimeException("Failed to serialize XML: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -314,8 +314,21 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
                 reader.close();
             }
         } catch (final XMLStreamException e) {
-            throw new FormatParseException("Failed to read the XML root element: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to read the XML root element: "
+                    + FormatParseException.describe(e), e);
         }
+    }
+
+    /**
+     * Names the text of an element by its length, not its content.
+     *
+     * @param text the text node
+     * @return such as {@code "a text of 12 characters"}
+     */
+    @NotNull
+    private static String textKind(@NotNull final JsonNode text) {
+        return text.isTextual() ? "a text of " + text.textValue().length() + " characters"
+                : "a value of type " + text.getNodeType().name().toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
@@ -333,7 +346,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
             final Map.Entry<String, JsonNode> field = fields.next();
             if (field.getKey().isEmpty()) {
                 throw new IllegalArgumentException("An element with both text and attributes or child elements"
-                        + " cannot be written as XML (text: " + field.getValue() + ")");
+                        + " cannot be written as XML (" + textKind(field.getValue()) + ")");
             }
             checkElementNames(field.getValue());
         }

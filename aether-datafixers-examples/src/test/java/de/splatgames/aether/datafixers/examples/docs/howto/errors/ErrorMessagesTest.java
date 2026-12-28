@@ -220,7 +220,7 @@ class ErrorMessagesTest {
                 .hasMessage("Missing type for reference: TypeReference{id='profile'}");
         assertThatThrownBy(() -> fixer.encode(version, SETTINGS, 100, OPS))
                 .isInstanceOf(EncodeException.class)
-                .hasToString("EncodeException: Failed to encode: Value 100 outside of range [6, 72] "
+                .hasToString("EncodeException: Failed to encode: Value outside of range [6, 72] "
                         + "[context: settings]");
     }
 
@@ -236,7 +236,7 @@ class ErrorMessagesTest {
         assertThat(object.asString().error()).contains("Not a primitive: object");
         assertThat(object.asListStream().error()).contains("Not an array: object");
         assertThat(Codecs.intRange(6, 72).parse(OPS, OPS.createInt(100)).error())
-                .contains("Value 100 outside of range [6, 72]");
+                .contains("Value outside of range [6, 72]");
         assertThat(Codecs.either(Codecs.INT, Codecs.BOOL).parse(OPS, OPS.createString("x")).error())
                 .contains("Neither left nor right codec matched: Not a number: string / Not a boolean: string");
         assertThat(Codecs.nonEmptyString().parse(OPS, OPS.createString("")).error())

@@ -277,6 +277,18 @@ class VersionExtractorTest {
                     .hasMessageStartingWith("Version field is not a valid integer: dataVersion (value: ");
         }
 
+        @Test
+        @DisplayName("names a long value by its start and length")
+        void longValue() {
+            final YamlSnakeYamlFormatHandler yaml = new YamlSnakeYamlFormatHandler();
+            final Object data = yaml.parse("dataVersion: \"" + "9".repeat(5_000) + "\"\n");
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, yaml.ops(), "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version field is not a valid integer: dataVersion (value: " + "9".repeat(40)
+                            + "... (5000 characters))");
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"100", "100.0", "1e2", "\"100\""})
         @DisplayName("accepts whole numbers and strings of digits")

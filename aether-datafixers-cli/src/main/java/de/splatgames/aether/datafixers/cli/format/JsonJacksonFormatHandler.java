@@ -179,7 +179,7 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
             }
             return result;
         } catch (final IOException | NumberFormatException e) {
-            throw new FormatParseException("Failed to parse JSON: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse JSON: " + FormatParseException.describe(e), e);
         }
     }
 

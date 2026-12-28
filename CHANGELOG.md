@@ -69,7 +69,7 @@ Some results change without a compiler error:
 - Recursive types can refer to themselves (#352).
 - Reading or writing data of a recursive type passes through its self-reference at most `TypeFamily.MAX_RECURSION_DEPTH` (128) times. Deeper data is an error of the result instead of a `StackOverflowError`, and so is data that needs more stack than the thread has. The count belongs to the thread, so a read that starts inside another read on the same thread shares the limit with it, as the JavaDoc of the constant describes.
 - `Dynamic.convert` returns the same `Dynamic` for its own ops instead of a copy, so a rule no longer copies data that already has the ops of the rule. The result shares its value with the original; use `convertTo` of the ops for a copy.
-- Error messages of codecs and types name the kind of a value instead of its content, for example `Expected an object, but found: a list`.
+- Error messages of codecs and types name the kind of a value instead of its content, for example `Expected an object, but found: a list`. Numbers outside the range of a codec and unknown tags are named by the range and by the length of the tag, not by their digits or text, for example `Value outside of range [6, 72]`, `Number is out of range for int`, or `Unknown tag value: a text of 7 characters, expected one of: preview, terminal`.
 - `Codecs.either` and `Codecs.list` shorten nested error messages to `Codecs.MAX_NESTED_MESSAGE_LENGTH` characters, half from the beginning and half from the end, where the innermost cause stands, so that the message of two alternatives that both fail stays short on deeply nested data. The JavaDoc of `Codecs.either` and `DSL.or` describes the running time of two alternatives that both read a nested value.
 - `Codecs.pair` writes two field codecs into one object. For two plain values, it reports an error instead of dropping the first one (#353).
 - An exception from the constructor of a record becomes an error of the codec. `decode` and `encode` throw `DecodeException` and `EncodeException` with the cause (#364).
@@ -83,7 +83,7 @@ Some results change without a compiler error:
 
 #### Format adapters (`aether-datafixers-codec`)
 
-- Error messages of the six adapters name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Messages about deeply nested data stay small, also when a rule of one format converts data of another.
+- Error messages of the six adapters name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Messages about deeply nested data stay small, also when a rule of one format converts data of another. Two keys of a YAML map that become the same string are named by the positions of their entries and the length of the text.
 - A conversion between formats, and the copy that `convertTo` makes within one format, follow lists and maps up to `MAX_DEPTH` (1000) levels, a constant of each adapter and the depth that Jackson's parsers accept by default. Deeper data ends in an `IllegalArgumentException` instead of a `StackOverflowError`, also for a rule of one format on data of another.
 - A conversion between formats counts lists and maps that occur more than once in its input, such as SnakeYAML aliases that did not pass through `SnakeYamlOps.wrap`. It converts at most `SnakeYamlOps.MAX_REPEATED_VALUES` values again and refuses a list or map that contains itself, both with an `IllegalArgumentException`.
 - `SnakeYamlOps`: `mergeToList` and `mergeToMap` report a value nested deeper than `MAX_DEPTH` as an error result, and `set` throws an `IllegalArgumentException`, as documented. Until now, all three threw an `IllegalStateException`. All of them count the list or map that the value is put into, so that a value with `MAX_DEPTH` levels is an error in each of them.
@@ -111,6 +111,7 @@ Some results change without a compiler error:
 
 #### Command-line tool (`aether-datafixers-cli`)
 
+- Messages about a file pass on at most 200 characters of the message of the parser (the new constant `FormatParseException.MAX_CAUSE_MESSAGE_LENGTH`), shortened in the middle so that the reason and the position stay. The text of an XML element with attributes, a decimal out of range, and a long value of the version field are named by their length.
 - A second run on migrated files changes nothing (#332).
 - Bare file names work in place. Two inputs with the same output file, a missing output folder, and a folder as input are reported before anything is written (#334).
 - A file that already has the target version goes to the output unchanged, and the summary counts it as skipped (#335).

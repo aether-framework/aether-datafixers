@@ -77,7 +77,7 @@ class BuiltInCodecsTest {
 
         assertThat(read(size, "6").result()).contains(6);
         assertThat(read(size, "72").result()).contains(72);
-        assertThat(read(size, "73").error()).contains("Value 73 outside of range [6, 72]");
+        assertThat(read(size, "73").error()).contains("Value outside of range [6, 72]");
         assertThat(write(size, 73).isError()).isTrue();
         assertThat(read(Codecs.doubleRange(0.5, 2), "2.5").isError()).isTrue();
         assertThat(read(Codecs.floatRange(0.5f, 2), "2.5").isError()).isTrue();

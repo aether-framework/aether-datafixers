@@ -1565,7 +1565,7 @@ public interface Type<A> {
 
                     final Type<?> type = choices.get(tag);
                     if (type == null) {
-                        return DataResult.error("Unknown tag: " + tag);
+                        return DataResult.error("Unknown tag: " + unknownTag(tag, choices));
                     }
 
                     // The tag of the pair decides: the value may contain the tag it was read with
@@ -1610,7 +1610,7 @@ public interface Type<A> {
                     final String tag = tagString.result().orElseThrow();
                     final Type<?> type = choices.get(tag);
                     if (type == null) {
-                        return DataResult.error("Unknown tag value: " + tag);
+                        return DataResult.error("Unknown tag value: " + unknownTag(tag, choices));
                     }
 
                     // Create a Dynamic from the input (including the tag field)
@@ -1743,5 +1743,22 @@ public interface Type<A> {
         public List<Type<?>> children() {
             return List.copyOf(this.choices.values());
         }
+    }
+
+    /**
+     * Describes a tag that a tagged choice does not know, without its content: a tag comes from the data, and a
+     * message can reach a log.
+     *
+     * @param tag     the tag, must not be {@code null}
+     * @param choices the tags that the choice knows, must not be {@code null}
+     * @return such as {@code "a text of 7 characters, expected one of: preview, terminal"}
+     */
+    @NotNull
+    private static String unknownTag(@NotNull final String tag, @NotNull final Map<String, ?> choices) {
+        final int most = 10; // Tags of the schema, but a schema can have many
+        final List<String> known = choices.keySet().stream().sorted().toList();
+        final String names = known.size() <= most ? String.join(", ", known)
+                : String.join(", ", known.subList(0, most)) + " and " + (known.size() - most) + " more";
+        return "a text of " + tag.length() + " characters, expected one of: " + names;
     }
 }

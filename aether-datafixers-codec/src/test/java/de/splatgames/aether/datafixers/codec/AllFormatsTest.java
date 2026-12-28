@@ -177,7 +177,7 @@ class AllFormatsTest {
 
             for (final DataResult<? extends Number> result : List.of(dynamic.asInt(), dynamic.asLong(),
                     dynamic.asByte(), dynamic.asShort())) {
-                assertThat(result.error()).as(number).hasValueSatisfying(error -> assertThat(error).contains(number));
+                assertThat(result.error()).as(number).contains("Number cannot be converted");
             }
             assertThat(dynamic.asNumber().isSuccess()).isTrue();
             assertThat(dynamic.asDouble().result()).contains(Double.POSITIVE_INFINITY);

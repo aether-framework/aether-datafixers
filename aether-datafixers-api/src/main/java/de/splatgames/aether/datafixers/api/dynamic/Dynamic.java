@@ -436,7 +436,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
             try {
                 return DataResult.success(conversion.apply(number));
             } catch (final NumberFormatException e) {
-                return DataResult.error("Number cannot be converted: " + number);
+                return DataResult.error("Number cannot be converted"); // The digits are content of the data
             }
         });
     }

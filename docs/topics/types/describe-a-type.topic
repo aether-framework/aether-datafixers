@@ -64,7 +64,7 @@
             <tr><td><code>{"width":"wide","height":800}</code></td><td><code>window()</code></td>
                 <td><code>Not a number: string</code></td></tr>
             <tr><td><code>{"kind":"outline"}</code></td><td><code>panel()</code></td>
-                <td><code>Unknown tag value: outline</code></td></tr>
+                <td><code>Unknown tag value: a text of 7 characters, expected one of: preview, terminal</code></td></tr>
             <tr><td><code>7</code></td><td><code>window()</code></td>
                 <td><code>Expected an object, but found: a number</code></td></tr>
         </table>

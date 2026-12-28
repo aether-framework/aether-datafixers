@@ -47,8 +47,19 @@ class IntegerCodecRangeTest {
 
     private static final String FORMATS = "de.splatgames.aether.datafixers.codec.types.Formats#all";
 
+    /**
+     * Checks that a codec rejects data with a message that contains the given words, such as the name of the codec,
+     * but none of the given numbers: the digits are content of the data.
+     */
     private static void assertRejected(final Codec<?> codec, final Dynamic<?> data, final String... parts) {
-        assertThat(codec.parse(data).error().orElseThrow()).contains(parts);
+        final String message = codec.parse(data).error().orElseThrow();
+        for (final String part : parts) {
+            if (part.matches("-?[0-9][0-9.eE+-]*")) {
+                assertThat(message).doesNotContain(part);
+            } else {
+                assertThat(message).contains(part);
+            }
+        }
     }
 
     @ParameterizedTest(name = "{0}")
@@ -102,9 +113,9 @@ class IntegerCodecRangeTest {
         assertThat(Codecs.INT.parse(SnakeYamlOps.INSTANCE, 5.0f).result()).contains(5);
         assertThat(Codecs.LONG.parse(SnakeYamlOps.INSTANCE, 9.223372036854775807E18).isError()).isTrue();
         assertThat(Codecs.LONG.parse(SnakeYamlOps.INSTANCE, BigInteger.ONE.shiftLeft(64)).isError()).isTrue();
-        assertRejected(Codecs.INT, new Dynamic<>(SnakeYamlOps.INSTANCE, Double.NaN), "NaN");
-        assertRejected(Codecs.INT, new Dynamic<>(SnakeYamlOps.INSTANCE, Double.POSITIVE_INFINITY), "Infinity");
-        assertRejected(Codecs.INT, new Dynamic<>(GsonOps.INSTANCE, new JsonPrimitive(Float.NaN)), "NaN");
+        assertRejected(Codecs.INT, new Dynamic<>(SnakeYamlOps.INSTANCE, Double.NaN), "not finite");
+        assertRejected(Codecs.INT, new Dynamic<>(SnakeYamlOps.INSTANCE, Double.POSITIVE_INFINITY), "not finite");
+        assertRejected(Codecs.INT, new Dynamic<>(GsonOps.INSTANCE, new JsonPrimitive(Float.NaN)), "not finite");
     }
 
     @Test
@@ -131,13 +142,13 @@ class IntegerCodecRangeTest {
         final Codec<Double> doubles = Codecs.doubleRange(0d, 1d);
 
         assertThat(floats.encodeStart(GsonOps.INSTANCE, Float.NaN).error())
-                .contains("Value NaN outside of range [0.0, 1.0]");
+                .contains("Value outside of range [0.0, 1.0]");
         assertThat(floats.parse(GsonOps.INSTANCE, new JsonPrimitive(Float.NaN)).error())
-                .contains("Value NaN outside of range [0.0, 1.0]");
+                .contains("Value outside of range [0.0, 1.0]");
         assertThat(doubles.encodeStart(GsonOps.INSTANCE, Double.NaN).error())
-                .contains("Value NaN outside of range [0.0, 1.0]");
+                .contains("Value outside of range [0.0, 1.0]");
         assertThat(doubles.parse(GsonOps.INSTANCE, new JsonPrimitive(Double.NaN)).error())
-                .contains("Value NaN outside of range [0.0, 1.0]");
+                .contains("Value outside of range [0.0, 1.0]");
         assertThat(floats.parse(GsonOps.INSTANCE, new JsonPrimitive(1f)).result()).contains(1f);
         assertThat(doubles.encodeStart(GsonOps.INSTANCE, 0d).isSuccess()).isTrue();
     }

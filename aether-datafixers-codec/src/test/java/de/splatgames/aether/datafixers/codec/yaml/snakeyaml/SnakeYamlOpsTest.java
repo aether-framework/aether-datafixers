@@ -1005,16 +1005,16 @@ class SnakeYamlOpsTest {
         }
 
         @Test
-        @DisplayName("two keys with the same text are an error that names the key")
+        @DisplayName("two keys with the same text are an error that names their entries")
         void sameTextIsAnError() {
             final Object twice = new Yaml().load("1: a\n'1': b\n");
 
             assertThatThrownBy(() -> SnakeYamlOps.wrap(twice)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("\"1\"");
+                    .hasMessageContaining("entries 1 and 2");
             assertThatThrownBy(() -> SnakeYamlOps.unwrap(twice)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> ops.set(ops.emptyMap(), "x", twice)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(ops, twice))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("\"1\"");
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("entries 1 and 2");
             assertThat(ops.mergeToMap(ops.emptyMap(), twice).isError()).isTrue();
             assertThat(ops.mergeToMap(twice, ops.emptyMap()).isError()).isTrue();
             assertThat(ops.mergeToMap(ops.emptyMap(), "x", twice).isError()).isTrue();

@@ -616,15 +616,15 @@ public final class Codecs {
             }
         } catch (final NumberFormatException e) {
             // NaN and the infinities
-            return DataResult.error("Number " + number + " is not a valid " + type);
+            return DataResult.error("Number is not finite and not a valid " + type);
         }
         if (value.compareTo(BigDecimal.valueOf(min)) < 0 || value.compareTo(BigDecimal.valueOf(max)) > 0) {
-            return DataResult.error("Number " + number + " is out of range for " + type);
+            return DataResult.error("Number is out of range for " + type);
         }
         // Compare the magnitude first: expanding a number such as 1e-999999999 would need too much memory
         final boolean belowOne = value.signum() != 0 && (long) value.precision() - value.scale() <= 0;
         if (belowOne || value.compareTo(BigDecimal.valueOf(value.longValue())) != 0) {
-            return DataResult.error("Number " + number + " has a fraction and is not a valid " + type);
+            return DataResult.error("Number has a fraction and is not a valid " + type);
         }
         return DataResult.success(value.longValue());
     }
@@ -1157,7 +1157,7 @@ public final class Codecs {
      *
      * // Invalid value
      * DataResult<JsonElement> invalid = ageCodec.encodeStart(GsonOps.INSTANCE, -5);
-     * // Result: error("Value -5 outside of range [0, 150]")
+     * // Result: error("Value outside of range [0, 150]")
      * }</pre>
      *
      * @param min the minimum allowed value (inclusive)
@@ -1171,13 +1171,13 @@ public final class Codecs {
         return INT.flatXmap(
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
@@ -1201,7 +1201,7 @@ public final class Codecs {
      *
      * // Invalid value
      * DataResult<JsonElement> invalid = percentageCodec.encodeStart(GsonOps.INSTANCE, 1.5f);
-     * // Result: error("Value 1.5 outside of range [0.0, 1.0]")
+     * // Result: error("Value outside of range [0.0, 1.0]")
      * }</pre>
      *
      * @param min the minimum allowed value (inclusive)
@@ -1215,13 +1215,13 @@ public final class Codecs {
         return FLOAT.flatXmap(
                 value -> {
                     if (!(value >= min && value <= max)) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (!(value >= min && value <= max)) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
@@ -1245,7 +1245,7 @@ public final class Codecs {
      *
      * // Invalid value
      * DataResult<JsonElement> invalid = latitudeCodec.encodeStart(GsonOps.INSTANCE, 100.0);
-     * // Result: error("Value 100.0 outside of range [-90.0, 90.0]")
+     * // Result: error("Value outside of range [-90.0, 90.0]")
      * }</pre>
      *
      * @param min the minimum allowed value (inclusive)
@@ -1259,13 +1259,13 @@ public final class Codecs {
         return DOUBLE.flatXmap(
                 value -> {
                     if (!(value >= min && value <= max)) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (!(value >= min && value <= max)) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }

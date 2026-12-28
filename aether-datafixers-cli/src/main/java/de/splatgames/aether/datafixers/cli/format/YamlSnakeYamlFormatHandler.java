@@ -213,7 +213,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             }
             return SnakeYamlOps.wrap(result);
         } catch (final YAMLException | ClassCastException | IllegalArgumentException e) {
-            throw new FormatParseException("Failed to parse YAML: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse YAML: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -289,8 +289,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             // The parser of Jackson needs less than quadratic time for long digit strings
             exact = NumberInput.parseBigDecimal(text, true);
         } catch (final NumberFormatException e) {
-            throw new NumberFormatException("Decimal out of range: "
-                    + (text.length() > 50 ? text.substring(0, 50) + "..." : text));
+            throw new NumberFormatException("Decimal out of range: a number of " + text.length() + " characters");
         }
         final double number = value;
         if (digits <= DOUBLE_DIGITS && Double.isFinite(number) && number != 0.0

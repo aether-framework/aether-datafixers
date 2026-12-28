@@ -157,7 +157,7 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
             }
             return result;
         } catch (final JsonSyntaxException e) {
-            throw new FormatParseException("Failed to parse JSON: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse JSON: " + FormatParseException.describe(e), e);
         }
     }
 

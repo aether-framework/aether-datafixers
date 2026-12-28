@@ -789,26 +789,26 @@ class CodecsTest {
         @NotNull
         static Stream<Arguments> rejected() {
             return Stream.of(
-                    Arguments.of(Codecs.INT, 2_147_483_648L, "Number 2147483648 is out of range for int"),
-                    Arguments.of(Codecs.INT, -2_147_483_649L, "Number -2147483649 is out of range for int"),
-                    Arguments.of(Codecs.INT, 1.5, "Number 1.5 has a fraction and is not a valid int"),
-                    Arguments.of(Codecs.INT, 1e-300, "Number 1.0E-300 has a fraction and is not a valid int"),
-                    Arguments.of(Codecs.INT, Double.NaN, "Number NaN is not a valid int"),
-                    Arguments.of(Codecs.INT, Double.POSITIVE_INFINITY, "Number Infinity is not a valid int"),
-                    Arguments.of(Codecs.INT, Float.NEGATIVE_INFINITY, "Number -Infinity is not a valid int"),
+                    Arguments.of(Codecs.INT, 2_147_483_648L, "Number is out of range for int"),
+                    Arguments.of(Codecs.INT, -2_147_483_649L, "Number is out of range for int"),
+                    Arguments.of(Codecs.INT, 1.5, "Number has a fraction and is not a valid int"),
+                    Arguments.of(Codecs.INT, 1e-300, "Number has a fraction and is not a valid int"),
+                    Arguments.of(Codecs.INT, Double.NaN, "Number is not finite and not a valid int"),
+                    Arguments.of(Codecs.INT, Double.POSITIVE_INFINITY, "Number is not finite and not a valid int"),
+                    Arguments.of(Codecs.INT, Float.NEGATIVE_INFINITY, "Number is not finite and not a valid int"),
                     Arguments.of(Codecs.INT, new BigDecimal("1e-999999999"),
-                            "Number 1E-999999999 has a fraction and is not a valid int"),
+                            "Number has a fraction and is not a valid int"),
                     Arguments.of(Codecs.INT, new BigDecimal("1e999999999"),
-                            "Number 1E+999999999 is out of range for int"),
+                            "Number is out of range for int"),
                     Arguments.of(Codecs.LONG, 9.223372036854775807E18,
-                            "Number 9.223372036854776E18 is out of range for long"),
+                            "Number is out of range for long"),
                     Arguments.of(Codecs.LONG, new BigInteger("9223372036854775808"),
-                            "Number 9223372036854775808 is out of range for long"),
-                    Arguments.of(Codecs.LONG, 1e308, "Number 1.0E308 is out of range for long"),
-                    Arguments.of(Codecs.BYTE, 128, "Number 128 is out of range for byte"),
-                    Arguments.of(Codecs.BYTE, -129, "Number -129 is out of range for byte"),
-                    Arguments.of(Codecs.SHORT, 32_768, "Number 32768 is out of range for short"),
-                    Arguments.of(Codecs.SHORT, 0.25f, "Number 0.25 has a fraction and is not a valid short")
+                            "Number is out of range for long"),
+                    Arguments.of(Codecs.LONG, 1e308, "Number is out of range for long"),
+                    Arguments.of(Codecs.BYTE, 128, "Number is out of range for byte"),
+                    Arguments.of(Codecs.BYTE, -129, "Number is out of range for byte"),
+                    Arguments.of(Codecs.SHORT, 32_768, "Number is out of range for short"),
+                    Arguments.of(Codecs.SHORT, 0.25f, "Number has a fraction and is not a valid short")
             );
         }
 
@@ -887,9 +887,9 @@ class CodecsTest {
             final Codec<Integer> codec = Codecs.intRange(-3, 7);
             assertThat(codec.parse(this.ops, -3).result()).contains(-3);
             assertThat(codec.parse(this.ops, 7).result()).contains(7);
-            assertThat(codec.parse(this.ops, 8).error()).contains("Value 8 outside of range [-3, 7]");
-            assertThat(codec.parse(this.ops, -4).error()).contains("Value -4 outside of range [-3, 7]");
-            assertThat(codec.encodeStart(this.ops, 8).error()).contains("Value 8 outside of range [-3, 7]");
+            assertThat(codec.parse(this.ops, 8).error()).contains("Value outside of range [-3, 7]");
+            assertThat(codec.parse(this.ops, -4).error()).contains("Value outside of range [-3, 7]");
+            assertThat(codec.encodeStart(this.ops, 8).error()).contains("Value outside of range [-3, 7]");
             assertThat(Codecs.intRange(Integer.MIN_VALUE, Integer.MAX_VALUE).parse(this.ops, Integer.MIN_VALUE)
                     .result()).contains(Integer.MIN_VALUE);
         }
@@ -898,9 +898,9 @@ class CodecsTest {
         @DisplayName("floatRange and doubleRange reject NaN and accept both bounds")
         void floatingRanges() {
             assertThat(Codecs.doubleRange(0.0, 1.0).parse(this.ops, Double.NaN).error())
-                    .contains("Value NaN outside of range [0.0, 1.0]");
+                    .contains("Value outside of range [0.0, 1.0]");
             assertThat(Codecs.floatRange(0.0f, 1.0f).parse(this.ops, Float.NaN).error())
-                    .contains("Value NaN outside of range [0.0, 1.0]");
+                    .contains("Value outside of range [0.0, 1.0]");
             assertThat(Codecs.doubleRange(0.0, 1.0).encodeStart(this.ops, Double.NaN).isError()).isTrue();
             assertThat(Codecs.doubleRange(0.0, 1.0).parse(this.ops, 1.0).result()).contains(1.0);
             assertThat(Codecs.floatRange(-1.0f, 1.0f).parse(this.ops, -1.0f).result()).contains(-1.0f);
@@ -938,7 +938,7 @@ class CodecsTest {
             final DataResult<Object> result =
                     Codecs.list(Codecs.intRange(0, 1)).encodeStart(this.ops, List.of(0, 5, 9));
 
-            assertThat(result.error()).contains("Value 5 outside of range [0, 1]");
+            assertThat(result.error()).contains("Value outside of range [0, 1]");
         }
 
         @Test
@@ -997,7 +997,7 @@ class CodecsTest {
         void withErrorContext() {
             final Codec<Integer> codec = Codecs.intRange(0, 1).withErrorContext("level");
             assertThat(codec.parse(this.ops, "x").error()).contains("level: Not a number: x");
-            assertThat(codec.encodeStart(this.ops, 3).error()).contains("level: Value 3 outside of range [0, 1]");
+            assertThat(codec.encodeStart(this.ops, 3).error()).contains("level: Value outside of range [0, 1]");
             assertThat(codec.parse(this.ops, 1).result()).contains(1);
         }
 
@@ -1007,7 +1007,7 @@ class CodecsTest {
             final Codec<Integer> codec = Codecs.intRange(0, 1).orElse(Codecs.intRange(5, 6));
             assertThat(codec.parse(this.ops, 0).result()).contains(0);
             assertThat(codec.parse(this.ops, 5).result()).contains(5);
-            assertThat(codec.parse(this.ops, 3).error()).contains("Value 3 outside of range [5, 6]");
+            assertThat(codec.parse(this.ops, 3).error()).contains("Value outside of range [5, 6]");
         }
     }
 }

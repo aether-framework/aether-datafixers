@@ -150,8 +150,24 @@ public final class VersionExtractor {
         } catch (final ArithmeticException | NumberFormatException e) {
             throw new IllegalArgumentException(
                     "Version field is not a valid integer: " + fieldPath
-                            + " (value: " + finalDynamic.value() + ")", e);
+                            + " (value: " + shortText(String.valueOf(finalDynamic.value())) + ")", e);
         }
+    }
+
+    /**
+     * Returns a value of the file for a message: a short one in full, a long one by its start and its length.
+     *
+     * @param text the text of the value
+     * @return the text, at most about 60 characters long
+     */
+    @NotNull
+    private static String shortText(@NotNull final String text) {
+        final int most = 40;
+        if (text.length() <= most) {
+            return text;
+        }
+        final int end = Character.isHighSurrogate(text.charAt(most - 1)) ? most - 1 : most;
+        return text.substring(0, end) + "... (" + text.length() + " characters)";
     }
 
     /**

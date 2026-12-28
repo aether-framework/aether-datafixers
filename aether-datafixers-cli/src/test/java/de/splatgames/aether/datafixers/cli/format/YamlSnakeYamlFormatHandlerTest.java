@@ -360,7 +360,7 @@ class YamlSnakeYamlFormatHandlerTest {
         void sameKeyTwiceIsAParseError() {
             assertThatThrownBy(() -> handler.parse("1: a\n'1': b\n"))
                     .isInstanceOf(FormatParseException.class)
-                    .hasMessageContaining("\"1\"");
+                    .hasMessageContaining("entries 1 and 2");
         }
     }
 

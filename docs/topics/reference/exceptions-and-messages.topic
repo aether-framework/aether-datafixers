@@ -151,7 +151,7 @@ A migration that
             <tr><td><code>Missing field: fontSize</code></td><td>A field without a default is not in the data</td></tr>
             <tr><td><code>Expected an object, but found: a number</code></td><td>A record codec, or a type made with <code>and</code>, gets something else than an object</td></tr>
             <tr><td><code>Not a number: string</code></td><td>The value has another type</td></tr>
-            <tr><td><code>Value 100 outside of range [6, 72]</code></td><td>A range codec rejects it</td></tr>
+            <tr><td><code>Value outside of range [6, 72]</code></td><td>A range codec rejects it</td></tr>
             <tr><td><code>String cannot be empty</code></td><td><code>nonEmptyString</code> rejects it</td></tr>
             <tr><td><code>Neither left nor right codec matched: </code></td>
                 <td>Both sides of <code>either</code> failed, their reasons follow</td></tr>
