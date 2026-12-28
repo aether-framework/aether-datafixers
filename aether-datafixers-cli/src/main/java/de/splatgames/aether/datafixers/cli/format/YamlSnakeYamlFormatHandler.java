@@ -27,17 +27,32 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.Constructor;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.representer.Represent;
 import org.yaml.snakeyaml.representer.Representer;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.Deque;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Format handler for YAML using the SnakeYAML library.
@@ -68,6 +83,17 @@ import java.math.BigDecimal;
  * is a {@code double} as before. A decimal whose exponent is beyond the range of {@link BigDecimal}, such as
  * {@code 1.0e-9999999999}, is a {@link FormatParseException} instead of a silent zero or infinity.</p>
  *
+ * <h2>Repeated Values</h2>
+ * <p>A YAML alias makes one value appear in many places of the parsed data, and so does a migration that writes one
+ * value into many entries. Such a value is written in full at each place, as readers without aliases expect it. Only
+ * when writing the repeated texts, binary values and numbers in full would add more than
+ * {@value #MAX_REPEATED_OUTPUT} characters, and more than the size of the data with each of them written once,
+ * are the values that repeat the most written once with an anchor and referred to with an alias at their other
+ * places, until the rest stays below this size. The written text therefore stays within a small multiple of the size
+ * of the input. A map key is written this way only from {@value #MIN_SHARED_KEY_LENGTH} characters, and a value only
+ * from {@value #MIN_SHARED_LENGTH} characters, about the length of an anchor and an alias. Equal values that are
+ * different objects are always written in full.</p>
+ *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. New {@link Yaml} instances are created for each
  * serialization operation to ensure thread safety.</p>
@@ -86,6 +112,35 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     private static final int DOUBLE_DIGITS = 17;
 
     /**
+     * The characters that the values which occur in several places may add to the written text, beyond the size of
+     * the data with each of them written once. Beyond this size, and beyond the size of the data, the values
+     * that repeat the most are written once with an anchor and referred to with aliases.
+     */
+    public static final int MAX_REPEATED_OUTPUT = 1_048_576;
+
+    /**
+     * The length of the text from which a value that occurs in several places can be written once and then referred
+     * to by aliases: an anchor such as {@code &id001 } and an alias such as {@code *id001} are about as long.
+     */
+    static final int MIN_SHARED_LENGTH = 8;
+
+    /**
+     * The length of the text from which a map key that occurs in several places is written once and then referred
+     * to by aliases.
+     */
+    static final int MIN_SHARED_KEY_LENGTH = 64;
+
+    /**
+     * The length of a written date with time and milliseconds.
+     */
+    private static final int DATE_LENGTH = 24;
+
+    /**
+     * The decimal digits per bit of a whole number.
+     */
+    private static final double DIGITS_PER_BIT = 0.30103;
+
+    /**
      * Yaml instance for parsing.
      *
      * <p>Uses the default SnakeYAML configuration, except that decimals a {@code double} cannot hold are read as
@@ -94,18 +149,18 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     private final Yaml yaml;
 
     /**
-     * Yaml instance for compact serialization.
+     * Options for compact serialization.
      *
      * <p>Uses flow style for compact output.</p>
      */
-    private final Yaml compactYaml;
+    private final DumperOptions compactOptions;
 
     /**
-     * Yaml instance for pretty-printed serialization.
+     * Options for pretty-printed serialization.
      *
      * <p>Uses block style with indentation for human-readable output.</p>
      */
-    private final Yaml prettyYaml;
+    private final DumperOptions prettyOptions;
 
     /**
      * Creates a new SnakeYAML format handler with default configuration.
@@ -113,18 +168,18 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public YamlSnakeYamlFormatHandler() {
         this.yaml = new Yaml(new ExactDecimalConstructor());
 
-        final DumperOptions compactOptions = new DumperOptions();
-        compactOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        final DumperOptions compact = new DumperOptions();
+        compact.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
         // Without it, text with a control character is written as !!binary and read back as Base64 text
-        compactOptions.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
-        this.compactYaml = new Yaml(new HandlerRepresenter(compactOptions), compactOptions);
+        compact.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
+        this.compactOptions = compact;
 
-        final DumperOptions prettyOptions = new DumperOptions();
-        prettyOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
-        prettyOptions.setIndent(2);
-        prettyOptions.setPrettyFlow(true);
-        prettyOptions.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
-        this.prettyYaml = new Yaml(new HandlerRepresenter(prettyOptions), prettyOptions);
+        final DumperOptions pretty = new DumperOptions();
+        pretty.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
+        pretty.setIndent(2);
+        pretty.setPrettyFlow(true);
+        pretty.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
+        this.prettyOptions = pretty;
     }
 
     /**
@@ -233,7 +288,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        return keepLeadingByteOrderMark(this.compactYaml.dump(SnakeYamlOps.unwrap(data)));
+        final Object plain = SnakeYamlOps.unwrap(data);
+        return keepLeadingByteOrderMark(writer(this.compactOptions, plain).dump(plain));
     }
 
     /**
@@ -252,7 +308,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        return keepLeadingByteOrderMark(this.prettyYaml.dump(SnakeYamlOps.unwrap(data)));
+        final Object plain = SnakeYamlOps.unwrap(data);
+        return keepLeadingByteOrderMark(writer(this.prettyOptions, plain).dump(plain));
     }
 
     /**
@@ -270,6 +327,139 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             }
         }
         return true;
+    }
+
+    /**
+     * Creates the writer for one document.
+     *
+     * @param options the options of the writer
+     * @param data    the data that the writer writes
+     * @return a new writer
+     */
+    @NotNull
+    private static Yaml writer(@NotNull final DumperOptions options, @NotNull final Object data) {
+        return new Yaml(new HandlerRepresenter(options, anchored(data)), options);
+    }
+
+    /**
+     * Chooses the values that are written once with an anchor: none, unless the values that occur in several places
+     * would add more than {@link #MAX_REPEATED_OUTPUT} characters and more than the size of the data with each
+     * of them written once. Then the values that would add the most are chosen until the rest is below both.
+     *
+     * <p>Lists and maps are walked once each, by identity, with a stack of their own.</p>
+     *
+     * @param data the data to write
+     * @return the values, by identity
+     */
+    @NotNull
+    static Set<Object> anchored(@NotNull final Object data) {
+        final Map<Object, long[]> places = new IdentityHashMap<>();
+        final Set<Object> walked = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Deque<Object> open = new ArrayDeque<>();
+        long once = 0;
+        open.push(data);
+        while (!open.isEmpty()) {
+            final Object next = open.pop();
+            if (next instanceof Map<?, ?> || next instanceof Iterable<?>) {
+                if (!walked.add(next)) {
+                    once += MIN_SHARED_LENGTH;
+                    continue;
+                }
+                if (next instanceof Map<?, ?> map) {
+                    for (final Map.Entry<?, ?> entry : map.entrySet()) {
+                        once += 2 + place(places, entry.getKey(), MIN_SHARED_KEY_LENGTH);
+                        open.push(entry.getValue() == null ? "" : entry.getValue());
+                    }
+                } else {
+                    for (final Object element : (Iterable<?>) next) {
+                        once += 2;
+                        open.push(element == null ? "" : element);
+                    }
+                }
+            } else {
+                once += place(places, next, MIN_SHARED_LENGTH);
+            }
+        }
+        long repeated = 0;
+        final List<Map.Entry<Object, long[]>> candidates = new ArrayList<>();
+        for (final Map.Entry<Object, long[]> entry : places.entrySet()) {
+            final long[] lengthAndCount = entry.getValue();
+            if (lengthAndCount[1] > 1) {
+                repeated += lengthAndCount[0] * (lengthAndCount[1] - 1);
+                candidates.add(entry);
+            }
+        }
+        final long allowed = Math.max(MAX_REPEATED_OUTPUT, once);
+        final Set<Object> anchored = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (repeated <= allowed) {
+            return anchored;
+        }
+        candidates.sort(Comparator.comparingLong(
+                (Map.Entry<Object, long[]> entry) -> entry.getValue()[0] * (entry.getValue()[1] - 1)).reversed());
+        for (final Map.Entry<Object, long[]> candidate : candidates) {
+            if (repeated <= allowed) {
+                break;
+            }
+            anchored.add(candidate.getKey());
+            repeated -= candidate.getValue()[0] * (candidate.getValue()[1] - 1);
+        }
+        return anchored;
+    }
+
+    /**
+     * Notes one place of a value that is no list or map.
+     *
+     * @param places the length and the number of places of each value that can be anchored
+     * @param value  the value, or {@code null}
+     * @param least  the least length of a value that can be anchored at this place
+     * @return the characters that the value adds when it is written for the first time or in full, or the length of
+     *         an alias when it can be anchored and was noted before
+     */
+    private static long place(@NotNull final Map<Object, long[]> places, @Nullable final Object value,
+                              final int least) {
+        if (value == null) {
+            return 4;
+        }
+        if (value instanceof Map<?, ?> || value instanceof Iterable<?>) {
+            // A key that is a list or map: it is short, its text was counted when it was read
+            return MIN_SHARED_LENGTH;
+        }
+        final long length = textLength(value);
+        if (length < least || value instanceof Date) {
+            // A date has its own representer, SnakeYAML writes it in full
+            return length;
+        }
+        final long[] lengthAndCount = places.computeIfAbsent(value, v -> new long[] {length, 0});
+        return ++lengthAndCount[1] == 1 ? length : MIN_SHARED_LENGTH;
+    }
+
+    /**
+     * Returns about the length of the text of a value, without making the text of a long value.
+     *
+     * @param value the value
+     * @return the length for a text, binary value, number or date, otherwise a short length
+     */
+    static long textLength(@NotNull final Object value) {
+        if (value instanceof String text) {
+            return text.length();
+        }
+        if (value instanceof byte[] bytes) {
+            return (bytes.length + 2L) / 3 * 4;
+        }
+        if (value instanceof BigInteger number) {
+            return (long) (number.bitLength() * DIGITS_PER_BIT) + 1;
+        }
+        if (value instanceof BigDecimal number) {
+            return (long) (number.unscaledValue().bitLength() * DIGITS_PER_BIT) + 2;
+        }
+        if (value instanceof Number number) {
+            // A boxed primitive: its text is short
+            return number.toString().length();
+        }
+        if (value instanceof Date) {
+            return DATE_LENGTH;
+        }
+        return MIN_SHARED_LENGTH - 1;
     }
 
     /**
@@ -402,18 +592,99 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *
      * <p>SnakeYAML writes a {@link BigDecimal} such as {@code 10} as {@code !!float '10'}, and {@code 1E+5} without
      * a point, which a YAML 1.1 reader other than SnakeYAML takes for text. Here a decimal always has a point.</p>
+     *
+     * <p>A text, binary value or number that {@link #anchored(Object)} chose gets one node, so that it is
+     * written once with an anchor and then referred to by aliases. Values are told apart by identity: only the same
+     * object in several places is shared, as a YAML alias produces it. SnakeYAML itself shares only lists and maps
+     * this way. A representer is used for one document.</p>
      */
     private static final class HandlerRepresenter extends Representer {
 
         /**
+         * The node of each anchored value written so far.
+         */
+        private final Map<Object, Node> shared = new IdentityHashMap<>();
+
+        /**
+         * The values to write once with an anchor, by identity.
+         */
+        private final Set<Object> anchored;
+
+        /**
+         * The key of the map entry whose key is being represented, or {@code null}.
+         */
+        private Object currentKey;
+
+        /**
          * Creates the representer.
          *
-         * @param options the options of the writer
+         * @param options  the options of the writer
+         * @param anchored the values to write once with an anchor, by identity
          */
-        HandlerRepresenter(@NotNull final DumperOptions options) {
+        HandlerRepresenter(@NotNull final DumperOptions options, @NotNull final Set<Object> anchored) {
             super(options);
+            this.anchored = anchored;
             this.representers.put(BigDecimal.class,
                     data -> representScalar(Tag.FLOAT, DecimalPointGenerator.spell((BigDecimal) data, true)));
+            this.representers.put(BigInteger.class, this.multiRepresenters.get(Number.class));
+            for (final Class<?> type : List.of(String.class, byte[].class, BigInteger.class, BigDecimal.class,
+                    Long.class, Integer.class, Short.class, Byte.class, Double.class, Float.class)) {
+                share(type);
+            }
+        }
+
+        /**
+         * Gives the anchored values of a class one node for all their places.
+         */
+        private void share(@NotNull final Class<?> type) {
+            final Represent represent = this.representers.containsKey(type) ? this.representers.get(type)
+                    : this.multiRepresenters.get(Number.class);
+            this.representers.put(type, data -> {
+                if (!this.anchored.contains(data)
+                        || data == this.currentKey && textLength(data) < MIN_SHARED_KEY_LENGTH) {
+                    return represent.representData(data);
+                }
+                Node node = this.shared.get(data);
+                if (node == null) {
+                    node = represent.representData(data);
+                    this.shared.put(data, node);
+                }
+                return node;
+            });
+        }
+
+        /**
+         * Represents a map as SnakeYAML does, and notes which value is a key while it is represented.
+         */
+        @Override
+        @NotNull
+        protected Node representMapping(@NotNull final Tag tag, @NotNull final Map<?, ?> mapping,
+                                        @NotNull final DumperOptions.FlowStyle flowStyle) {
+            final List<NodeTuple> value = new ArrayList<>(mapping.size());
+            final MappingNode node = new MappingNode(tag, value, flowStyle);
+            this.representedObjects.put(this.objectToRepresent, node);
+            DumperOptions.FlowStyle bestStyle = DumperOptions.FlowStyle.FLOW;
+            for (final Map.Entry<?, ?> entry : mapping.entrySet()) {
+                final Object outerKey = this.currentKey;
+                this.currentKey = entry.getKey();
+                final Node nodeKey;
+                try {
+                    nodeKey = representData(entry.getKey());
+                } finally {
+                    this.currentKey = outerKey;
+                }
+                final Node nodeValue = representData(entry.getValue());
+                if (!(nodeKey instanceof ScalarNode scalarKey && scalarKey.isPlain())
+                        || !(nodeValue instanceof ScalarNode scalarValue && scalarValue.isPlain())) {
+                    bestStyle = DumperOptions.FlowStyle.BLOCK;
+                }
+                value.add(new NodeTuple(nodeKey, nodeValue));
+            }
+            if (flowStyle == DumperOptions.FlowStyle.AUTO) {
+                node.setFlowStyle(this.defaultFlowStyle != DumperOptions.FlowStyle.AUTO ? this.defaultFlowStyle
+                        : bestStyle);
+            }
+            return node;
         }
 
         @Override

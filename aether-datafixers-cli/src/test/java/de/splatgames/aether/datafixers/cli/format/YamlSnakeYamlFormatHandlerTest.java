@@ -35,6 +35,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -502,6 +504,144 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(((Map<?, ?>) handler.parse(handler.serialize(data))).get("n"))
                     .isInstanceOfSatisfying(Number.class,
                             number -> assertThat(new BigDecimal(number.toString())).isEqualByComparingTo(value));
+        }
+    }
+
+    @Nested
+    @DisplayName("Repeated values")
+    class RepeatedValues {
+
+        private static final int PLACES = 200_000;
+
+        /**
+         * Parses YAML with one value and a list of aliases to it, writes it in both styles and reads it back.
+         */
+        @SuppressWarnings("unchecked")
+        private List<Object> writeAliases(final String value, final int places) {
+            return writeAliases(value, places, 3);
+        }
+
+        /**
+         * Parses YAML with one value and a list of aliases to it, writes it in both styles within the given multiple
+         * of its size and reads it back.
+         */
+        @SuppressWarnings("unchecked")
+        private List<Object> writeAliases(final String value, final int places, final int most) {
+            final String yaml = "a: &a " + value + "\nb: [" + "*a, ".repeat(places) + "end]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final String pretty = handler.serializePretty(parsed);
+            final String compact = handler.serialize(parsed);
+
+            assertThat(pretty.length()).as("pretty").isLessThan(most * yaml.length());
+            assertThat(compact.length()).as("compact").isLessThan(most * yaml.length());
+            final Map<String, Object> reparsed = (Map<String, Object>) handler.parse(pretty);
+            final List<Object> list = (List<Object>) reparsed.get("b");
+            assertThat(list).hasSize(places + 1).last().isEqualTo("end");
+            assertThat(list.get(places - 1)).isEqualTo(reparsed.get("a"));
+            return list;
+        }
+
+        @Test
+        @DisplayName("a long text that an alias puts in many places is written once and then referred to")
+        void longTextAlias() {
+            final String text = "x".repeat(1_000);
+
+            assertThat(writeAliases(text, PLACES).get(0)).isEqualTo(text);
+        }
+
+        @Test
+        @DisplayName("a whole number with many digits that an alias puts in many places is written once")
+        void longNumberAlias() {
+            final String digits = "1" + "2".repeat(999);
+
+            assertThat(writeAliases(digits, PLACES).get(0)).hasToString(digits);
+        }
+
+        @Test
+        @DisplayName("a decimal with many digits that an alias puts in many places is written once")
+        void longDecimalAlias() {
+            final String digits = "1." + "2".repeat(999);
+
+            assertThat(writeAliases(digits, PLACES).get(0)).isInstanceOfSatisfying(BigDecimal.class,
+                    number -> assertThat(number).isEqualByComparingTo(new BigDecimal(digits)));
+        }
+
+        @Test
+        @DisplayName("a binary value that an alias puts in many places is written once and then referred to")
+        void binaryAlias() {
+            final byte[] bytes = new byte[100_000];
+            for (int i = 0; i < bytes.length; i++) {
+                bytes[i] = (byte) i;
+            }
+
+            final Object first = writeAliases("!!binary " + Base64.getEncoder().encodeToString(bytes), 3_000).get(0);
+
+            assertThat((byte[]) first).isEqualTo(bytes);
+        }
+
+        @Test
+        @DisplayName("short values, and equal texts that are different objects, are written in full at each place")
+        void shortAndDistinctValues() {
+            final Map<String, Object> data = new LinkedHashMap<>();
+            final String shortText = "y".repeat(YamlSnakeYamlFormatHandler.MIN_SHARED_LENGTH - 1);
+            final Long number = 1234567L;
+            data.put("short", List.of(shortText, shortText, number, number));
+            data.put("equal", List.of("z".repeat(100), new String("z".repeat(100))));
+
+            final String written = handler.serialize(data);
+
+            assertThat(written).doesNotContain("&").doesNotContain("*");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"yyyyyyyy", "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk",
+            "3138550867693340381917894711603833208051177722232017256447", "1234567890123", "12345678",
+            "1.2345678901234567e+300"})
+        @DisplayName("a value of any kind that an alias puts in very many places stays within a small multiple")
+        void shortValueAlias(final String value) {
+            final List<Object> list = writeAliases(value, PLACES, 5);
+
+            assertThat(list.get(0)).hasToString(String.valueOf(handler.parse(value)));
+        }
+
+        @Test
+        @DisplayName("a text that a migration writes into many entries is written in full at each place")
+        void migratedTextWithoutAnchors() {
+            final String note = "Imported from the old system, please check the values of this entry by hand.";
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 10_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("note", note);
+                entries.add(entry);
+            }
+
+            final String written = handler.serializePretty(entries);
+
+            assertThat(written).doesNotContain("&id").doesNotContain("*id");
+            assertThat(new YamlJacksonFormatHandler().parse(written).get(9_999).get("note").asText()).isEqualTo(note);
+        }
+
+        @Test
+        @DisplayName("keys that a migration writes into many entries are written in full")
+        void repeatedKeys() {
+            final String key = "renamedField";
+            final String longKey = "k".repeat(YamlSnakeYamlFormatHandler.MIN_SHARED_KEY_LENGTH);
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put(key, i);
+                entry.put(longKey, i);
+                entries.add(entry);
+            }
+
+            final String written = handler.serializePretty(entries);
+
+            assertThat(written.split(key, -1)).hasSize(4);
+            assertThat(written.split(longKey, -1)).hasSize(4);
+            assertThat(written).doesNotContain("&id").doesNotContain("*id");
+            assertThat(handler.parse(written)).isEqualTo(entries);
         }
     }
 
