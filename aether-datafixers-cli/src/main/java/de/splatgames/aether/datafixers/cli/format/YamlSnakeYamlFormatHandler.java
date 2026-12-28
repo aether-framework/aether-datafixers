@@ -78,13 +78,18 @@ import java.util.Set;
  * </ul>
  *
  * <h2>Repeated Values</h2>
- * <p>A YAML alias makes one value appear in many places of the parsed data. Texts, numbers and binary values are
- * written in full at each place, so that readers which do not resolve aliases of such values, such as Jackson, read
- * the output correctly. Only when writing them in full would repeat more than {@value #MAX_REPEATED_CHARACTERS}
- * characters in one document are the values that repeat the most written once with an anchor, and each further place
- * refers to them with an alias, until the rest repeats no more than that. So a short input with many aliases cannot
- * produce an output far larger than the input. Lists and maps that occur in several places are written with anchors
- * and aliases by SnakeYAML itself, as before.</p>
+ * <p>A YAML alias, or a fix that puts one default map into many entries, makes one list, map or value appear in many
+ * places of the data. They are written in full at each place, so that readers which do not resolve aliases, such as
+ * Jackson, read the output correctly. Only when writing them in full would repeat more than about
+ * {@value #MAX_REPEATED_CHARACTERS} characters in one document is every list and map that occurs in several places
+ * written once with an anchor, and each further place refers to it with an alias; then the texts, numbers and binary
+ * values that still repeat the most are written once as well, until the rest repeats no more than that. So a short
+ * input with many aliases cannot produce an output far larger than the input. The written size is estimated from the
+ * values, their escapes, separators and indentation, without writing the document.</p>
+ *
+ * <h2>Deep Documents</h2>
+ * <p>A document nested deeper than {@value OutputShape#MAX_INDENTED_DEPTH} levels is written in flow style on one
+ * line, also when pretty output is asked for, as block style would indent each line by its depth.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. New {@link Yaml} instances are created for each
@@ -99,16 +104,21 @@ import java.util.Set;
 public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
-     * The most characters that texts, numbers and binary values occurring in several places may repeat in one written
-     * document before the ones that repeat the most are written once and referred to by aliases: {@value}.
+     * The most characters, as estimated, that lists, maps and values occurring in several places may repeat in one
+     * written document before they are written once and referred to by aliases: {@value}.
      */
-    static final long MAX_REPEATED_CHARACTERS = 1L << 24;
+    static final long MAX_REPEATED_CHARACTERS = 1L << 25;
 
     /**
-     * The shortest written value that counts against {@link #MAX_REPEATED_CHARACTERS}. A shorter value is not longer
+     * The shortest written value that can be written once and referred to by aliases. A shorter value is not longer
      * than an alias that could replace it, about {@code *id001}.
      */
-    static final int MIN_COUNTED_LENGTH = 8;
+    static final int MIN_SHARED_LENGTH = 8;
+
+    /**
+     * The characters estimated for the separator and line break around each entry or element.
+     */
+    static final int SEPARATOR_LENGTH = 3;
 
     /**
      * The most characters of an integer that is read, as the text of the scalar: {@value}.
@@ -141,6 +151,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     private final DumperOptions prettyOptions;
 
     /**
+     * DumperOptions for documents nested deeper than {@link OutputShape#MAX_INDENTED_DEPTH} levels: flow style on
+     * one line, without indentation.
+     */
+    private final DumperOptions deepOptions;
+
+    /**
      * Creates a new SnakeYAML format handler with default configuration.
      */
     public YamlSnakeYamlFormatHandler() {
@@ -148,6 +164,11 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
         this.compactOptions = new DumperOptions();
         this.compactOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+
+        this.deepOptions = new DumperOptions();
+        this.deepOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        this.deepOptions.setWidth(Integer.MAX_VALUE);
+        this.deepOptions.setSplitLines(false);
 
         this.prettyOptions = new DumperOptions();
         this.prettyOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
@@ -268,9 +289,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Yaml compactYaml = new Yaml(new SharingRepresenter(this.compactOptions, RepeatedValues.select(data)),
-                this.compactOptions);
-        return compactYaml.dump(data);
+        return dump(data, RepeatedValues.plan(data, false), this.compactOptions);
     }
 
     /**
@@ -287,9 +306,16 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Yaml prettyYaml = new Yaml(new SharingRepresenter(this.prettyOptions, RepeatedValues.select(data)),
-                this.prettyOptions);
-        return prettyYaml.dump(data);
+        return dump(data, RepeatedValues.plan(data, true), this.prettyOptions);
+    }
+
+    /**
+     * Writes a document as planned, in flow style on one line if it is deep.
+     */
+    @NotNull
+    private String dump(@NotNull final Object data, @NotNull final Plan plan, @NotNull final DumperOptions options) {
+        final DumperOptions used = plan.deep() ? this.deepOptions : options;
+        return new Yaml(new SharingRepresenter(used, plan), used).dump(data);
     }
 
     /**
@@ -319,8 +345,19 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     }
 
     /**
-     * Writes the values that {@link RepeatedValues#select(Object)} chose once and refers to them with aliases at their
-     * further places. All other values are written as by SnakeYAML. A representer is used for one document.
+     * How a document is written.
+     *
+     * @param deep   whether it is nested deeper than {@link OutputShape#MAX_INDENTED_DEPTH} levels, or contains itself
+     * @param expand whether lists and maps that occur in several places are written in full at each place
+     * @param shared the texts, numbers and binary values to write once, by identity
+     */
+    record Plan(boolean deep, boolean expand, @NotNull Set<Object> shared) {
+    }
+
+    /**
+     * Writes a document as {@link RepeatedValues#plan(Object, boolean)} planned it: lists and maps that occur in
+     * several places in full at each place, or once with an anchor as SnakeYAML does, and the chosen values once.
+     * A representer is used for one document.
      */
     private static final class SharingRepresenter extends Representer {
 
@@ -338,12 +375,25 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          * Creates a representer.
          *
          * @param options the options of the document
-         * @param shared  the values to write once, by identity
+         * @param plan    how to write the document
          */
-        SharingRepresenter(@NotNull final DumperOptions options, @NotNull final Set<Object> shared) {
+        SharingRepresenter(@NotNull final DumperOptions options, @NotNull final Plan plan) {
             super(options);
-            this.shared = shared;
-            if (shared.isEmpty()) {
+            this.shared = plan.shared();
+            if (plan.expand()) {
+                // SnakeYAML remembers each list and map it wrote and refers to it at further places; forget it instead
+                for (final Class<?> type : List.of(Map.class, List.class, Set.class, Object[].class)) {
+                    final Represent represent = this.multiRepresenters.get(type);
+                    if (represent != null) {
+                        this.multiRepresenters.put(type, data -> {
+                            final Node node = represent.representData(data);
+                            this.representedObjects.remove(data);
+                            return node;
+                        });
+                    }
+                }
+            }
+            if (this.shared.isEmpty()) {
                 return;
             }
             final Represent text = this.representers.get(String.class);
@@ -372,9 +422,15 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     }
 
     /**
-     * Chooses the texts, numbers and binary values of a document that are written once and referred to by aliases.
+     * Plans how a document is written: whether it is deep, whether lists and maps that occur in several places are
+     * written in full, and which texts, numbers and binary values are written once.
      */
     static final class RepeatedValues {
+
+        /**
+         * A value larger than any estimate, which sums stop at.
+         */
+        static final long UNBOUNDED = Long.MAX_VALUE / 4;
 
         /**
          * Private constructor, this class has only static methods.
@@ -384,25 +440,41 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         }
 
         /**
-         * Chooses the values to write once.
+         * Plans how to write a document.
          *
-         * <p>The data is walked once for each list, map, set and array, by identity, as SnakeYAML writes one that
-         * occurs in several places only once. If the values of at least {@link #MIN_COUNTED_LENGTH} characters take
-         * up no more than {@link #MAX_REPEATED_CHARACTERS} characters at all their places, none is chosen, without
-         * telling them apart. Otherwise the values are counted by identity, and the ones whose further places take up
-         * the most characters are chosen until the further places of the rest take up no more than
+         * <p>Each list, map, set and array is measured once, by identity, also when it occurs in many places: the
+         * size it would take up written in full, its lines, its indentation and its depth. If writing every list and
+         * map in full at each place would repeat no more than {@link #MAX_REPEATED_CHARACTERS} characters, all are
+         * written in full; otherwise each list and map that occurs in several places is written once. Then the
+         * values are counted by identity, at their places in the lists and maps written once: the ones whose further
+         * places take up the most characters are chosen until the further places of the rest, together with the
+         * characters repeated by lists and maps written in full, take up no more than
          * {@link #MAX_REPEATED_CHARACTERS}.</p>
          *
-         * @param data the document
-         * @return the chosen values, by identity; empty if nothing is shared
+         * @param data   the document
+         * @param pretty whether the document is written in block style, with indentation
+         * @return the plan; never {@code null}
          */
         @NotNull
-        static Set<Object> select(@NotNull final Object data) {
-            final long[] total = new long[1];
-            walk(data, (value, length) -> total[0] += length);
-            if (total[0] <= MAX_REPEATED_CHARACTERS) {
-                return Collections.emptySet();
+        static Plan plan(@NotNull final Object data, final boolean pretty) {
+            final Sizes sizes = Sizes.measure(data);
+            final boolean deep = sizes.height > OutputShape.MAX_INDENTED_DEPTH;
+            final boolean indented = pretty && !deep;
+            final long total = sizes.written(data, indented);
+            final long once = indented ? sizes.onceIndented : sizes.once;
+            final long containers = total - once;
+            if (!sizes.cyclic && containers <= MAX_REPEATED_CHARACTERS) {
+                return new Plan(deep, true, select(data, MAX_REPEATED_CHARACTERS - containers));
             }
+            return new Plan(deep, false, select(data, MAX_REPEATED_CHARACTERS));
+        }
+
+        /**
+         * Chooses the values to write once, so that their further places in the lists and maps written once take up
+         * no more than the given characters.
+         */
+        @NotNull
+        private static Set<Object> select(@NotNull final Object data, final long budget) {
             final Map<Object, long[]> counts = new IdentityHashMap<>();
             walk(data, (value, length) -> counts.computeIfAbsent(value, v -> new long[]{0, length})[0]++);
             final List<Map.Entry<Object, long[]>> repeated = new ArrayList<>();
@@ -414,11 +486,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     excess += further;
                 }
             }
+            if (excess <= budget) {
+                return Collections.emptySet();
+            }
             repeated.sort(Comparator.comparingLong(
                     (Map.Entry<Object, long[]> entry) -> (entry.getValue()[0] - 1) * entry.getValue()[1]).reversed());
             final Set<Object> shared = Collections.newSetFromMap(new IdentityHashMap<>());
             for (final Map.Entry<Object, long[]> entry : repeated) {
-                if (excess <= MAX_REPEATED_CHARACTERS) {
+                if (excess <= budget) {
                     break;
                 }
                 shared.add(entry.getKey());
@@ -428,8 +503,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         }
 
         /**
-         * Passes each text, number and binary value of at least {@link #MIN_COUNTED_LENGTH} written characters to
-         * the visitor, once for each place at which it is written.
+         * Passes each text, number and binary value that is long enough to be shared to the visitor, once for each
+         * place at which it is written when each list and map is written once, with its length and separator.
          */
         private static void walk(@NotNull final Object data, @NotNull final Visitor visitor) {
             final Set<Object> walked = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -456,36 +531,64 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          */
         private static void visit(@Nullable final Object value, @NotNull final Set<Object> walked,
                                   @NotNull final Deque<Iterator<?>> open, @NotNull final Visitor visitor) {
-            if (value instanceof Map<?, ?> map) {
+            final Iterator<?> children = children(value);
+            if (children != null) {
                 if (walked.add(value)) {
-                    open.push(map.entrySet().iterator());
+                    open.push(children);
                 }
-            } else if (value instanceof Collection<?> collection) {
-                if (walked.add(value)) {
-                    open.push(collection.iterator());
-                }
-            } else if (value instanceof Object[] array) {
-                if (walked.add(value)) {
-                    open.push(Arrays.asList(array).iterator());
-                }
-            } else if (value != null) {
+            } else if ((value instanceof CharSequence || value instanceof Number || value instanceof byte[])) {
                 final long length = writtenLength(value);
-                if (length >= MIN_COUNTED_LENGTH) {
-                    visitor.visit(value, length);
+                if (length >= MIN_SHARED_LENGTH) {
+                    visitor.visit(value, length + SEPARATOR_LENGTH);
                 }
             }
         }
 
         /**
-         * Estimates the written length of a text, number or binary value, without writing a large number; 0 for
-         * other values.
+         * Returns the entries or elements of a list, map, set or array; {@code null} for any other value.
          */
-        private static long writtenLength(@NotNull final Object value) {
-            if (value instanceof String text) {
-                return text.length();
+        @Nullable
+        static Iterator<?> children(@Nullable final Object value) {
+            if (value instanceof Map<?, ?> map) {
+                return map.entrySet().iterator();
+            }
+            if (value instanceof Collection<?> collection) {
+                return collection.iterator();
+            }
+            if (value instanceof Object[] array) {
+                return Arrays.asList(array).iterator();
+            }
+            return null;
+        }
+
+        /**
+         * The length estimated for a value of a kind that the representer writes in its own way, such as an object
+         * that it writes as a bean.
+         */
+        private static final long OTHER_LENGTH = 16;
+
+        /**
+         * Estimates the written length of a value that is no list, map, set or array, without writing a large
+         * number or calling {@code toString} on an object of an unknown kind: a text with its quotes and escapes,
+         * the Base64 text of a binary value, the text of numbers, booleans, characters and enums, and a fixed
+         * length for others.
+         */
+        static long writtenLength(@Nullable final Object value) {
+            if (value == null) {
+                return 4;
+            }
+            if (value instanceof CharSequence text) {
+                long escapes = 0;
+                for (int i = 0; i < text.length(); i++) {
+                    final char c = text.charAt(i);
+                    if (c < 0x20 || c >= 0x7F && c < 0xA0 || c == '"' || c == '\\') {
+                        escapes += 5; // Such as \x01 or \u0085 in a quoted text
+                    }
+                }
+                return text.length() + (escapes > 0 ? escapes + 2 : 0);
             }
             if (value instanceof byte[] bytes) {
-                return (bytes.length + 2L) / 3 * 4;
+                return (bytes.length + 2L) / 3 * 4 + 9; // With the tag !!binary
             }
             if (value instanceof BigInteger big) {
                 return (long) (big.bitLength() * 0.30103) + 1;
@@ -493,10 +596,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             if (value instanceof BigDecimal decimal) {
                 return decimal.precision() + 2L;
             }
-            if (value instanceof Number number) {
-                return String.valueOf(number).length();
+            if (value instanceof java.util.Date) {
+                return 30;
             }
-            return 0;
+            if (value instanceof Number || value instanceof Boolean || value instanceof Character
+                    || value instanceof Enum<?>) {
+                return String.valueOf(value).length();
+            }
+            return OTHER_LENGTH; // Such as an object written as a bean: estimated without building its text
         }
 
         /**
@@ -512,6 +619,199 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
              * @param length its written length
              */
             void visit(@NotNull Object value, long length);
+        }
+    }
+
+    /**
+     * The sizes of the lists, maps, sets and arrays of a document, each measured once by identity.
+     *
+     * <p>For each of them: {@code size}, the characters it takes up written in full without indentation;
+     * {@code lines}, its entries and elements written in full, nested ones included; {@code indent}, the indentation
+     * of those lines relative to its own level, two characters for each level. Written in full at depth {@code d},
+     * it takes up {@code size + 2 * d * lines + indent} characters in block style. Sums stop at a bound far above
+     * any limit.</p>
+     */
+    static final class Sizes {
+
+        /**
+         * The measures of each list, map, set and array: size, lines, indentation and height; a height of -1 while it
+         * is being measured.
+         */
+        private final Map<Object, long[]> measures = new IdentityHashMap<>();
+
+        /**
+         * Stands for no pending value of an entry, as {@code null} is a value.
+         */
+        private static final Object NONE = new Object();
+
+        /**
+         * The deepest nesting of lists and maps, the root counted as one.
+         */
+        long height;
+
+        /**
+         * Whether a list or map contains itself.
+         */
+        boolean cyclic;
+
+        /**
+         * The characters of the document if each list and map is written once, without indentation.
+         */
+        long once;
+
+        /**
+         * The characters of the document if each list and map is written once, with the indentation of the place it
+         * is reached at first.
+         */
+        long onceIndented;
+
+        /**
+         * Measures a document.
+         */
+        @NotNull
+        static Sizes measure(@NotNull final Object data) {
+            final Sizes sizes = new Sizes();
+            if (RepeatedValues.children(data) != null) {
+                sizes.run(data);
+            }
+            return sizes;
+        }
+
+        /**
+         * Returns the characters of the document written in full.
+         */
+        long written(@NotNull final Object data, final boolean indented) {
+            final long[] m = this.measures.get(data);
+            if (m == null) {
+                return RepeatedValues.writtenLength(data);
+            }
+            return indented ? add(m[0], m[2]) : m[0];
+        }
+
+        /**
+         * Walks the lists and maps once each, after their children, without recursion.
+         */
+        private void run(@NotNull final Object root) {
+            final Deque<Frame> open = new ArrayDeque<>();
+            open(open, root, 0);
+            while (!open.isEmpty()) {
+                final Frame frame = open.peek();
+                if (frame.pendingValue != NONE) {
+                    final Object value = frame.pendingValue;
+                    frame.pendingValue = NONE;
+                    if (!leafOrKnown(frame, value)) {
+                        open(open, value, frame.depth + 1);
+                    }
+                    continue;
+                }
+                if (!frame.children.hasNext()) {
+                    open.pop();
+                    final long[] m = this.measures.get(frame.source);
+                    m[0] = add(frame.size, 2);
+                    m[1] = frame.lines;
+                    m[2] = frame.indent;
+                    m[3] = frame.height;
+                    this.height = Math.max(this.height, frame.height);
+                    final Frame parent = open.peek();
+                    if (parent != null) {
+                        addChild(parent, frame.source);
+                    }
+                    continue;
+                }
+                final Object child = frame.children.next();
+                frame.lines = add(frame.lines, 1);
+                frame.size = add(frame.size, SEPARATOR_LENGTH);
+                this.once = add(this.once, SEPARATOR_LENGTH);
+                this.onceIndented = add(this.onceIndented, SEPARATOR_LENGTH + 2L * frame.depth);
+                final Object first;
+                if (child instanceof Map.Entry<?, ?> entry) {
+                    frame.pendingValue = entry.getValue();
+                    first = entry.getKey();
+                } else {
+                    first = child;
+                }
+                if (!leafOrKnown(frame, first)) {
+                    open(open, first, frame.depth + 1);
+                }
+            }
+        }
+
+        /**
+         * Adds a value that is no list or map, or a list or map measured before, to a frame.
+         *
+         * @return whether it was added; {@code false} for a list or map that is measured next
+         */
+        private boolean leafOrKnown(@NotNull final Frame frame, @Nullable final Object child) {
+            if (RepeatedValues.children(child) == null) {
+                final long length = RepeatedValues.writtenLength(child);
+                frame.size = add(frame.size, length);
+                this.once = add(this.once, length);
+                this.onceIndented = add(this.onceIndented, length);
+                return true;
+            }
+            final long[] m = this.measures.get(child);
+            if (m == null) {
+                return false;
+            }
+            if (m[3] < 0) {
+                this.cyclic = true; // Still being measured: it contains itself
+                frame.height = RepeatedValues.UNBOUNDED;
+                frame.size = RepeatedValues.UNBOUNDED;
+                return true;
+            }
+            addChild(frame, child);
+            return true;
+        }
+
+        /**
+         * Adds a measured list or map to a frame.
+         */
+        private void addChild(@NotNull final Frame frame, @NotNull final Object child) {
+            final long[] m = this.measures.get(child);
+            if (m[3] < 0) {
+                return; // Contains itself, see leafOrKnown
+            }
+            frame.size = add(frame.size, m[0]);
+            frame.lines = add(frame.lines, m[1]);
+            frame.indent = add(frame.indent, add(m[2], 2 * m[1]));
+            frame.height = Math.max(frame.height, add(m[3], 1));
+        }
+
+        /**
+         * Starts to measure a list or map.
+         */
+        private void open(@NotNull final Deque<Frame> open, @NotNull final Object source, final int depth) {
+            this.measures.put(source, new long[]{0, 0, 0, -1});
+            open.push(new Frame(source, RepeatedValues.children(source), depth));
+        }
+
+        /**
+         * Adds two sizes, stopping at the bound.
+         */
+        private static long add(final long a, final long b) {
+            final long sum = a + b;
+            return sum >= RepeatedValues.UNBOUNDED || sum < 0 ? RepeatedValues.UNBOUNDED : sum;
+        }
+
+        /**
+         * A list or map being measured.
+         */
+        private static final class Frame {
+
+            final Object source;
+            final Iterator<?> children;
+            final int depth;
+            long size;
+            long lines;
+            long indent;
+            long height = 1;
+            Object pendingValue = NONE;
+
+            Frame(@NotNull final Object source, @NotNull final Iterator<?> children, final int depth) {
+                this.source = source;
+                this.children = children;
+                this.depth = depth;
+            }
         }
     }
 }

@@ -29,6 +29,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.util.JsonParserDelegate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import com.google.common.base.Preconditions;
@@ -36,6 +37,7 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.yaml.snakeyaml.DumperOptions;
 
 import java.io.IOException;
 
@@ -97,6 +99,25 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     private static final YAMLMapper MAPPER_PRETTY = YAMLMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
             .build();
+
+    /**
+     * YAMLMapper for documents nested deeper than {@link OutputShape#MAX_INDENTED_DEPTH} levels, in both modes: flow
+     * style on one line, as block style indents each line by its depth.
+     */
+    private static final YAMLMapper MAPPER_DEEP = new YAMLMapper(YAMLFactory.builder().dumperOptions(deepOptions())
+            .build());
+
+    /**
+     * Returns the options of SnakeYAML for {@link #MAPPER_DEEP}.
+     */
+    @NotNull
+    private static DumperOptions deepOptions() {
+        final DumperOptions options = new DumperOptions();
+        options.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        options.setWidth(Integer.MAX_VALUE);
+        options.setSplitLines(false);
+        return options;
+    }
 
     /**
      * {@inheritDoc}
@@ -253,7 +274,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER.writeValueAsString(data);
+            return (OutputShape.isDeep(data) ? MAPPER_DEEP : MAPPER).writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize YAML", e);
         }
@@ -274,7 +295,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER_PRETTY.writeValueAsString(data);
+            return (OutputShape.isDeep(data) ? MAPPER_DEEP : MAPPER_PRETTY).writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize YAML", e);
         }

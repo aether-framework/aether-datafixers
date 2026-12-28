@@ -316,6 +316,21 @@ class YamlSnakeYamlFormatHandlerTest {
         }
     }
 
+    /**
+     * A bean whose text must not be built.
+     */
+    public static final class NoText {
+
+        public int getValue() {
+            return 1;
+        }
+
+        @Override
+        public String toString() {
+            throw new AssertionError("toString was called");
+        }
+    }
+
     @Nested
     @DisplayName("Repeated values")
     class RepeatedValues {
@@ -417,13 +432,69 @@ class YamlSnakeYamlFormatHandlerTest {
         @DisplayName("values are shared only once their further places would repeat more than the limit")
         void threshold() {
             final String text = "t".repeat(10_000);
-            final long places = YamlSnakeYamlFormatHandler.MAX_REPEATED_CHARACTERS / text.length() + 1;
+            final long perPlace = text.length() + YamlSnakeYamlFormatHandler.SEPARATOR_LENGTH;
+            final long places = YamlSnakeYamlFormatHandler.MAX_REPEATED_CHARACTERS / perPlace + 1;
 
             final String atTheLimit = handler.serialize(java.util.Collections.nCopies((int) places, text));
             final String overTheLimit = handler.serialize(java.util.Collections.nCopies((int) places + 1, text));
 
             assertThat(atTheLimit).doesNotContain("&");
             assertThat(overTheLimit).containsOnlyOnce("&");
+        }
+
+        @Test
+        @DisplayName("a short text whose escapes make it long counts with its written length")
+        void escapedTextCountsWrittenLength() {
+            final String text = "\u0001\u0002\u0003\u0004";
+            final long written = YamlSnakeYamlFormatHandler.RepeatedValues.writtenLength(text);
+            final int places = (int) (YamlSnakeYamlFormatHandler.MAX_REPEATED_CHARACTERS
+                    / (written + YamlSnakeYamlFormatHandler.SEPARATOR_LENGTH) + 2);
+
+            final String output = handler.serialize(java.util.Collections.nCopies(places, text));
+
+            assertThat(written).isGreaterThan(text.length());
+            assertThat(output).contains("&id").contains("*id");
+            assertThat(output.length()).isLessThan(places * 12);
+        }
+
+        @Test
+        @DisplayName("a map in so many places that writing it in full would repeat too much is written once")
+        void sharedMapOverTheLimit() {
+            final Map<String, Object> shared = new LinkedHashMap<>();
+            for (int i = 0; i < 100; i++) {
+                shared.put("field" + i, i);
+            }
+            final List<Object> places = java.util.Collections.nCopies(100_000, shared);
+
+            final String output = handler.serializePretty(places);
+
+            assertThat(output).containsOnlyOnce("&id").contains("field99: 99");
+            assertThat(output.split("\\*id", -1)).hasSize(100_000);
+            assertThat(output.length()).isLessThan(2_000_000);
+        }
+
+        @Test
+        @DisplayName("an object of another kind is measured without its text")
+        void otherObjectsAreNotTurnedIntoText() {
+            final Map<String, Object> data = new LinkedHashMap<>();
+            data.put("bean", new NoText());
+
+            final String output = handler.serialize(data);
+
+            assertThat(output).contains("bean: !!").contains("NoText");
+        }
+
+        @Test
+        @DisplayName("a map in a few places is written in full at each place")
+        void sharedMapUnderTheLimit() {
+            final Map<String, Object> shared = new LinkedHashMap<>();
+            shared.put("x", 1);
+            shared.put("y", 2);
+
+            final String output = handler.serializePretty(List.of(shared, shared, Map.of("z", shared)));
+
+            assertThat(output).doesNotContain("&").doesNotContain("*");
+            assertThat(output).isEqualTo("- x: 1\n  y: 2\n- x: 1\n  y: 2\n- z:\n    x: 1\n    y: 2\n");
         }
 
         @Test
@@ -554,7 +625,7 @@ class YamlSnakeYamlFormatHandlerTest {
         @DisplayName("an output with aliases is refused by yaml-jackson instead of being read as texts")
         void aliases() {
             final String text = "t".repeat(10_000);
-            final String written = handler.serialize(java.util.Collections.nCopies(2_000, text));
+            final String written = handler.serialize(java.util.Collections.nCopies(4_000, text));
             final YamlJacksonFormatHandler jackson = new YamlJacksonFormatHandler();
 
             assertThat(written).contains("*id");

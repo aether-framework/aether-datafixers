@@ -195,6 +195,9 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <p>The output is formatted with indentation and line breaks for
      * human readability.</p>
      *
+     * <p>A document nested deeper than {@value OutputShape#MAX_INDENTED_DEPTH} levels is written compact, as
+     * indentation would grow with its depth.</p>
+     *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the formatted JSON string representation
      * @throws RuntimeException if serialization fails (should not happen with valid JsonNode)
@@ -205,7 +208,7 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER_PRETTY.writeValueAsString(data);
+            return (OutputShape.isDeep(data) ? MAPPER : MAPPER_PRETTY).writeValueAsString(data);
         } catch (final JsonProcessingException e) {
             throw new RuntimeException("Failed to serialize JSON", e);
         }
