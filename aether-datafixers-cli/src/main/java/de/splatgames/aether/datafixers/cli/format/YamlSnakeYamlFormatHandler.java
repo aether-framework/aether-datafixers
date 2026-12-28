@@ -49,6 +49,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,13 +87,15 @@ import java.util.Set;
  * <h2>Repeated Values</h2>
  * <p>A YAML alias makes one value appear in many places of the parsed data, and so does a migration that writes one
  * value into many entries. Such a value is written in full at each place, as readers without aliases expect it. Only
- * when writing the repeated texts, binary values and numbers in full would add more than
+ * when writing the repeated texts, binary values, numbers and dates in full would add more than
  * {@value #MAX_REPEATED_OUTPUT} characters, and more than the size of the data with each of them written once,
  * are the values that repeat the most written once with an anchor and referred to with an alias at their other
  * places, until the rest stays below this size. The written text therefore stays within a small multiple of the size
- * of the input. A map key is written this way only from {@value #MIN_SHARED_KEY_LENGTH} characters, and a value only
- * from {@value #MIN_SHARED_LENGTH} characters, about the length of an anchor and an alias. Equal values that are
- * different objects are always written in full. Lines of nested data are indented as well; data nested deeper than
+ * of the input. The sizes count the written characters: quotes and escape sequences such as {@code \x01} included. A
+ * map key is written this way only from {@value #MIN_SHARED_KEY_LENGTH} written characters, and a value only from
+ * {@value #MIN_SHARED_LENGTH}, about the length of an anchor and an alias. Equal values that are different objects are
+ * always written in full, except dates: the adapters copy a date at each place, so dates with the same time count as
+ * one value. Lines of nested data are indented as well; data nested deeper than
  * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
  * <h2>Thread Safety</h2>
@@ -142,6 +145,11 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * The length of a written date with time and milliseconds.
      */
     private static final int DATE_LENGTH = 24;
+
+    /**
+     * The length of the tag {@code !!binary} and the marker of its block that SnakeYAML writes before Base64 text.
+     */
+    private static final int BINARY_TAG_LENGTH = 12;
 
     /**
      * The decimal digits per bit of a whole number.
@@ -391,6 +399,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     @NotNull
     static Set<Object> anchored(@NotNull final Object data) {
         final Map<Object, long[]> places = new IdentityHashMap<>();
+        // Dates are told apart by their time: the adapters copy a date at each place, as it can be changed
+        final Map<Date, Date> dates = new HashMap<>();
         final Set<Object> walked = Collections.newSetFromMap(new IdentityHashMap<>());
         final Deque<Object> open = new ArrayDeque<>();
         long once = 0;
@@ -404,7 +414,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                 }
                 if (next instanceof Map<?, ?> map) {
                     for (final Map.Entry<?, ?> entry : map.entrySet()) {
-                        once += 2 + place(places, entry.getKey(), MIN_SHARED_KEY_LENGTH);
+                        once += 2 + place(places, dates, entry.getKey(), MIN_SHARED_KEY_LENGTH);
                         open.push(entry.getValue() == null ? "" : entry.getValue());
                     }
                 } else {
@@ -414,7 +424,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     }
                 }
             } else {
-                once += place(places, next, MIN_SHARED_LENGTH);
+                once += place(places, dates, next, MIN_SHARED_LENGTH);
             }
         }
         long repeated = 0;
@@ -447,13 +457,15 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * Notes one place of a value that is no list or map.
      *
      * @param places the length and the number of places of each value that can be anchored
-     * @param value  the value, or {@code null}
+     * @param dates  the first date noted for each time
+     * @param given  the value, or {@code null}
      * @param least  the least length of a value that can be anchored at this place
      * @return the characters that the value adds when it is written for the first time or in full, or the length of
      *         an alias when it can be anchored and was noted before
      */
-    private static long place(@NotNull final Map<Object, long[]> places, @Nullable final Object value,
-                              final int least) {
+    private static long place(@NotNull final Map<Object, long[]> places, @NotNull final Map<Date, Date> dates,
+                              @Nullable final Object given, final int least) {
+        final Object value = given instanceof Date date ? dates.computeIfAbsent(date, d -> d) : given;
         if (value == null) {
             return 4;
         }
@@ -461,27 +473,41 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             // A key that is a list or map: it is short, its text was counted when it was read
             return MIN_SHARED_LENGTH;
         }
-        final long length = textLength(value);
-        if (length < least || value instanceof Date) {
-            // A date has its own representer, SnakeYAML writes it in full
+        final long[] noted = places.get(value);
+        if (noted != null) {
+            noted[1]++;
+            return MIN_SHARED_LENGTH;
+        }
+        final long length = writtenLength(value, Long.MAX_VALUE);
+        if (length < least) {
             return length;
         }
-        final long[] lengthAndCount = places.computeIfAbsent(value, v -> new long[] {length, 0});
-        return ++lengthAndCount[1] == 1 ? length : MIN_SHARED_LENGTH;
+        places.put(value, new long[] {length, 1});
+        return length;
     }
 
     /**
-     * Returns about the length of the text of a value, without making the text of a long value.
+     * Returns at least the length of the written text of a value, without making the text of a long value.
+     *
+     * <p>A text counts its quotes and the escape sequence of each character that must be escaped, such as
+     * {@code \x01} for U+0001; a binary value counts its Base64 text twice, for its tag and the breaks and indentation
+     * of its lines.</p>
      *
      * @param value the value
-     * @return the length for a text, binary value, number or date, otherwise a short length
+     * @param enough the length from which a text need not be counted further
+     * @return the length for a text, binary value, number or date, otherwise a short length; for a text, at most
+     *         {@code enough} if the text is longer
      */
-    static long textLength(@NotNull final Object value) {
+    static long writtenLength(@NotNull final Object value, final long enough) {
         if (value instanceof String text) {
-            return text.length();
+            long length = 2;
+            for (int i = 0; i < text.length() && length < enough; i++) {
+                length += escapedLength(text.charAt(i));
+            }
+            return Math.min(length, enough);
         }
         if (value instanceof byte[] bytes) {
-            return (bytes.length + 2L) / 3 * 4;
+            return (bytes.length + 2L) / 3 * 8 + BINARY_TAG_LENGTH;
         }
         if (value instanceof BigInteger number) {
             return (long) (number.bitLength() * DIGITS_PER_BIT) + 1;
@@ -496,7 +522,33 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         if (value instanceof Date) {
             return DATE_LENGTH;
         }
+        if (value instanceof Boolean) {
+            return "false".length();
+        }
         return MIN_SHARED_LENGTH - 1;
+    }
+
+    /**
+     * Returns the most characters that SnakeYAML writes for one character of a text in double quotes.
+     *
+     * @param c the character
+     * @return 1 for a printable character, 2 for one with a short escape such as {@code \n}, 4 to 6 for one that is
+     *         written as its number, such as {@code \x01} for U+0001 or a Unicode escape for U+2028
+     */
+    private static int escapedLength(final char c) {
+        if (c >= ' ' && c <= '~') {
+            return c == '"' || c == '\\' ? 2 : 1;
+        }
+        if (c == '\n' || c == '\t' || c == '\r') {
+            return 2;
+        }
+        if (c < 0xA0) {
+            return 4;
+        }
+        if (Character.isSurrogate(c)) {
+            return 5;
+        }
+        return c == '\u2028' || c == '\u2029' || c == '\uFEFF' || c >= '\uFFFE' ? 6 : 1;
     }
 
     /**
@@ -649,7 +701,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * <p>SnakeYAML writes a {@link BigDecimal} such as {@code 10} as {@code !!float '10'}, and {@code 1E+5} without
      * a point, which a YAML 1.1 reader other than SnakeYAML takes for text. Here a decimal always has a point.</p>
      *
-     * <p>A text, binary value or number that {@link #anchored(Object)} chose gets one node, so that it is
+     * <p>A text, binary value, number or date that {@link #anchored(Object)} chose gets one node, so that it is
      * written once with an anchor and then referred to by aliases. Values are told apart by identity: only the same
      * object in several places is shared, as a YAML alias produces it. SnakeYAML itself shares only lists and maps
      * this way. A representer is used for one document.</p>
@@ -667,6 +719,11 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         private final Set<Object> anchored;
 
         /**
+         * The anchored dates, by their time: each place of a date holds a copy of its own.
+         */
+        private final Map<Date, Date> dates = new HashMap<>();
+
+        /**
          * The key of the map entry whose key is being represented, or {@code null}.
          */
         private Object currentKey;
@@ -680,11 +737,16 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         HandlerRepresenter(@NotNull final DumperOptions options, @NotNull final Set<Object> anchored) {
             super(options);
             this.anchored = anchored;
+            for (final Object value : anchored) {
+                if (value instanceof Date date) {
+                    this.dates.put(date, date);
+                }
+            }
             this.representers.put(BigDecimal.class,
                     data -> representScalar(Tag.FLOAT, DecimalPointGenerator.spell((BigDecimal) data, true)));
             this.representers.put(BigInteger.class, this.multiRepresenters.get(Number.class));
             for (final Class<?> type : List.of(String.class, byte[].class, BigInteger.class, BigDecimal.class,
-                    Long.class, Integer.class, Short.class, Byte.class, Double.class, Float.class)) {
+                    Long.class, Integer.class, Short.class, Byte.class, Double.class, Float.class, Date.class)) {
                 share(type);
             }
         }
@@ -694,11 +756,13 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          */
         private void share(@NotNull final Class<?> type) {
             final Represent represent = this.representers.containsKey(type) ? this.representers.get(type)
-                    : this.multiRepresenters.get(Number.class);
-            this.representers.put(type, data -> {
+                    : this.multiRepresenters.get(type == Date.class ? Date.class : Number.class);
+            this.representers.put(type, given -> {
+                final Object data = given instanceof Date date ? this.dates.getOrDefault(date, date) : given;
                 if (!this.anchored.contains(data)
-                        || data == this.currentKey && textLength(data) < MIN_SHARED_KEY_LENGTH) {
-                    return represent.representData(data);
+                        || given == this.currentKey && writtenLength(data, MIN_SHARED_KEY_LENGTH)
+                        < MIN_SHARED_KEY_LENGTH) {
+                    return represent.representData(given);
                 }
                 Node node = this.shared.get(data);
                 if (node == null) {

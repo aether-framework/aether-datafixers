@@ -116,6 +116,7 @@ Some results change without a compiler error:
 - Messages about a file pass on at most 200 characters of the message of the parser (the new constant `FormatParseException.MAX_CAUSE_MESSAGE_LENGTH`), shortened in the middle so that the reason and the position stay. The text of an XML element with attributes, a decimal out of range, and a long value of the version field are named by their length.
 - The writers leave out indentation for data nested deeper than the new constant `FormatHandler.MAX_INDENTED_DEPTH` (32) levels, also with `--pretty`: JSON and XML are written compact, YAML in flow style on one line. Indented text grows with the number of values times their depth.
 - `toml-jackson` refuses to write a text that is more than `TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH` (16) times as long as the input and longer than `TomlJacksonFormatHandler.MIN_OUTPUT_LIMIT` (1,048,576) characters, because TOML writes the full path of keys in front of every nested value.
+- `yaml-snakeyaml` counts the written characters of repeated values, quotes and escape sequences included, when it decides whether to write them with an anchor, and treats dates with the same time as one value.
 - A second run on migrated files changes nothing (#332).
 - Bare file names work in place. Two inputs with the same output file, a missing output folder, and a folder as input are reported before anything is written (#334).
 - A file that already has the target version goes to the output unchanged, and the summary counts it as skipped (#335).

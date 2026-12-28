@@ -37,6 +37,7 @@ import org.yaml.snakeyaml.Yaml;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -562,6 +563,32 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(list).hasSize(places + 1).last().isEqualTo("end");
             assertThat(list.get(places - 1)).isEqualTo(reparsed.get("a"));
             return list;
+        }
+
+        @Test
+        @DisplayName("a short text whose escapes make it long is written once and then referred to")
+        void escapedTextAlias() {
+            final String escaped = "\"" + "\\x01".repeat(7) + "\"";
+
+            assertThat(writeAliases(escaped, PLACES).get(0)).isEqualTo("\u0001".repeat(7));
+        }
+
+        @Test
+        @DisplayName("dates with the same time in many places are written once and then referred to")
+        @SuppressWarnings("unchecked")
+        void equalDates() {
+            final List<Object> dates = new ArrayList<>();
+            for (int i = 0; i < PLACES; i++) {
+                dates.add(new Date(1_000_000_000_000L));
+            }
+
+            final String pretty = handler.serializePretty(dates);
+            final String compact = handler.serialize(dates);
+
+            assertThat(pretty.length()).as("pretty").isLessThan(12 * PLACES);
+            assertThat(compact.length()).as("compact").isLessThan(12 * PLACES);
+            assertThat((List<Object>) handler.parse(compact))
+                    .hasSize(PLACES).containsOnly(new Date(1_000_000_000_000L));
         }
 
         @Test
