@@ -241,10 +241,9 @@ public final class TreeCopy {
             final Level<N> level = open.peek();
             if (!level.children.hasNext()) {
                 open.pop();
-                repeats.leave(level.source, level.repeated);
+                repeats.leave();
                 continue;
             }
-            repeats.count();
             final Object next = level.children.next();
             final String key;
             final N child;
@@ -315,10 +314,10 @@ public final class TreeCopy {
                                @NotNull final Deque<Level<N>> open) {
         repeats.checkDepth(depth);
         final boolean object = shape.isObject(source);
-        final boolean repeated = repeats.enter(source);
+        repeats.enter(source);
         final N target = object ? shape.newObject() : shape.newArray(source);
         final Iterator<?> children = object ? shape.fields(source) : shape.elements(source);
-        open.push(new Level<>(source, target, children, object, repeated));
+        open.push(new Level<>(target, children, object));
         return target;
     }
 
@@ -339,14 +338,11 @@ public final class TreeCopy {
     /**
      * An object or array whose children are being copied.
      *
-     * @param source   the original
-     * @param target   its copy
+     * @param target   the copy
      * @param children the children that are left
      * @param object   whether it is an object
-     * @param repeated whether it was reached before, see {@link Repeats#enter(Object)}
      * @param <N>      the type of a node
      */
-    private record Level<N>(@NotNull N source, @NotNull N target, @NotNull Iterator<?> children, boolean object,
-                            boolean repeated) {
+    private record Level<N>(@NotNull N target, @NotNull Iterator<?> children, boolean object) {
     }
 }

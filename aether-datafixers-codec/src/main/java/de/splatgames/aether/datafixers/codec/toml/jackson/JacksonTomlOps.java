@@ -1487,9 +1487,11 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>Limits</b></p>
      * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, with little recursion, so it needs no
-     * deep stack. A list or map that occurs more than once in the input is converted at each place; when the input is the data of SnakeYAML, which can hold YAML
-     * aliases, such repeats make at most
-     * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
+     * deep stack. A list or map that occurs more than once in the input is converted at each place. When the input is
+     * the data of SnakeYAML, which can hold YAML aliases, the copies for the further places may have more than
+     * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#MAX_REPEATED_VALUES} values
+     * only while they have at most {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#MAX_REPEAT_FACTOR} times
+     * the values that occur once. A list or map that contains itself is refused. A long text, number or
      * binary value that occurs more than once is converted once, and all its places share the result.</p>
      *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be

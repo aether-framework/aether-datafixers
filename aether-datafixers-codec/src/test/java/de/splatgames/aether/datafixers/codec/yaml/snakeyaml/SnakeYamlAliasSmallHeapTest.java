@@ -31,7 +31,9 @@ import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,7 +60,7 @@ class SnakeYamlAliasSmallHeapTest {
     }
 
     @Test
-    @DisplayName("nested aliases are refused by wrap and unwrap")
+    @DisplayName("nested aliases are copied once by wrap and unwrap, and each copy takes all places of its alias")
     void twentyFourLevels() {
         final StringBuilder text = new StringBuilder("a0: &a0 [1,1]\n");
         for (int i = 1; i <= 24; i++) {
@@ -67,10 +69,12 @@ class SnakeYamlAliasSmallHeapTest {
         }
         final Object loaded = new Yaml().load(text.toString());
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Lists, maps or sets that occur more than once repeat more than "
-                        + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
-        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
+        final Object unwrapped = Objects.requireNonNull(SnakeYamlOps.unwrap(loaded));
+        for (final Object copy : List.of(SnakeYamlOps.wrap(loaded), unwrapped)) {
+            final List<?> top = (List<?>) ((Map<?, ?>) copy).get("a24");
+            assertThat(top.get(0)).isSameAs(top.get(1)).isSameAs(((Map<?, ?>) copy).get("a23"))
+                    .isNotSameAs(((Map<?, ?>) loaded).get("a23"));
+        }
     }
 
     @Test

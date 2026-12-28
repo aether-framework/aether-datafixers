@@ -38,6 +38,7 @@ import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -49,8 +50,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Checks that a conversion between formats counts the values of lists and maps that occur more than once in its input,
- * as the copies of {@link SnakeYamlOps} do, and refuses a list or map that contains itself.
+ * Checks that a conversion between formats converts a list or map that occurs more than once in its input once: into
+ * SnakeYAML the result takes all its places, into Gson and Jackson each further place gets a copy, whose values are
+ * counted. A list or map that contains itself is refused.
  *
  * @author Erik Pförtner
  * @since 1.0.0
@@ -80,14 +82,69 @@ class ConversionRepeatsTest {
     }
 
     @Test
-    @DisplayName("a list of SnakeYAML used twice with more than MAX_REPEATED_VALUES values is refused")
+    @DisplayName("a long list of SnakeYAML used twice is converted into Gson with a copy for each place")
     void repeatedSnakeYamlList() {
         final List<Integer> list = aboveTheLimit();
 
-        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, List.of(list, list)))
+        final JsonArray inList = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, List.of(list, list))
+                .getAsJsonArray();
+        final JsonElement inMap = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, Map.of("a", list, "b", list));
+
+        assertThat(inList.get(1)).isEqualTo(inList.get(0)).isNotSameAs(inList.get(0));
+        assertThat(inList.get(1).getAsJsonArray()).hasSize(Conversions.MAX_REPEATED_VALUES + 1);
+        assertThat(inMap.getAsJsonObject().get("b")).isEqualTo(inList.get(0))
+                .isNotSameAs(inMap.getAsJsonObject().get("a"));
+    }
+
+    @Test
+    @DisplayName("a long list of SnakeYAML used twice is converted into SnakeYAML once, and both places hold it")
+    void repeatedSnakeYamlListIntoSnakeYaml() {
+        final List<Integer> list = aboveTheLimit();
+
+        final List<?> twice = (List<?>) Conversions.convert(SnakeYamlOps.INSTANCE, List.of(list, list),
+                SnakeYamlOps.INSTANCE);
+
+        assertThat(twice.get(0)).isEqualTo(list).isNotSameAs(list).isSameAs(twice.get(1));
+    }
+
+    @Test
+    @DisplayName("lists that refer to each other many times are refused by a conversion into Gson or Jackson")
+    void nestedReferences() {
+        Object list = List.of(1, 2);
+        for (int i = 0; i < 24; i++) {
+            list = List.of(list, list);
+        }
+        final Object nested = list;
+
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, nested))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
-        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, Map.of("a", list, "b", list)))
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, nested))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+        final List<?> copy = (List<?>) Conversions.convert(SnakeYamlOps.INSTANCE, nested, SnakeYamlOps.INSTANCE);
+        assertThat(copy.get(0)).isSameAs(copy.get(1));
+    }
+
+    @Test
+    @DisplayName("a default map in each of many entries is converted into Gson, as it adds a few values per entry")
+    void defaultInManyEntries() {
+        final Map<String, Object> defaults = new LinkedHashMap<>();
+        for (int i = 0; i < 10; i++) {
+            defaults.put("f" + i, i);
+        }
+        final List<Object> entries = new ArrayList<>();
+        for (int i = 0; i < 200_000; i++) {
+            final Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", i);
+            entry.put("pos", defaults);
+            entries.add(entry);
+        }
+
+        final JsonArray converted = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, entries).getAsJsonArray();
+
+        assertThat(converted).hasSize(200_000);
+        final JsonElement last = converted.get(199_999).getAsJsonObject().get("pos");
+        assertThat(last.getAsJsonObject().size()).isEqualTo(10);
+        assertThat(last).isNotSameAs(converted.get(0).getAsJsonObject().get("pos"));
     }
 
     @Test
@@ -134,22 +191,35 @@ class ConversionRepeatsTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("walks")
-    @DisplayName("repeats count exactly, also those met before the walk tells lists apart by identity")
-    void exactAcrossTheModes(final String name, final Function<List<?>, Object> walk) {
-        // 101 places repeat 100 times 1000 values, 102 places 101 times
+    @DisplayName("a conversion into Jackson counts the copies of a list in further places exactly")
+    void exactCount() {
+        // 101 places copy 1000 values again 100 times, 102 places 101 times, more than 64 times the values met once
         final int atTheLimit = Conversions.MAX_REPEATED_VALUES / 1_000 + 1;
 
-        assertThat(walk.apply(references(atTheLimit))).isNotNull();
-        assertThatThrownBy(() -> walk.apply(references(atTheLimit + 1)))
+        assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, references(atTheLimit)))
+                .hasSize(atTheLimit);
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, references(atTheLimit + 1)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("walks")
+    @DisplayName("a copy within SnakeYAML puts one copy of a list into all its places")
+    void sharedInSnakeYaml(final String name, final Function<List<?>, Object> walk) {
+        final List<?> input = references(200_000);
+
+        final List<?> copy = (List<?>) walk.apply(input);
+
+        assertThat(copy).hasSize(200_000);
+        assertThat(copy.get(0)).isEqualTo(input.get(0)).isNotSameAs(input.get(0));
+        assertThat(copy).allSatisfy(element -> assertThat(element).isSameAs(copy.get(0)));
     }
 
     static Stream<Arguments> walks() {
         return Stream.of(
-                Arguments.of("conversion", (Function<List<?>, Object>) data ->
-                        JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, data)),
                 Arguments.of("copy within the format", (Function<List<?>, Object>) data ->
                         SnakeYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, data)),
-                Arguments.of("SnakeYAML wrap", (Function<List<?>, Object>) SnakeYamlOps::wrap));
+                Arguments.of("SnakeYAML wrap", (Function<List<?>, Object>) SnakeYamlOps::wrap),
+                Arguments.of("SnakeYAML unwrap", (Function<List<?>, Object>) SnakeYamlOps::unwrap));
     }
 }

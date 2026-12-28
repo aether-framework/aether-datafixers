@@ -31,6 +31,7 @@ import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
 import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -71,13 +72,24 @@ public final class Conversions {
     public static final int MAX_DEPTH = 1_000;
 
     /**
-     * The most values that a copy makes again for lists, maps and sets that occur more than once in its input.
-     * {@code SnakeYamlOps} publishes it as its {@code MAX_REPEATED_VALUES}.
+     * The values that a conversion into a tree of Gson or Jackson may always make again for lists, maps and sets that
+     * occur more than once in its input. {@code SnakeYamlOps} publishes it as its {@code MAX_REPEATED_VALUES}.
      *
-     * <p>The limit counts values and not distinct values: an input in which a few collections occur in many places
-     * has few distinct values either way, whether it comes from YAML aliases or from a tree built in Java.</p>
+     * <p>Such a conversion copies a list or map once for each place, because a tree of Gson or Jackson is changed in
+     * place by the programs that use it. Beyond this number, the values made again may be at most
+     * {@link #MAX_REPEAT_FACTOR} times the values that the conversion met once: a default map that a fix put into
+     * every entry adds a few values to each entry and passes, while a few lists and maps that refer to each other many
+     * times, as YAML aliases can, are refused before the tree grows far beyond its input. Copies of SnakeYAML and
+     * conversions into SnakeYAML have no such limit, as they put one copy into all places of a list or map.</p>
      */
     public static final int MAX_REPEATED_VALUES = 100_000;
+
+    /**
+     * How many times the values that a conversion into a tree of Gson or Jackson met once it may make again for
+     * lists, maps and sets that occur more than once, when it makes more than {@link #MAX_REPEATED_VALUES} values
+     * again. {@code SnakeYamlOps} publishes it as its {@code MAX_REPEAT_FACTOR}.
+     */
+    public static final int MAX_REPEAT_FACTOR = 64;
 
     /**
      * The most characters of text that a copy or conversion makes for the keys of maps that are no text, such as a
@@ -233,12 +245,15 @@ public final class Conversions {
      * {@link DynamicOps#createList(Stream)} and {@link DynamicOps#createMap(Stream)} of the target. Map entries with a
      * {@code null} key are left out, and a {@code null} value becomes {@link DynamicOps#empty()} of the target.</p>
      *
-     * <p>Lists and maps are told apart by identity. One that occurs in several places of the input, such as a YAML
-     * alias that SnakeYAML loaded as a second reference, is converted once per place; the values converted again in
-     * this way may be at most {@link #MAX_REPEATED_VALUES}, unless the input is a tree of Gson or Jackson, whose
-     * parsers never share a node. A list or map that contains itself is refused. A text,
-     * number or binary value of at least {@link #MIN_SHARED_TEXT} characters that occurs in several places is
-     * converted once, and all its places share the result.</p>
+     * <p>Lists and maps are told apart by identity. One that occurs in several places of an input that is no tree of
+     * Gson or Jackson, such as a YAML alias that SnakeYAML loaded as a second reference or one default map that a fix
+     * put into many entries, is converted once. Into SnakeYAML, this one result takes all its places, as the list or
+     * map did in the input. Into any other format, each further place gets a copy of the result, made with the
+     * target's {@link DynamicOps#convertTo(DynamicOps, Object)}; the values copied in this way may be more than
+     * {@link #MAX_REPEATED_VALUES} only while they are at most {@link #MAX_REPEAT_FACTOR} times the values met once. A
+     * tree of Gson or Jackson is converted once per place without this count: their parsers never share a node. A list
+     * or map that contains itself is refused. A text, number or binary value of at least {@link #MIN_SHARED_TEXT}
+     * characters that occurs in several places is converted once, and all its places share the result.</p>
      *
      * @param source the operations of the input's format; must not be {@code null}
      * @param input  the value; must not be {@code null}
@@ -248,8 +263,8 @@ public final class Conversions {
      * @return the converted value; never {@code null}
      * @throws IllegalArgumentException if a value has no counterpart in the target format, if lists and maps are
      *                                  nested deeper than {@link #MAX_DEPTH}, if one of them contains itself, or if
-     *                                  the ones that occur more than once would be converted to more than
-     *                                  {@link #MAX_REPEATED_VALUES} values again
+     *                                  the ones that occur more than once would be copied to more values than
+     *                                  {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR} allow
      */
     @NotNull
     public static <U, T> T convert(@NotNull final DynamicOps<U> source,
@@ -259,9 +274,10 @@ public final class Conversions {
         Preconditions.checkNotNull(input, "input must not be null");
         Preconditions.checkNotNull(target, "target must not be null");
         if (isTree(source)) {
-            return Repeats.runTree(repeats -> walk(source, input, target, repeats));
+            return Repeats.runTree(repeats -> walk(source, input, target, repeats, false));
         }
-        return Repeats.run(repeats -> walk(source, input, target, repeats));
+        final boolean share = target instanceof SnakeYamlOps;
+        return Repeats.run(repeats -> walk(source, input, target, repeats, share));
     }
 
     /**
@@ -285,6 +301,8 @@ public final class Conversions {
      * @param input   the value
      * @param target  the format of the result
      * @param repeats the limits of this walk
+     * @param share   whether a list or map that is reached again takes the same result in all its places, rather
+     *                than a copy of it
      * @param <U>     the type of the input
      * @param <T>     the type of the result
      * @return the converted value
@@ -293,13 +311,15 @@ public final class Conversions {
     private static <U, T> T walk(@NotNull final DynamicOps<U> source,
                                  @NotNull final U input,
                                  @NotNull final DynamicOps<T> target,
-                                 @NotNull final Repeats repeats) {
+                                 @NotNull final Repeats repeats,
+                                 final boolean share) {
         final Deque<Level<U, T>> open = new ArrayDeque<>();
-        T result = start(source, input, target, repeats, open);
+        final Done<T> done = new Done<>();
+        T result = start(source, input, target, repeats, open, share, done);
         while (!open.isEmpty()) {
             final Level<U, T> level = open.peek();
             if (result != null) {
-                level.accept(result);
+                level.accept(result, done);
                 result = null;
             }
             final U next;
@@ -307,6 +327,7 @@ public final class Conversions {
                 next = level.value();
                 if (next == null) {
                     result = target.empty();
+                    done.leaf();
                     continue;
                 }
             } else if (level.children.hasNext()) {
@@ -325,26 +346,32 @@ public final class Conversions {
                     repeats.count();
                     if (element == null) {
                         result = target.empty();
+                        done.leaf();
                         continue;
                     }
                     next = element;
                 }
             } else {
                 open.pop();
-                repeats.leave(level.source, level.repeated);
+                repeats.leave();
                 result = level.build(target);
+                repeats.finish(level.made, result, level.levels + 1, level.values);
+                done.set(level.levels + 1, level.values);
                 if (open.isEmpty()) {
                     return result;
                 }
                 continue;
             }
-            result = start(source, next, target, repeats, open);
+            result = start(source, next, target, repeats, open, share, done);
         }
         return Preconditions.checkNotNull(result);
     }
 
     /**
      * Converts a value that is no list or map, or opens a list or map on top of the stack.
+     *
+     * <p>A list or map that was converted before takes its earlier result, or a copy of it if {@code share} is
+     * {@code false}; {@code done} learns the levels and values of what it returns.</p>
      *
      * @return the converted value, or {@code null} if a list or map was opened
      */
@@ -353,11 +380,25 @@ public final class Conversions {
                                   @NotNull final U input,
                                   @NotNull final DynamicOps<T> target,
                                   @NotNull final Repeats repeats,
-                                  @NotNull final Deque<Level<U, T>> open) {
-        @SuppressWarnings("unchecked")
-        final T earlier = (T) repeats.earlier(input);
+                                  @NotNull final Deque<Level<U, T>> open,
+                                  final boolean share,
+                                  @NotNull final Done<T> done) {
+        done.leaf();
+        final Object earlier = repeats.earlier(input, open.size());
+        if (earlier instanceof Repeats.Made made) {
+            done.set(made.levels(), made.values());
+            @SuppressWarnings("unchecked")
+            final T result = (T) made.result();
+            if (share) {
+                return result;
+            }
+            repeats.countAgain(made.values());
+            return target.convertTo(target, result);
+        }
         if (earlier != null) {
-            return earlier;
+            @SuppressWarnings("unchecked")
+            final T result = (T) earlier;
+            return result;
         }
         // Boolean first, so that 0 and 1 of a format without booleans stay numbers
         final DataResult<Boolean> bool = source.getBooleanValue(input);
@@ -377,15 +418,13 @@ public final class Conversions {
         final DataResult<Stream<U>> list = source.getList(input);
         if (list.isSuccess()) {
             repeats.checkDepth(open.size());
-            final boolean repeated = repeats.enter(input);
-            open.push(new Level<>(input, repeated, false, list.result().orElseThrow().iterator()));
+            open.push(new Level<>(repeats.enter(input), false, list.result().orElseThrow().iterator()));
             return null;
         }
         final DataResult<Stream<Pair<U, U>>> map = source.getMapEntries(input);
         if (map.isSuccess()) {
             repeats.checkDepth(open.size());
-            final boolean repeated = repeats.enter(input);
-            open.push(new Level<>(input, repeated, true, map.result().orElseThrow().iterator()));
+            open.push(new Level<>(repeats.enter(input), true, map.result().orElseThrow().iterator()));
             return null;
         }
         if (isNull(source, input)) {
@@ -421,7 +460,7 @@ public final class Conversions {
         }
         if (inner != input) {
             @SuppressWarnings("unchecked")
-            final T earlier = (T) repeats.earlier(inner);
+            final T earlier = (T) repeats.earlier(inner, 0);
             if (earlier != null) {
                 return earlier;
             }
@@ -440,15 +479,20 @@ public final class Conversions {
     private static final class Level<U, T> {
 
         /**
-         * The list or map of the input.
+         * The record of its result, see {@link Repeats#enter(Object)}, or {@code null} in a walk of a tree.
          */
-        @NotNull
-        private final U source;
+        @Nullable
+        private final Repeats.Made made;
 
         /**
-         * Whether it was reached before, see {@link Repeats#enter(Object)}.
+         * The most levels of lists and maps of a converted value.
          */
-        private final boolean repeated;
+        private int levels;
+
+        /**
+         * The values below it so far, counted once per place.
+         */
+        private long values;
 
         /**
          * Whether it is a map.
@@ -482,9 +526,8 @@ public final class Conversions {
          */
         private boolean inEntry;
 
-        Level(@NotNull final U source, final boolean repeated, final boolean map, @NotNull final Iterator<?> children) {
-            this.source = source;
-            this.repeated = repeated;
+        Level(@Nullable final Repeats.Made made, final boolean map, @NotNull final Iterator<?> children) {
+            this.made = made;
             this.map = map;
             this.children = children;
         }
@@ -516,8 +559,10 @@ public final class Conversions {
         /**
          * Takes a converted element, key or value.
          */
-        void accept(@NotNull final T result) {
+        void accept(@NotNull final T result, @NotNull final Done<T> done) {
             this.converted.add(result);
+            this.levels = Math.max(this.levels, done.levels);
+            this.values += 1 + done.values;
             if (this.map) {
                 if (this.keyDone) {
                     this.inEntry = false;
@@ -554,6 +599,39 @@ public final class Conversions {
     public static void checkDepth(final int depth) {
         if (depth >= MAX_DEPTH) {
             throw tooDeep();
+        }
+    }
+
+    /**
+     * The levels of lists and maps and the values below the value that the walk converted last.
+     *
+     * @param <T> the type of the result
+     */
+    private static final class Done<T> {
+
+        /** The levels of lists and maps of the value, 0 for a value that is no list or map. */
+        private int levels;
+
+        /** The values below the value, counted once per place. */
+        private long values;
+
+        /**
+         * Notes a value that is no list or map.
+         */
+        void leaf() {
+            this.levels = 0;
+            this.values = 0;
+        }
+
+        /**
+         * Notes a list or map.
+         *
+         * @param levels its levels of lists and maps
+         * @param values the values below it
+         */
+        void set(final int levels, final long values) {
+            this.levels = levels;
+            this.values = values;
         }
     }
 

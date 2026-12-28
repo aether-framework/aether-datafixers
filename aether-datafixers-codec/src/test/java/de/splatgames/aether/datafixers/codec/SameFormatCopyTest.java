@@ -57,9 +57,6 @@ class SameFormatCopyTest {
 
     private static final String TOO_DEEP = "Lists and maps are nested deeper than " + MAX_DEPTH + " levels";
 
-    private static final String REPEATS = "Lists, maps or sets that occur more than once repeat more than "
-            + Conversions.MAX_REPEATED_VALUES + " values";
-
     /**
      * Far deeper than any stack holds without a limit.
      */
@@ -134,19 +131,22 @@ class SameFormatCopyTest {
     }
 
     @Test
-    @DisplayName("a list that a SnakeYAML tree built in Java holds twice counts towards MAX_REPEATED_VALUES")
+    @DisplayName("a list that a SnakeYAML tree built in Java holds twice is copied once, and both places hold the copy")
     void sharedList() {
         final DynamicOps<Object> ops = Format.SNAKE_YAML.ops();
         final Object above = numbers(ops, Conversions.MAX_REPEATED_VALUES + 1);
         final Object twice = ops.createList(Stream.of(above, above));
-        final Object half = numbers(ops, Conversions.MAX_REPEATED_VALUES / 2);
 
-        assertThatThrownBy(() -> ops.convertTo(ops, twice))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
-        assertThat(ops.mergeToList(ops.emptyList(), twice).error()).contains(REPEATS);
-        assertThatThrownBy(() -> ops.set(ops.emptyMap(), "k", twice))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
-        assertThat(ops.mergeToList(ops.emptyList(), ops.createList(Stream.of(half, half))).isSuccess()).isTrue();
+        final List<?> copy = (List<?>) ops.convertTo(ops, twice);
+        final List<?> merged = (List<?>) ops.mergeToList(ops.emptyList(), twice).result().orElseThrow();
+        final Object set = ops.set(ops.emptyMap(), "k", twice);
+
+        assertThat(copy.get(0)).isEqualTo(above).isNotSameAs(above).isSameAs(copy.get(1));
+        final List<?> inMerged = (List<?>) merged.get(0);
+        assertThat(inMerged.get(0)).isNotSameAs(above).isSameAs(inMerged.get(1));
+        final List<?> inSet = (List<?>) ops.get(set, "k");
+        assertThat(inSet).isNotSameAs(twice);
+        assertThat(inSet.get(0)).isNotSameAs(above).isSameAs(inSet.get(1));
     }
 
     @ParameterizedTest(name = "{0}")

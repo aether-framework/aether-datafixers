@@ -161,11 +161,12 @@ class SnakeYamlCopyLimitsTest {
         @Test
         @DisplayName("a normal alias used twice gives both values, as copies of their own")
         void aliasUsedTwice() {
-            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load(
-                    "base: &base {size: 1, tags: [a, b]}\nfirst: *base\nsecond: *base\n"));
+            final Object loaded = new Yaml().load("base: &base {size: 1, tags: [a, b]}\nfirst: *base\nsecond: *base\n");
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(loaded);
 
             assertThat(wrapped.get("first")).isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
-            assertThat(wrapped.get("second")).isEqualTo(wrapped.get("first")).isNotSameAs(wrapped.get("first"));
+            assertThat(wrapped.get("first")).isNotSameAs(((Map<?, ?>) loaded).get("base"));
+            assertThat(wrapped.get("second")).isSameAs(wrapped.get("first")).isSameAs(wrapped.get("base"));
             assertThat(SnakeYamlOps.unwrap(wrapped)).isEqualTo(wrapped);
         }
 
@@ -183,25 +184,21 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("a list used twice repeats its values, and one value more than MAX_REPEATED_VALUES is refused")
-        void repeatedValuesLimit() {
-            final List<Integer> atTheLimit = IntStream.range(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
+        @DisplayName("a long list used twice is copied once, and both places hold the copy")
+        void repeatedLongList() {
+            final List<Integer> list = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
                     .collect(Collectors.toCollection(ArrayList::new));
-            final List<Integer> aboveTheLimit = new ArrayList<>(atTheLimit);
-            aboveTheLimit.add(0);
 
-            assertThat(((List<?>) SnakeYamlOps.wrap(List.of(atTheLimit, atTheLimit))).get(1)).isEqualTo(atTheLimit);
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(List.of(aboveTheLimit, aboveTheLimit)))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Lists, maps or sets that occur more than once repeat more than "
-                            + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
-            assertThat(OPS.mergeToList(new ArrayList<>(), List.of(aboveTheLimit, aboveTheLimit)).error())
-                    .contains("Lists, maps or sets that occur more than once repeat more than "
-                            + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+            final List<?> wrapped = (List<?>) SnakeYamlOps.wrap(List.of(list, list));
+            final List<?> merged = (List<?>) OPS.mergeToList(new ArrayList<>(), List.of(list, list))
+                    .result().orElseThrow();
+
+            assertThat(wrapped.get(0)).isEqualTo(list).isNotSameAs(list).isSameAs(wrapped.get(1));
+            assertThat((List<?>) merged.get(0)).element(0).isNotSameAs(list).isSameAs(((List<?>) merged.get(0)).get(1));
         }
 
         @Test
-        @DisplayName("a list that a tree of Java shares in many places is refused with a message that names no YAML")
+        @DisplayName("a list that a tree of Java shares in many places is copied once for all of them")
         void sharedListOfJava() {
             final List<String> shared = IntStream.range(0, 200).mapToObj(i -> "v" + i).toList();
             final Map<String, Object> root = new LinkedHashMap<>();
@@ -209,9 +206,10 @@ class SnakeYamlCopyLimitsTest {
                 root.put("k" + i, shared);
             }
 
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(root)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Lists, maps or sets that occur more than once repeat more than "
-                            + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(root);
+
+            assertThat(wrapped.get("k0")).isEqualTo(shared).isNotSameAs(shared);
+            assertThat(wrapped.values()).allSatisfy(value -> assertThat(value).isSameAs(wrapped.get("k0")));
         }
 
         @Test
@@ -241,19 +239,25 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("a key of a map counts towards MAX_REPEATED_VALUES like a value")
-        void repeatedValuesInAKey() {
-            final List<Integer> aboveTheLimit = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
-                    .collect(Collectors.toCollection(ArrayList::new));
+        @DisplayName("a key of a map that a few lists repeat many times is refused when its text exceeds MAX_KEY_TEXT")
+        void longTextOfAKey() {
+            Object list = List.of(1);
+            for (int i = 0; i < 24; i++) {
+                list = List.of(list, list); // A text of more than MAX_KEY_TEXT characters from a few lists
+            }
             final Map<Object, Object> map = new LinkedHashMap<>();
-            map.put(List.of(aboveTheLimit, aboveTheLimit), "x");
+            map.put(list, "x");
+            final String tooLong = "Map keys that are no text make more than " + SnakeYamlOps.MAX_KEY_TEXT
+                    + " characters of text";
 
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(map)).isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> SnakeYamlOps.unwrap(map)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(map)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(tooLong);
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(map)).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(tooLong);
             assertThatThrownBy(() -> OPS.set(new LinkedHashMap<>(), "a", map))
-                    .isInstanceOf(IllegalArgumentException.class);
-            assertThat(OPS.mergeToMap(map, new LinkedHashMap<>()).error()).isPresent();
-            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), map).error()).isPresent();
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(tooLong);
+            assertThat(OPS.mergeToMap(map, new LinkedHashMap<>()).error()).contains(tooLong);
+            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), map).error()).contains(tooLong);
         }
 
         @Test

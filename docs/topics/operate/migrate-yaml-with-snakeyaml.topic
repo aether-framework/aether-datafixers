@@ -49,8 +49,9 @@
         <p>Three values belong to the example. Use the type name from your registration, or the data comes back
             unchanged. The versions 1 and 2 stand for the version of the file and the current one.</p>
         <p>If you forget <code>wrap</code>, a fix without rules skips fields whose value is <code>null</code>, and
-            aliases reach your code unchecked. <code>wrap</code> resolves them once, within the limits
-            <code>SnakeYamlOps.MAX_DEPTH</code> and <code>SnakeYamlOps.MAX_REPEATED_VALUES</code>. An alias to a
+            aliases reach your code unchecked. <code>wrap</code> copies each list and map once, at most
+            <code>SnakeYamlOps.MAX_DEPTH</code> levels deep. A list or map behind several aliases becomes one copy
+            that all places of the aliases hold, so a change to it in place shows everywhere. An alias to a
             text, number or binary value is made once and shared by all its places. Keys that are lists or maps
             become text, at most <code>SnakeYamlOps.MAX_KEY_TEXT</code> characters in all. Beyond a limit, it
             throws an <code>IllegalArgumentException</code>. If you forget
@@ -72,8 +73,9 @@
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-before.yml"/>
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-after.yml"/>
     </compare>
-        <p>The comment is gone, and the alias <code>*font</code> became a copy of the font settings. The rules of
-            YAML 1.1 change values without quotes:</p>
+        <p>The comment is gone, and the anchor <code>&amp;font</code> got a new name: <code>wrap</code> copies the
+            font settings once for both places, and SnakeYAML writes one object in two places with an anchor and an
+            alias. The rules of YAML 1.1 change values without quotes:</p>
         <list>
             <li><p><code>yes</code>, <code>no</code>, <code>on</code>, and <code>off</code> are booleans.</p></li>
             <li><p><code>1.10</code> is the number 1.1.</p></li>

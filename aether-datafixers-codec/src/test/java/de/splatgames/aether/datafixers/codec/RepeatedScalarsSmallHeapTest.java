@@ -63,9 +63,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * Copies and converts data that holds one value in many places, for every kind of value that SnakeYAML, Jackson and
  * Gson produce. A value that is no list, map or set is made once and shared by all its places, so it is accepted
- * however long it is and however often it occurs, and the copy fits into a small heap. Values that are lists, maps
- * or sets count against {@code MAX_REPEATED_VALUES}. The text of a map key that is a list is made at each place and
- * counts against {@code MAX_KEY_TEXT}, so a key that is a list of many long values is refused.
+ * however long it is and however often it occurs, and the copy fits into a small heap. A list, map or set is copied
+ * once within SnakeYAML, and once per place within {@code MAX_REPEATED_VALUES} into Gson and Jackson. The text of a
+ * map key that is a list is made at each place and counts against {@code MAX_KEY_TEXT}, so a key that is a list of
+ * many long values is refused.
  *
  * <p>The kinds of SnakeYAML are those of its {@code SafeConstructor} (null, bool, int as {@code Integer}, {@code Long}
  * or {@code BigInteger}, float, binary, timestamp, str, set, omap, pairs, seq, map) and the values that its
@@ -206,9 +207,11 @@ class RepeatedScalarsSmallHeapTest {
                 final Object[] k = kind.get();
                 final boolean longText = (boolean) k[2];
                 final boolean collection = (boolean) k[3];
-                final boolean refused = collection || longText && place.getKey().equals(KEY_LIST);
+                // A collection is copied once for all its places; only its text as a key is made at each place
+                final boolean refused = collection && !place.getKey().equals(VALUES)
+                        || longText && place.getKey().equals(KEY_LIST);
                 all.add(Arguments.of(k[0] + " " + place.getKey(), k[1], refused, k[4], place.getValue(),
-                        place.getKey().equals(VALUES) && !collection));
+                        place.getKey().equals(VALUES)));
             }
         }
         return all.stream();

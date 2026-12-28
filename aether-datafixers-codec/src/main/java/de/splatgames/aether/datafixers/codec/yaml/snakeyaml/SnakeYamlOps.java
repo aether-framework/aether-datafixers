@@ -78,9 +78,20 @@ import java.util.stream.Stream;
  *
  * <h2>Loaded Data</h2>
  * <p>Pass everything that SnakeYAML loaded through {@link #wrap(Object)} before other code uses it. The copy that
- * {@code wrap} makes replaces {@code null}, turns keys into strings and resolves aliases once, within the limits
- * {@link #MAX_DEPTH} and {@link #MAX_REPEATED_VALUES}. A conversion to another format applies the same limits to
- * data that did not pass through {@code wrap}; codecs and error messages read such data as it is.</p>
+ * {@code wrap} makes replaces {@code null}, turns keys into strings and copies the lists and maps once, within the
+ * limit {@link #MAX_DEPTH}. A list or map behind several aliases is copied once, and the copy takes all places of
+ * the aliases. A conversion to another format applies the same limits to data that did not pass through
+ * {@code wrap}; codecs and error messages read such data as it is.</p>
+ *
+ * <h2>Lists and Maps in Several Places</h2>
+ * <p>{@link #wrap(Object)}, {@link #unwrap(Object)}, the copies that {@link #set}, {@link #mergeToList} and the
+ * {@code mergeToMap} methods make, and a conversion into this format copy each list, map or set of their input once,
+ * told apart by identity. A list or map that occurs several times in the input, through YAML aliases or because a fix
+ * or a tree built in Java put one object into many places, occurs as one object several times in the result, never
+ * as the object of the input. A change to it in place shows in all its places. SnakeYAML writes such an object once
+ * with an anchor and then aliases; a writer for a format without aliases, such as JSON, writes it in full at each
+ * place. A conversion into Gson or Jackson makes a copy for each place, within {@link #MAX_REPEATED_VALUES} and
+ * {@link #MAX_REPEAT_FACTOR}.</p>
  *
  * <h2>Usage Examples</h2>
  *
@@ -241,20 +252,33 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
 
     /**
-     * The most values that {@link #wrap(Object)}, {@link #unwrap(Object)} and the copies of this class make again
-     * for lists, maps and sets that occur more than once in their input: {@value}.
+     * The values that a conversion of data of this format into Gson or Jackson may always copy again for lists, maps
+     * and sets that occur more than once in its input: {@value}.
      *
-     * <p>SnakeYAML loads an alias as a second reference to the same collection, and a copy writes it out once per
-     * reference. Nested aliases multiply, so that a short text can stand for far more values than it has. A copy
-     * that would make more values again stops with an {@link IllegalArgumentException}. A collection that contains
-     * itself is an {@link IllegalArgumentException} as well.</p>
+     * <p>SnakeYAML loads an alias as a second reference to the same collection, and a tree built in Java or a fix can
+     * put one collection in several places as well. Gson and Jackson get a copy of such a collection for each place,
+     * because their trees are changed in place by the programs that use them. Nested aliases multiply, so that a short
+     * text can stand for far more values than it has. Beyond this number, the conversion makes at most
+     * {@link #MAX_REPEAT_FACTOR} times as many values again as it met once; otherwise it stops with an
+     * {@link IllegalArgumentException}. A default map in each of many entries adds a few values to each entry and
+     * passes.</p>
      *
-     * <p>A tree built in Java that puts one list, map or set in several places counts the same way: each place after
-     * the first one adds the values of the collection.</p>
+     * <p>{@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a conversion into this format
+     * no longer count against this number: they copy each collection once and put the copy into all its places. A
+     * collection that contains itself is an {@link IllegalArgumentException} in all of them.</p>
      *
      * @since 1.0.0
      */
     public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
+
+    /**
+     * How many times the values that a conversion of data of this format into Gson or Jackson met once it may copy
+     * again for lists, maps and sets that occur more than once, when it copies more than {@link #MAX_REPEATED_VALUES}
+     * values again: {@value}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEAT_FACTOR = Conversions.MAX_REPEAT_FACTOR;
 
     /**
      * The most characters of text that {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a
@@ -1285,9 +1309,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Limits</b></p>
      * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
-     * deep stack. A list or map that occurs more than once in the input is converted at each place; a tree built in
-     * Java can hold one node in many places, as YAML aliases do, and such repeats make at most
-     * {@link #MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
+     * deep stack. A list or map that occurs more than once in the input, which is no tree of Gson or Jackson, is
+     * converted once, and the result takes all its places. A list or map that contains itself is refused. A long text,
+     * number or
      * binary value that occurs more than once is converted once, and all its places share the result. The texts of
      * keys that are lists, maps or sets may have at most {@link #MAX_KEY_TEXT} characters in all.</p>
      *
@@ -1298,8 +1322,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return the converted value as a SnakeYAML native type; returns the {@link #NULL}
      *         sentinel for the null of the source format; never {@code null}
      * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
-     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or if a limit for repeated
-     *                                  values is reached, or
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or if a limit for the
+     *                                  texts of keys is reached, or
      *                                  if two keys of a map become the same string
      */
     @NotNull
@@ -1335,6 +1359,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *   <li><strong>Date and byte[]:</strong> Returns a copy, because both can be changed</li>
      *   <li><strong>Primitives:</strong> Returns the value as-is (String, Number, Boolean
      *       are immutable in Java)</li>
+     *   <li><strong>A list, map or set in several places:</strong> Copied once; the copy takes all its places</li>
      * </ul>
      *
      * <p><b>Performance Note:</b> Unlike Jackson-based implementations which delegate to
@@ -1345,7 +1370,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * performance-sensitive use cases.</p>
      *
      * <p><b>Performance Note</b></p>
-     * <p>Deep copying has O(n) time and space complexity where n is the total number of
+     * <p>Deep copying has O(n) time and space complexity where n is the number of distinct
      * elements in the structure. For large data structures, this can be significant.
      * Consider using batch operations ({@link #createMap(Stream)}, {@link #createList(Stream)})
      * to minimize the number of copy operations.</p>
@@ -1354,9 +1379,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
      * @throws IllegalArgumentException if two keys of a map become the same string, if lists and maps are nested
-     *                                  deeper than {@link #MAX_DEPTH}, if a collection contains itself, or if
-     *                                  collections that occur more than once would make more than
-     *                                  {@link #MAX_REPEATED_VALUES} values again
+     *                                  deeper than {@link #MAX_DEPTH}, if a collection contains itself, or if the
+     *                                  texts of keys that are collections would be longer than {@link #MAX_KEY_TEXT}
      */
     @Nullable
     private static Object deepCopy(@Nullable final Object value) {
@@ -1640,6 +1664,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
      *       and every other key the text of {@link Object#toString()}</li>
      *   <li>{@link List} and {@link Set} instances are recursively copied</li>
+     *   <li>A list, map or set that occurs in several places is copied once, and the copy takes all its places</li>
      *   <li>All other values keep their type and content</li>
      * </ul>
      *
@@ -1663,8 +1688,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
      *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
      *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
-     *                                  itself, such as the list of {@code a: &a [*a]}; or if the ones that occur
-     *                                  more than once would make more than {@link #MAX_REPEATED_VALUES} values again
+     *                                  itself, such as the list of {@code a: &a [*a]}; or if the texts of keys that
+     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}
      */
     @Nullable
     public static Object unwrap(@Nullable final Object value) {
@@ -1685,6 +1710,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
      *       and every other key the text of {@link Object#toString()}</li>
      *   <li>{@link List} and {@link Set} instances are recursively copied</li>
+     *   <li>A list, map or set that occurs in several places is copied once, and the copy takes all its places</li>
      *   <li>All other values keep their type and content</li>
      * </ul>
      *
@@ -1707,8 +1733,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
      *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
      *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
-     *                                  itself, such as the list of {@code a: &a [*a]}; or if the ones that occur
-     *                                  more than once would make more than {@link #MAX_REPEATED_VALUES} values again
+     *                                  itself, such as the list of {@code a: &a [*a]}; or if the texts of keys that
+     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}
      */
     @NotNull
     public static Object wrap(@Nullable final Object value) {
@@ -1723,13 +1749,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p>The copy keeps the collections that are being copied on a stack of its own instead of the Java stack, so
      * that it needs the same small part of the Java stack for every depth. Maps become maps with string keys, lists
      * and sets are copied in their order, and every other value passes through the function for null. Keys of maps
-     * that are collections are copied and counted like values before they become text. The limits come from
-     * {@link Repeats}, which tells collections apart by identity, never by {@code equals} or {@code hashCode}. The copy
-     * stops with an {@link IllegalArgumentException}:</p>
+     * that are collections are copied like values before they become text. Each collection of the input is copied
+     * once: {@link Repeats} remembers its copy by identity, never by {@code equals} or {@code hashCode}, and a further
+     * place of the collection takes the same copy, so that time and memory grow with the distinct collections. The
+     * copy stops with an {@link IllegalArgumentException}:</p>
      * <ul>
-     *   <li>below {@link #MAX_DEPTH} levels of collections</li>
-     *   <li>at a collection that contains itself</li>
-     *   <li>when collections that came before would make more than {@link #MAX_REPEATED_VALUES} values again</li>
+     *   <li>below {@link #MAX_DEPTH} levels of collections, also where a copy that is taken again would reach
+     *       deeper</li>
+     *   <li>at a collection that contains itself, when the copy reaches it again inside itself</li>
      *   <li>when the texts of keys that are collections or of an unknown class would have more than
      *       {@link #MAX_KEY_TEXT} characters</li>
      * </ul>
@@ -1788,17 +1815,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             final Deque<Level> open = new ArrayDeque<>();
             start(value, depth, repeats, open);
             Object done = OPENED;
+            int doneLevels = 0;
             while (true) {
                 final Level level = Objects.requireNonNull(open.peek());
                 if (done != OPENED) {
+                    level.levels = Math.max(level.levels, doneLevels);
                     level.accept(level.phase == Level.KEY ? collectionText(Objects.requireNonNull(done), repeats)
                             : done);
                     done = OPENED;
+                    doneLevels = 0;
                 }
                 final Object next;
                 if (level.phase == Level.VALUE_NEXT) {
                     level.phase = Level.VALUE;
-                    repeats.count();
                     next = level.value;
                 } else if (level.phase == Level.NO_ENTRY && level.children.hasNext()) {
                     final Object child = level.children.next();
@@ -1816,19 +1845,25 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     } else {
                         next = child;
                     }
-                    repeats.count();
                 } else {
                     open.pop();
-                    repeats.leave(level.source, level.repeated);
+                    repeats.leave();
                     final Object copy = level.copy();
+                    repeats.finish(level.made, copy, level.levels + 1, 0);
                     if (open.isEmpty()) {
                         return copy;
                     }
                     done = copy;
+                    doneLevels = level.levels + 1;
                     continue;
                 }
                 if (isCollection(next)) {
-                    start(next, depth + open.size(), repeats, open);
+                    if (repeats.earlier(next, depth + open.size()) instanceof Repeats.Made made) {
+                        done = made.result(); // A further place of a collection takes its one copy
+                        doneLevels = made.levels();
+                    } else {
+                        start(next, depth + open.size(), repeats, open);
+                    }
                 } else {
                     done = leaf(next, repeats);
                 }
@@ -1843,8 +1878,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                                   @NotNull final Repeats repeats,
                                   @NotNull final Deque<Level> open) {
             repeats.checkDepth(depth);
-            final boolean repeated = repeats.enter(collection);
-            open.push(new Level(collection, repeated));
+            open.push(new Level(collection, repeats.enter(collection)));
         }
 
         /**
@@ -1859,7 +1893,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                 return this.nulls.apply(value);
             }
             final boolean shared = repeats != null && Repeats.textLength(value) >= Conversions.MIN_SHARED_TEXT;
-            final Object earlier = shared ? repeats.earlier(value) : null;
+            final Object earlier = shared ? repeats.earlier(value, 0) : null;
             if (earlier != null) {
                 return earlier;
             }
@@ -1912,12 +1946,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             /** The value of the current entry is being copied. */
             static final int VALUE = 3;
 
-            /** The collection of the input. */
-            @NotNull
-            final Object source;
+            /** The record of its copy, see {@link Repeats#enter(Object)}. */
+            @Nullable
+            final Repeats.Made made;
 
-            /** Whether it was reached before, see {@link Repeats#enter(Object)}. */
-            final boolean repeated;
+            /** The most levels of collections of a copied child. */
+            int levels;
 
             /** The children that are left: entries of a map, or elements. */
             @NotNull
@@ -1942,9 +1976,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             @Nullable
             Object value;
 
-            Level(@NotNull final Object source, final boolean repeated) {
-                this.source = source;
-                this.repeated = repeated;
+            Level(@NotNull final Object source, @Nullable final Repeats.Made made) {
+                this.made = made;
                 if (source instanceof Map<?, ?> input) {
                     this.map = Maps.newLinkedHashMapWithExpectedSize(input.size());
                     this.elements = null;

@@ -1,8 +1,7 @@
 autoSave: true
 zoom: 1.1
 backupTime: 750
-font:
+font: &id001
   size: 14
-printFont:
-  size: 14
+printFont: *id001
 theme: dark

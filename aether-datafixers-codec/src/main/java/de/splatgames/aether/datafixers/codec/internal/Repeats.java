@@ -33,32 +33,34 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
 /**
- * The limits of one copy or conversion for lists and maps that occur more than once, and for depth.
+ * The state of one copy or conversion: the lists and maps on the current path, for the depth limit, and the results
+ * of the values that the walk reached before.
  *
- * <p>A walk starts in a fast mode that only counts and notes each list and map it enters, with the number of values
- * it had met then and when it left it. As long as it meets at most {@link #FAST_VALUES} values of lists and maps,
- * nothing in it can repeat more than the limits allow, and no identity sets are needed. When it goes beyond this
- * count or deeper than {@link Conversions#MAX_DEPTH}, it changes to the exact mode in place and goes on where it is:
- * from its notes it learns which lists and maps it reached more than once and how many values it walked below
- * them, as the exact mode would have counted them. The exact mode tells lists and maps apart by identity, never by
- * {@code equals} or {@code hashCode}, which would not end for one that contains itself. It refuses a list or map
- * that contains itself and counts the values below lists and maps that were reached before up to
- * {@link Conversions#MAX_REPEATED_VALUES}. The count is the same whichever mode a value was met in.</p>
+ * <p>A walk of {@link #run(Function)}, as the copies of {@code SnakeYamlOps} and the conversions from SnakeYAML make
+ * them, remembers the result of each list or map of its input by identity, never by {@code equals} or
+ * {@code hashCode}. A list or map that occurs in several places, such as a YAML alias or one default map that a fix
+ * put into many entries, is walked once, and the walk finds its result again in each further place. A copy of
+ * SnakeYAML puts the same result in every place, as the list or map was in the input, so that time and memory grow
+ * with the number of distinct lists and maps, however often they occur. A conversion into a tree of Gson or Jackson
+ * copies the result for each further place, because these trees are changed in place by the programs that use them;
+ * it counts the values made again with {@link #countAgain(long)}, so that a few lists and maps that refer to each
+ * other many times cannot make a tree that is far larger than the input. A list or map that the walk reaches again
+ * before it has finished it contains itself and is refused. A result that is found again keeps the depth limit: the
+ * walk knows how many levels of lists and maps it has, and refuses it in a place where it would reach deeper than
+ * {@link Conversions#MAX_DEPTH}.</p>
  *
- * <p>A walk of a tree of Gson or Jackson, started with {@link #runTree(Function)}, counts nothing and checks only the
- * depth. The parsers of these libraries never put one node in several places, so a shared node comes from the code of
- * a program, such as a fix that writes one default object into every entry, and is copied once per place as before.
- * A node that contains itself is nested without end and fails the depth check, which names it.</p>
+ * <p>A value that is no list or map, such as the Base64 text of binary data, is remembered by identity in the same
+ * way when its text is long, so that it is converted once for all its places. Text that the walk makes anew at each
+ * place counts, with {@link #countText(long)}, up to {@link Conversions#MAX_KEY_TEXT}: the text of a map key that is
+ * a list, map or set, or of a key of an unknown class.</p>
  *
- * <p>A value that is no list or map is not counted: a copy or conversion makes it once, and every place of the value
- * shares the result. The walk remembers the result of a long value, such as the Base64 text of binary data, by
- * identity in both modes, so that the value is converted once for all its places. Only text that the walk makes
- * anew at each place counts, with {@link #countText(long)}, up to {@link Conversions#MAX_KEY_TEXT}: the text of a
- * map key that is a list, map or set, or of a key of an unknown class.</p>
+ * <p>{@link TreeCopy} uses only the path and the depth limit: it copies trees of Gson and Jackson, whose parsers
+ * never share a node.</p>
  *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
@@ -72,14 +74,9 @@ import java.util.function.Function;
 public final class Repeats {
 
     /**
-     * The number of values that a walk in the fast mode may meet before it changes to the exact mode.
+     * The number of entries that the path has room for at first.
      */
-    static final int FAST_VALUES = 10_000;
-
-    /**
-     * The number of notes that a walk in the fast mode has room for at first.
-     */
-    private static final int INITIAL_NOTES = 16;
+    private static final int INITIAL_PATH = 16;
 
     /**
      * The length that a date counts with, the length of its longest text.
@@ -109,122 +106,64 @@ public final class Repeats {
     private static final ThreadLocal<Repeats> CURRENT = new ThreadLocal<>();
 
     /**
-     * Whether this walk counts the values below lists and maps that it reached before.
+     * Whether this walk remembers the results of lists and maps, see {@link #run(Function)}.
      */
-    private final boolean counting;
+    private final boolean remembering;
 
     /**
-     * The lists and maps of the current path of a walk that counts nothing.
+     * The lists and maps of the current path, from the outermost one down.
      */
-    @Nullable
-    private Object[] treePath;
+    @NotNull
+    private Object[] path = new Object[INITIAL_PATH];
 
     /**
-     * Whether this walk tells values apart by identity.
-     */
-    private boolean exact;
-
-    /**
-     * The lists and maps that the fast mode entered, in the order it entered them.
-     */
-    @Nullable
-    private Object[] entered = new Object[INITIAL_NOTES];
-
-    /**
-     * For each list or map that the fast mode entered, the number of values it had met when it entered it.
-     */
-    @Nullable
-    private int[] firstValue = new int[INITIAL_NOTES];
-
-    /**
-     * For each list or map that the fast mode entered, the number of values it had met when it left it, or -1 while
-     * it is open.
-     */
-    @Nullable
-    private int[] endValue = new int[INITIAL_NOTES];
-
-    /**
-     * The number of lists and maps that the fast mode entered.
-     */
-    private int notes;
-
-    /**
-     * The notes of the lists and maps of the current path in the fast mode, from the root down to the current one.
-     */
-    @Nullable
-    private int[] path = new int[INITIAL_NOTES];
-
-    /**
-     * The number of lists and maps on the current path in the fast mode.
+     * The number of entries of {@link #path} in use.
      */
     private int depth;
 
     /**
-     * The lists and maps on the current path that the fast mode had reached before; the exact mode counts them as
-     * repeated until it leaves them.
+     * The results of the values reached before, by identity: the result itself for a value that is no list or map,
+     * a {@link Made} for a list or map.
      */
     @Nullable
-    private Set<Object> repeatedOnPath;
+    private Map<Object, Object> results;
 
     /**
-     * The lists and maps that are being walked, from the root down to the current one; only in the exact mode.
-     */
-    @Nullable
-    private Set<Object> open;
-
-    /**
-     * The lists and maps that were reached before; only in the exact mode.
-     */
-    @Nullable
-    private Set<Object> reached;
-
-    /**
-     * The values that were reached before, with their result; created with the first one.
-     */
-    @Nullable
-    private Map<Object, Object> leaves;
-
-    /**
-     * The keys that were reached before, with their text; created with the first one.
+     * The texts of keys reached before, by identity.
      */
     @Nullable
     private Map<Object, String> keys;
 
     /**
-     * In the fast mode, the values met; in the exact mode, the values met below lists and maps reached before.
+     * The values that the walk met for the first time, see {@link #count()}.
      */
-    private int values;
+    private long values;
 
     /**
-     * The characters that {@link #countText(long)} counted.
+     * The values that the walk made again, see {@link #countAgain(long)}.
+     */
+    private long again;
+
+    /**
+     * The characters of the texts that the walk made anew.
      */
     private long text;
 
     /**
-     * The number of lists and maps on the current path that were reached before.
-     */
-    private int repeats;
-
-    /**
-     * Creates the state of one walk, in the fast mode.
+     * Creates the state of one walk.
      *
-     * @param counting whether the walk counts the values below lists and maps that it reached before
+     * @param remembering whether the walk remembers the results of lists and maps
      */
-    private Repeats(final boolean counting) {
-        this.counting = counting;
-        if (!counting) {
-            this.treePath = new Object[INITIAL_NOTES];
-            this.entered = null;
-            this.firstValue = null;
-            this.endValue = null;
-            this.path = null;
-        }
+    private Repeats(final boolean remembering) {
+        this.remembering = remembering;
     }
 
     /**
-     * Runs a walk, as the walk that runs on this thread.
+     * Runs a walk that copies each list or map of its input once, as the walk that runs on this thread. The walk
+     * remembers the result of every list or map by identity, so that it finds it again in each further place of the
+     * list or map, and refuses one that contains itself as soon as it reaches it inside itself.
      *
-     * @param walk the walk
+     * @param walk the walk; must not be {@code null}
      * @param <R>  the type of the result
      * @return the result of the walk
      * @throws IllegalArgumentException if the walk reaches a limit
@@ -235,8 +174,10 @@ public final class Repeats {
 
     /**
      * Runs a walk of a tree of Gson or Jackson, which checks only the depth, as the walk that runs on this thread.
+     * It remembers nothing: the parsers of these libraries never put one node in several places, and a node that
+     * contains itself is nested without end and fails the depth check, which names it.
      *
-     * @param walk the walk
+     * @param walk the walk; must not be {@code null}
      * @param <R>  the type of the result
      * @return the result of the walk
      * @throws IllegalArgumentException if the walk goes deeper than {@link Conversions#MAX_DEPTH}
@@ -248,11 +189,11 @@ public final class Repeats {
     /**
      * Runs a walk as the walk that runs on this thread.
      */
-    private static <R> R run(final boolean counting, @NotNull final Function<Repeats, R> walk) {
+    private static <R> R run(final boolean remembering, @NotNull final Function<Repeats, R> walk) {
         Preconditions.checkNotNull(walk, "walk must not be null");
         final Repeats outer = CURRENT.get();
         try {
-            final Repeats repeats = new Repeats(counting);
+            final Repeats repeats = new Repeats(remembering);
             CURRENT.set(repeats);
             return walk.apply(repeats);
         } finally {
@@ -267,7 +208,7 @@ public final class Repeats {
     /**
      * Returns the walk that runs on this thread, for the operations of a format that the walk calls.
      *
-     * @return the innermost walk of {@link #run(Function)} on this thread, or {@code null} outside of one
+     * @return the innermost walk on this thread, or {@code null} outside of one
      */
     @Nullable
     public static Repeats current() {
@@ -275,188 +216,105 @@ public final class Repeats {
     }
 
     /**
-     * Changes to the exact mode. The lists and maps that the fast mode entered become the ones reached so far, and the
-     * values that it met below the ones it reached more than once are counted.
-     *
-     * @throws IllegalArgumentException if a list or map on the current path contains itself, or if the values met
-     *                                  below repeated lists and maps are more than
-     *                                  {@link Conversions#MAX_REPEATED_VALUES}
-     */
-    private void becomeExact() {
-        this.exact = true;
-        this.open = Collections.newSetFromMap(new IdentityHashMap<>());
-        this.reached = Collections.newSetFromMap(new IdentityHashMap<>());
-        final boolean[] repeated = new boolean[this.notes];
-        long counted = 0;
-        int coveredTo = 0;
-        for (int i = 0; i < this.notes; i++) {
-            if (this.reached.add(this.entered[i])) {
-                continue;
-            }
-            repeated[i] = true;
-            // The notes are in the order of entry, so the ranges of values nest or follow each other
-            final int end = this.endValue[i] >= 0 ? this.endValue[i] : this.values;
-            final int from = Math.max(this.firstValue[i], coveredTo);
-            if (end > from) {
-                counted += end - from;
-            }
-            coveredTo = Math.max(coveredTo, end);
-        }
-        for (int k = 0; k < this.depth; k++) {
-            final int note = this.path[k];
-            final Object collection = this.entered[note];
-            if (!this.open.add(collection)) {
-                throw Conversions.containsItself();
-            }
-            if (repeated[note]) {
-                this.repeats++;
-                if (this.repeatedOnPath == null) {
-                    this.repeatedOnPath = Collections.newSetFromMap(new IdentityHashMap<>());
-                }
-                this.repeatedOnPath.add(collection);
-            }
-        }
-        this.entered = null;
-        this.firstValue = null;
-        this.endValue = null;
-        this.path = null;
-        this.values = (int) Math.min(Integer.MAX_VALUE, counted);
-        if (this.values > Conversions.MAX_REPEATED_VALUES) {
-            throw Conversions.repeatsTooMuch();
-        }
-    }
-
-    /**
-     * Checks the depth of a list or map that is about to be walked.
+     * Checks the depth of a list or map that the walk is about to enter.
      *
      * @param depth the number of lists and maps around it
-     * @throws IllegalArgumentException if it is {@link Conversions#MAX_DEPTH} or more, or if a list or map on the
-     *                                  path contains itself
+     * @throws IllegalArgumentException if it lies {@link Conversions#MAX_DEPTH} levels deep or deeper, with a message
+     *                                  that names a list or map that contains itself if the path holds one twice
      */
     public void checkDepth(final int depth) {
-        if (depth >= Conversions.MAX_DEPTH && !this.counting) {
-            final Set<Object> onPath = Collections.newSetFromMap(new IdentityHashMap<>());
-            for (int k = 0; k < this.depth; k++) {
-                if (!onPath.add(this.treePath[k])) {
-                    throw Conversions.containsItself();
-                }
-            }
-            throw Conversions.tooDeep();
+        if (depth < Conversions.MAX_DEPTH) {
+            return;
         }
-        if (depth >= Conversions.MAX_DEPTH) {
-            if (!this.exact) {
-                becomeExact();
+        final Set<Object> onPath = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int k = 0; k < this.depth; k++) {
+            if (!onPath.add(this.path[k])) {
+                throw Conversions.containsItself();
             }
-            throw Conversions.tooDeep();
         }
+        throw Conversions.tooDeep();
     }
 
     /**
-     * Starts the walk of a list or map.
+     * Notes that the walk enters a list or map that it did not finish before, see {@link #earlier(Object, int)}.
      *
      * @param collection the list or map
-     * @return whether it was reached before; to be passed to {@link #leave(Object, boolean)}
-     * @throws IllegalArgumentException if it contains itself
+     * @return the record of its result, which {@link #finish} fills in, or {@code null} in a walk of
+     *         {@link #runTree(Function)}
      */
-    public boolean enter(@NotNull final Object collection) {
-        if (!this.counting) {
-            if (this.depth == this.treePath.length) {
-                this.treePath = Arrays.copyOf(this.treePath, this.depth * 2);
-            }
-            this.treePath[this.depth++] = collection;
-            return false;
-        }
-        if (!this.exact) {
-            note(collection);
-            return false;
-        }
-        if (!this.open.add(collection)) {
-            throw Conversions.containsItself();
-        }
-        final boolean repeated = !this.reached.add(collection);
-        if (repeated) {
-            this.repeats++;
-        }
-        return repeated;
-    }
-
-    /**
-     * Notes a list or map that the fast mode enters.
-     */
-    private void note(@NotNull final Object collection) {
-        if (this.notes == this.entered.length) {
-            final int size = this.notes * 2;
-            this.entered = Arrays.copyOf(this.entered, size);
-            this.firstValue = Arrays.copyOf(this.firstValue, size);
-            this.endValue = Arrays.copyOf(this.endValue, size);
-        }
+    @Nullable
+    public Made enter(@NotNull final Object collection) {
         if (this.depth == this.path.length) {
             this.path = Arrays.copyOf(this.path, this.depth * 2);
         }
-        this.entered[this.notes] = collection;
-        this.firstValue[this.notes] = this.values;
-        this.endValue[this.notes] = -1;
-        this.path[this.depth++] = this.notes++;
+        this.path[this.depth++] = collection;
+        if (!this.remembering) {
+            return null;
+        }
+        final Made made = new Made();
+        results().put(collection, made);
+        return made;
     }
 
     /**
-     * Counts one value of the current list or map.
-     *
-     * @throws IllegalArgumentException if more than {@link Conversions#MAX_REPEATED_VALUES} values were walked again
+     * Notes that the walk leaves the innermost list or map it entered.
      */
-    public void count() {
-        if (!this.counting) {
-            return;
-        }
-        if (!this.exact) {
-            if (++this.values > FAST_VALUES) {
-                becomeExact();
-            }
-        } else if (this.repeats > 0 && ++this.values > Conversions.MAX_REPEATED_VALUES) {
-            throw Conversions.repeatsTooMuch();
-        }
+    public void leave() {
+        this.path[--this.depth] = null;
     }
 
     /**
-     * Ends the walk of a list or map.
+     * Records the finished result of a list or map, so that its further places find it.
      *
-     * @param collection the list or map
-     * @param repeated   the result of {@link #enter(Object)}
+     * @param made   the record that {@link #enter(Object)} returned, or {@code null}
+     * @param result the result
+     * @param levels the levels of lists and maps of the result, 1 for one without lists and maps inside
+     * @param values the values below the result, each list, map and other value counted once per place
      */
-    public void leave(@NotNull final Object collection, final boolean repeated) {
-        if (!this.counting) {
-            this.treePath[--this.depth] = null;
-            return;
+    public void finish(@Nullable final Made made,
+                       @NotNull final Object result,
+                       final int levels,
+                       final long values) {
+        if (made != null) {
+            made.result = result;
+            made.levels = levels;
+            made.values = values;
         }
-        if (!this.exact) {
-            this.endValue[this.path[--this.depth]] = this.values;
-            return;
-        }
-        if (repeated || this.repeatedOnPath != null && this.repeatedOnPath.remove(collection)) {
-            this.repeats--;
-        }
-        this.open.remove(collection);
     }
 
     /**
-     * Returns the result of a value that was reached before.
+     * Returns the result of a value that was reached before: the result itself for a value that is no list or map,
+     * or the {@link Made} record of a list or map.
      *
-     * @param leaf the value of the input
+     * @param value the value of the input
+     * @param depth the number of lists and maps around the place where the result would go
      * @return its earlier result, or {@code null} if it was not reached before
+     * @throws IllegalArgumentException if the value is a list or map whose walk is not finished, because it contains
+     *                                  itself, or whose result would reach deeper than {@link Conversions#MAX_DEPTH}
+     *                                  levels in this place
      */
     @Nullable
-    public Object earlier(@NotNull final Object leaf) {
-        return this.leaves != null ? this.leaves.get(leaf) : null;
+    public Object earlier(@NotNull final Object value, final int depth) {
+        final Object result = this.results != null ? this.results.get(value) : null;
+        if (result instanceof Made made) {
+            if (made.result == null) {
+                throw Conversions.containsItself();
+            }
+            if (depth + made.levels > Conversions.MAX_DEPTH) {
+                throw Conversions.tooDeep();
+            }
+        }
+        return result;
     }
 
     /**
-     * Records the result of a value that is reached for the first time, so that its other places share it.
+     * Records the result of a value that is no list or map, so that its other places share it.
      *
      * @param leaf   the value of the input
      * @param result its result
      */
     public void remember(@NotNull final Object leaf, @NotNull final Object result) {
-        leaves().put(leaf, result);
+        results().put(leaf, result);
     }
 
     /**
@@ -468,20 +326,44 @@ public final class Repeats {
      * @param result the result of the value
      */
     public void remember(@NotNull final Object leaf, @NotNull final Object inner, @NotNull final Object result) {
-        final Map<Object, Object> table = leaves();
+        final Map<Object, Object> table = results();
         table.put(leaf, result);
         table.put(inner, result);
     }
 
     /**
-     * Returns the table of values reached before, and creates it the first time.
+     * Returns the table of results, and creates it the first time.
      */
     @NotNull
-    private Map<Object, Object> leaves() {
-        if (this.leaves == null) {
-            this.leaves = new IdentityHashMap<>();
+    private Map<Object, Object> results() {
+        if (this.results == null) {
+            this.results = new IdentityHashMap<>();
         }
-        return this.leaves;
+        return this.results;
+    }
+
+    /**
+     * Counts a value that the walk meets for the first time: an element of a list or an entry of a map.
+     */
+    public void count() {
+        this.values++;
+    }
+
+    /**
+     * Counts the values of a result that the walk makes once more for a further place of a list or map, as a
+     * conversion into a tree of Gson or Jackson does, whose copies are not shared.
+     *
+     * @param count the values below the result, as {@link Made#values()} gives them
+     * @throws IllegalArgumentException if the values made again are more than both
+     *                                  {@link Conversions#MAX_REPEATED_VALUES} and
+     *                                  {@link Conversions#MAX_REPEAT_FACTOR} times the values met for the first time
+     */
+    public void countAgain(final long count) {
+        this.again += count;
+        if (this.again > Conversions.MAX_REPEATED_VALUES
+                && this.again > Conversions.MAX_REPEAT_FACTOR * Math.max(1, this.values)) {
+            throw Conversions.repeatsTooMuch();
+        }
     }
 
     /**
@@ -508,7 +390,6 @@ public final class Repeats {
         }
         this.keys.put(key, text);
     }
-
     /**
      * Returns the number of characters that the text of a value that is no list or map has, or a close upper
      * estimate of it, without making the text.
@@ -580,5 +461,57 @@ public final class Repeats {
      */
     public long remainingText() {
         return Math.max(0, Conversions.MAX_KEY_TEXT - this.text);
+    }
+
+    /**
+     * The result of a list or map in a walk of {@link #run(Function)}, from the moment the walk enters the list or
+     * map; the result is {@code null} until the walk leaves it.
+     */
+    public static final class Made {
+
+        /** The result, or {@code null} while the list or map is being walked. */
+        @Nullable
+        private Object result;
+
+        /** The levels of lists and maps of the result. */
+        private int levels;
+
+        /** The values below the result, counted once per place. */
+        private long values;
+
+        /**
+         * Creates a record whose list or map is being walked.
+         */
+        private Made() {
+            // Filled in by finish
+        }
+
+        /**
+         * Returns the result.
+         *
+         * @return the result; never {@code null} once {@link #earlier(Object, int)} returned the record
+         */
+        @NotNull
+        public Object result() {
+            return Objects.requireNonNull(this.result);
+        }
+
+        /**
+         * Returns the levels of lists and maps of the result, 1 for one without lists and maps inside.
+         *
+         * @return the levels
+         */
+        public int levels() {
+            return this.levels;
+        }
+
+        /**
+         * Returns the values below the result, each list, map and other value counted once per place.
+         *
+         * @return the values
+         */
+        public long values() {
+            return this.values;
+        }
     }
 }
