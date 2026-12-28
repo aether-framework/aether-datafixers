@@ -42,6 +42,11 @@ import java.util.Map;
  * number of places they occur in. A list or map that is reached again while it is still being copied contains
  * itself, and is refused.</p>
  *
+ * <p>A table made with {@link #Copies(boolean) Copies(false)} keeps no earlier copy: a list or map that is reached again
+ * after its copy closed is copied once more for that place, so that the result shares no list or map at all, as in
+ * 0.5.0. It still refuses a list or map that contains itself. A caller uses it only when it has counted that the result
+ * stays small, see {@link Materialized}.</p>
+ *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
  * <h2>Thread Safety</h2>
@@ -59,10 +64,25 @@ public final class Copies {
     private final Map<Object, Copy> copies = new IdentityHashMap<>();
 
     /**
-     * Creates the table for one conversion or copy.
+     * Whether a list or map that is reached again takes its earlier copy, rather than a new copy for that place.
+     */
+    private final boolean keepSharing;
+
+    /**
+     * Creates the table for one conversion or copy that keeps the sharing of its input.
      */
     public Copies() {
-        // The table starts empty
+        this(true);
+    }
+
+    /**
+     * Creates the table for one conversion or copy.
+     *
+     * @param keepSharing whether a list or map that is reached again takes its earlier copy; if {@code false}, each
+     *                    place gets a copy of its own
+     */
+    public Copies(final boolean keepSharing) {
+        this.keepSharing = keepSharing;
     }
 
     /**
@@ -70,7 +90,8 @@ public final class Copies {
      *
      * @param source the list or map of the input; must not be {@code null}
      * @param target its new, still empty copy, or {@code null} if the copy is made only when it is complete
-     * @return a new, open {@link Copy} the first time {@code source} is reached; else its earlier, closed copy
+     * @return a new, open {@link Copy} the first time {@code source} is reached, or each time if this table keeps no
+     *         sharing; else its earlier, closed copy
      * @throws IllegalArgumentException if {@code source} is still open, that is, if it contains itself
      */
     @NotNull
@@ -80,10 +101,14 @@ public final class Copies {
         if (earlier == null) {
             return fresh;
         }
-        this.copies.put(source, earlier);
         if (earlier.open) {
+            this.copies.put(source, earlier);
             throw Conversions.containsItself();
         }
+        if (!this.keepSharing) {
+            return fresh;
+        }
+        this.copies.put(source, earlier);
         return earlier;
     }
 

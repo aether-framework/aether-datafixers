@@ -92,6 +92,14 @@ Yaml yaml = new Yaml(options);
 String yamlString = yaml.dump(dynamic.value());
 ```
 
+### Lists and Maps in Several Places
+
+A list or map that occurs in several places of the data, such as the target of a YAML alias or one default map that a
+fix puts into many entries, is copied for each place, as in earlier releases. Only when writing it out at every place
+would make the data more than 10,000,000 values and more than 4 times its distinct values, as nested aliases can,
+`SnakeYamlOps` keeps it as one object. `Yaml.dump` then writes it with an anchor and aliases, and SnakeYAML's default
+`LoaderOptions` read at most 50 aliases of lists and maps.
+
 ### File I/O
 
 ```java

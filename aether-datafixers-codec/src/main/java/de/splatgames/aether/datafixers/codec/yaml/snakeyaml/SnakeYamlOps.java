@@ -28,6 +28,7 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import de.splatgames.aether.datafixers.codec.internal.Copies;
+import de.splatgames.aether.datafixers.codec.internal.Materialized;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -167,11 +168,13 @@ import java.util.stream.Stream;
  * <h2>Shared Lists and Maps</h2>
  * <p>SnakeYAML loads an alias as a second reference to the same list or map, and a fix can put one default map into
  * many entries. {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of the modification operations and
- * {@code convertTo} copy each list or map once: a list or map that occurs several times in the input occurs several
- * times in the result as one object, and the result shares no list or map with the input. Time and memory therefore
- * grow with the number of distinct lists and maps, also for nested aliases. Serializing the result to a format
- * without aliases, such as JSON, writes such a list or map once per occurrence, as it does for a text that occurs in
- * many places. A list or map that contains itself is refused with an {@link IllegalArgumentException}.</p>
+ * {@code convertTo} first count the values of the data written out in full. While they are at most
+ * {@link #MAX_REPEATED_VALUES}, or {@link #MAX_REPEAT_FACTOR} times the distinct values, such a list or map is copied
+ * for each place, as in 0.5.0, so that the result shares nothing and {@code Yaml.dump} writes no aliases. Beyond that,
+ * as with nested aliases, each list or map is copied once and occurs several times in the result as one object, so
+ * that time and memory grow with the number of distinct lists and maps; {@code Yaml.dump} then writes anchors and
+ * aliases. The result never shares a list or map with the input. A list or map that contains itself is refused with
+ * an {@link IllegalArgumentException}.</p>
  * <p>A conversion into a tree of Gson or Jackson is the exception: those trees are changed in place, so each place
  * gets a copy of its own, and the values of the tree are limited by {@link #MAX_REPEATED_VALUES} and
  * {@link #MAX_REPEAT_FACTOR}.</p>
@@ -1041,7 +1044,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
         final Map<Object, Object> result = new LinkedHashMap<>((Map<Object, Object>) map);
-        final Copier copier = new Copier(UnaryOperator.identity());
+        final Copier copier = new Copier(UnaryOperator.identity(), other);
         try {
             for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) other).entrySet()) {
                 result.put(copier.copyKey(entry.getKey()), copier.copy(entry.getValue(), 0));
@@ -1309,7 +1312,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (!(value instanceof Map) && !(value instanceof List)) {
             return value; // A leaf is not copied, so it needs no copier
         }
-        return new Copier(UnaryOperator.identity()).copy(value, 0);
+        return new Copier(UnaryOperator.identity(), value).copy(value, 0);
     }
 
     /**
@@ -1530,7 +1533,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @Nullable
     public static Object unwrap(@Nullable final Object value) {
-        return new Copier(child -> child == YamlNull.INSTANCE ? null : child).copy(value, 0);
+        return new Copier(child -> child == YamlNull.INSTANCE ? null : child, value).copy(value, 0);
     }
 
     /**
@@ -1574,7 +1577,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     public static Object wrap(@Nullable final Object value) {
-        final Object wrapped = new Copier(child -> child != null ? child : YamlNull.INSTANCE).copy(value, 0);
+        final Object wrapped = new Copier(child -> child != null ? child : YamlNull.INSTANCE, value).copy(value, 0);
         return wrapped != null ? wrapped : YamlNull.INSTANCE;
     }
 
@@ -1586,10 +1589,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. Every value that is no map or list is
      * passed through the function for leaves; it is not copied, so a value that occurs in many places, such as the
-     * target of a YAML alias, stays one object. Each map and list is copied once: one that occurs in several places of
-     * the input, such as the target of a YAML alias or a default map that a fix puts into many entries, gets one copy,
-     * and all of its places in the result refer to that copy, see {@link Copies}. The copy shares no map or list with
-     * the input. Maps and lists are told apart by identity, never by {@code equals} or {@code hashCode}, which would
+     * target of a YAML alias, stays one object. A map or list that occurs in several places of the input, such as the
+     * target of a YAML alias or a default map that a fix puts into many entries, gets a copy for each place while the
+     * data written out in full stays within {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR}, counted by
+     * {@link Materialized} before the copy; beyond that it gets one copy, and all of its places in the result refer to
+     * that copy, see {@link Copies}. The copy shares no map or list with the input. Maps and lists are told apart by identity, never by {@code equals} or {@code hashCode}, which would
      * not end for a list that contains itself.</p>
      *
      * <p>A key of a map that is a map or list is copied at each place instead, as its map computes its hash code from
@@ -1617,7 +1621,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         /**
          * The copies of the maps and lists of this copy, found by identity.
          */
-        private final Copies copies = new Copies();
+        private final Copies copies;
 
         /**
          * The open maps and lists below {@link #MAX_NEAR_DEPTH} levels, the innermost one first.
@@ -1635,12 +1639,16 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         private long keyText;
 
         /**
-         * Creates a copier.
+         * Creates a copier, which copies a map or list that occurs in several places of the data once for each place
+         * while the data written out in full stays within {@link #MAX_REPEATED_VALUES} and
+         * {@link #MAX_REPEAT_FACTOR}, and else once for all its places.
          *
          * @param leaves the function for every value that is no map or list, such as one that replaces null
+         * @param data   all data that this copier copies, counted before the copy
          */
-        Copier(@NotNull final UnaryOperator<Object> leaves) {
+        Copier(@NotNull final UnaryOperator<Object> leaves, @Nullable final Object data) {
             this.leaves = leaves;
+            this.copies = new Copies(!Materialized.withinLimit(data));
         }
 
         /**

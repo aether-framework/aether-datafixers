@@ -33,7 +33,9 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -47,9 +49,15 @@ import java.util.stream.Stream;
  * of the input if that is more. A list or map counts as one value, empty or not, and so does each value in it that is
  * no list or map; keys of maps are not counted. The walk keeps its open lists and maps in a stack of its own and
  * applies {@link Conversions#MAX_DEPTH}, so its time and memory grow with the distinct values of the input.</p>
+ *
+ * <p>The same count decides whether a copy of SnakeYAML data, or a conversion into SnakeYAML, copies a list or map
+ * that occurs in several places once for each place, as 0.5.0 did, or keeps it as one object: see
+ * {@link #withinLimit(Object)}.</p>
+ *
+ * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  */
 @ApiStatus.Internal
-final class Materialized {
+public final class Materialized {
 
     /**
      * The size of a list or map that is still open in the walk; reaching it again means it contains itself.
@@ -70,16 +78,80 @@ final class Materialized {
      *                                  than {@link Conversions#MAX_DEPTH}, or if one of them contains itself
      */
     static <U> void check(@NotNull final DynamicOps<U> source, @NotNull final U input) {
+        final long[] counts = count(input, value -> children(source, value));
+        final long limit = limit(counts[1]);
+        if (counts[0] > limit) {
+            throw Conversions.repeatsTooMuch(counts[0], limit);
+        }
+    }
+
+    /**
+     * Returns whether the input written out in full, each list and map at each of its places, stays within the same
+     * limit that a conversion into a tree of Gson or Jackson applies. A copy within it can copy a list or map for each
+     * place, as 0.5.0 did; beyond it, the copy keeps the sharing of the input.
+     *
+     * @param source the format of the input; must not be {@code null}
+     * @param input  the input; must not be {@code null}
+     * @param <U>    the type of the input
+     * @return {@code true} if the input written out in full stays within the limit; {@code false} if not, or if a list
+     *         or map is nested too deep or contains itself, which the copy then refuses
+     */
+    public static <U> boolean withinLimit(@NotNull final DynamicOps<U> source, @NotNull final U input) {
+        return withinLimit(input, value -> children(source, value));
+    }
+
+    /**
+     * Returns whether Java maps and lists, such as the data of SnakeYAML, written out in full stay within the limit,
+     * see {@link #withinLimit(DynamicOps, Object)}. Keys of maps are not counted, as each place copies them anyway.
+     *
+     * @param input the maps, lists and other values; may be {@code null}
+     * @return {@code true} if the input written out in full stays within the limit
+     */
+    public static boolean withinLimit(@Nullable final Object input) {
+        return withinLimit(input, Materialized::plainChildren);
+    }
+
+    /**
+     * Counts the input with the given children and compares the result with the limit.
+     */
+    private static boolean withinLimit(@Nullable final Object input,
+                                       @NotNull final Function<Object, Iterator<?>> children) {
+        if (input == null) {
+            return true;
+        }
+        try {
+            final long[] counts = count(input, children);
+            return counts[0] <= limit(counts[1]);
+        } catch (final IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns the most values allowed for an input with the given distinct values.
+     */
+    private static long limit(final long distinct) {
+        return Math.max(Conversions.MAX_REPEATED_VALUES, Conversions.MAX_REPEAT_FACTOR * distinct);
+    }
+
+    /**
+     * Counts the values of the input written out in full, and its distinct values.
+     *
+     * @return the values written out in full and the distinct values
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link Conversions#MAX_DEPTH}, or if
+     *                                  one of them contains itself
+     */
+    @NotNull
+    private static long[] count(@NotNull final Object input, @NotNull final Function<Object, Iterator<?>> children) {
+        final Iterator<?> root = children.apply(input);
+        if (root == null) {
+            return new long[]{1, 1};
+        }
         final Map<Object, Long> sizes = new IdentityHashMap<>();
         final Deque<Frame> open = new ArrayDeque<>();
-        long distinct = 0;
-        final Iterator<?> root = children(source, input);
-        if (root == null) {
-            return;
-        }
         sizes.put(input, OPEN);
         open.push(new Frame(input, root));
-        distinct++;
+        long distinct = 1;
         long total = 0;
         while (!open.isEmpty()) {
             final Frame frame = open.peek();
@@ -94,16 +166,7 @@ final class Materialized {
                 }
                 continue;
             }
-            final Object next = frame.children.next();
-            final Object child;
-            if (next instanceof Pair<?, ?> entry && frame.map) {
-                if (entry.first() == null) {
-                    continue; // left out by the conversion
-                }
-                child = entry.second();
-            } else {
-                child = next;
-            }
+            final Object child = frame.children.next();
             if (child == null) {
                 frame.add(1);
                 distinct++;
@@ -117,8 +180,7 @@ final class Materialized {
                 frame.add(known);
                 continue;
             }
-            @SuppressWarnings("unchecked")
-            final Iterator<?> grandChildren = children(source, (U) child);
+            final Iterator<?> grandChildren = children.apply(child);
             distinct++;
             if (grandChildren == null) {
                 frame.add(1);
@@ -128,42 +190,39 @@ final class Materialized {
             sizes.put(child, OPEN);
             open.push(new Frame(child, grandChildren));
         }
-        final long limit = Math.max(Conversions.MAX_REPEATED_VALUES, Conversions.MAX_REPEAT_FACTOR * distinct);
-        if (total > limit) {
-            throw Conversions.repeatsTooMuch(total, limit);
-        }
+        return new long[]{total, distinct};
     }
 
     /**
-     * Returns the elements of a list or the entries of a map, or {@code null} for any other value.
+     * Returns the elements of a list or the values of the entries of a map, leaving out entries with a {@code null}
+     * key as the conversion does, or {@code null} for any other value.
      */
     @Nullable
-    private static <U> Iterator<?> children(@NotNull final DynamicOps<U> source, @NotNull final U value) {
-        final DataResult<Stream<U>> list = source.getList(value);
+    @SuppressWarnings("unchecked")
+    private static <U> Iterator<?> children(@NotNull final DynamicOps<U> source, @NotNull final Object value) {
+        final DataResult<Stream<U>> list = source.getList((U) value);
         if (list.isSuccess()) {
-            return new Marked(list.result().orElseThrow().iterator(), false);
+            return list.result().orElseThrow().iterator();
         }
-        final DataResult<Stream<Pair<U, U>>> map = source.getMapEntries(value);
+        final DataResult<Stream<Pair<U, U>>> map = source.getMapEntries((U) value);
         if (map.isSuccess()) {
-            return new Marked(map.result().orElseThrow().iterator(), true);
+            return map.result().orElseThrow().filter(entry -> entry.first() != null).map(Pair::second).iterator();
         }
         return null;
     }
 
     /**
-     * An iterator over the children of a list or map that knows which of the two it is.
+     * Returns the elements of a Java list or the values of a Java map, or {@code null} for any other value.
      */
-    private record Marked(@NotNull Iterator<?> children, boolean map) implements Iterator<Object> {
-
-        @Override
-        public boolean hasNext() {
-            return this.children.hasNext();
+    @Nullable
+    private static Iterator<?> plainChildren(@NotNull final Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return map.values().iterator();
         }
-
-        @Override
-        public Object next() {
-            return this.children.next();
+        if (value instanceof List<?> list) {
+            return list.iterator();
         }
+        return null;
     }
 
     /**
@@ -182,11 +241,6 @@ final class Materialized {
         final Iterator<?> children;
 
         /**
-         * Whether the children are entries of a map.
-         */
-        final boolean map;
-
-        /**
          * The values counted so far: the list or map itself and its children, written out in full.
          */
         long size = 1;
@@ -194,7 +248,6 @@ final class Materialized {
         Frame(@NotNull final Object value, @NotNull final Iterator<?> children) {
             this.value = value;
             this.children = children;
-            this.map = children instanceof Marked marked && marked.map();
         }
 
         /**

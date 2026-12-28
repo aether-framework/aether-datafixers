@@ -202,18 +202,18 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("an alias used twice gives one copy at both places, which is not the original")
+        @DisplayName("an alias used twice in a small document gives a copy at each place, as in 0.5.0")
         void aliasUsedTwice() {
             final Map<?, ?> loaded = new Yaml().load(
                     "base: &base {size: 1, tags: [a, b]}\nfirst: *base\nsecond: *base\n");
             final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(loaded);
 
             assertThat(wrapped.get("first")).isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
-            assertThat(wrapped.get("second")).isSameAs(wrapped.get("first"));
+            assertThat(wrapped.get("second")).isEqualTo(wrapped.get("first")).isNotSameAs(wrapped.get("first"));
             assertThat(wrapped.get("first")).isNotSameAs(loaded.get("first"));
             final Map<?, ?> unwrapped = (Map<?, ?>) SnakeYamlOps.unwrap(wrapped);
             assertThat(unwrapped).isEqualTo(wrapped);
-            assertThat(unwrapped.get("second")).isSameAs(unwrapped.get("first")).isNotSameAs(wrapped.get("first"));
+            assertThat(unwrapped.get("second")).isNotSameAs(unwrapped.get("first")).isNotSameAs(wrapped.get("first"));
         }
 
         @Test

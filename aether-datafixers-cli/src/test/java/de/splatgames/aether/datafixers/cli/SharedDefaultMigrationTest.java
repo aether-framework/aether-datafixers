@@ -195,6 +195,12 @@ class SharedDefaultMigrationTest {
             }
         }
         assertThat((Map<String, Object>) ops.set(result, "v", ops.createInt(1))).containsKey("v");
+        // SnakeYAML writes the result without aliases, so that it reads it again with its default alias limit
+        final String dumped = new Yaml().dump(SnakeYamlOps.unwrap(ops.set(result, "v", ops.createInt(1))));
+        assertThat(dumped).doesNotContain("&id").doesNotContain("*id");
+        final LoaderOptions longText = new LoaderOptions();
+        longText.setCodePointLimit(Integer.MAX_VALUE);
+        assertThat((Map<String, Object>) new Yaml(longText).load(dumped)).containsKey("entries");
         assertThat((Map<String, Object>) SnakeYamlOps.wrap(result)).containsKey("entries");
         assertThat((Map<String, Object>) SnakeYamlOps.unwrap(result)).containsKey("entries");
         assertThat((Map<String, Object>) SnakeYamlOps.wrap(input)).containsKey("entries");
@@ -246,8 +252,7 @@ class SharedDefaultMigrationTest {
 
     @ParameterizedTest(name = "pattern {0}, default with {1} fields")
     @MethodSource("cases")
-    @DisplayName("run through the command-line tool, which writes the default once and refers to it in every entry")
-    @SuppressWarnings("unchecked")
+    @DisplayName("run through the command-line tool, which writes the default in full in every entry")
     void commandLine(final char pattern, final int fields) throws IOException {
         if (pattern == 'J') {
             return; // The tool reads its input from YAML, which shares nothing without aliases
@@ -267,22 +272,13 @@ class SharedDefaultMigrationTest {
 
         assertThat(exitCode).isEqualTo(0);
         final String written = Files.readString(out);
-        assertThat(written).containsOnlyOnce("&id").contains("*id");
-        final LoaderOptions options = new LoaderOptions();
-        options.setCodePointLimit(Integer.MAX_VALUE);
-        options.setMaxAliasesForCollections(Integer.MAX_VALUE);
-        final Map<String, Object> reread = new Yaml(options).load(written);
-        final List<Map<String, Object>> entries = (List<Map<String, Object>>) reread.get("entries");
-        assertThat(entries).hasSize(ENTRIES);
-        final Map<String, Object> last = entries.get(ENTRIES - 1);
-        final Map<String, Object> pos = pattern == 'R' ? last : (Map<String, Object>) last.get("pos");
-        assertThat(pos).containsEntry("f" + (fields - 1), fields - 1);
-        assertThat(reread).isEqualTo(new Yaml(options).load(expectedOutput(pattern, fields)));
+        assertThat(written).doesNotContain("&id").doesNotContain("*id");
+        assertThat(written).isEqualTo(expectedOutput(pattern, fields));
     }
 
     /**
-     * Returns the output of earlier releases: the default written in full in every entry, in block style, which reads
-     * as the same data. The tool leaves the version field as it is.
+     * Returns the output of earlier releases: the default written in full in every entry, in block style. The tool
+     * leaves the version field as it is.
      */
     private static String expectedOutput(final char pattern, final int fields) {
         final StringBuilder pos = new StringBuilder();

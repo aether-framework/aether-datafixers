@@ -253,10 +253,16 @@ public final class Conversions {
         Preconditions.checkNotNull(target, "target must not be null");
         Preconditions.checkNotNull(source, "source must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!SNAKE_YAML_OPS.equals(target.getClass().getName()) && sharesByParsing(source)) {
-            Materialized.check(source, input);
+        boolean share = false;
+        if (sharesByParsing(source)) {
+            if (SNAKE_YAML_OPS.equals(target.getClass().getName())) {
+                // Each place gets its own result, as in 0.5.0, unless that would write the input out far beyond its size
+                share = !Materialized.withinLimit(source, input);
+            } else {
+                Materialized.check(source, input);
+            }
         }
-        return new Conversion<>(target, source).run(input);
+        return new Conversion<>(target, source, share).run(input);
     }
 
     /**
@@ -339,11 +345,13 @@ public final class Conversions {
         /**
          * Creates a conversion.
          */
-        Conversion(@NotNull final DynamicOps<T> target, @NotNull final DynamicOps<U> source) {
+        Conversion(@NotNull final DynamicOps<T> target, @NotNull final DynamicOps<U> source, final boolean share) {
             this.target = target;
             this.source = source;
-            this.copies = sharesByParsing(source) ? new Copies() : null;
-            this.shareResults = SNAKE_YAML_OPS.equals(target.getClass().getName());
+            this.shareResults = share;
+            // Without sharing, a list or map is converted at each place, and the walk finds one that contains itself
+            this.copies = share || sharesByParsing(source) && !SNAKE_YAML_OPS.equals(target.getClass().getName())
+                    ? new Copies() : null;
         }
 
         /**
@@ -457,6 +465,9 @@ public final class Conversions {
             Copies.Copy copy = null;
             if (this.copies == null) {
                 checkDepth(this.open.size(), this.open);
+                if (keyDepth > 0) {
+                    addKeyText(2);
+                }
             } else {
                 checkDepth(this.open.size());
                 if (keyDepth > 0) {

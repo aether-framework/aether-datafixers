@@ -101,17 +101,53 @@ class SnakeYamlCopiesShareNothingTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("copies")
-    @DisplayName("a map that occurs in several places of the input is one map in the result")
+    @DisplayName("a map that occurs in several places of a small input is copied for each place, as in 0.5.0")
     @SuppressWarnings("unchecked")
-    void sharingIsKept(final String name, final UnaryOperator<Object> copy) {
+    void smallInputIsCopiedAtEachPlace(final String name, final UnaryOperator<Object> copy) {
         final Object input = input();
 
         final Object result = copy.apply(input);
 
         final Map<String, Object> root = (Map<String, Object>) find(result);
-        assertThat(root.get("first")).isSameAs(root.get("second")).isEqualTo(Map.of("size", 1, "tags",
-                List.of("a", "b")));
-        assertThat(((List<Object>) root.get("more")).get(0)).isSameAs(((List<Object>) root.get("more")).get(1));
+        assertThat(root.get("first")).isNotSameAs(root.get("second")).isEqualTo(root.get("second"))
+                .isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
+        assertThat(((List<Object>) root.get("more")).get(0)).isNotSameAs(((List<Object>) root.get("more")).get(1));
+        assertThat(new Yaml().dump(SnakeYamlOps.unwrap(result))).doesNotContain("&id").doesNotContain("*id");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("copies")
+    @DisplayName("a map that nested aliases put in very many places stays one map in the result")
+    @SuppressWarnings("unchecked")
+    void sharingIsKeptForNestedAliases(final String name, final UnaryOperator<Object> copy) {
+        final StringBuilder yaml = new StringBuilder("a0: &a0 {size: 1}\n");
+        for (int i = 1; i <= 30; i++) {
+            yaml.append('a').append(i).append(": &a").append(i).append(" [*a").append(i - 1).append(", *a")
+                    .append(i - 1).append("]\n");
+        }
+        final org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
+        options.setMaxAliasesForCollections(1_000);
+        final Map<String, Object> root = new LinkedHashMap<>();
+        root.put("doc", new Yaml(options).load(yaml.toString()));
+
+        final Object result = copy.apply(root);
+
+        final java.util.Deque<Object> todo = new java.util.ArrayDeque<>(List.of(result));
+        List<Object> top = null;
+        while (top == null && !todo.isEmpty()) {
+            final Object next = todo.pop();
+            if (next instanceof Map<?, ?> map) {
+                if (map.containsKey("a30")) {
+                    top = (List<Object>) map.get("a30");
+                } else {
+                    todo.addAll(map.values());
+                }
+            } else if (next instanceof List<?> list) {
+                todo.addAll(list);
+            }
+        }
+        assertThat(top).isNotNull();
+        assertThat(top.get(0)).isSameAs(top.get(1));
     }
 
     /**
