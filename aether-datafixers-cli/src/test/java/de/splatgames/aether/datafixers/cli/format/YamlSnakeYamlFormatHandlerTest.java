@@ -37,6 +37,7 @@ import org.yaml.snakeyaml.Yaml;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -610,6 +611,26 @@ class YamlSnakeYamlFormatHandlerTest {
                 assertThat(written).doesNotContain("&id", "*id");
                 final List<Object> read = new Yaml().load(written); // Default limits: few aliases for maps
                 assertThat(read).isEqualTo(entries);
+            }
+        }
+
+        @Test
+        @DisplayName("a long list behind 49 aliases is written once with an anchor, not in full at each place")
+        void longListBehindManyAliases() {
+            // In full, the 49 places would add about 2,000,000 characters: less than 64 times the list, more than
+            // MAX_REPEATED_OUTPUT
+            final String yaml = "m: &m [" + String.join(",", Collections.nCopies(20_000, "0")) + "]\nr: ["
+                    + String.join(", ", Collections.nCopies(49, "*m")) + "]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final Object list = ((Map<?, ?>) parsed).get("m");
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(parsed))
+                    .anySatisfy(value -> assertThat(value).isSameAs(list));
+            for (final String written : List.of(handler.serialize(parsed), handler.serializePretty(parsed))) {
+                assertThat(written.length()).isLessThan(4 * yaml.length());
+                assertThat(written).contains("&id", "*id");
+                assertThat(handler.parse(written)).isEqualTo(parsed);
             }
         }
 

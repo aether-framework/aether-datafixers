@@ -100,10 +100,11 @@ import java.util.Set;
  * one value. A list or map that occurs in several places of the data, such as one behind aliases of the input or a
  * default map that a fix put into many entries, is one object there, as {@link SnakeYamlOps} copies it once. It is
  * written in full at each place as well, so that readers which accept few aliases for lists and maps, as SnakeYAML
- * does by default, can read the file. Only when that would make the text more than
- * {@value #MAX_SHARED_LIST_GROWTH} times as long as with each such list or map written once, and longer by more than
- * {@value #MAX_REPEATED_OUTPUT} characters, is each of them written once with an anchor and referred to with an
- * alias at its other places, as the input wrote it. Lines of nested data are indented as well; data nested deeper than
+ * does by default, can read the file. When that would make the text more than
+ * {@value #MAX_SHARED_LIST_GROWTH} times as long as with each such list or map written once, or longer by more than
+ * {@value #MAX_REPEATED_OUTPUT} characters, each of them is written once with an anchor instead and referred to with
+ * an alias at its other places, as the input wrote it. The handler measures this before it writes anything. Lines
+ * of nested data are indented as well; data nested deeper than
  * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
  * <h2>Thread Safety</h2>
@@ -132,8 +133,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
      * How many times as long as the data with each of them written once the lists and maps that occur in several
-     * places may make the written text when they are written in full at each place. Beyond this growth, and beyond
-     * {@link #MAX_REPEATED_OUTPUT} characters, each of them is written once with an anchor and referred to with
+     * places may make the written text when they are written in full at each place. Beyond this growth, or beyond
+     * {@link #MAX_REPEATED_OUTPUT} more characters, each of them is written once with an anchor and referred to with
      * aliases.
      */
     public static final int MAX_SHARED_LIST_GROWTH = 64;
@@ -408,8 +409,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * of them written once. Then the values that would add the most are chosen until the rest is below both.
      *
      * <p>The lists and maps that occur in several places are chosen all together, if writing them in full at each
-     * place would add more than {@link #MAX_REPEATED_OUTPUT} characters and more than
-     * {@link #MAX_SHARED_LIST_GROWTH} times the size of the data with each of them written once.</p>
+     * place would add more than {@link #MAX_REPEATED_OUTPUT} characters or more than
+     * {@link #MAX_SHARED_LIST_GROWTH} times the size of the data with each of them written once. This is counted
+     * here, before the writer makes its nodes for any place.</p>
      *
      * <p>Lists and maps are walked once each, by identity, with a stack of their own.</p>
      *
@@ -461,7 +463,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         final long allowed = Math.max(MAX_REPEATED_OUTPUT, once);
         final Set<Object> anchored = Collections.newSetFromMap(new IdentityHashMap<>());
         if (!sharedCollections.isEmpty()) {
-            final long growthAllowed = Math.max(MAX_REPEATED_OUTPUT,
+            final long growthAllowed = Math.min(MAX_REPEATED_OUTPUT,
                     Math.min(Long.MAX_VALUE / 2, once) * MAX_SHARED_LIST_GROWTH);
             if (writtenInFull(data, once + growthAllowed) - once > growthAllowed) {
                 anchored.addAll(sharedCollections);
