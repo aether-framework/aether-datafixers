@@ -592,6 +592,49 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("a map that a fix put into many entries is written in full at each place, without aliases")
+        @SuppressWarnings("unchecked")
+        void sharedMapInManyEntries() {
+            final Map<String, Object> defaults = new LinkedHashMap<>();
+            defaults.put("x", 1);
+            defaults.put("y", 2);
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 1_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("pos", defaults);
+                entries.add(entry);
+            }
+
+            for (final String written : List.of(handler.serialize(entries), handler.serializePretty(entries))) {
+                assertThat(written).doesNotContain("&id", "*id");
+                final List<Object> read = new Yaml().load(written); // Default limits: few aliases for maps
+                assertThat(read).isEqualTo(entries);
+            }
+        }
+
+        @Test
+        @DisplayName("lists behind aliases that refer to each other many times are written once with an anchor each")
+        void nestedSharedLists() {
+            final StringBuilder yaml = new StringBuilder("a0: &a0 [1, 2]\n");
+            for (int i = 1; i <= 24; i++) { // 48 aliases, within the limit of the reader
+                yaml.append("a").append(i).append(": &a").append(i)
+                        .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
+            }
+
+            final Object parsed = handler.parse(yaml.toString());
+            final String pretty = handler.serializePretty(parsed);
+            final String compact = handler.serialize(parsed);
+
+            assertThat(pretty.length()).as("pretty").isLessThan(4 * yaml.length());
+            assertThat(compact.length()).as("compact").isLessThan(4 * yaml.length());
+            assertThat(compact).contains("&id", "*id");
+            final Map<?, ?> read = (Map<?, ?>) handler.parse(compact);
+            final List<?> top = (List<?>) read.get("a24");
+            assertThat(top.get(0)).isSameAs(top.get(1)).isSameAs(read.get("a23"));
+        }
+
+        @Test
         @DisplayName("a long text that an alias puts in many places is written once and then referred to")
         void longTextAlias() {
             final String text = "x".repeat(1_000);

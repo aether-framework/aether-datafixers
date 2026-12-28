@@ -51,8 +51,10 @@ import java.util.Date;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -95,7 +97,13 @@ import java.util.Set;
  * map key is written this way only from {@value #MIN_SHARED_KEY_LENGTH} written characters, and a value only from
  * {@value #MIN_SHARED_LENGTH}, about the length of an anchor and an alias. Equal values that are different objects are
  * always written in full, except dates: the adapters copy a date at each place, so dates with the same time count as
- * one value. Lines of nested data are indented as well; data nested deeper than
+ * one value. A list or map that occurs in several places of the data, such as one behind aliases of the input or a
+ * default map that a fix put into many entries, is one object there, as {@link SnakeYamlOps} copies it once. It is
+ * written in full at each place as well, so that readers which accept few aliases for lists and maps, as SnakeYAML
+ * does by default, can read the file. Only when that would make the text more than
+ * {@value #MAX_SHARED_LIST_GROWTH} times as long as with each such list or map written once, and longer by more than
+ * {@value #MAX_REPEATED_OUTPUT} characters, is each of them written once with an anchor and referred to with an
+ * alias at its other places, as the input wrote it. Lines of nested data are indented as well; data nested deeper than
  * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
  * <h2>Thread Safety</h2>
@@ -121,6 +129,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * that repeat the most are written once with an anchor and referred to with aliases.
      */
     public static final int MAX_REPEATED_OUTPUT = 1_048_576;
+
+    /**
+     * How many times as long as the data with each of them written once the lists and maps that occur in several
+     * places may make the written text when they are written in full at each place. Beyond this growth, and beyond
+     * {@link #MAX_REPEATED_OUTPUT} characters, each of them is written once with an anchor and referred to with
+     * aliases.
+     */
+    public static final int MAX_SHARED_LIST_GROWTH = 64;
 
     /**
      * The length of the text from which a value that occurs in several places can be written once and then referred
@@ -391,6 +407,10 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * would add more than {@link #MAX_REPEATED_OUTPUT} characters and more than the size of the data with each
      * of them written once. Then the values that would add the most are chosen until the rest is below both.
      *
+     * <p>The lists and maps that occur in several places are chosen all together, if writing them in full at each
+     * place would add more than {@link #MAX_REPEATED_OUTPUT} characters and more than
+     * {@link #MAX_SHARED_LIST_GROWTH} times the size of the data with each of them written once.</p>
+     *
      * <p>Lists and maps are walked once each, by identity, with a stack of their own.</p>
      *
      * @param data the data to write
@@ -402,6 +422,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         // Dates are told apart by their time: the adapters copy a date at each place, as it can be changed
         final Map<Date, Date> dates = new HashMap<>();
         final Set<Object> walked = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Set<Object> sharedCollections = Collections.newSetFromMap(new IdentityHashMap<>());
         final Deque<Object> open = new ArrayDeque<>();
         long once = 0;
         open.push(data);
@@ -409,6 +430,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             final Object next = open.pop();
             if (next instanceof Map<?, ?> || next instanceof Iterable<?>) {
                 if (!walked.add(next)) {
+                    sharedCollections.add(next);
                     once += MIN_SHARED_LENGTH;
                     continue;
                 }
@@ -438,6 +460,13 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         }
         final long allowed = Math.max(MAX_REPEATED_OUTPUT, once);
         final Set<Object> anchored = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (!sharedCollections.isEmpty()) {
+            final long growthAllowed = Math.max(MAX_REPEATED_OUTPUT,
+                    Math.min(Long.MAX_VALUE / 2, once) * MAX_SHARED_LIST_GROWTH);
+            if (writtenInFull(data, once + growthAllowed) - once > growthAllowed) {
+                anchored.addAll(sharedCollections);
+            }
+        }
         if (repeated <= allowed) {
             return anchored;
         }
@@ -451,6 +480,71 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             repeated -= candidate.getValue()[0] * (candidate.getValue()[1] - 1);
         }
         return anchored;
+    }
+
+    /**
+     * Returns at least the length of the written text of data whose lists and maps are written in full at each place,
+     * or more than {@code enough} once it is longer. Each list and map is walked once: its length is remembered by
+     * identity for its further places.
+     *
+     * @param data   the data
+     * @param enough the length from which the result need not be exact
+     * @return the length, or a number above {@code enough}
+     */
+    static long writtenInFull(@NotNull final Object data, final long enough) {
+        if (!(data instanceof Map<?, ?>) && !(data instanceof Iterable<?>)) {
+            return writtenLength(data, enough);
+        }
+        final Map<Object, Long> lengths = new IdentityHashMap<>();
+        final Deque<Object[]> open = new ArrayDeque<>();
+        open.push(new Object[] {data, children(data), 0L});
+        long done = -1;
+        while (true) {
+            final Object[] level = Objects.requireNonNull(open.peek());
+            long length = (long) level[2];
+            if (done >= 0) {
+                length = Math.min(enough + 1, length + done);
+                done = -1;
+            }
+            final Iterator<?> children = (Iterator<?>) level[1];
+            if (!children.hasNext() || length > enough) {
+                open.pop();
+                lengths.put(level[0], length);
+                if (open.isEmpty()) {
+                    return length;
+                }
+                done = length;
+                continue;
+            }
+            Object child = children.next();
+            if (child instanceof Map.Entry<?, ?> entry) {
+                final Object key = entry.getKey();
+                length += 2 + (key == null ? 4 : key instanceof Map<?, ?> || key instanceof Iterable<?>
+                        ? MIN_SHARED_LENGTH : writtenLength(key, enough));
+                child = entry.getValue();
+            } else {
+                length += 2;
+            }
+            level[2] = length;
+            if (child instanceof Map<?, ?> || child instanceof Iterable<?>) {
+                final Long known = lengths.get(child);
+                if (known != null) {
+                    done = known;
+                } else {
+                    open.push(new Object[] {child, children(child), 0L});
+                }
+            } else {
+                done = child == null ? 4 : writtenLength(child, enough);
+            }
+        }
+    }
+
+    /**
+     * Returns the entries of a map or the elements of a list or set.
+     */
+    @NotNull
+    private static Iterator<?> children(@NotNull final Object collection) {
+        return collection instanceof Map<?, ?> map ? map.entrySet().iterator() : ((Iterable<?>) collection).iterator();
     }
 
     /**
@@ -703,8 +797,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *
      * <p>A text, binary value, number or date that {@link #anchored(Object)} chose gets one node, so that it is
      * written once with an anchor and then referred to by aliases. Values are told apart by identity: only the same
-     * object in several places is shared, as a YAML alias produces it. SnakeYAML itself shares only lists and maps
-     * this way. A representer is used for one document.</p>
+     * object in several places is shared, as a YAML alias produces it. SnakeYAML itself shares lists and maps this
+     * way; here a list or map gets an anchor only if {@link #anchored(Object)} chose it, and is written in full at
+     * each place otherwise. A representer is used for one document.</p>
      */
     private static final class HandlerRepresenter extends Representer {
 
@@ -780,9 +875,10 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         @NotNull
         protected Node representMapping(@NotNull final Tag tag, @NotNull final Map<?, ?> mapping,
                                         @NotNull final DumperOptions.FlowStyle flowStyle) {
+            final Object self = this.objectToRepresent;
             final List<NodeTuple> value = new ArrayList<>(mapping.size());
             final MappingNode node = new MappingNode(tag, value, flowStyle);
-            this.representedObjects.put(this.objectToRepresent, node);
+            this.representedObjects.put(self, node);
             DumperOptions.FlowStyle bestStyle = DumperOptions.FlowStyle.FLOW;
             for (final Map.Entry<?, ?> entry : mapping.entrySet()) {
                 final Object outerKey = this.currentKey;
@@ -804,7 +900,34 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                 node.setFlowStyle(this.defaultFlowStyle != DumperOptions.FlowStyle.AUTO ? this.defaultFlowStyle
                         : bestStyle);
             }
+            writeInFull(self);
             return node;
+        }
+
+        /**
+         * Represents a list or set as SnakeYAML does, see {@link #writeInFull(Object)}.
+         */
+        @Override
+        @NotNull
+        protected Node representSequence(@NotNull final Tag tag, @NotNull final Iterable<?> sequence,
+                                         @NotNull final DumperOptions.FlowStyle flowStyle) {
+            final Object self = this.objectToRepresent;
+            final Node node = super.representSequence(tag, sequence, flowStyle);
+            writeInFull(self);
+            return node;
+        }
+
+        /**
+         * Forgets the node of a list or map that was represented, unless {@link #anchored(Object)} chose it, so that
+         * its next place gets a node of its own and is written in full. SnakeYAML would give all its places the
+         * same node and write it with an anchor and aliases.
+         *
+         * @param collection the list or map
+         */
+        private void writeInFull(@NotNull final Object collection) {
+            if (!this.anchored.contains(collection)) {
+                this.representedObjects.remove(collection);
+            }
         }
 
         @Override

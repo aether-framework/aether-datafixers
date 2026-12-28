@@ -49,6 +49,10 @@
             <tr><td>Length of a TOML text that the command-line tool writes
                 (<code>TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH</code>, <code>MIN_OUTPUT_LIMIT</code>)</td>
                 <td>16 times the input, at least 1,048,576 characters</td></tr>
+            <tr><td>Growth of a YAML text that the command-line tool writes as <code>yaml-snakeyaml</code> when it writes
+                lists and maps that occur in several places in full at each place
+                (<code>YamlSnakeYamlFormatHandler.MAX_SHARED_LIST_GROWTH</code>)</td><td>64 times the text with each
+                written once, at least 1,048,576 characters; beyond that, they are written once with an anchor</td></tr>
             <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
             <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>
         </table>
