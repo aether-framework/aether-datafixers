@@ -56,6 +56,21 @@ class SnakeYamlCopyLimitsTest {
     private static final String REPEATED = "Lists and maps that occur more than once repeat more than "
             + SnakeYamlOps.MAX_REPEATED_VALUES + " values";
 
+    private static final String KEY_TOO_DEEP = "A key of a map holds lists and maps nested deeper than 512 levels";
+
+    /**
+     * Counts the lists on the way down to the innermost value, without calling itself.
+     */
+    private static int depthOf(final Object value) {
+        int depth = 0;
+        Object current = value;
+        while (current instanceof List<?> list) {
+            current = list.get(0);
+            depth++;
+        }
+        return depth;
+    }
+
     /**
      * Nests lists {@code depth} levels deep around the number 1.
      */
@@ -97,11 +112,17 @@ class SnakeYamlCopyLimitsTest {
         void atTheLimitIsCopied() {
             final Object deep = nestedLists(SnakeYamlOps.MAX_DEPTH);
 
-            assertThat(OPS.mergeToList(new ArrayList<>(), deep).result()).contains(List.of(deep));
-            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), "key", deep).result()).contains(Map.of("key", deep));
-            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), Map.of("key", deep)).result())
-                    .contains(Map.of("key", deep));
-            assertThat(OPS.set(new LinkedHashMap<>(), "key", deep)).isEqualTo(Map.of("key", deep));
+            final int depth = SnakeYamlOps.MAX_DEPTH;
+            final Object appended = OPS.mergeToList(new ArrayList<>(), deep).result().orElseThrow();
+            final Object merged = OPS.mergeToMap(new LinkedHashMap<>(), "key", deep).result().orElseThrow();
+            final Object mergedMap = OPS.mergeToMap(new LinkedHashMap<>(), Map.of("key", deep)).result().orElseThrow();
+            final Object set = OPS.set(new LinkedHashMap<>(), "key", deep);
+
+            assertThat(depthOf(((List<?>) appended).get(0))).isEqualTo(depth);
+            for (final Object map : new Object[]{merged, mergedMap, set}) {
+                assertThat(((Map<?, ?>) map).get("key")).isNotSameAs(deep);
+                assertThat(depthOf(((Map<?, ?>) map).get("key"))).isEqualTo(depth);
+            }
         }
 
         @Test
@@ -125,8 +146,8 @@ class SnakeYamlCopyLimitsTest {
             final Object atTheLimit = nestedLists(SnakeYamlOps.MAX_DEPTH);
             final Object tooDeep = nestedLists(SnakeYamlOps.MAX_DEPTH + 1);
 
-            assertThat(SnakeYamlOps.wrap(atTheLimit)).isEqualTo(atTheLimit);
-            assertThat(SnakeYamlOps.unwrap(atTheLimit)).isEqualTo(atTheLimit);
+            assertThat(depthOf(SnakeYamlOps.wrap(atTheLimit))).isEqualTo(SnakeYamlOps.MAX_DEPTH);
+            assertThat(depthOf(SnakeYamlOps.unwrap(atTheLimit))).isEqualTo(SnakeYamlOps.MAX_DEPTH);
             assertThatThrownBy(() -> SnakeYamlOps.wrap(tooDeep))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage(TOO_DEEP);
             assertThatThrownBy(() -> SnakeYamlOps.unwrap(tooDeep))
@@ -212,10 +233,13 @@ class SnakeYamlCopyLimitsTest {
             final List<Integer> aboveTheLimit = new ArrayList<>(atTheLimit);
             aboveTheLimit.add(0);
 
-            assertThat(((List<?>) SnakeYamlOps.wrap(List.of(atTheLimit, atTheLimit))).get(1)).isEqualTo(atTheLimit);
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(List.of(aboveTheLimit, aboveTheLimit)))
+            // The first two copies are made before lists and maps are told apart, the third one is counted
+            assertThat(((List<?>) SnakeYamlOps.wrap(List.of(atTheLimit, atTheLimit, atTheLimit))).get(2))
+                    .isEqualTo(atTheLimit);
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit)))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATED);
-            assertThat(OPS.mergeToList(new ArrayList<>(), List.of(aboveTheLimit, aboveTheLimit)).error())
+            assertThat(OPS.mergeToList(new ArrayList<>(),
+                    List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit)).error())
                     .contains(REPEATED);
         }
 
@@ -259,7 +283,7 @@ class SnakeYamlCopyLimitsTest {
             final List<Integer> aboveTheLimit = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
                     .collect(Collectors.toCollection(ArrayList::new));
             final Map<Object, Object> map = new LinkedHashMap<>();
-            map.put(List.of(aboveTheLimit, aboveTheLimit), "x");
+            map.put(List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit), "x");
 
             assertThatThrownBy(() -> SnakeYamlOps.wrap(map)).isInstanceOf(IllegalArgumentException.class)
                     .hasMessage(REPEATED);
@@ -270,7 +294,7 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("a key of a map that contains itself is an IllegalArgumentException")
+        @DisplayName("a key of a map that contains itself is an IllegalArgumentException about the depth of keys")
         void keyThatContainsItself() {
             final List<Object> outer = new ArrayList<>();
             final List<Object> inner = new ArrayList<>();
@@ -280,8 +304,8 @@ class SnakeYamlCopyLimitsTest {
             map.put(outer, "x");
 
             assertThatThrownBy(() -> SnakeYamlOps.wrap(map))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessage(CONTAINS_ITSELF);
-            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), Map.of("a", map)).error()).contains(CONTAINS_ITSELF);
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(KEY_TOO_DEEP);
+            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), Map.of("a", map)).error()).contains(KEY_TOO_DEEP);
         }
 
         /**

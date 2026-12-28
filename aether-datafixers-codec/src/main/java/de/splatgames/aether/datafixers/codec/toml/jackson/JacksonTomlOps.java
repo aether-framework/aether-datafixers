@@ -218,12 +218,14 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     /**
      * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}.
      *
-     * <p>A deeper value ends the conversion with an {@link IllegalArgumentException} instead of a
-     * {@link StackOverflowError}, which {@code catch (Exception e)} would not see.</p>
+     * <p>The conversion keeps its open lists and maps in a list of its own instead of calling itself for each level,
+     * so it needs the same small stack at every depth. The limit lies far above the depth that a conversion calling
+     * itself reached on a default stack before, and stops data that nests without end. A deeper value ends the
+     * conversion with an {@link IllegalArgumentException}.</p>
      *
      * @since 0.5.1
      */
-    public static final int MAX_DEPTH = 512;
+    public static final int MAX_DEPTH = 65_536;
 
     /**
      * The singleton instance of {@code JacksonTomlOps} with a default {@link TomlMapper}.

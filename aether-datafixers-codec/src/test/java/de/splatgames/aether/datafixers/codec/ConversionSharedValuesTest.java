@@ -84,10 +84,13 @@ class ConversionSharedValuesTest {
         final List<Integer> aboveTheLimit = new ArrayList<>(atTheLimit);
         aboveTheLimit.add(0);
 
-        final Object converted = target.ops().convertTo(YAML, Map.of("a", List.of(atTheLimit, atTheLimit)));
+        // The first two copies are made before lists and maps are told apart, the third one is counted
+        final Object converted = target.ops().convertTo(YAML,
+                Map.of("a", List.of(atTheLimit, atTheLimit, atTheLimit)));
         assertThat(new Dynamic<>(target.ops(), converted).get("a").asListStream().result().orElseThrow().count())
-                .isEqualTo(2);
-        assertThatThrownBy(() -> target.ops().convertTo(YAML, Map.of("a", List.of(aboveTheLimit, aboveTheLimit))))
+                .isEqualTo(3);
+        assertThatThrownBy(() -> target.ops().convertTo(YAML,
+                Map.of("a", List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit))))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATED);
     }
 }

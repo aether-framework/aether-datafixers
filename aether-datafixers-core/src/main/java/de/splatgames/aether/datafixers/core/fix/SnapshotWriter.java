@@ -58,9 +58,10 @@ final class SnapshotWriter {
     static final int LENGTH_WITHOUT_LIMIT = 1 << 20;
 
     /**
-     * The deepest nesting of lists and maps that a snapshot writes out.
+     * The deepest nesting of lists and maps that a snapshot writes out, the same as the {@code MAX_DEPTH} of the format
+     * adapters.
      */
-    static final int MAX_DEPTH = 512;
+    static final int MAX_DEPTH = 65_536;
 
     /**
      * The text that ends a snapshot that was cut.

@@ -39,6 +39,7 @@ import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import de.splatgames.aether.datafixers.codec.testsupport.Format;
+import de.splatgames.aether.datafixers.codec.testsupport.SmallStack;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -59,9 +60,9 @@ class ConversionDepthTest {
     private static final int MAX_DEPTH = GsonOps.MAX_DEPTH;
 
     /**
-     * Far deeper than any stack holds without a limit.
+     * Far deeper than the limit.
      */
-    private static final int VERY_DEEP = 50_000;
+    private static final int VERY_DEEP = 2 * MAX_DEPTH;
 
     /**
      * Returns a format other than the given one, as the source of a conversion.
@@ -106,7 +107,7 @@ class ConversionDepthTest {
     @DisplayName("every adapter publishes the same MAX_DEPTH")
     void sameLimitEverywhere() {
         assertThat(new int[]{GsonOps.MAX_DEPTH, JacksonJsonOps.MAX_DEPTH, JacksonYamlOps.MAX_DEPTH,
-                SnakeYamlOps.MAX_DEPTH, JacksonTomlOps.MAX_DEPTH, JacksonXmlOps.MAX_DEPTH}).containsOnly(512);
+                SnakeYamlOps.MAX_DEPTH, JacksonTomlOps.MAX_DEPTH, JacksonXmlOps.MAX_DEPTH}).containsOnly(65_536);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -155,14 +156,14 @@ class ConversionDepthTest {
     }
 
     @Test
-    @DisplayName("a rule of Gson on JSON as deep as Jackson reads by default ends in an exception, not in an Error")
-    void ruleOnJsonAtTheParserLimit() throws Exception {
+    @DisplayName("a rule of Gson converts JSON as deep as Jackson reads by default on a small stack")
+    void ruleOnJsonAtTheParserLimit() throws Throwable {
         final int depth = 999;
         final String json = "{\"x\":".repeat(depth) + "\"text\"" + "}".repeat(depth);
         final JsonNode data = new ObjectMapper().readTree(json);
         final TypeRewriteRule rule = Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme");
         final Typed<Dynamic<?>> input = new Typed<>(Type.PASSTHROUGH, new Dynamic<>(JacksonJsonOps.INSTANCE, data));
 
-        assertThatThrownBy(() -> rule.rewrite(input.type(), input)).isInstanceOf(IllegalArgumentException.class);
+        SmallStack.run(() -> rule.rewrite(input.type(), input));
     }
 }

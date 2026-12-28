@@ -60,7 +60,14 @@ public final class Conversions {
      * The deepest nesting of lists and maps that a conversion or copy follows. The adapters publish it as their
      * {@code MAX_DEPTH}.
      */
-    public static final int MAX_DEPTH = 512;
+    public static final int MAX_DEPTH = 65_536;
+
+    /**
+     * The deepest nesting of lists and maps inside a key of a map. A key is put into its map only when it is complete,
+     * and the map then asks it for its hash code, which Java collections compute by calling themselves for each
+     * level, so a key has a lower limit than the data around it.
+     */
+    public static final int MAX_KEY_DEPTH = 512;
 
     /**
      * The most values that a conversion or copy makes again for lists and maps that occur more than once in its
@@ -84,6 +91,19 @@ public final class Conversions {
     public static void checkDepth(final int depth) {
         if (depth >= MAX_DEPTH) {
             throw new IllegalArgumentException("Lists and maps are nested deeper than " + MAX_DEPTH + " levels");
+        }
+    }
+
+    /**
+     * Checks that a list or map may be followed inside a key of a map.
+     *
+     * @param keyDepth the number of lists and maps of the key around it, itself included
+     * @throws IllegalArgumentException if there are more than {@link #MAX_KEY_DEPTH} of them
+     */
+    public static void checkKeyDepth(final int keyDepth) {
+        if (keyDepth > MAX_KEY_DEPTH) {
+            throw new IllegalArgumentException("A key of a map holds lists and maps nested deeper than "
+                    + MAX_KEY_DEPTH + " levels");
         }
     }
 
@@ -254,18 +274,36 @@ public final class Conversions {
             final DataResult<Stream<U>> list = this.source.getList(value);
             if (list.isSuccess()) {
                 checkDepth(this.open.size());
-                final boolean repeated = this.repeats.enter(value);
-                this.open.push(new Level<>(value, list.result().orElseThrow().iterator(), false, repeated));
+                final int keyDepth = keyDepth(this.open.peek());
+                final boolean repeated = this.repeats.enter(value, this.open);
+                this.open.push(new Level<>(value, list.result().orElseThrow().iterator(), false, repeated, keyDepth));
                 return null;
             }
             final DataResult<Stream<Pair<U, U>>> map = this.source.getMapEntries(value);
             if (map.isSuccess()) {
                 checkDepth(this.open.size());
-                final boolean repeated = this.repeats.enter(value);
-                this.open.push(new Level<>(value, map.result().orElseThrow().iterator(), true, repeated));
+                final int keyDepth = keyDepth(this.open.peek());
+                final boolean repeated = this.repeats.enter(value, this.open);
+                this.open.push(new Level<>(value, map.result().orElseThrow().iterator(), true, repeated, keyDepth));
                 return null;
             }
             return this.target.empty();
+        }
+
+        /**
+         * Counts the levels of a key of a map that a new list or map below a level lies in.
+         *
+         * @param parent the level around the new list or map; {@code null} for the outermost one
+         * @return the number of levels of the key, the new one included; 0 outside of a key
+         * @throws IllegalArgumentException if there are more than {@link #MAX_KEY_DEPTH} of them
+         */
+        private static int keyDepth(@Nullable final Level<?, ?> parent) {
+            if (parent == null) {
+                return 0;
+            }
+            final int keyDepth = parent.keyDepth > 0 ? parent.keyDepth + 1 : parent.awaitingKey ? 1 : 0;
+            checkKeyDepth(keyDepth);
+            return keyDepth;
         }
     }
 
@@ -275,7 +313,7 @@ public final class Conversions {
      * @param <T> the type of the target format
      * @param <U> the type of the source format
      */
-    private static final class Level<T, U> {
+    private static final class Level<T, U> implements Repeats.Open {
 
         /**
          * The list or map in the source format.
@@ -288,9 +326,14 @@ public final class Conversions {
         final Iterator<?> children;
 
         /**
-         * Whether the list or map was reached before, see {@link Repeats#enter(Object)}.
+         * Whether the list or map was reached before, see {@link Repeats#enter(Object, Iterable)}.
          */
         final boolean repeated;
+
+        /**
+         * The number of levels of a key of a map that this list or map lies in, itself included; 0 outside of a key.
+         */
+        final int keyDepth;
 
         /**
          * The converted elements of a list; {@code null} for a map.
@@ -325,12 +368,20 @@ public final class Conversions {
         /**
          * Opens a list or map.
          */
-        Level(@NotNull final U input, @NotNull final Iterator<?> children, final boolean map, final boolean repeated) {
+        Level(@NotNull final U input, @NotNull final Iterator<?> children, final boolean map, final boolean repeated,
+              final int keyDepth) {
             this.input = input;
             this.children = children;
             this.repeated = repeated;
+            this.keyDepth = keyDepth;
             this.elements = map ? null : new ArrayList<>();
             this.entries = map ? new ArrayList<>() : null;
+        }
+
+        @NotNull
+        @Override
+        public Object source() {
+            return this.input;
         }
 
         /**

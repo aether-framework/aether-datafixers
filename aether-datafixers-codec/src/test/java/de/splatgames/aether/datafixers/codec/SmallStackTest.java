@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.codec;
 
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.testsupport.Format;
 import de.splatgames.aether.datafixers.codec.testsupport.SmallStack;
@@ -54,6 +55,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SmallStackTest {
 
     private static final int MAX_DEPTH = GsonOps.MAX_DEPTH;
+
+    private static final int MAX_KEY_DEPTH = Conversions.MAX_KEY_DEPTH;
 
     private static final String TOO_DEEP = "Lists and maps are nested deeper than " + MAX_DEPTH + " levels";
 
@@ -130,10 +133,10 @@ class SmallStackTest {
     }
 
     @Test
-    @DisplayName("SnakeYamlOps.wrap copies a key of MAX_DEPTH levels and refuses one more")
+    @DisplayName("SnakeYamlOps.wrap copies a key of MAX_KEY_DEPTH levels and refuses one more")
     void snakeYamlKeys() throws Throwable {
         List<Object> key = new ArrayList<>(List.of("x"));
-        for (int i = 1; i < MAX_DEPTH - 1; i++) {
+        for (int i = 1; i < MAX_KEY_DEPTH; i++) {
             key = new ArrayList<>(List.of(key));
         }
         final Map<Object, Object> atTheLimit = new LinkedHashMap<>();
@@ -143,7 +146,10 @@ class SmallStackTest {
 
         SmallStack.run(() -> {
             assertThat(SnakeYamlOps.wrap(atTheLimit)).isEqualTo(atTheLimit);
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(aboveTheLimit)).hasMessage(TOO_DEEP);
+            assertThatThrownBy(() -> SnakeYamlOps.wrap(aboveTheLimit))
+                    .hasMessage("A key of a map holds lists and maps nested deeper than " + MAX_KEY_DEPTH + " levels");
+            assertThatThrownBy(() -> SnakeYamlOps.unwrap(aboveTheLimit))
+                    .hasMessage("A key of a map holds lists and maps nested deeper than " + MAX_KEY_DEPTH + " levels");
         });
     }
 }

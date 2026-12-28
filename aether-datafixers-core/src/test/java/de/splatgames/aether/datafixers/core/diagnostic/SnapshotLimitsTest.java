@@ -159,7 +159,7 @@ class SnapshotLimitsTest {
 
         assertThat(thrown.get()).isNull();
         assertThat(report.get().inputSnapshot()).hasValueSatisfying(text -> assertThat(text)
-                .startsWith("{\"k\":{\"k\":").contains("...").endsWith("}}"));
+                .startsWith("{\"k\":{\"k\":").endsWith(":1" + "}".repeat(50_000)).doesNotContain("..."));
     }
 
     @Test

@@ -216,12 +216,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)}, {@link #wrap(Object)},
      * {@link #unwrap(Object)} and the copies inside this class follow: {@value}.
      *
-     * <p>A deeper value ends the conversion with an {@link IllegalArgumentException} instead of a
-     * {@link StackOverflowError}, which {@code catch (Exception e)} would not see.</p>
+     * <p>The conversion keeps its open lists and maps in a list of its own instead of calling itself for each level,
+     * so it needs the same small stack at every depth. The limit lies far above the depth that a conversion calling
+     * itself reached on a default stack before, and stops data that nests without end. A deeper value ends the
+     * conversion with an {@link IllegalArgumentException}.</p>
      *
      * @since 0.5.1
      */
-    public static final int MAX_DEPTH = 512;
+    public static final int MAX_DEPTH = 65_536;
 
     /**
      * The most values that {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies inside this class and
@@ -231,7 +233,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p>SnakeYAML loads an alias as a second reference to the same list or map, and a copy writes it out once per
      * reference. Nested aliases multiply, so that a short text can stand for a very large number of values. A copy
      * that would make more values again stops with an {@link IllegalArgumentException}. A list or map that contains
-     * itself is an {@link IllegalArgumentException} as well. The first occurrence of a list or map is not counted.</p>
+     * itself is an {@link IllegalArgumentException} as well. The first occurrence of a list or map is not counted.
+     * Lists and maps are told apart only once a copy has made 10,000 values, so that the copy of smaller data costs
+     * nothing extra; up to 10,000 values and two copies of one list or map can therefore be made before counting
+     * starts.</p>
      *
      * @since 0.5.1
      */
@@ -1535,14 +1540,18 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         @SuppressWarnings("unchecked")
         private Object enter(@NotNull final Object source, final int depth) {
             Conversions.checkDepth(depth);
-            final boolean repeated = this.repeats.enter(source);
+            final Level parent = this.open.peek();
+            final int keyDepth = parent == null ? 0
+                    : parent.keyDepth > 0 ? parent.keyDepth + 1 : parent.awaitingKey ? 1 : 0;
+            Conversions.checkKeyDepth(keyDepth);
+            final boolean repeated = this.repeats.enter(source, this.open);
             final Level level;
             if (source instanceof Map) {
                 final Map<Object, Object> map = (Map<Object, Object>) source;
-                level = new Level(source, new LinkedHashMap<>(), map.entrySet().iterator(), depth, repeated);
+                level = new Level(source, new LinkedHashMap<>(), map.entrySet().iterator(), depth, repeated, keyDepth);
             } else {
                 final List<Object> list = (List<Object>) source;
-                level = new Level(source, new ArrayList<>(list.size()), list.iterator(), depth, repeated);
+                level = new Level(source, new ArrayList<>(list.size()), list.iterator(), depth, repeated, keyDepth);
             }
             this.open.push(level);
             return level.target;
@@ -1558,7 +1567,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         /**
          * A map or list whose children are being copied.
          */
-        private static final class Level {
+        private static final class Level implements Repeats.Open {
 
             /**
              * The original.
@@ -1581,9 +1590,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             final int depth;
 
             /**
-             * Whether the original was reached before, see {@link Repeats#enter(Object)}.
+             * Whether the original was reached before, see {@link Repeats#enter(Object, Iterable)}.
              */
             final boolean repeated;
+
+            /**
+             * The number of levels of a key of a map that this copy lies in, itself included; 0 outside of a key.
+             */
+            final int keyDepth;
 
             /**
              * Whether the key of the current entry, a map or list, is being copied.
@@ -1599,12 +1613,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
              * Opens a level.
              */
             Level(@NotNull final Object source, @NotNull final Object target, @NotNull final Iterator<?> children,
-                  final int depth, final boolean repeated) {
+                  final int depth, final boolean repeated, final int keyDepth) {
                 this.source = source;
                 this.target = target;
                 this.children = children;
                 this.depth = depth;
                 this.repeated = repeated;
+                this.keyDepth = keyDepth;
+            }
+
+            @NotNull
+            @Override
+            public Object source() {
+                return this.source;
             }
         }
     }

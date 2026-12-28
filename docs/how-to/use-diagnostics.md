@@ -207,7 +207,7 @@ DiagnosticOptions options = DiagnosticOptions.builder()
 
 A `maxSnapshotLength` of 0 sets the largest length, 1,048,576 characters. The same list, map or text can occur in
 many places of the data, for example through YAML aliases, so the text of a snapshot could be far longer than the
-data in memory. Lists and maps nested deeper than 512 levels are written as `...`.
+data in memory. Lists and maps nested deeper than 65,536 levels are written as `...`.
 
 ## Complete Example
 

@@ -34,8 +34,12 @@ import java.util.Map;
  * which would not end for one that contains itself.
  *
  * <p>It refuses a list or map that contains itself, and counts the values below lists and maps that were reached
- * before, up to {@link Conversions#MAX_REPEATED_VALUES}. The table of lists and maps is made when the first one is
- * entered, so that a copy of a single value costs nothing extra.</p>
+ * before, up to {@link Conversions#MAX_REPEATED_VALUES}. Most data is small and holds no list or map twice, so the
+ * table of lists and maps is made only when a list or map is entered after more than {@link #TRACKED_AFTER} values
+ * were copied. The lists and maps that are open at that moment go into the table first, so that a list or map that
+ * contains itself is still refused. A list or map whose first copy was finished before the table was made is
+ * counted from its third copy on, so that at most {@link #TRACKED_AFTER} values and two copies of one list or map
+ * are made without being counted.</p>
  *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
@@ -49,7 +53,18 @@ import java.util.Map;
 public final class Repeats {
 
     /**
-     * Each list or map that was reached, mapped to whether it is open, that is, whether it is being copied right now.
+     * The number of values that are copied before lists and maps are told apart by identity.
+     */
+    public static final int TRACKED_AFTER = 10_000;
+
+    /**
+     * The number of values copied so far, counted up to one more than {@link #TRACKED_AFTER}.
+     */
+    private int counted;
+
+    /**
+     * Each list or map that was reached, mapped to whether it is open, that is, whether it is being copied right now;
+     * {@code null} until the first list or map entered after more than {@link #TRACKED_AFTER} values.
      */
     private Map<Object, Boolean> reached;
 
@@ -67,18 +82,25 @@ public final class Repeats {
      * Starts the copy of a list or map.
      *
      * @param collection the list or map; must not be {@code null}
+     * @param open       the lists and maps that are open around it; must not be {@code null}
      * @return whether it was reached before; to be passed to {@link #leave(Object, boolean)}
      * @throws IllegalArgumentException if it contains itself
      */
-    public boolean enter(@NotNull final Object collection) {
+    public boolean enter(@NotNull final Object collection, @NotNull final Iterable<? extends Open> open) {
         if (this.reached == null) {
+            if (this.counted <= TRACKED_AFTER) {
+                return false;
+            }
             this.reached = new IdentityHashMap<>();
+            for (final Open around : open) {
+                this.reached.put(around.source(), Boolean.TRUE);
+            }
         }
-        final Boolean open = this.reached.put(collection, Boolean.TRUE);
-        if (open == null) {
+        final Boolean wasOpen = this.reached.put(collection, Boolean.TRUE);
+        if (wasOpen == null) {
             return false;
         }
-        if (open) {
+        if (wasOpen) {
             throw Conversions.containsItself();
         }
         this.repeats++;
@@ -91,6 +113,9 @@ public final class Repeats {
      * @throws IllegalArgumentException if more than {@link Conversions#MAX_REPEATED_VALUES} values were copied again
      */
     public void count() {
+        if (this.counted <= TRACKED_AFTER) {
+            this.counted++;
+        }
         if (this.repeats > 0 && ++this.repeatedValues > Conversions.MAX_REPEATED_VALUES) {
             throw Conversions.repeatsTooMuch();
         }
@@ -100,12 +125,29 @@ public final class Repeats {
      * Ends the copy of a list or map.
      *
      * @param collection the list or map; must not be {@code null}
-     * @param repeated   the result of {@link #enter(Object)}
+     * @param repeated   the result of {@link #enter(Object, Iterable)}
      */
     public void leave(@NotNull final Object collection, final boolean repeated) {
+        if (this.reached == null) {
+            return;
+        }
         if (repeated) {
             this.repeats--;
         }
         this.reached.put(collection, Boolean.FALSE);
+    }
+
+    /**
+     * A list or map that is being copied, as the walk that copies it keeps it.
+     */
+    public interface Open {
+
+        /**
+         * Returns the list or map that is being copied.
+         *
+         * @return the list or map; never {@code null}
+         */
+        @NotNull
+        Object source();
     }
 }
