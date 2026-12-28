@@ -31,6 +31,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.Optional;
@@ -210,7 +213,13 @@ final class SnapshotWriter {
         }
         final Optional<Number> number = this.ops.getNumberValue(value).result();
         if (number.isPresent()) {
-            this.out.append(number.get());
+            final Number n = number.get();
+            if (n instanceof Double d && (d.isNaN() || d.isInfinite())
+                    || n instanceof Float f && (f.isNaN() || f.isInfinite())) {
+                string(n.toString()); // JSON has no such numbers
+            } else {
+                this.out.append(n);
+            }
             return false;
         }
         final Optional<String> string = this.ops.getStringValue(value).result();
@@ -226,7 +235,36 @@ final class SnapshotWriter {
         if (map.isPresent()) {
             return open(map.get().iterator(), true);
         }
-        this.out.append("null");
+        return other(value);
+    }
+
+    /**
+     * Writes a value that the ops read as none of the kinds of JSON, such as a date or a binary value.
+     *
+     * <p>A collection, such as the set of SnakeYAML for {@code !!set}, and an array of objects are written as a list
+     * of their elements, a binary value as a text in Base64, and any other value as the text of
+     * {@link String#valueOf(Object)}. A text that is a JSON string already, as Jackson writes a binary or POJO node,
+     * is written without its quotes.</p>
+     *
+     * @return whether a list was opened
+     */
+    private boolean other(@NotNull final Object value) {
+        if (value instanceof Collection<?> collection) {
+            return open(collection.iterator(), false);
+        }
+        if (value instanceof Object[] array) {
+            return open(Arrays.asList(array).iterator(), false);
+        }
+        if (value instanceof byte[] bytes) {
+            string(Base64.getEncoder().encodeToString(bytes));
+            return false;
+        }
+        final String text = String.valueOf(value);
+        if (text.length() >= 2 && text.charAt(0) == '"' && text.charAt(text.length() - 1) == '"') {
+            string(text.substring(1, text.length() - 1));
+        } else {
+            string(text);
+        }
         return false;
     }
 
@@ -258,6 +296,10 @@ final class SnapshotWriter {
                 case '\n' -> this.out.append("\\n");
                 case '\r' -> this.out.append("\\r");
                 case '\t' -> this.out.append("\\t");
+                case '\b' -> this.out.append("\\b");
+                case '\f' -> this.out.append("\\f");
+                case '\u2028' -> this.out.append("\\u2028");
+                case '\u2029' -> this.out.append("\\u2029");
                 default -> {
                     if (c < 0x20) {
                         this.out.append(String.format("\\u%04x", (int) c));
