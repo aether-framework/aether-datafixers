@@ -24,8 +24,20 @@ package de.splatgames.aether.datafixers.api.rewrite;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.result.DataResult;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * The checks that all rules share before they write a field.
@@ -103,6 +115,10 @@ final class FieldWrites {
     /**
      * Warns if a value is about to be replaced by a different one.
      *
+     * <p>The two values are compared without recursion, so that deep data needs no more of the Java stack than flat
+     * data, and at most {@link Rules#MAX_COMPARED_VALUES} of their values are compared; values beyond that count as
+     * different, and the rule warns.</p>
+     *
      * @param ruleName the name of the rule for the warning, must not be {@code null}
      * @param target   the name or path of the target, must not be {@code null}
      * @param existing the value that is stored there now, or {@code null} if there is none
@@ -115,10 +131,129 @@ final class FieldWrites {
         Preconditions.checkNotNull(ruleName, "ruleName must not be null");
         Preconditions.checkNotNull(target, "target must not be null");
         Preconditions.checkNotNull(arriving, "arriving must not be null");
-        if (existing == null || isNull(existing) || existing.value().equals(arriving.value())) {
+        if (existing == null || isNull(existing) || same(existing, arriving)) {
             return;
         }
         RuleWarnings.warn(ruleName + ": '" + target + "' already had another value, which was replaced and is lost");
+    }
+
+    /**
+     * Returns whether two values of a rule are equal, comparing at most {@link Rules#MAX_COMPARED_VALUES} values.
+     *
+     * @param first  the first value, must not be {@code null}
+     * @param second the second value, must not be {@code null}
+     * @return {@code true} if both are the same object, or equal within the limit
+     */
+    static boolean same(@NotNull final Dynamic<?> first, @NotNull final Dynamic<?> second) {
+        if (first.value() == second.value()) {
+            return true;
+        }
+        if (first.ops() != second.ops()) {
+            return false;
+        }
+        return equal(first, second.value());
+    }
+
+    /**
+     * Compares the value of a dynamic with another value of the same format, without recursion.
+     */
+    private static <T> boolean equal(@NotNull final Dynamic<T> first, @NotNull final Object other) {
+        final DynamicOps<T> ops = first.ops();
+        @SuppressWarnings("unchecked")
+        final T second = (T) other;
+        final Deque<T> pending = new ArrayDeque<>();
+        pending.push(first.value());
+        pending.push(second);
+        int budget = Rules.MAX_COMPARED_VALUES;
+        while (!pending.isEmpty()) {
+            final T right = pending.pop();
+            final T left = pending.pop();
+            if (left == right) {
+                continue;
+            }
+            if (--budget < 0) {
+                return false;
+            }
+            final boolean map = ops.isMap(left);
+            final boolean list = ops.isList(left);
+            if (map != ops.isMap(right) || list != ops.isList(right)) {
+                return false;
+            }
+            if (map) {
+                final Map<String, T> leftFields = fields(ops, left, budget);
+                final Map<String, T> rightFields = fields(ops, right, budget);
+                if (leftFields == null || rightFields == null || leftFields.size() != rightFields.size()) {
+                    return false;
+                }
+                for (final Map.Entry<String, T> field : leftFields.entrySet()) {
+                    final T value = rightFields.get(field.getKey());
+                    if (value == null) {
+                        return false;
+                    }
+                    pending.push(field.getValue());
+                    pending.push(value);
+                }
+            } else if (list) {
+                final List<T> leftElements = elements(ops, left, budget);
+                final List<T> rightElements = elements(ops, right, budget);
+                if (leftElements == null || rightElements == null || leftElements.size() != rightElements.size()) {
+                    return false;
+                }
+                for (int i = 0; i < leftElements.size(); i++) {
+                    pending.push(leftElements.get(i));
+                    pending.push(rightElements.get(i));
+                }
+            } else if (!left.equals(right)) { // Neither is a map or list, so equals does not recurse
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Returns the fields of a map, or {@code null} if it has more than a number of fields or a key that is no text.
+     */
+    @Nullable
+    private static <T> Map<String, T> fields(@NotNull final DynamicOps<T> ops, @NotNull final T map, final int most) {
+        final DataResult<Stream<Pair<T, T>>> entries = ops.getMapEntries(map);
+        if (entries.isError()) {
+            return null;
+        }
+        final Map<String, T> fields = new HashMap<>();
+        final Iterator<Pair<T, T>> iterator = entries.result().orElseThrow().iterator();
+        while (iterator.hasNext()) {
+            final Pair<T, T> entry = iterator.next();
+            if (fields.size() >= most || entry.first() == null || entry.second() == null) {
+                return null;
+            }
+            final DataResult<String> key = ops.getStringValue(entry.first());
+            if (key.isError()) {
+                return null;
+            }
+            fields.put(key.result().orElseThrow(), entry.second());
+        }
+        return fields;
+    }
+
+    /**
+     * Returns the elements of a list, or {@code null} if it has more than a number of elements.
+     */
+    @Nullable
+    private static <T> List<T> elements(@NotNull final DynamicOps<T> ops, @NotNull final T list, final int most) {
+        final DataResult<Stream<T>> elements = ops.getList(list);
+        if (elements.isError()) {
+            return null;
+        }
+        final List<T> result = new ArrayList<>();
+        final Iterator<T> iterator = elements.result().orElseThrow().iterator();
+        while (iterator.hasNext()) {
+            final T element = iterator.next();
+            if (result.size() >= most || element == null) {
+                return null;
+            }
+            result.add(element);
+        }
+        return result;
     }
 
     /**

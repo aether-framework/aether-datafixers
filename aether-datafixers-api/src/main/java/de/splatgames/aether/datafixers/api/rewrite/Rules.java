@@ -323,6 +323,17 @@ import java.util.function.Predicate;
 public final class Rules {
 
     /**
+     * The most values that a rule compares when it writes a field that already holds a value: {@value}.
+     *
+     * <p>A rule that writes over a field, such as {@code renameField} to a name that is already taken, warns if the
+     * old value differs from the new one. It compares the two without recursion and stops after this many values;
+     * larger values count as different, and the rule warns.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_COMPARED_VALUES = 10_000;
+
+    /**
      * Private constructor to prevent instantiation. This class is a static factory and should not be instantiated.
      */
     private Rules() {
