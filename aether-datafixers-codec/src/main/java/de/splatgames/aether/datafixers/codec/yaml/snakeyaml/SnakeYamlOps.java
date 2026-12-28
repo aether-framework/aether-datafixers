@@ -841,7 +841,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Key Handling</b></p>
      * <ul>
-     *   <li>Keys are converted to strings via {@link Object#toString()}</li>
+     *   <li>Keys are converted to strings via {@link Object#toString()}; a key that is a list or map is written
+     *       in the same form without calling itself for each level, and may take up at most
+     *       10,000,000 characters; a longer one ends with an {@link IllegalArgumentException}, as an alias can put the
+     *       same value into such a key many times</li>
      *   <li>Entries with {@code null} keys are silently skipped</li>
      *   <li>Duplicate keys result in the last value being retained</li>
      * </ul>
@@ -869,8 +872,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             if (keyObj == null) {
                 return; // Skip entries with null keys
             }
-            final String key = keyObj.toString();
-            map.put(key, valueObj);
+            map.put(keyText(keyObj), valueObj);
         });
         return map;
     }
@@ -1308,6 +1310,98 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return "boolean";
         }
         return value.getClass().getName();
+    }
+
+    /**
+     * Writes a key of a map as text, as {@link Object#toString()} does.
+     *
+     * <p>A key that is a list or map is written with a list of its own of the open lists and maps instead of calling
+     * itself for each level, and at most {@link Conversions#MAX_KEY_TEXT} characters long.</p>
+     *
+     * @param key the key; must not be {@code null}
+     * @return the text; never {@code null}
+     * @throws IllegalArgumentException if a list or map would be written with more than
+     *                                  {@link Conversions#MAX_KEY_TEXT} characters
+     */
+    @NotNull
+    private static String keyText(@NotNull final Object key) {
+        if (!(key instanceof List) && !(key instanceof Map)) {
+            return key.toString();
+        }
+        final StringBuilder text = new StringBuilder();
+        final Deque<Object[]> open = new ArrayDeque<>(); // {collection, iterator, whether an element was written}
+        appendKeyPart(text, key, open);
+        while (!open.isEmpty()) {
+            final Object[] level = open.peek();
+            final Iterator<?> children = (Iterator<?>) level[1];
+            if (!children.hasNext()) {
+                open.pop();
+                text.append(level[0] instanceof Map ? '}' : ']');
+                continue;
+            }
+            if (level[2] != null) {
+                text.append(", ");
+            }
+            level[2] = Boolean.TRUE;
+            final Object child = children.next();
+            if (level[0] instanceof Map) {
+                final Map.Entry<?, ?> entry = (Map.Entry<?, ?>) child;
+                appendKeyLeaf(text, entry.getKey(), level[0], "(this Map)");
+                text.append('=');
+                appendKeyChild(text, entry.getValue(), level[0], "(this Map)", open);
+            } else {
+                appendKeyChild(text, child, level[0], "(this Collection)", open);
+            }
+            if (text.length() > Conversions.MAX_KEY_TEXT) {
+                throw new IllegalArgumentException("A key of a map that is a list or map would be written with more than "
+                        + Conversions.MAX_KEY_TEXT + " characters");
+            }
+        }
+        return text.toString();
+    }
+
+    /**
+     * Writes a child of a list or map of a key: a list or map is opened, any other value is written.
+     */
+    private static void appendKeyChild(@NotNull final StringBuilder text, @Nullable final Object child,
+                                       @NotNull final Object parent, @NotNull final String self,
+                                       @NotNull final Deque<Object[]> open) {
+        if (child != parent && (child instanceof List || child instanceof Map)) {
+            appendKeyPart(text, child, open);
+        } else {
+            appendKeyLeaf(text, child, parent, self);
+        }
+    }
+
+    /**
+     * Opens a list or map of a key.
+     */
+    private static void appendKeyPart(@NotNull final StringBuilder text, @NotNull final Object collection,
+                                      @NotNull final Deque<Object[]> open) {
+        if (open.size() >= Conversions.MAX_KEY_DEPTH) {
+            Conversions.checkKeyDepth(open.size() + 1);
+        }
+        if (collection instanceof Map<?, ?> map) {
+            text.append('{');
+            open.push(new Object[]{collection, map.entrySet().iterator(), null});
+        } else {
+            text.append('[');
+            open.push(new Object[]{collection, ((List<?>) collection).iterator(), null});
+        }
+    }
+
+    /**
+     * Writes a value of a key that is not opened, as {@link String#valueOf(Object)} does.
+     */
+    private static void appendKeyLeaf(@NotNull final StringBuilder text, @Nullable final Object value,
+                                      @NotNull final Object parent, @NotNull final String self) {
+        if (value == parent) {
+            text.append(self);
+        } else if (value instanceof List || value instanceof Map) {
+            text.append(keyText(value)); // A list or map as the key of a map inside a key; rare and short
+        } else {
+            text.append(value);
+        }
     }
 
     /**

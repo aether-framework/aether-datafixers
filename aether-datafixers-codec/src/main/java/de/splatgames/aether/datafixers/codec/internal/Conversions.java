@@ -31,6 +31,8 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -80,6 +82,33 @@ public final class Conversions {
      */
     private Conversions() {
         // Static methods only
+    }
+
+    /**
+     * The most characters that the keys of maps which are no texts may take up as text in one conversion: lists and
+     * maps that are keys, and keys that are numbers of at least {@link #MIN_COUNTED_KEY_LENGTH} characters.
+     */
+    public static final int MAX_KEY_TEXT = 10_000_000;
+
+    /**
+     * The length from which a key that is a number counts against {@link #MAX_KEY_TEXT}.
+     */
+    public static final int MIN_COUNTED_KEY_LENGTH = 64;
+
+    /**
+     * Estimates the length of a number as text without writing it.
+     *
+     * @param number the number; must not be {@code null}
+     * @return the length, or a slightly larger estimate for {@link BigInteger} and {@link BigDecimal}
+     */
+    public static long textLength(@NotNull final Number number) {
+        if (number instanceof BigInteger big) {
+            return (long) (big.bitLength() * 0.30103) + 2;
+        }
+        if (number instanceof BigDecimal decimal) {
+            return decimal.precision() + 14L; // Sign, point and exponent
+        }
+        return number.toString().length();
     }
 
     /**
@@ -186,6 +215,11 @@ public final class Conversions {
         private final Deque<Level<T, U>> open = new ArrayDeque<>();
 
         /**
+         * The characters that keys of maps which are no texts take up as text so far, see {@link #countKeyText}.
+         */
+        private long keyText;
+
+        /**
          * Creates a conversion.
          */
         Conversion(@NotNull final DynamicOps<T> target, @NotNull final DynamicOps<U> source) {
@@ -261,15 +295,20 @@ public final class Conversions {
         private T start(@NotNull final U value) {
             final DataResult<Boolean> bool = this.source.getBooleanValue(value);
             if (bool.isSuccess()) {
+                countKeyText(Boolean.TRUE);
                 return this.target.createBoolean(bool.result().orElseThrow());
             }
             final DataResult<Number> number = this.source.getNumberValue(value);
             if (number.isSuccess()) {
-                return this.target.createNumeric(number.result().orElseThrow());
+                final Number n = number.result().orElseThrow();
+                countKeyText(n);
+                return this.target.createNumeric(n);
             }
             final DataResult<String> string = this.source.getStringValue(value);
             if (string.isSuccess()) {
-                return this.target.createString(string.result().orElseThrow());
+                final String text = string.result().orElseThrow();
+                countKeyText(text);
+                return this.target.createString(text);
             }
             final DataResult<Stream<U>> list = this.source.getList(value);
             if (list.isSuccess()) {
@@ -288,6 +327,35 @@ public final class Conversions {
                 return null;
             }
             return this.target.empty();
+        }
+
+        /**
+         * Counts the text that a value which is no list or map adds to keys of maps that are no texts.
+         *
+         * <p>A target format writes such a key as text when it builds the map, once for each place: for every list or
+         * map that is a key, and for every key that is a long number. A value of SnakeYAML that an alias puts into
+         * many keys is therefore turned into text once per key, so this text is counted against
+         * {@link #MAX_KEY_TEXT}. A text that is itself a key is used as it is and not counted, and neither are values
+         * outside of keys, which the target shares instead of writing them out.</p>
+         *
+         * @param scalar the value: a {@link Boolean}, {@link Number} or {@link String}
+         * @throws IllegalArgumentException if the keys of this conversion would be longer than {@link #MAX_KEY_TEXT}
+         */
+        private void countKeyText(@NotNull final Object scalar) {
+            final Level<T, U> parent = this.open.peek();
+            if (parent == null || parent.keyDepth == 0 && !(parent.awaitingKey && scalar instanceof Number)) {
+                return;
+            }
+            final long length = scalar instanceof Number number ? textLength(number)
+                    : scalar instanceof String text ? text.length() : 5;
+            if (parent.keyDepth == 0 && length < MIN_COUNTED_KEY_LENGTH) {
+                return; // A short number as a key
+            }
+            this.keyText += length + 2; // With the separator around it
+            if (this.keyText > MAX_KEY_TEXT) {
+                throw new IllegalArgumentException("Keys of maps that are no texts would be written with more than "
+                        + MAX_KEY_TEXT + " characters");
+            }
         }
 
         /**
