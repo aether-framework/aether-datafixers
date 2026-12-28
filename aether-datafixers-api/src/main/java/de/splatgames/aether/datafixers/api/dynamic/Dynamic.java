@@ -304,7 +304,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Integer> asInt() {
-        return this.ops.getNumberValue(this.value).map(Number::intValue);
+        return convertNumber(this.ops.getNumberValue(this.value), "int", Number::intValue);
     }
 
     /**
@@ -327,7 +327,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Long> asLong() {
-        return this.ops.getNumberValue(this.value).map(Number::longValue);
+        return convertNumber(this.ops.getNumberValue(this.value), "long", Number::longValue);
     }
 
     /**
@@ -349,7 +349,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Float> asFloat() {
-        return this.ops.getNumberValue(this.value).map(Number::floatValue);
+        return convertNumber(this.ops.getNumberValue(this.value), "float", Number::floatValue);
     }
 
     /**
@@ -374,7 +374,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Double> asDouble() {
-        return this.ops.getNumberValue(this.value).map(Number::doubleValue);
+        return convertNumber(this.ops.getNumberValue(this.value), "double", Number::doubleValue);
     }
 
     /**
@@ -398,7 +398,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Byte> asByte() {
-        return this.ops.getNumberValue(this.value).map(Number::byteValue);
+        return convertNumber(this.ops.getNumberValue(this.value), "byte", Number::byteValue);
     }
 
     /**
@@ -421,7 +421,7 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
      */
     @NotNull
     public DataResult<Short> asShort() {
-        return this.ops.getNumberValue(this.value).map(Number::shortValue);
+        return convertNumber(this.ops.getNumberValue(this.value), "short", Number::shortValue);
     }
 
     /**
@@ -1155,5 +1155,30 @@ public record Dynamic<T>(@NotNull DynamicOps<T> ops, @NotNull T value) {
     public Dynamic<T> map(@NotNull final Function<T, T> mapper) {
         Preconditions.checkNotNull(mapper, "mapper must not be null");
         return new Dynamic<>(this.ops, mapper.apply(this.value));
+    }
+
+    /**
+     * Converts a number to another type of number, as a result.
+     *
+     * <p>A {@link Number} of a library, such as the lazily parsed number of Gson, can throw a
+     * {@link NumberFormatException} or {@link ArithmeticException} with the text of the number when it is converted,
+     * for example for {@code 1e10000}. The result then is an error that names the target type, without the text.</p>
+     *
+     * @param number     the number, or an error; must not be {@code null}
+     * @param target     the name of the target type for the message, such as {@code int}; must not be {@code null}
+     * @param conversion the conversion, such as {@link Number#intValue()}; must not be {@code null}
+     * @param <N>        the target type
+     * @return the converted number, or an error; never {@code null}
+     */
+    @NotNull
+    private static <N> DataResult<N> convertNumber(@NotNull final DataResult<Number> number, @NotNull final String target,
+                                          @NotNull final Function<Number, N> conversion) {
+        return number.flatMap(n -> {
+            try {
+                return DataResult.success(conversion.apply(n));
+            } catch (final NumberFormatException | ArithmeticException e) {
+                return DataResult.error("Number cannot be converted to " + target);
+            }
+        });
     }
 }

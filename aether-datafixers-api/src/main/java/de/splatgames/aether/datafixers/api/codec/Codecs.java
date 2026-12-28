@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Factory class providing primitive codecs and codec combinators.
@@ -197,7 +198,8 @@ public final class Codecs {
                                                        @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.intValue(), ops.empty()));
+            return convertNumber(ops.getNumberValue(input), "int", Number::intValue)
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -237,7 +239,8 @@ public final class Codecs {
                                                     @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.longValue(), ops.empty()));
+            return convertNumber(ops.getNumberValue(input), "long", Number::longValue)
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -278,7 +281,8 @@ public final class Codecs {
                                                      @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.floatValue(), ops.empty()));
+            return convertNumber(ops.getNumberValue(input), "float", Number::floatValue)
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -319,7 +323,8 @@ public final class Codecs {
                                                       @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.doubleValue(), ops.empty()));
+            return convertNumber(ops.getNumberValue(input), "double", Number::doubleValue)
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -359,7 +364,8 @@ public final class Codecs {
                                                     @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.byteValue(), ops.empty()));
+            return convertNumber(ops.getNumberValue(input), "byte", Number::byteValue)
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -399,7 +405,8 @@ public final class Codecs {
                                                      @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.shortValue(), ops.empty()));
+            return convertNumber(ops.getNumberValue(input), "short", Number::shortValue)
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -1063,5 +1070,30 @@ public final class Codecs {
         }
         return message.substring(0, headEnd) + " ... (" + (tailStart - headEnd) + " characters left out) ... "
                 + message.substring(tailStart);
+    }
+
+    /**
+     * Converts a number to another type of number, as a result.
+     *
+     * <p>A {@link Number} of a library, such as the lazily parsed number of Gson, can throw a
+     * {@link NumberFormatException} or {@link ArithmeticException} with the text of the number when it is converted,
+     * for example for {@code 1e10000}. The result then is an error that names the target type, without the text.</p>
+     *
+     * @param number     the number, or an error; must not be {@code null}
+     * @param target     the name of the target type for the message, such as {@code int}; must not be {@code null}
+     * @param conversion the conversion, such as {@link Number#intValue()}; must not be {@code null}
+     * @param <N>        the target type
+     * @return the converted number, or an error; never {@code null}
+     */
+    @NotNull
+    private static <N> DataResult<N> convertNumber(@NotNull final DataResult<Number> number, @NotNull final String target,
+                                          @NotNull final Function<Number, N> conversion) {
+        return number.flatMap(n -> {
+            try {
+                return DataResult.success(conversion.apply(n));
+            } catch (final NumberFormatException | ArithmeticException e) {
+                return DataResult.error("Number cannot be converted to " + target);
+            }
+        });
     }
 }
