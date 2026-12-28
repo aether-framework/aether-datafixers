@@ -234,7 +234,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     }
 
     /**
-     * Tells whether a text holds nothing but the white space of YAML: spaces, tabs, line breaks and a byte order mark.
+     * Tells whether a text holds nothing but the white space of YAML: spaces, tabs, the line breaks of YAML 1.1 (also
+     * U+0085, U+2028 and U+2029) and a byte order mark.
      *
      * <p>Other white space of Unicode, such as U+2000 or U+3000, is content in YAML: a plain scalar can consist of
      * it, and the writer writes such a text without quotes. {@link String#isBlank()} would refuse that output.</p>
@@ -245,7 +246,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     static boolean isYamlBlank(@NotNull final String content) {
         for (int i = 0; i < content.length(); i++) {
             final char c = content.charAt(i);
-            if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\uFEFF') {
+            if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\uFEFF' && c != '\u0085' && c != '\u2028'
+                    && c != '\u2029') {
                 return false;
             }
         }

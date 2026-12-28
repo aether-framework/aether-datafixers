@@ -468,7 +468,8 @@ class YamlSnakeYamlFormatHandlerTest {
         @Test
         @DisplayName("content of nothing but spaces, tabs and line breaks is still refused")
         void blank() {
-            assertThatThrownBy(() -> handler.parse(" \t\r\n\uFEFF")).isInstanceOf(FormatParseException.class)
+            assertThatThrownBy(() -> handler.parse(" \t\r\n\uFEFF\u0085\u2028\u2029"))
+                    .isInstanceOf(FormatParseException.class)
                     .hasMessage("Cannot parse empty or whitespace-only content");
         }
     }
