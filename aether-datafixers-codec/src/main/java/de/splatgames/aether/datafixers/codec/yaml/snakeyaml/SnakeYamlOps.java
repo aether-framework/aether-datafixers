@@ -2029,7 +2029,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                 closers.push(']');
                 first.push(Boolean.TRUE);
             } else {
-                out.append(next);
+                // A date or binary value as the text it has as a key of its own, not as its class and identity
+                out.append(textOf(next));
             }
             next = null;
             while (next == null && !open.isEmpty()) {
@@ -2046,7 +2047,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                 first.push(Boolean.FALSE);
                 final Object child = iterator.next();
                 if (child instanceof Map.Entry<?, ?> entry) {
-                    out.append(entry.getKey()).append('=');
+                    out.append(entry.getKey() == null ? "null" : textOf(entry.getKey())).append('=');
                     next = entry.getValue();
                 } else {
                     next = child;

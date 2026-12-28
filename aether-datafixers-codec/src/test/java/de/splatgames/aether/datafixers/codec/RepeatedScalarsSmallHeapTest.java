@@ -128,9 +128,9 @@ class RepeatedScalarsSmallHeapTest {
                 kind("!!float .inf (Double)", () -> yaml(".inf"), false, MANY),
                 kind("!!str with 1000 characters", () -> yaml("x".repeat(1_000)), true, MANY),
                 kind("!!str with 10 characters", () -> yaml("abcdefghij"), false, MANY),
-                // A key that is a list holds the copy of a binary value, whose text is the short name of its class
+                // A key that is a list writes a binary value as its Base64 text
                 kind("!!binary with 1000 bytes", () -> yaml("!!binary "
-                        + Base64.getEncoder().encodeToString(new byte[1_000])), false, MANY),
+                        + Base64.getEncoder().encodeToString(new byte[1_000])), true, MANY),
                 kind("!!binary with 30 bytes", () -> yaml("!!binary "
                         + Base64.getEncoder().encodeToString(new byte[30])), false, MANY),
                 kind("!!timestamp (Date)", () -> yaml("2001-12-14t21:59:43.10-05:00"), false, MANY),

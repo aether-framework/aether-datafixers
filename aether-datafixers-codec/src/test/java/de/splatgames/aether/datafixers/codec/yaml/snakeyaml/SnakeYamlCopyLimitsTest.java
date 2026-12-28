@@ -223,6 +223,24 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
+        @DisplayName("a binary value or date in a list or map key is written as the text it has as a key of its own")
+        void binaryAndDateInAKey() {
+            final Object loaded = new Yaml().load("""
+                    ? [!!binary QUJD, 2001-12-14t21:59:43.10-05:00]
+                    : x
+                    ? {!!binary QUJD: 2001-12-14}
+                    : y
+                    """);
+
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(loaded);
+
+            assertThat(new ArrayList<Object>(wrapped.keySet()))
+                    .containsExactly("[QUJD, 2001-12-15T02:59:43.100Z]", "{QUJD=2001-12-14}");
+            assertThat(GsonOps.INSTANCE.convertTo(OPS, loaded).toString())
+                    .isEqualTo("{\"[QUJD, 2001-12-15T02:59:43.100Z]\":\"x\",\"{QUJD=2001-12-14}\":\"y\"}");
+        }
+
+        @Test
         @DisplayName("a key of a map counts towards MAX_REPEATED_VALUES like a value")
         void repeatedValuesInAKey() {
             final List<Integer> aboveTheLimit = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()

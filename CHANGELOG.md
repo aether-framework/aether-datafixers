@@ -104,7 +104,7 @@ Some results change without a compiler error:
 - `asInt` and the other number methods return an error for a Gson number that Java cannot convert, such as `1e20000`, instead of an exception.
 - A Java object inside a Jackson tree gives an error result if it is read as another type, and it no longer stops a migration with snapshots.
 - A value or default value that a change puts into data is copied, so that it is not shared between documents (#398). Unchanged values are shared between the data and the result, as the JavaDoc of `Type.write` and `DataFixer.update` describes.
-- `SnakeYamlOps`: keys that are not texts become texts (#374), and `empty()` can start a list or an object in the merge methods (#375).
+- `SnakeYamlOps`: keys that are not texts become texts (#374), and `empty()` can start a list or an object in the merge methods (#375). A date or binary value inside a key that is a list or map becomes the text it has as a key of its own, not the name of its class.
 - The mapper of `JacksonYamlOps.INSTANCE` writes keys with NEL, U+2028, or U+2029 in double quotes, so they are read back unchanged.
 - `JacksonJsonOps.createMap(null)` names the parameter in its exception, like the other adapters.
 - Dates and binary values of SnakeYAML become texts in other formats, and sets become lists, instead of `null`. A value that no adapter knows is an `IllegalArgumentException` (#377).
