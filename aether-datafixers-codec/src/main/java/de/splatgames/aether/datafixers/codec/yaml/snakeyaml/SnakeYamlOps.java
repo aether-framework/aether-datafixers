@@ -843,8 +843,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <ul>
      *   <li>Keys are converted to strings via {@link Object#toString()}; a key that is a list or map is written
      *       in the same form without calling itself for each level, and may take up at most
-     *       10,000,000 characters; a longer one ends with an {@link IllegalArgumentException}, as an alias can put the
-     *       same value into such a key many times</li>
+     *       10,000,000 characters together for all keys of one call; more end with an
+     *       {@link IllegalArgumentException}, as an alias can put the same value into such a key many times</li>
      *   <li>Entries with {@code null} keys are silently skipped</li>
      *   <li>Duplicate keys result in the last value being retained</li>
      * </ul>
@@ -866,13 +866,18 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public Object createMap(@NotNull final Stream<Pair<Object, Object>> entries) {
         Preconditions.checkNotNull(entries, "entries must not be null");
         final Map<String, Object> map = new LinkedHashMap<>();
+        final long[] keyText = new long[1]; // Characters of the keys that are lists or maps so far
         entries.forEach(pair -> {
             final Object keyObj = pair.first();
             final Object valueObj = pair.second();
             if (keyObj == null) {
                 return; // Skip entries with null keys
             }
-            map.put(keyText(keyObj), valueObj);
+            final String key = keyText(keyObj, Conversions.MAX_KEY_TEXT - keyText[0]);
+            if (keyObj instanceof List || keyObj instanceof Map) {
+                keyText[0] += key.length();
+            }
+            map.put(key, valueObj);
         });
         return map;
     }
@@ -1325,6 +1330,20 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     private static String keyText(@NotNull final Object key) {
+        return keyText(key, Conversions.MAX_KEY_TEXT);
+    }
+
+    /**
+     * Writes a key of a map as text, as {@link #keyText(Object)} does, with at most the given number of characters
+     * for a list or map.
+     *
+     * @param key   the key; must not be {@code null}
+     * @param limit the most characters for a key that is a list or map
+     * @return the text; never {@code null}
+     * @throws IllegalArgumentException if a list or map would be written with more than {@code limit} characters
+     */
+    @NotNull
+    private static String keyText(@NotNull final Object key, final long limit) {
         if (!(key instanceof List) && !(key instanceof Map)) {
             return key.toString();
         }
@@ -1352,12 +1371,20 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             } else {
                 appendKeyChild(text, child, level[0], "(this Collection)", open);
             }
-            if (text.length() > Conversions.MAX_KEY_TEXT) {
-                throw new IllegalArgumentException("A key of a map that is a list or map would be written with more than "
-                        + Conversions.MAX_KEY_TEXT + " characters");
-            }
+            checkKeyText(text, limit);
         }
+        checkKeyText(text, limit); // With the closing brackets
         return text.toString();
+    }
+
+    /**
+     * Ends the writing of a key when its text has become longer than the limit.
+     */
+    private static void checkKeyText(@NotNull final StringBuilder text, final long limit) {
+        if (text.length() > limit) {
+            throw new IllegalArgumentException("The keys of a map that are lists or maps would be written with more "
+                    + "than " + Conversions.MAX_KEY_TEXT + " characters");
+        }
     }
 
     /**

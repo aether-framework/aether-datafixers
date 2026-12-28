@@ -46,6 +46,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("SnakeYamlOps.createMap with keys that are no texts")
 class SnakeYamlKeyTextTest {
 
+    private static final String MESSAGE = "The keys of a map that are lists or maps would be written with more than "
+            + Conversions.MAX_KEY_TEXT + " characters";
+
     private static Object keyOf(final Object key) {
         final Map<?, ?> map = (Map<?, ?>) SnakeYamlOps.INSTANCE.createMap(Stream.of(Pair.of(key, "v")));
         return map.keySet().iterator().next();
@@ -80,7 +83,27 @@ class SnakeYamlKeyTextTest {
         final List<Object> key = new ArrayList<>(Collections.nCopies(Conversions.MAX_KEY_TEXT / 10, "x".repeat(10)));
 
         assertThatThrownBy(() -> keyOf(key)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A key of a map that is a list or map would be written with more than "
-                        + Conversions.MAX_KEY_TEXT + " characters");
+                .hasMessage(MESSAGE);
+    }
+
+    @Test
+    @DisplayName("counts the closing brackets of a key")
+    void closingBrackets() {
+        final List<Object> exact = new ArrayList<>(List.of("x".repeat(Conversions.MAX_KEY_TEXT - 2)));
+        final List<Object> longer = new ArrayList<>(List.of("x".repeat(Conversions.MAX_KEY_TEXT - 1)));
+
+        assertThat(keyOf(exact).toString()).hasSize(Conversions.MAX_KEY_TEXT);
+        assertThatThrownBy(() -> keyOf(longer)).isInstanceOf(IllegalArgumentException.class).hasMessage(MESSAGE);
+    }
+
+    @Test
+    @DisplayName("refuses keys that would be longer than MAX_KEY_TEXT characters together in one call")
+    void tooLongTogether() {
+        final List<Object> key = new ArrayList<>(Collections.nCopies(Conversions.MAX_KEY_TEXT / 40, "x".repeat(10)));
+        final Stream<Pair<Object, Object>> entries = java.util.stream.IntStream.range(0, 5)
+                .mapToObj(i -> Pair.of(new ArrayList<>(key), i));
+
+        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.createMap(entries))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(MESSAGE);
     }
 }
