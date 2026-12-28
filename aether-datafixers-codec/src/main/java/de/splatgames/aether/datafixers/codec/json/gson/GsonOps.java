@@ -762,7 +762,12 @@ public final class GsonOps implements DynamicOps<JsonElement> {
             if (keyElement == null) {
                 return; // Skip entries with null keys
             }
-            final String key = keyElement.getAsString();
+            final String key;
+            try {
+                key = keyElement.getAsString();
+            } catch (final UnsupportedOperationException | IllegalStateException e) {
+                throw new IllegalArgumentException("A key of a map cannot be written as text: " + kindOf(keyElement));
+            }
             object.add(key, valueElement != null ? valueElement : JsonNull.INSTANCE);
         });
         return object;
