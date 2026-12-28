@@ -239,7 +239,9 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
     /**
      * The deepest nesting of arrays and inline tables that the mapper of {@link #INSTANCE} reads from a TOML text:
      * {@value}. The table of the document counts as the first level, so a value of a top-level key can hold arrays
-     * and inline tables nested 127 levels deep. A deeper document is refused with the exception of the parser.
+     * and inline tables nested 127 levels deep. The parts of a dotted key such as {@code a.b.c = 1} and of a table
+     * header such as {@code [a.b.c]} count as levels too. A deeper document is refused with the exception of the
+     * parser.
      *
      * <p>Jackson's TOML parser reads nested arrays and inline tables by recursion, and its default limit of 1000
      * levels needs more stack than a thread with a small stack has. At this limit, arrays, inline tables and both
@@ -268,7 +270,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *   <li>An integer may have up to 1000 digits, as in JSON with the defaults of Jackson, whatever its sign; a
      *       longer one is refused</li>
      *   <li>Arrays and inline tables may be nested up to {@link #MAX_NESTING_DEPTH} levels, the table of the
-     *       document included</li>
+     *       document and the parts of dotted keys and table headers included</li>
      *   <li>Decimals keep their digits: {@code 2.0} is not written as {@code 2}, nor {@code 1.0e1} as
      *       {@code 10}</li>
      *   <li>{@code inf}, {@code -inf} and {@code nan} are written in the spelling of TOML</li>

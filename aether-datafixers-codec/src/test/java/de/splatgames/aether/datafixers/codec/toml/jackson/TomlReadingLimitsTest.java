@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -96,5 +97,20 @@ class TomlReadingLimitsTest {
         assertThat(thrown.get()).isNull();
         assertThat(result.get().get("x").isContainerNode()).isTrue();
         assertThatThrownBy(() -> read(nested(depth + 1, open, close))).isInstanceOf(JacksonException.class);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "dotted key   | ''  | ' = 1'",
+        "table header | '[' | ']'"})
+    @DisplayName("the parts of a dotted key or a table header count as levels towards MAX_NESTING_DEPTH")
+    void dottedKeys(final String name, final String open, final String close) throws JacksonException {
+        final String fits = open + String.join(".", Collections.nCopies(JacksonTomlOps.MAX_NESTING_DEPTH - 28, "a"))
+                + close + "\n";
+        final String tooDeep = open + String.join(".", Collections.nCopies(2 * JacksonTomlOps.MAX_NESTING_DEPTH, "a"))
+                + close + "\n";
+
+        assertThat(read(fits).isObject()).isTrue();
+        assertThatThrownBy(() -> read(tooDeep)).isInstanceOf(JacksonException.class);
     }
 }
