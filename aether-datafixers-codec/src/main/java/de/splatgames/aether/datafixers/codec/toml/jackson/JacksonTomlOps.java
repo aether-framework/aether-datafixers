@@ -37,6 +37,7 @@ import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.ShortNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.fasterxml.jackson.databind.node.ValueNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.fasterxml.jackson.dataformat.toml.TomlWriteFeature;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -44,6 +45,7 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.JacksonTreeCopy;
 import de.splatgames.aether.datafixers.codec.internal.TreeCopy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -1482,7 +1484,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * is an object (table).</p>
      *
      * <p><b>Limits</b></p>
-     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
+     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, with little recursion, so it needs no
      * deep stack. A list or map that occurs more than once in the input is converted at each place; when the input is the data of SnakeYAML, which can hold YAML
      * aliases, such repeats make at most
      * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
@@ -1537,7 +1539,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      */
     @NotNull
     private JsonNode copyWithoutNull(@NotNull final JsonNode value, final int depth) {
-        return TreeCopy.copy(new NodeShape(this.nodeFactory), value, depth);
+        return JacksonTreeCopy.copy(new NodeShape(this.nodeFactory), value, depth);
     }
 
     /**
@@ -1566,12 +1568,12 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
 
         @Override
         public boolean isObject(@NotNull final JsonNode node) {
-            return node.isObject();
+            return node instanceof ObjectNode;
         }
 
         @Override
         public boolean isArray(@NotNull final JsonNode node) {
-            return node.isArray();
+            return node instanceof ArrayNode;
         }
 
         @NotNull
@@ -1594,8 +1596,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
 
         @NotNull
         @Override
-        public JsonNode newArray() {
-            return this.factory.arrayNode();
+        public JsonNode newArray(@NotNull final JsonNode source) {
+            return this.factory.arrayNode(source.size());
         }
 
         @Override
@@ -1616,7 +1618,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         @NotNull
         @Override
         public JsonNode leaf(@NotNull final JsonNode node) {
-            return node.deepCopy();
+            return node instanceof ValueNode ? node : node.deepCopy(); // A value node cannot be changed
         }
     }
 

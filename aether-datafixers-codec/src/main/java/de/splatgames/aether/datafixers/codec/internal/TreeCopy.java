@@ -32,10 +32,11 @@ import java.util.Iterator;
 import java.util.Map;
 
 /**
- * Copies a tree of objects and arrays within one format, without recursion.
+ * Copies a tree of objects and arrays within one format, with a bounded depth of recursion.
  *
- * <p>The copy keeps its own list of the open objects and arrays instead of the Java stack, so that it needs the same
- * small amount of stack for every depth. It follows at most {@link Conversions#MAX_DEPTH} levels and refuses an
+ * <p>The first {@value #RECURSION_LEVELS} levels are copied with recursion, which is as fast as the copy methods of
+ * the libraries. Below them the copy keeps its own list of the open objects and arrays instead of the Java stack, so
+ * that it needs the same small amount of stack for every depth. It follows at most {@link Conversions#MAX_DEPTH} levels and refuses an
  * object or array that contains itself, with {@link Repeats#runTree(java.util.function.Function)}. An object or array
  * that occurs in several places is copied once per place without a limit: the parsers of Gson and Jackson never share
  * a node, so a shared node comes from the code of a program, such as a fix that writes one default object into every
@@ -51,6 +52,12 @@ import java.util.Map;
  */
 @ApiStatus.Internal
 public final class TreeCopy {
+
+    /**
+     * The number of levels below the start of a copy that it copies with recursion: {@value}. Deeper levels are
+     * copied without recursion, so a copy needs the stack of this many levels at most.
+     */
+    public static final int RECURSION_LEVELS = 64;
 
     /**
      * Private constructor, this class has only static methods.
@@ -109,12 +116,13 @@ public final class TreeCopy {
         N newObject();
 
         /**
-         * Creates an empty array.
+         * Creates an empty array with room for the elements of another array.
          *
+         * @param source the array whose elements the new array will get
          * @return the new array; never {@code null}
          */
         @NotNull
-        N newArray();
+        N newArray(@NotNull N source);
 
         /**
          * Sets a field of a new object.
@@ -164,7 +172,59 @@ public final class TreeCopy {
         if (!isContainer(shape, value)) {
             return shape.leaf(value);
         }
-        return Repeats.runTree(repeats -> walk(shape, value, depth, repeats));
+        return copyNear(shape, value, depth, new Object[RECURSION_LEVELS], 0);
+    }
+
+    /**
+     * Copies an object or array with recursion, as long as it lies fewer than {@link #RECURSION_LEVELS} levels below
+     * the start of the copy, and hands the deeper levels over to {@link #walk(Shape, Object, int, Repeats)}.
+     *
+     * <p>Most trees are shallow, and recursion copies them as fast as the copy methods of the libraries. The few
+     * levels of recursion need little stack, whatever the depth of the tree. The objects and arrays on the way down are
+     * kept in {@code path}, so that the walk can still tell an object or array that contains itself from a deep
+     * tree.</p>
+     *
+     * @param shape the description of the tree library
+     * @param value an object or array
+     * @param depth the number of objects and arrays around the value
+     * @param path  the objects and arrays around the value since the start of the copy
+     * @param level the number of entries of {@code path} in use
+     * @param <N>   the type of a node
+     * @return the copy; never {@code null}
+     * @throws IllegalArgumentException if objects and arrays are nested deeper than {@link Conversions#MAX_DEPTH}, if
+     *                                  one of them contains itself, or if the shape refuses a value
+     */
+    @NotNull
+    private static <N> N copyNear(@NotNull final Shape<N> shape,
+                                  @NotNull final N value,
+                                  final int depth,
+                                  @NotNull final Object[] path,
+                                  final int level) {
+        if (level == RECURSION_LEVELS || depth >= Conversions.MAX_DEPTH) {
+            return walkBelow(shape, value, depth, path, level);
+        }
+        path[level] = value;
+        if (shape.isObject(value)) {
+            final N target = shape.newObject();
+            final Iterator<Map.Entry<String, N>> fields = shape.fields(value);
+            while (fields.hasNext()) {
+                final Map.Entry<String, N> field = fields.next();
+                final N child = field.getValue();
+                shape.put(target, field.getKey(), isContainer(shape, child)
+                        ? copyNear(shape, child, depth + 1, path, level + 1)
+                        : shape.leaf(child));
+            }
+            return target;
+        }
+        final N target = shape.newArray(value);
+        final Iterator<N> elements = shape.elements(value);
+        while (elements.hasNext()) {
+            final N child = elements.next();
+            shape.add(target, isContainer(shape, child)
+                    ? copyNear(shape, child, depth + 1, path, level + 1)
+                    : shape.leaf(child));
+        }
+        return target;
     }
 
     /**
@@ -208,6 +268,34 @@ public final class TreeCopy {
     }
 
     /**
+     * Copies an object or array below the levels of recursion without recursion.
+     *
+     * @param shape the description of the tree library; must not be {@code null}
+     * @param value an object or array; must not be {@code null}
+     * @param depth the number of objects and arrays around the value
+     * @param path  the objects and arrays around the value since the start of the copy, so that one that contains
+     *              itself is told apart from a deep tree; must not be {@code null}
+     * @param level the number of entries of {@code path} in use
+     * @param <N>   the type of a node
+     * @return the copy; never {@code null}
+     * @throws IllegalArgumentException if objects and arrays are nested deeper than {@link Conversions#MAX_DEPTH}, if
+     *                                  one of them contains itself, or if the shape refuses a value
+     */
+    @NotNull
+    public static <N> N walkBelow(@NotNull final Shape<N> shape,
+                                  @NotNull final N value,
+                                  final int depth,
+                                  @NotNull final Object[] path,
+                                  final int level) {
+        return Repeats.runTree(repeats -> {
+            for (int i = 0; i < level; i++) {
+                repeats.enter(path[i]);
+            }
+            return walk(shape, value, depth, repeats);
+        });
+    }
+
+    /**
      * Tells whether a node is an object or an array.
      */
     private static <N> boolean isContainer(@NotNull final Shape<N> shape, @NotNull final N node) {
@@ -228,7 +316,7 @@ public final class TreeCopy {
         repeats.checkDepth(depth);
         final boolean object = shape.isObject(source);
         final boolean repeated = repeats.enter(source);
-        final N target = object ? shape.newObject() : shape.newArray();
+        final N target = object ? shape.newObject() : shape.newArray(source);
         final Iterator<?> children = object ? shape.fields(source) : shape.elements(source);
         open.push(new Level<>(source, target, children, object, repeated));
         return target;

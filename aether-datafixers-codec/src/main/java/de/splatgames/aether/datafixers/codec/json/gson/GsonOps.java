@@ -1126,7 +1126,7 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * </ul>
      *
      * <p><b>Limits</b></p>
-     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
+     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, with little recursion, so it needs no
      * deep stack. A list or map that occurs more than once in the input is converted at each place; when the input is the data of SnakeYAML, which can hold YAML
      * aliases, such repeats make at most
      * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
@@ -1238,8 +1238,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
 
         @NotNull
         @Override
-        public JsonElement newArray() {
-            return new JsonArray();
+        public JsonElement newArray(@NotNull final JsonElement source) {
+            return new JsonArray(source.getAsJsonArray().size());
         }
 
         @Override

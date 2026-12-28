@@ -187,4 +187,46 @@ class SameFormatCopyTest {
         assertThat(JacksonJsonOps.INSTANCE.mergeToList(JacksonJsonOps.INSTANCE.emptyList(), jackson).error())
                 .contains(message);
     }
+
+    @Test
+    @DisplayName("a ring of Gson or Jackson arrays almost MAX_DEPTH long is refused as one that contains itself")
+    void longRingOfArrays() {
+        final int length = MAX_DEPTH - 20;
+        final JsonArray gson = new JsonArray();
+        JsonArray gsonInner = gson;
+        final ArrayNode jackson = JsonNodeFactory.instance.arrayNode();
+        ArrayNode jacksonInner = jackson;
+        for (int i = 1; i < length; i++) {
+            final JsonArray nextGson = new JsonArray();
+            gsonInner.add(nextGson);
+            gsonInner = nextGson;
+            jacksonInner = jacksonInner.addArray();
+        }
+        gsonInner.add(gson);
+        jacksonInner.add(jackson);
+        final String message = "A list, map or set contains itself";
+
+        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, gson))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, jackson))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(message);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Format.class)
+    @DisplayName("a copy of a deep tree with several values on each level keeps every value in its place")
+    void copyOfADeepTree(final Format format) {
+        final DynamicOps<Object> ops = format.ops();
+        Object value = ops.createString("end");
+        for (int i = 0; i < 200; i++) {
+            value = i % 2 == 0
+                    ? ops.createList(Stream.of(ops.createInt(i), value, ops.createString("s" + i)))
+                    : ops.createMap(Stream.of(Pair.of(ops.createString("a"), ops.createInt(i)),
+                    Pair.of(ops.createString("x"), value), Pair.of(ops.createString("b"), ops.createBoolean(true))));
+        }
+
+        final Object copy = ops.convertTo(ops, value);
+
+        assertThat(copy).isEqualTo(value).isNotSameAs(value);
+    }
 }
