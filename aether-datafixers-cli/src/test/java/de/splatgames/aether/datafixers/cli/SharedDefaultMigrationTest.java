@@ -246,7 +246,7 @@ class SharedDefaultMigrationTest {
 
     @ParameterizedTest(name = "pattern {0}, default with {1} fields")
     @MethodSource("cases")
-    @DisplayName("run through the command-line tool, which writes the default in full in every entry")
+    @DisplayName("run through the command-line tool, which writes the default once and refers to it in every entry")
     @SuppressWarnings("unchecked")
     void commandLine(final char pattern, final int fields) throws IOException {
         if (pattern == 'J') {
@@ -267,21 +267,22 @@ class SharedDefaultMigrationTest {
 
         assertThat(exitCode).isEqualTo(0);
         final String written = Files.readString(out);
-        assertThat(written).doesNotContain("&id").doesNotContain("*id");
+        assertThat(written).containsOnlyOnce("&id").contains("*id");
         final LoaderOptions options = new LoaderOptions();
         options.setCodePointLimit(Integer.MAX_VALUE);
+        options.setMaxAliasesForCollections(Integer.MAX_VALUE);
         final Map<String, Object> reread = new Yaml(options).load(written);
         final List<Map<String, Object>> entries = (List<Map<String, Object>>) reread.get("entries");
         assertThat(entries).hasSize(ENTRIES);
         final Map<String, Object> last = entries.get(ENTRIES - 1);
         final Map<String, Object> pos = pattern == 'R' ? last : (Map<String, Object>) last.get("pos");
         assertThat(pos).containsEntry("f" + (fields - 1), fields - 1);
-        assertThat(written).isEqualTo(expectedOutput(pattern, fields));
+        assertThat(reread).isEqualTo(new Yaml(options).load(expectedOutput(pattern, fields)));
     }
 
     /**
-     * Returns the output of earlier releases: the default written in full in every entry, in block style. The tool
-     * leaves the version field as it is.
+     * Returns the output of earlier releases: the default written in full in every entry, in block style, which reads
+     * as the same data. The tool leaves the version field as it is.
      */
     private static String expectedOutput(final char pattern, final int fields) {
         final StringBuilder pos = new StringBuilder();

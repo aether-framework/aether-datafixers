@@ -443,6 +443,58 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("a long list in a few places is written once when writing it in full would add more than the "
+                + "fixed number of characters")
+        void longListInFewPlaces() {
+            final String yaml = "m: &m [" + "0,".repeat(145_000) + "0]\nr: [" + "*m, ".repeat(48) + "*m]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final String compact = handler.serialize(parsed);
+            final String pretty = handler.serializePretty(parsed);
+
+            assertThat(compact).contains("&").contains("*");
+            assertThat(compact.length()).isLessThan(2 * yaml.length());
+            assertThat(pretty.length()).isLessThan(4 * yaml.length());
+        }
+
+        @Test
+        @DisplayName("one default map in 30000 entries is written in full in each entry and read back")
+        @SuppressWarnings("unchecked")
+        void sharedDefaultInManyEntries() {
+            final Map<String, Object> pos = new LinkedHashMap<>();
+            for (int f = 0; f < 10; f++) {
+                pos.put("f" + f, f);
+            }
+            final List<Object> entries = new java.util.ArrayList<>();
+            for (int i = 0; i < 30_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("pos", pos);
+                entries.add(entry);
+            }
+            final Map<String, Object> data = new LinkedHashMap<>();
+            data.put("entries", entries);
+
+            final String written = handler.serialize(data);
+
+            assertThat(written).doesNotContain("&id").doesNotContain("*id");
+            final Map<String, Object> read = (Map<String, Object>) handler.parse(written);
+            assertThat((List<Object>) read.get("entries")).hasSize(30_000).last().isEqualTo(Map.of("id", 29_999,
+                    "pos", pos));
+        }
+
+        @Test
+        @DisplayName("a list in a few places is written in full while that adds no more than the fixed number of "
+                + "characters")
+        void shortListInFewPlaces() {
+            final String yaml = "m: &m [" + "0,".repeat(999) + "0]\nr: [" + "*m, ".repeat(48) + "*m]\n";
+
+            final String compact = handler.serialize(handler.parse(yaml));
+
+            assertThat(compact).doesNotContain("&").doesNotContain("*");
+        }
+
+        @Test
         @DisplayName("a short text whose escapes make it long counts with its written length")
         void escapedTextCountsWrittenLength() {
             final String text = "\u0001\u0002\u0003\u0004";
@@ -559,6 +611,7 @@ class YamlSnakeYamlFormatHandlerTest {
                     .hasMessageNotContaining("SECRET");
         }
     }
+
     @Nested
     @DisplayName("Long integers")
     class LongIntegers {

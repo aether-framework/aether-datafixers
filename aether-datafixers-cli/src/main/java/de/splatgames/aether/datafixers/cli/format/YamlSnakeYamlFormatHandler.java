@@ -80,12 +80,13 @@ import java.util.Set;
  * <h2>Repeated Values</h2>
  * <p>A YAML alias, or a fix that puts one default map into many entries, makes one list, map or value appear in many
  * places of the data. They are written in full at each place, so that readers which do not resolve aliases, such as
- * Jackson, read the output correctly. Only when writing them in full would repeat more than about
- * {@value #MAX_REPEATED_CHARACTERS} characters in one document is every list and map that occurs in several places
- * written once with an anchor, and each further place refers to it with an alias; then the texts, numbers and binary
- * values that still repeat the most are written once as well, until the rest repeats no more than that. So a short
- * input with many aliases cannot produce an output far larger than the input. The written size is estimated from the
- * values, their escapes, separators and indentation, without writing the document.</p>
+ * Jackson, read the output correctly. Only when the document written in full would be longer than about
+ * {@value #MAX_REPEATED_OUTPUT} characters and more than {@value #MAX_SHARED_LIST_GROWTH} times as long as the
+ * document written with each of them once, every list and map that occurs in several places is written once with an
+ * anchor, and each further place refers to it with an alias. The texts, numbers and binary values that repeat
+ * the most are written once as well, until the rest repeats no more than about {@value #MAX_REPEATED_CHARACTERS}
+ * characters. So a short input with many aliases cannot produce an output far larger than the input. The written size
+ * is estimated from the values, their escapes, separators and indentation, without writing the document.</p>
  *
  * <h2>Deep Documents</h2>
  * <p>A document nested deeper than {@value OutputShape#MAX_INDENTED_DEPTH} levels is written in flow style on one
@@ -108,6 +109,20 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * written document before they are written once and referred to by aliases: {@value}.
      */
     static final long MAX_REPEATED_CHARACTERS = 1L << 25;
+
+    /**
+     * The length, as estimated, up to which a document is always written with its lists and maps in full at each
+     * place: {@value}. A longer one is written in full only within {@link #MAX_SHARED_LIST_GROWTH}, as the writer
+     * builds the whole document in memory before it writes it.
+     */
+    static final long MAX_REPEATED_OUTPUT = 1L << 20;
+
+    /**
+     * How many times as long as the document with each of its lists and maps written once a document longer than
+     * {@link #MAX_REPEATED_OUTPUT} may be when they are written in full at each place: {@value}. Beyond both, they are
+     * written once and referred to by aliases.
+     */
+    static final long MAX_SHARED_LIST_GROWTH = 16;
 
     /**
      * The shortest written value that can be written once and referred to by aliases. A shorter value is not longer
@@ -444,11 +459,13 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          *
          * <p>Each list, map, set and array is measured once, by identity, also when it occurs in many places: the
          * size it would take up written in full, its lines, its indentation and its depth. If writing every list and
-         * map in full at each place would repeat no more than {@link #MAX_REPEATED_CHARACTERS} characters, all are
-         * written in full; otherwise each list and map that occurs in several places is written once. Then the
-         * values are counted by identity, at their places in the lists and maps written once: the ones whose further
-         * places take up the most characters are chosen until the further places of the rest, together with the
-         * characters repeated by lists and maps written in full, take up no more than
+         * map in full at each place gives a document of at most {@link #MAX_REPEATED_OUTPUT} characters, or of at most
+         * {@link #MAX_SHARED_LIST_GROWTH} times the document written with each of them once, all are written in full;
+         * otherwise each list and map that occurs in several places is written once. This is decided before SnakeYAML
+         * builds any node of the document. Then the values are counted by identity, at their places in the lists and
+         * maps written once: the ones whose further places take up the most characters are chosen until the further
+         * places of the rest, together with the characters repeated by lists and maps written in full, take up no more
+         * than
          * {@link #MAX_REPEATED_CHARACTERS}.</p>
          *
          * @param data   the document
@@ -463,7 +480,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             final long total = sizes.written(data, indented);
             final long once = indented ? sizes.onceIndented : sizes.once;
             final long containers = total - once;
-            if (!sizes.cyclic && containers <= MAX_REPEATED_CHARACTERS) {
+            final boolean inFull = total <= MAX_REPEATED_OUTPUT
+                    || total / MAX_SHARED_LIST_GROWTH <= once;
+            if (!sizes.cyclic && inFull) {
                 return new Plan(deep, true, select(data, MAX_REPEATED_CHARACTERS - containers));
             }
             return new Plan(deep, false, select(data, MAX_REPEATED_CHARACTERS));
