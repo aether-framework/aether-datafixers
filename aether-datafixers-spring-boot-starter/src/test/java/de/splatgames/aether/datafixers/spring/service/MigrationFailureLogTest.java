@@ -52,4 +52,16 @@ class MigrationFailureLogTest {
         assertThat(DefaultMigrationService.describeFailure(new RuntimeException()))
                 .isEqualTo("java.lang.RuntimeException (a message of 0 characters, logged at debug level)");
     }
+
+    @Test
+    @DisplayName("names the classes of the causes, without their messages")
+    void causes() {
+        final IllegalStateException root = new IllegalStateException("SECRET-ROOT");
+        final RuntimeException error = new RuntimeException("outer", new IllegalArgumentException("SECRET", root));
+
+        assertThat(DefaultMigrationService.describeFailure(error))
+                .isEqualTo("java.lang.RuntimeException (a message of 5 characters, logged at debug level), "
+                        + "caused by java.lang.IllegalArgumentException, caused by java.lang.IllegalStateException")
+                .doesNotContain("SECRET");
+    }
 }

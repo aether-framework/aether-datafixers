@@ -523,16 +523,32 @@ public class DefaultMigrationService implements MigrationService {
      * Describes a failed migration for the log, without the message of the exception.
      *
      * <p>Messages of exceptions can quote the data that was migrated, which then would end up in the log of the
-     * application. The error line names the kind of the exception and the length of its message; the whole exception
-     * is logged at debug level.</p>
+     * application. The error line names the class of the exception, the length of its message and the classes of its
+     * causes, without their messages and without a stack trace; the whole exception with its stack trace is logged at
+     * debug level.</p>
      *
      * @param error the exception; must not be {@code null}
-     * @return the class name of the exception and the length of its message; never {@code null}
+     * @return the class name of the exception, the length of its message and the class names of its causes; never
+     *         {@code null}
      */
     @NotNull
     static String describeFailure(@NotNull final Throwable error) {
         final String message = error.getMessage();
-        return error.getClass().getName() + " (a message of " + (message == null ? 0 : message.length())
-                + " characters, logged at debug level)";
+        final StringBuilder text = new StringBuilder(error.getClass().getName())
+                .append(" (a message of ").append(message == null ? 0 : message.length())
+                .append(" characters, logged at debug level)");
+        final java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        seen.add(error);
+        Throwable cause = error.getCause();
+        for (int i = 0; cause != null && seen.add(cause) && i < MAX_LOGGED_CAUSES; i++) {
+            text.append(", caused by ").append(cause.getClass().getName());
+            cause = cause.getCause();
+        }
+        return text.toString();
     }
+
+    /**
+     * The most causes of a failed migration whose classes the error line names.
+     */
+    private static final int MAX_LOGGED_CAUSES = 10;
 }
