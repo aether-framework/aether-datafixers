@@ -30,6 +30,7 @@ import com.fasterxml.jackson.dataformat.xml.XmlMapper;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import de.splatgames.aether.datafixers.api.codec.Codec;
 import de.splatgames.aether.datafixers.api.codec.Codecs;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -182,6 +183,20 @@ class AllFormatsTest {
             assertThat(dynamic.asNumber().isSuccess()).isTrue();
             assertThat(dynamic.asDouble().result()).contains(Double.POSITIVE_INFINITY);
             assertThat(dynamic.asFloat().result()).contains(Float.POSITIVE_INFINITY);
+        }
+    }
+
+    @Test
+    @DisplayName("the codecs of whole numbers return an error without the digits for a Gson number with a huge exponent")
+    void integerCodecsReturnAnErrorForAHugeExponent() {
+        for (final String number : List.of("1e10000", "-1e10000", "1e99999999999")) {
+            final JsonElement input = JsonParser.parseString(number);
+
+            for (final Codec<?> codec : List.of(Codecs.INT, Codecs.LONG, Codecs.SHORT, Codecs.BYTE)) {
+                final DataResult<?> result = codec.decode(GsonOps.INSTANCE, input);
+                assertThat(result.error()).as(number).isPresent();
+                assertThat(result.error().orElseThrow()).as(number).doesNotContain("e1", "10000", "99999");
+            }
         }
     }
 
