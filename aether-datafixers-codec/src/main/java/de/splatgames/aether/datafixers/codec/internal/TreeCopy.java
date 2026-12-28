@@ -35,11 +35,11 @@ import java.util.Map;
  * Copies a tree of objects and arrays within one format, without recursion.
  *
  * <p>The copy keeps its own list of the open objects and arrays instead of the Java stack, so that it needs the same
- * small amount of stack for every depth. It follows at most {@link Conversions#MAX_DEPTH} levels, refuses an object
- * or array that contains itself, and counts the values below objects and arrays that occur more than once with
- * {@link Repeats}, which needs identity sets only for large trees. Leaves are kept or copied by the shape; texts are
- * not counted, as the libraries of this class share them without cost. Each adapter describes its tree with a
- * {@link Shape}.</p>
+ * small amount of stack for every depth. It follows at most {@link Conversions#MAX_DEPTH} levels and refuses an
+ * object or array that contains itself, with {@link Repeats#runTree(java.util.function.Function)}. An object or array
+ * that occurs in several places is copied once per place without a limit: the parsers of Gson and Jackson never share
+ * a node, so a shared node comes from the code of a program, such as a fix that writes one default object into every
+ * entry. Leaves are kept or copied by the shape. Each adapter describes its tree with a {@link Shape}.</p>
  *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
@@ -155,9 +155,7 @@ public final class TreeCopy {
      * @param <N>   the type of a node
      * @return the copy; never {@code null}
      * @throws IllegalArgumentException if objects and arrays are nested deeper than {@link Conversions#MAX_DEPTH}, if
-     *                                  one of them contains itself, if the ones that occur more than once would make
-     *                                  more than {@link Conversions#MAX_REPEATED_VALUES} values again, or if the
-     *                                  shape refuses a value
+     *                                  one of them contains itself, or if the shape refuses a value
      */
     @NotNull
     public static <N> N copy(@NotNull final Shape<N> shape, @NotNull final N value, final int depth) {
@@ -166,7 +164,7 @@ public final class TreeCopy {
         if (!isContainer(shape, value)) {
             return shape.leaf(value);
         }
-        return Repeats.run(repeats -> walk(shape, value, depth, repeats));
+        return Repeats.runTree(repeats -> walk(shape, value, depth, repeats));
     }
 
     /**

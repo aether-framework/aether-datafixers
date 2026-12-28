@@ -26,6 +26,11 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
+import de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps;
+import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -230,7 +235,8 @@ public final class Conversions {
      *
      * <p>Lists and maps are told apart by identity. One that occurs in several places of the input, such as a YAML
      * alias that SnakeYAML loaded as a second reference, is converted once per place; the values converted again in
-     * this way may be at most {@link #MAX_REPEATED_VALUES}. A list or map that contains itself is refused. A text,
+     * this way may be at most {@link #MAX_REPEATED_VALUES}, unless the input is a tree of Gson or Jackson, whose
+     * parsers never share a node. A list or map that contains itself is refused. A text,
      * number or binary value of at least {@link #MIN_SHARED_TEXT} characters that occurs in several places is
      * converted once, and all its places share the result.</p>
      *
@@ -252,7 +258,23 @@ public final class Conversions {
         Preconditions.checkNotNull(source, "source must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
         Preconditions.checkNotNull(target, "target must not be null");
+        if (isTree(source)) {
+            return Repeats.runTree(repeats -> walk(source, input, target, repeats));
+        }
         return Repeats.run(repeats -> walk(source, input, target, repeats));
+    }
+
+    /**
+     * Tells whether the operations work on trees of Gson or Jackson. Their parsers never put one node in several
+     * places; a shared node comes from the code of a program, such as a fix that writes one default object into
+     * every entry, and is converted once per place without a limit.
+     *
+     * @param ops the operations of the input's format
+     * @return {@code true} for the adapters of Gson and Jackson
+     */
+    private static boolean isTree(@NotNull final DynamicOps<?> ops) {
+        return ops instanceof GsonOps || ops instanceof JacksonJsonOps || ops instanceof JacksonYamlOps
+                || ops instanceof JacksonTomlOps || ops instanceof JacksonXmlOps;
     }
 
     /**

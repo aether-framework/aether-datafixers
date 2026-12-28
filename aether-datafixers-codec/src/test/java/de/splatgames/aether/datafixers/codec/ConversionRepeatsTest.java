@@ -22,6 +22,7 @@
 package de.splatgames.aether.datafixers.codec;
 
 import com.google.gson.JsonArray;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.gson.JsonElement;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
@@ -90,7 +91,7 @@ class ConversionRepeatsTest {
     }
 
     @Test
-    @DisplayName("an array of Gson used twice with more than MAX_REPEATED_VALUES values is refused")
+    @DisplayName("an array of Gson used twice with more than MAX_REPEATED_VALUES values is converted once per place")
     void repeatedGsonArray() {
         final JsonArray array = new JsonArray();
         aboveTheLimit().forEach(array::add);
@@ -98,8 +99,9 @@ class ConversionRepeatsTest {
         twice.add(array);
         twice.add(array);
 
-        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, twice))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+        final JsonNode converted = JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, twice);
+
+        assertThat(converted.get(1)).hasSize(Conversions.MAX_REPEATED_VALUES + 1).isNotSameAs(converted.get(0));
     }
 
     @Test
@@ -123,22 +125,17 @@ class ConversionRepeatsTest {
     }
 
     /**
-     * Returns a Gson array that holds one array of 1000 numbers the given number of times.
+     * Returns a list that holds one list of 1000 numbers the given number of times, as YAML aliases do.
      */
-    private static JsonArray references(final int count) {
-        final JsonArray thousand = new JsonArray();
-        IntStream.range(0, 1_000).forEach(thousand::add);
-        final JsonArray all = new JsonArray();
-        for (int i = 0; i < count; i++) {
-            all.add(thousand);
-        }
-        return all;
+    private static List<?> references(final int count) {
+        final List<Integer> thousand = IntStream.range(0, 1_000).boxed().collect(Collectors.toList());
+        return new ArrayList<>(Collections.nCopies(count, thousand));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("walks")
     @DisplayName("repeats count exactly, also those met before the walk tells lists apart by identity")
-    void exactAcrossTheModes(final String name, final Function<JsonArray, Object> walk) {
+    void exactAcrossTheModes(final String name, final Function<List<?>, Object> walk) {
         // 101 places repeat 100 times 1000 values, 102 places 101 times
         final int atTheLimit = Conversions.MAX_REPEATED_VALUES / 1_000 + 1;
 
@@ -149,13 +146,10 @@ class ConversionRepeatsTest {
 
     static Stream<Arguments> walks() {
         return Stream.of(
-                Arguments.of("conversion", (Function<JsonArray, Object>) data ->
-                        JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data)),
-                Arguments.of("copy within the format", (Function<JsonArray, Object>) data ->
-                        GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data)),
-                Arguments.of("SnakeYAML wrap", (Function<JsonArray, Object>) data -> {
-                    final List<Integer> thousand = IntStream.range(0, 1_000).boxed().toList();
-                    return SnakeYamlOps.wrap(Collections.nCopies(data.size(), thousand));
-                }));
+                Arguments.of("conversion", (Function<List<?>, Object>) data ->
+                        JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, data)),
+                Arguments.of("copy within the format", (Function<List<?>, Object>) data ->
+                        SnakeYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, data)),
+                Arguments.of("SnakeYAML wrap", (Function<List<?>, Object>) SnakeYamlOps::wrap));
     }
 }

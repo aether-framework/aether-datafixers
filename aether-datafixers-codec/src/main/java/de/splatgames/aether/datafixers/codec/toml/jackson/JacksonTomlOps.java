@@ -248,15 +248,6 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      */
     public static final int MAX_NESTING_DEPTH = 128;
 
-    /**
-     * The most values that the copies of this class make again for arrays and objects that occur more than once in
-     * their input: {@value}. A tree built in Java can hold one node in several places; each place after the first one
-     * adds the values of the node. A copy that would make more values again, and an array or object that contains
-     * itself, is an {@link IllegalArgumentException}, or an error result of the merge methods.
-     *
-     * @since 1.0.0
-     */
-    public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
      * The singleton instance of {@code JacksonTomlOps} with a {@link TomlMapper} for exact round trips.
@@ -1016,8 +1007,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * TOML has no null.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
-     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
-     * occur more than once. They need no more stack for deep data than for flat data.</p>
+     * one that a value is put into, and copy a list or map that occurs in several places
+     * once per place. They need no more stack for deep data than for flat data.</p>
      *
      * @param list  the array to append to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty array)
@@ -1187,8 +1178,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * documentation on shared values.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
-     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
-     * occur more than once. They need no more stack for deep data than for flat data.</p>
+     * one that a value is put into, and copy a list or map that occurs in several places
+     * once per place. They need no more stack for deep data than for flat data.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty object)
@@ -1255,8 +1246,8 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * See the class documentation on shared values.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
-     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
-     * occur more than once. They need no more stack for deep data than for flat data.</p>
+     * one that a value is put into, and copy a list or map that occurs in several places
+     * once per place. They need no more stack for deep data than for flat data.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link NullNode}
      * @param other the object to merge into the base; must not be {@code null}; may be
@@ -1346,16 +1337,16 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * The new value is copied, so a value that is set in several documents is not shared between them.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
-     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
-     * occur more than once. They need no more stack for deep data than for flat data.</p>
+     * one that a value is put into, and copy a list or map that occurs in several places
+     * once per place. They need no more stack for deep data than for flat data.</p>
      *
      * @param input    the node to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link ObjectNode} with the field set; never {@code null}
      * @throws IllegalArgumentException if the new value has a list that contains null
-     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH} or {@link #MAX_REPEATED_VALUES}, or
-     *                                  if a list or map contains itself
+     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH}, or if a list or
+     *                                  map contains itself
      */
     @NotNull
     @Override
@@ -1393,15 +1384,15 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * them.</p>
      *
      * <p><strong>Limits:</strong> the copies follow at most {@link #MAX_DEPTH} levels of lists and maps, counting the
-     * one that a value is put into, and make at most {@link #MAX_REPEATED_VALUES} values again for lists and maps that
-     * occur more than once. They need no more stack for deep data than for flat data.</p>
+     * one that a value is put into, and copy a list or map that occurs in several places
+     * once per place. They need no more stack for deep data than for flat data.</p>
      *
      * @param input the node to remove the field from; must not be {@code null}
      * @param key   the field name to remove; must not be {@code null}
      * @return a {@link JsonNode} with the field removed (or unchanged if not applicable);
      *         never {@code null}
-     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH} or {@link #MAX_REPEATED_VALUES}, or
-     *                                  if a list or map contains itself
+     * @throws IllegalArgumentException if a copy goes beyond {@link #MAX_DEPTH}, or if a list or
+     *                                  map contains itself
      */
     @NotNull
     @Override
@@ -1492,9 +1483,9 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      *
      * <p><b>Limits</b></p>
      * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
-     * deep stack. A list or map that occurs more than once in the input is converted at each place; a tree built in
-     * Java can hold one node in many places, as YAML aliases do, and such repeats make at most
-     * {@link #MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
+     * deep stack. A list or map that occurs more than once in the input is converted at each place; when the input is the data of SnakeYAML, which can hold YAML
+     * aliases, such repeats make at most
+     * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
      * binary value that occurs more than once is converted once, and all its places share the result.</p>
      *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be

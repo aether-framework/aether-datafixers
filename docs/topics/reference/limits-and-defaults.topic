@@ -32,7 +32,8 @@
             <tr><td>Data before and after a fix in a report</td><td>10,000 characters each</td></tr>
             <tr><td>Depth of lists and maps that a conversion or a change follows</td><td>1,000 levels
                 (<code>MAX_DEPTH</code> of each adapter), deeper data makes the fix fail</td></tr>
-            <tr><td>Values that repeated lists and maps make again, such as YAML aliases</td><td>100,000</td></tr>
+            <tr><td>Values that repeated lists and maps make again, such as YAML aliases, in SnakeYAML data and other trees
+                of Java objects; a tree of Gson or Jackson is copied at each place</td><td>100,000</td></tr>
             <tr><td>Text of YAML map keys that are lists, maps or sets (<code>SnakeYamlOps.MAX_KEY_TEXT</code>)</td>
                 <td>10,000,000 characters</td></tr>
             <tr><td>Nesting of a TOML text read by <code>JacksonTomlOps.INSTANCE</code></td><td>128 levels, the table of the document included</td></tr>

@@ -49,6 +49,11 @@ import java.util.function.Function;
  * that contains itself and counts the values below lists and maps that were reached before up to
  * {@link Conversions#MAX_REPEATED_VALUES}. The count is the same whichever mode a value was met in.</p>
  *
+ * <p>A walk of a tree of Gson or Jackson, started with {@link #runTree(Function)}, counts nothing and checks only the
+ * depth. The parsers of these libraries never put one node in several places, so a shared node comes from the code of
+ * a program, such as a fix that writes one default object into every entry, and is copied once per place as before.
+ * A node that contains itself is nested without end and fails the depth check, which names it.</p>
+ *
  * <p>A value that is no list or map is not counted: a copy or conversion makes it once, and every place of the value
  * shares the result. The walk remembers the result of a long value, such as the Base64 text of binary data, by
  * identity in both modes, so that the value is converted once for all its places. Only text that the walk makes
@@ -102,6 +107,17 @@ public final class Repeats {
      * make, such as the text of a key that is no string.
      */
     private static final ThreadLocal<Repeats> CURRENT = new ThreadLocal<>();
+
+    /**
+     * Whether this walk counts the values below lists and maps that it reached before.
+     */
+    private final boolean counting;
+
+    /**
+     * The lists and maps of the current path of a walk that counts nothing.
+     */
+    @Nullable
+    private Object[] treePath;
 
     /**
      * Whether this walk tells values apart by identity.
@@ -191,8 +207,18 @@ public final class Repeats {
 
     /**
      * Creates the state of one walk, in the fast mode.
+     *
+     * @param counting whether the walk counts the values below lists and maps that it reached before
      */
-    private Repeats() {
+    private Repeats(final boolean counting) {
+        this.counting = counting;
+        if (!counting) {
+            this.treePath = new Object[INITIAL_NOTES];
+            this.entered = null;
+            this.firstValue = null;
+            this.endValue = null;
+            this.path = null;
+        }
     }
 
     /**
@@ -204,10 +230,29 @@ public final class Repeats {
      * @throws IllegalArgumentException if the walk reaches a limit
      */
     public static <R> R run(@NotNull final Function<Repeats, R> walk) {
+        return run(true, walk);
+    }
+
+    /**
+     * Runs a walk of a tree of Gson or Jackson, which checks only the depth, as the walk that runs on this thread.
+     *
+     * @param walk the walk
+     * @param <R>  the type of the result
+     * @return the result of the walk
+     * @throws IllegalArgumentException if the walk goes deeper than {@link Conversions#MAX_DEPTH}
+     */
+    public static <R> R runTree(@NotNull final Function<Repeats, R> walk) {
+        return run(false, walk);
+    }
+
+    /**
+     * Runs a walk as the walk that runs on this thread.
+     */
+    private static <R> R run(final boolean counting, @NotNull final Function<Repeats, R> walk) {
         Preconditions.checkNotNull(walk, "walk must not be null");
         final Repeats outer = CURRENT.get();
         try {
-            final Repeats repeats = new Repeats();
+            final Repeats repeats = new Repeats(counting);
             CURRENT.set(repeats);
             return walk.apply(repeats);
         } finally {
@@ -289,6 +334,15 @@ public final class Repeats {
      *                                  path contains itself
      */
     public void checkDepth(final int depth) {
+        if (depth >= Conversions.MAX_DEPTH && !this.counting) {
+            final Set<Object> onPath = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (int k = 0; k < this.depth; k++) {
+                if (!onPath.add(this.treePath[k])) {
+                    throw Conversions.containsItself();
+                }
+            }
+            throw Conversions.tooDeep();
+        }
         if (depth >= Conversions.MAX_DEPTH) {
             if (!this.exact) {
                 becomeExact();
@@ -305,6 +359,13 @@ public final class Repeats {
      * @throws IllegalArgumentException if it contains itself
      */
     public boolean enter(@NotNull final Object collection) {
+        if (!this.counting) {
+            if (this.depth == this.treePath.length) {
+                this.treePath = Arrays.copyOf(this.treePath, this.depth * 2);
+            }
+            this.treePath[this.depth++] = collection;
+            return false;
+        }
         if (!this.exact) {
             note(collection);
             return false;
@@ -344,6 +405,9 @@ public final class Repeats {
      * @throws IllegalArgumentException if more than {@link Conversions#MAX_REPEATED_VALUES} values were walked again
      */
     public void count() {
+        if (!this.counting) {
+            return;
+        }
         if (!this.exact) {
             if (++this.values > FAST_VALUES) {
                 becomeExact();
@@ -360,6 +424,10 @@ public final class Repeats {
      * @param repeated   the result of {@link #enter(Object)}
      */
     public void leave(@NotNull final Object collection, final boolean repeated) {
+        if (!this.counting) {
+            this.treePath[--this.depth] = null;
+            return;
+        }
         if (!this.exact) {
             this.endValue[this.path[--this.depth]] = this.values;
             return;

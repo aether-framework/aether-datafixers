@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -132,11 +133,10 @@ class SameFormatCopyTest {
         assertThat(ops.get(deepMap, "a")).isNull();
     }
 
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(Format.class)
-    @DisplayName("a list that a tree built in Java holds twice counts towards MAX_REPEATED_VALUES")
-    void sharedList(final Format format) {
-        final DynamicOps<Object> ops = format.ops();
+    @Test
+    @DisplayName("a list that a SnakeYAML tree built in Java holds twice counts towards MAX_REPEATED_VALUES")
+    void sharedList() {
+        final DynamicOps<Object> ops = Format.SNAKE_YAML.ops();
         final Object above = numbers(ops, Conversions.MAX_REPEATED_VALUES + 1);
         final Object twice = ops.createList(Stream.of(above, above));
         final Object half = numbers(ops, Conversions.MAX_REPEATED_VALUES / 2);
@@ -147,6 +147,27 @@ class SameFormatCopyTest {
         assertThatThrownBy(() -> ops.set(ops.emptyMap(), "k", twice))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
         assertThat(ops.mergeToList(ops.emptyList(), ops.createList(Stream.of(half, half))).isSuccess()).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Format.class, names = "SNAKE_YAML", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("a node that a Gson or Jackson tree holds in several places is copied once per place")
+    void sharedNodeOfATree(final Format format) {
+        final DynamicOps<Object> ops = format.ops();
+        final Object above = numbers(ops, Conversions.MAX_REPEATED_VALUES + 1);
+        final Object twice = ops.createList(Stream.of(above, above));
+
+        final Object copy = ops.convertTo(ops, twice);
+        final Object merged = ops.mergeToList(ops.emptyList(), twice).result().orElseThrow();
+        final Object set = ops.set(ops.emptyMap(), "k", twice);
+
+        final List<Object> places = ops.getList(copy).result().orElseThrow().toList();
+        assertThat(places).hasSize(2);
+        assertThat(places.get(0)).isNotSameAs(places.get(1)).isNotSameAs(above);
+        assertThat(ops.getList(places.get(1)).result().orElseThrow().count())
+                .isEqualTo(Conversions.MAX_REPEATED_VALUES + 1L);
+        assertThat(merged).isNotNull();
+        assertThat(ops.get(set, "k")).isNotSameAs(twice);
     }
 
     @Test
