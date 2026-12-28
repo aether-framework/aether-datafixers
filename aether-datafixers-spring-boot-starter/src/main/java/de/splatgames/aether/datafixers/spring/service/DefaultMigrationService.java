@@ -439,7 +439,8 @@ public class DefaultMigrationService implements MigrationService {
                 final Duration duration = Duration.between(start, Instant.now());
 
                 LOG.error("Migration failed from v{} to v{} in domain '{}': {}",
-                        from.getVersion(), to.getVersion(), this.domain, e.getMessage(), e);
+                        from.getVersion(), to.getVersion(), this.domain, describeFailure(e));
+                LOG.debug("Migration failure in domain '{}'", this.domain, e);
 
                 // Record metrics
                 if (DefaultMigrationService.this.metrics != null) {
@@ -516,5 +517,22 @@ public class DefaultMigrationService implements MigrationService {
                 );
             }
         }
+    }
+
+    /**
+     * Describes a failed migration for the log, without the message of the exception.
+     *
+     * <p>Messages of exceptions can quote the data that was migrated, which then would end up in the log of the
+     * application. The error line names the kind of the exception and the length of its message; the whole exception
+     * is logged at debug level.</p>
+     *
+     * @param error the exception; must not be {@code null}
+     * @return the class name of the exception and the length of its message; never {@code null}
+     */
+    @NotNull
+    static String describeFailure(@NotNull final Throwable error) {
+        final String message = error.getMessage();
+        return error.getClass().getName() + " (a message of " + (message == null ? 0 : message.length())
+                + " characters, logged at debug level)";
     }
 }
