@@ -92,8 +92,8 @@
             <code>asDouble</code> before you call <code>asInt</code>. Only a Gson number with an exponent that is too large, such as
             <code>1e20000</code>, gives an error from <code>asInt</code>, <code>asLong</code>, <code>asShort</code>, and
             <code>asByte</code>.</p>
-        <p>The message contains the value it rejects, and its wording depends on the format. Do not compare messages in
-            your code, and do not log them if the data is private.</p>
+        <p>The message names the kind of the value it rejects, not its content, and its wording depends on the format.
+            Do not compare messages in your code.</p>
         <p><code>isString</code>, <code>isNumber</code>, <code>isBoolean</code>, <code>isList</code>, and
             <code>isMap</code> answer the same question without reading. All five are <code>false</code> for
             <code>null</code>.</p>
