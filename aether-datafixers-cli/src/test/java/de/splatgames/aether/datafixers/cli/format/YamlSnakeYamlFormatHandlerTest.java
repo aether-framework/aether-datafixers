@@ -361,6 +361,43 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("a long integer that an alias puts in many places is written once and then referred to")
+        @SuppressWarnings("unchecked")
+        void longIntegerAlias() {
+            final String digits = "1" + "0123456789".repeat(100).substring(1);
+            final String yaml = "a: &a " + digits + "\nb: [" + "*a, ".repeat(200_000) + "1]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final String pretty = handler.serializePretty(parsed);
+            final String compact = handler.serialize(parsed);
+
+            assertThat(pretty.length()).isLessThan(3 * yaml.length());
+            assertThat(compact.length()).isLessThan(3 * yaml.length());
+            final List<Object> list = (List<Object>) ((Map<String, Object>) handler.parse(compact)).get("b");
+            assertThat(list).hasSize(200_001);
+            assertThat(list.get(199_999)).isEqualTo(new java.math.BigInteger(digits));
+        }
+
+        @Test
+        @DisplayName("every kind of value in 200000 places, also inside a key, is written within a small multiple of "
+                + "its short values")
+        void everyKindInManyPlaces() {
+            final Object[] kinds = {"x".repeat(1000), new java.math.BigInteger("9".repeat(1000)),
+                    new java.math.BigDecimal("9".repeat(1000) + ".5"), new byte[1000], new java.util.Date(0), 1.5e300,
+                    Long.MAX_VALUE, 7, Boolean.TRUE};
+            for (final Object kind : kinds) {
+                final Map<Object, Object> data = new LinkedHashMap<>();
+                final List<Object> places = java.util.Collections.nCopies(200_000, kind);
+                data.put("values", places);
+                data.put(java.util.Collections.singletonList(new java.util.ArrayList<>(places)), "in a key");
+
+                final String written = handler.serialize(data);
+
+                assertThat(written.length()).as("%s", kind.getClass()).isLessThan(200_000 * 2 * 40);
+            }
+        }
+
+        @Test
         @DisplayName("short texts, and equal texts that are different objects, are written in full at each place")
         void shortAndDistinctTexts() {
             final Map<String, Object> data = new LinkedHashMap<>();
@@ -373,4 +410,5 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(written).doesNotContain("&").doesNotContain("*");
         }
     }
+
 }

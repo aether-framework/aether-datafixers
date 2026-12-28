@@ -32,6 +32,8 @@ import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.representer.Represent;
 import org.yaml.snakeyaml.representer.Representer;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
@@ -59,10 +61,10 @@ import java.util.Map;
  *
  * <h2>Repeated Values</h2>
  * <p>A YAML alias makes one value appear in many places of the parsed data. When the same text of at least
- * 64 characters, or the same binary value of at least 48 bytes,
+ * 64 characters, the same binary value of at least 48 bytes, or the same number of about 58 digits or more
  * occurs in several places of the data to write, it is written once with an anchor, and each further place refers
  * to it with an alias, as in the input. The written text therefore stays within a small multiple of the size of the
- * data and does not repeat such a value once per place. Shorter texts are written in full at each place.</p>
+ * data and does not repeat such a value once per place. Shorter texts and other values, which are short, are written in full at each place.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. New {@link Yaml} instances are created for each
@@ -264,6 +266,20 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     data -> share(data, text, ((String) data).length() >= MIN_SHARED_LENGTH));
             this.representers.put(byte[].class,
                     data -> share(data, binary, ((byte[]) data).length >= MIN_SHARED_BYTES));
+            final Represent number = this.multiRepresenters.get(Number.class);
+            this.multiRepresenters.put(Number.class,
+                    data -> share(data, number, isLongNumber((Number) data)));
+        }
+
+        /**
+         * Tells whether a number is written with at least {@link #MIN_SHARED_LENGTH} characters. Only
+         * {@link BigInteger} and {@link BigDecimal} can be that long.
+         */
+        private static boolean isLongNumber(@NotNull final Number number) {
+            if (number instanceof BigInteger big) {
+                return big.bitLength() >= MIN_SHARED_LENGTH * 3; // At least about 58 digits
+            }
+            return number instanceof BigDecimal decimal && decimal.precision() >= MIN_SHARED_LENGTH - 6;
         }
 
         /**
