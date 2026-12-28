@@ -751,12 +751,26 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     private static final class ExactDecimalConstructor extends Constructor {
 
         /**
-         * Creates the constructor with the default loader options.
+         * Creates the constructor with the default loader options, except that a key that occurs twice in a map is
+         * not logged: SnakeYAML would write the whole key to the error stream. The last value of the key is kept,
+         * as before.
          */
         ExactDecimalConstructor() {
-            super(new LoaderOptions());
+            super(loaderOptions());
             this.yamlConstructors.put(Tag.FLOAT, new ConstructExactFloat());
             this.yamlConstructors.put(Tag.INT, new ConstructLimitedInt());
+        }
+
+        /**
+         * Returns the default loader options without the log message for a key that occurs twice.
+         *
+         * @return the options; never {@code null}
+         */
+        @NotNull
+        private static LoaderOptions loaderOptions() {
+            final LoaderOptions options = new LoaderOptions();
+            options.setWarnOnDuplicateKeys(false);
+            return options;
         }
 
         /**

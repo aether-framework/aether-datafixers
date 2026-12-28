@@ -44,6 +44,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -146,6 +149,36 @@ class YamlSnakeYamlFormatHandlerTest {
         void keyWithoutAlias() {
             assertThat(handler.parse("a: &a 1\nb: {? [1, [2]] : x, *a : y}\n")).isEqualTo(
                     handler.parse("a: 1\nb: {\"[1, [2]]\": x, \"1\": y}\n"));
+        }
+
+        @Test
+        @DisplayName("a key that occurs twice keeps its last value and logs nothing")
+        void duplicateKeyLogsNothing() {
+            final List<LogRecord> records = new ArrayList<>();
+            final Handler collect = new Handler() {
+                @Override
+                public void publish(final LogRecord logRecord) {
+                    records.add(logRecord);
+                }
+
+                @Override
+                public void flush() {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            final Logger root = Logger.getLogger("");
+            root.addHandler(collect);
+            try {
+                final Object parsed = handler.parse("version: 1\n\"KEY-4711\": a\n\"KEY-4711\": b\n");
+
+                assertThat(((Map<?, ?>) parsed).get("KEY-4711")).isEqualTo("b");
+            } finally {
+                root.removeHandler(collect);
+            }
+            assertThat(records).isEmpty();
         }
 
         @Test
