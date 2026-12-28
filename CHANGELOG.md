@@ -126,7 +126,7 @@ Some results change without a compiler error:
 - `yaml-snakeyaml` reads a document that is only a space of Unicode, such as U+2000, also after writing it. Only spaces, tabs, line breaks, and a byte order mark count as an empty document.
 - `toml-jackson` reads an empty file, or one with only comments, as a table without fields, so a file that `migrate` wrote empty can be migrated again (#414).
 - `--from` with a `--version-field` that is no valid path is an error, as it is for reading.
-- The version of a file is read exactly, and a whole number written as text is accepted (#390).
+- The version of a file is read exactly, and a whole number written as text is accepted (#390). A version field that holds no whole number is named by its kind, such as `a map` or `a text of 5 characters`, not by its value.
 - In place, a file is replaced in one step, so an interrupted run never leaves half a file (#402). The new file keeps owner, group, and permissions (#389).
 - Standard output always uses UTF-8 (#388).
 - The message for a missing file, a forbidden file, or another encoding says what is wrong.

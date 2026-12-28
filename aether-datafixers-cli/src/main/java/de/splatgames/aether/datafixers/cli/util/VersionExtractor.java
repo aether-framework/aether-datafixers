@@ -150,24 +150,35 @@ public final class VersionExtractor {
         } catch (final ArithmeticException | NumberFormatException e) {
             throw new IllegalArgumentException(
                     "Version field is not a valid integer: " + fieldPath
-                            + " (value: " + shortText(String.valueOf(finalDynamic.value())) + ")", e);
+                            + " (" + kindOf(finalDynamic) + ")", e);
         }
     }
 
     /**
-     * Returns a value of the file for a message: a short one in full, a long one by its start and its length.
+     * Names the kind of a value of the file for a message, never its content: the value may be private, and a value
+     * with aliases or one that contains itself has no text of a known size.
      *
-     * @param text the text of the value
-     * @return the text, at most about 60 characters long
+     * @param value the value
+     * @return the kind, such as {@code a text of 12 characters}, {@code a number} or {@code a map}
      */
     @NotNull
-    private static String shortText(@NotNull final String text) {
-        final int most = 40;
-        if (text.length() <= most) {
-            return text;
+    private static String kindOf(@NotNull final Dynamic<?> value) {
+        if (value.isString()) {
+            return "a text of " + value.asString().result().orElse("").length() + " characters";
         }
-        final int end = Character.isHighSurrogate(text.charAt(most - 1)) ? most - 1 : most;
-        return text.substring(0, end) + "... (" + text.length() + " characters)";
+        if (value.isNumber()) {
+            return "a number";
+        }
+        if (value.isBoolean()) {
+            return "a boolean";
+        }
+        if (value.isList()) {
+            return "a list";
+        }
+        if (value.isMap()) {
+            return "a map";
+        }
+        return "a value of another kind";
     }
 
     /**

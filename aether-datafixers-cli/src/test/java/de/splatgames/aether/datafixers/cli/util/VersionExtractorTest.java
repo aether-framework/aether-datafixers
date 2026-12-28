@@ -28,11 +28,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import de.splatgames.aether.datafixers.cli.format.YamlSnakeYamlFormatHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -274,19 +276,62 @@ class VersionExtractorTest {
 
             assertThatThrownBy(() -> VersionExtractor.extract(data, yaml.ops(), "dataVersion"))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageStartingWith("Version field is not a valid integer: dataVersion (value: ");
+                    .hasMessage("Version field is not a valid integer: dataVersion (a number)");
         }
 
         @Test
-        @DisplayName("names a long value by its start and length")
+        @DisplayName("names a text by its length only")
         void longValue() {
             final YamlSnakeYamlFormatHandler yaml = new YamlSnakeYamlFormatHandler();
             final Object data = yaml.parse("dataVersion: \"" + "9".repeat(5_000) + "\"\n");
 
             assertThatThrownBy(() -> VersionExtractor.extract(data, yaml.ops(), "dataVersion"))
                     .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("Version field is not a valid integer: dataVersion (value: " + "9".repeat(40)
-                            + "... (5000 characters))");
+                    .hasMessage("Version field is not a valid integer: dataVersion (a text of 5000 characters)");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+            "dataVersion: {secret: PASSWORD-hunter2}       | a map",
+            "dataVersion: [SECRET-1, SECRET-2]             | a list",
+            "dataVersion: &a [[*a]]                        | a list",
+            "dataVersion: SECRET-TEXT                      | a text of 11 characters",
+            "dataVersion: true                             | a boolean"})
+        @DisplayName("names the kind of a value that is no version, never its content")
+        void kindOnly(@NotNull final String yamlText, @NotNull final String kind) {
+            final Object data = new org.yaml.snakeyaml.Yaml().load(yamlText);
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, SnakeYamlOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version field is not a valid integer: dataVersion (" + kind + ")");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1e10000", "1e99999999999", "123456789012345678901234567890"})
+        @DisplayName("names a number outside the range of int without its digits")
+        void hugeNumber(@NotNull final String value) {
+            final JsonElement data = JsonParser.parseString("{\"dataVersion\":" + value + "}");
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, GsonOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version field is not a valid integer: dataVersion (a number)");
+        }
+
+        @Test
+        @DisplayName("names a value with nested aliases without writing them out")
+        void aliasChain() {
+            // 48 aliases, below the limit of SnakeYAML; written out, the value has 2^24 numbers
+            final StringBuilder yamlText = new StringBuilder("l24: &l24 [1]\n");
+            for (int i = 23; i >= 0; i--) {
+                yamlText.append("l").append(i).append(": &l").append(i).append(" [*l").append(i + 1)
+                        .append(", *l").append(i + 1).append("]\n");
+            }
+            yamlText.append("dataVersion: *l0\n");
+            final Object data = new org.yaml.snakeyaml.Yaml().load(yamlText.toString());
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, SnakeYamlOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version field is not a valid integer: dataVersion (a list)");
         }
 
         @ParameterizedTest

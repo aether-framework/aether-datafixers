@@ -502,7 +502,9 @@ class MigrateWorkflowTest {
         assertThat(run("validate", MovesName.class, a)).isEqualTo(1);
         assertThat(a).hasContent(content);
         if (!version.startsWith("-")) {
-            assertThat(err()).contains("Version field is not a valid integer: version (value: " + version + ")");
+            final String kind = version.startsWith("\"") ? "a text of 3 characters" : "a number";
+            assertThat(err()).contains("Version field is not a valid integer: version (" + kind + ")")
+                    .doesNotContain(version);
         }
     }
 

@@ -64,8 +64,8 @@
             yourself</a>.</p>
     </chapter>
     <chapter title="Version field is not a valid integer" id="version-not-an-integer">
-        <p>The field exists, but holds something else than a whole number. The message ends with the value that was found.
-            Text such as <code>1.4.2</code> is often the version of the application and not of the data. Point
+        <p>The field exists, but holds something else than a whole number. The message ends with the kind of value that
+            was found, such as <code>(a text of 5 characters)</code> or <code>(a map)</code>, never the value itself. Text such as <code>1.4.2</code> is often the version of the application and not of the data. Point
             <code>--version-field</code> to the right field, or pass <code>--from</code>.</p>
     </chapter>
     <chapter title="Unknown type" id="unknown-type">
