@@ -389,22 +389,26 @@ public class MigrateCommand implements Callable<Integer> {
     private boolean verbose;
 
     /**
-     * Whether to pretty-print the output JSON.
+     * Whether to pretty-print the output.
      *
      * <p>When {@code true}, output is formatted with indentation and line breaks
-     * for human readability. When {@code false}, output is compact (single line).</p>
+     * for human readability. When {@code false}, output is compact. A document nested
+     * deeper than 32 levels is written compact in both cases.</p>
      *
      * <p>Default value: {@code true}</p>
      *
-     * <p>CLI usage: {@code --pretty} or {@code --pretty=false}</p>
+     * <p>CLI usage: {@code --pretty} (the default), {@code --no-pretty} or {@code --pretty=false}</p>
      *
      * @see FormatHandler#serializePretty(Object)
      * @see FormatHandler#serialize(Object)
      */
     @Option(
             names = {"--pretty"},
-            description = "Pretty-print output JSON.",
-            defaultValue = "true"
+            negatable = true,
+            arity = "0..1",
+            description = "Pretty-print the output (default); --no-pretty writes it compact.",
+            defaultValue = "true",
+            fallbackValue = "true"
     )
     private boolean prettyPrint;
 

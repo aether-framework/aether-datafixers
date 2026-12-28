@@ -703,6 +703,40 @@ class MigrateCommandTest {
     /**
      * Test bootstrap that renames "name" to "displayName" when migrating from v1 to v2.
      */
+    @Nested
+    @DisplayName("Pretty output")
+    class PrettyOutput {
+
+        private String migrate(final String... options) throws IOException {
+            final Path file = createTestFile("{\"dataVersion\": 1, \"name\": \"test\"}", "pretty.json");
+            final java.util.List<String> args = new java.util.ArrayList<>(java.util.List.of(file.toString(),
+                    "--type", "player", "--bootstrap", MigrateTestBootstrap.class.getName(), "--to", "2",
+                    "--from", "1"));
+            args.addAll(java.util.List.of(options));
+            outContent.reset();
+
+            final int exitCode = new CommandLine(new MigrateCommand()).execute(args.toArray(String[]::new));
+
+            assertThat(exitCode).isEqualTo(0);
+            return outContent.toString().trim();
+        }
+
+        @Test
+        @DisplayName("is the default, and --pretty keeps it")
+        void prettyByDefault() throws IOException {
+            assertThat(migrate()).contains("\n");
+            assertThat(migrate("--pretty")).contains("\n");
+            assertThat(migrate("--pretty=true")).contains("\n");
+        }
+
+        @Test
+        @DisplayName("is turned off by --no-pretty and --pretty=false")
+        void compact() throws IOException {
+            assertThat(migrate("--no-pretty")).doesNotContain("\n").contains("\"displayName\"");
+            assertThat(migrate("--pretty=false")).doesNotContain("\n").contains("\"displayName\"");
+        }
+    }
+
     public static class MigrateTestBootstrap implements DataFixerBootstrap {
         public static final TypeReference PLAYER = new TypeReference("player");
 

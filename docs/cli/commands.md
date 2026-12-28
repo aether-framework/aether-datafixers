@@ -40,7 +40,7 @@ aether-cli migrate [OPTIONS] <files>...
 | `-o`, `--output <path>`  | (varies)      | Output file or directory                                  |
 | `--format <id>`          | `json-gson`   | Input/output format handler                               |
 | `--backup`               | `true`        | Create `.bak` backup before in-place modification         |
-| `--pretty`               | `true`        | Pretty-print output with indentation                      |
+| `--pretty`, `--no-pretty` | `true`       | Pretty-print output with indentation                      |
 | `-v`, `--verbose`        | `false`       | Enable detailed progress output                           |
 | `--fail-fast`            | `false`       | Stop immediately on first error                           |
 | `--report`               | `false`       | Generate migration report                                 |
@@ -95,7 +95,7 @@ aether-cli migrate --to 200 --type player \
 
 # Compact output (no pretty printing)
 aether-cli migrate --to 200 --type player \
-    --pretty=false \
+    --no-pretty \
     --bootstrap com.example.MyBootstrap input.json
 
 # Generate JSON report
