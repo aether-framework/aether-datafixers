@@ -39,10 +39,11 @@
             <code>Rules.renameField(SnakeYamlOps.INSTANCE, "colorScheme", "theme")</code>.</p>
         <warning><p>A rule made with <code>GsonOps</code> destroys the file without an error. The saved file contains the
             name of a Gson class and none of the settings.</p></warning>
-        <p>The fixer is the one with your <a href="register-schemas-and-fixes.topic">registered fixes</a>. The method <code>yaml</code> sets the block
-            style, one field per line. Without it, SnakeYAML writes lists and small objects on one line. The method also
-            escapes control characters such as <code>\x01</code>, or SnakeYAML saves such a text as
-            <code>!!binary</code>, and your fixes later read Base64 text.</p>
+        <p>The fixer is the one with your <a href="register-schemas-and-fixes.topic">registered fixes</a>. The method
+            <code>yaml</code> writes one field per line and escapes control characters such as <code>\x01</code>,
+            which SnakeYAML would save as <code>!!binary</code>. It also writes a list or map that a fix put into many
+            places in full at each place. Otherwise SnakeYAML writes aliases, and loading with the default
+            <code>LoaderOptions</code> refuses more than 50 of them.</p>
         <code-block lang="java" src="regions/howto-format-snakeyaml.java"/>
         <p><code>SafeConstructor</code> creates only maps, lists, and simple values, never a class named in the file.
             The sample creates a new <code>Yaml</code> for each call, because threads must not share one.</p>
@@ -50,12 +51,9 @@
             unchanged. The versions 1 and 2 stand for the version of the file and the current one.</p>
         <p>If you forget <code>wrap</code>, a fix without rules skips fields whose value is <code>null</code>, and
             aliases reach your code unchecked. <code>wrap</code> copies each list and map once, at most
-            <code>SnakeYamlOps.MAX_DEPTH</code> levels deep. A list or map behind several aliases becomes one copy
-            that all places of the aliases hold, so a change to it in place shows everywhere. An alias to a
-            text, number or binary value is made once and shared by all its places. Keys that are lists or maps
-            become text, at most <code>SnakeYamlOps.MAX_KEY_TEXT</code> characters in all. Beyond a limit, it
-            throws an <code>IllegalArgumentException</code>. If you forget
-            <code>unwrap</code>, the file contains a <code>!!</code> tag with a class name instead of
+            <code>SnakeYamlOps.MAX_DEPTH</code> levels deep, and all places of an alias share the copy. Keys that are
+            lists or maps become text, at most <code>SnakeYamlOps.MAX_KEY_TEXT</code> characters in all. If you
+            forget <code>unwrap</code>, the file contains a <code>!!</code> tag with a class name instead of
             <code>null</code>.</p>
     </chapter>
     <chapter title="Read and store the version" id="version">
@@ -73,9 +71,8 @@
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-before.yml"/>
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-after.yml"/>
     </compare>
-        <p>The comment is gone, and the anchor <code>&amp;font</code> got a new name: <code>wrap</code> copies the
-            font settings once for both places, and SnakeYAML writes one object in two places with an anchor and an
-            alias. The rules of YAML 1.1 change values without quotes:</p>
+        <p>The comment is gone, and the alias <code>*font</code> became a copy of the font settings. The rules of
+            YAML 1.1 change values without quotes:</p>
         <list>
             <li><p><code>yes</code>, <code>no</code>, <code>on</code>, and <code>off</code> are booleans.</p></li>
             <li><p><code>1.10</code> is the number 1.1.</p></li>

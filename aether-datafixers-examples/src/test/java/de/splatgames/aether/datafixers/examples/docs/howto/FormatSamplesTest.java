@@ -22,11 +22,20 @@
 
 package de.splatgames.aether.datafixers.examples.docs.howto;
 
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsFiles;
 import de.splatgames.aether.datafixers.examples.docs.support.DocsMigrations;
 import org.junit.jupiter.api.Test;
+import org.yaml.snakeyaml.Yaml;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,6 +57,25 @@ class FormatSamplesTest {
 
         assertThat(MigrateSnakeYaml.migrate(fixer, before))
                 .isEqualToIgnoringNewLines(DocsFiles.text("formats/snakeyaml-after.yml"));
+    }
+
+    @Test
+    void snakeYamlDefaultInManyEntriesIsReadWithDefaultOptions() {
+        // A fix that replaces each of 200 entries with one default map, as in Dynamic.update
+        SnakeYamlOps ops = SnakeYamlOps.INSTANCE;
+        Dynamic<Object> defaults = new Dynamic<>(ops, ops.createMap(Stream.of(
+                Pair.of(ops.createString("size"), ops.createInt(14)))));
+        Dynamic<Object> input = new Dynamic<>(ops, SnakeYamlOps.wrap(
+                Map.of("entries", IntStream.range(0, 200).boxed().toList())));
+        Dynamic<Object> migrated = input.update("entries", entries -> entries.createList(
+                entries.asListStream().getOrThrow(IllegalStateException::new).map(entry -> defaults)));
+
+        String written = MigrateSnakeYaml.dump(SnakeYamlOps.unwrap(migrated.value()));
+
+        assertThat(written).doesNotContain("&id", "*id");
+        Map<?, ?> read = new Yaml().load(written);
+        assertThat((List<?>) read.get("entries")).hasSize(200).allSatisfy(entry ->
+                assertThat(entry).isEqualTo(Map.of("size", 14)));
     }
 
     @Test

@@ -2,6 +2,7 @@ private static Yaml yaml() {
     DumperOptions style = new DumperOptions();
     style.setDefaultFlowStyle(DumperOptions.FlowStyle.BLOCK);
     style.setNonPrintableStyle(DumperOptions.NonPrintableStyle.ESCAPE);
+    style.setDereferenceAliases(true);
     return new Yaml(new SafeConstructor(new LoaderOptions()),
             new Representer(style), style);
 }
