@@ -53,7 +53,8 @@
             <tr><td><code>--report-file</code></td><td>standard error</td>
                 <td>File for reports and diagnostics</td></tr>
             <tr><td><code>--verbose</code>, <code>-v</code></td><td>off</td>
-                <td>Print one line per file, the summary, and stack traces</td></tr>
+                <td>Print one line per file, the summary, and stack traces. A stack trace shows the full message of the
+                    parser, which can quote the file</td></tr>
         </table>
         <p>Where the result goes depends on the number of files and on <code>-o</code>:</p>
         <table>
