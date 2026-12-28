@@ -33,6 +33,11 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Iterator;
+import java.util.Map;
+
 /**
  * Format handler for TOML using the Jackson Dataformat TOML library.
  *
@@ -101,6 +106,85 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
     private static final TomlMapper MAPPER_PRETTY = TomlMapper.builder()
             .enable(SerializationFeature.INDENT_OUTPUT)
             .build();
+
+    /**
+     * Refuses a tree whose tables and arrays are nested deeper than {@link #MAX_NESTING_DEPTH} levels, the root
+     * table counted as one.
+     *
+     * <p>The parser counts only arrays and inline tables. Tables nested by dotted keys, such as {@code a.b.c = 1} or
+     * {@code [a.b.c]}, are counted here, after reading, without recursion; the writer of Jackson calls itself for
+     * each level of the tree.</p>
+     *
+     * @param root the tree
+     * @throws FormatParseException if it is nested too deep
+     */
+    static void checkDepth(@NotNull final JsonNode root) {
+        final Deque<Iterator<JsonNode>> open = new ArrayDeque<>();
+        open.push(root.elements());
+        while (!open.isEmpty()) {
+            final Iterator<JsonNode> children = open.peek();
+            if (!children.hasNext()) {
+                open.pop();
+                continue;
+            }
+            final JsonNode child = children.next();
+            if (child.isContainerNode()) {
+                if (open.size() >= MAX_NESTING_DEPTH) {
+                    throw new FormatParseException("Failed to parse TOML: tables and arrays exceed the maximum "
+                            + "nesting depth of " + MAX_NESTING_DEPTH + " levels");
+                }
+                open.push(child.elements());
+            }
+        }
+    }
+
+    /**
+     * The most characters that the dotted keys of nested tables may take up in a written document: {@value}.
+     *
+     * <p>Jackson writes a table inside a table as dotted keys, such as {@code a.b.c = 1}, and repeats the whole path
+     * for each value. A deeply nested document would make an output that grows with its depth times its values, far
+     * larger than the input; such a document is refused instead.</p>
+     */
+    static final long MAX_DOTTED_KEY_TEXT = 1L << 24;
+
+    /**
+     * Refuses a document whose dotted keys would take up more than {@link #MAX_DOTTED_KEY_TEXT} characters.
+     *
+     * <p>The values of arrays, and everything inside them, are written inline and add no path.</p>
+     *
+     * @param data the document
+     * @throws RuntimeException if the dotted keys would be too long
+     */
+    static void checkDottedKeys(@NotNull final JsonNode data) {
+        if (!data.isObject()) {
+            return;
+        }
+        final Deque<Iterator<Map.Entry<String, JsonNode>>> open = new ArrayDeque<>();
+        final Deque<Long> prefixes = new ArrayDeque<>();
+        open.push(data.fields());
+        prefixes.push(0L);
+        long total = 0;
+        while (!open.isEmpty()) {
+            final Iterator<Map.Entry<String, JsonNode>> fields = open.peek();
+            if (!fields.hasNext()) {
+                open.pop();
+                prefixes.pop();
+                continue;
+            }
+            final Map.Entry<String, JsonNode> field = fields.next();
+            final long path = prefixes.peek() + field.getKey().length() + 1;
+            if (field.getValue().isObject()) {
+                open.push(field.getValue().fields());
+                prefixes.push(path);
+            } else {
+                total += path;
+                if (total > MAX_DOTTED_KEY_TEXT) {
+                    throw new RuntimeException("Failed to serialize TOML: the dotted keys of nested tables would take "
+                            + "up more than " + MAX_DOTTED_KEY_TEXT + " characters");
+                }
+            }
+        }
+    }
 
     /**
      * {@inheritDoc}
@@ -174,6 +258,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
             if (result == null || result.isNull()) {
                 throw new FormatParseException("TOML parsed to null");
             }
+            checkDepth(result);
             return result;
         } catch (final JsonProcessingException e) {
             throw new FormatParseException("Failed to parse TOML: " + ParseErrors.describe(e), e);
@@ -195,6 +280,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
     public String serialize(@NotNull final JsonNode data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
+        checkDottedKeys(data);
         try {
             return MAPPER.writeValueAsString(data);
         } catch (final JsonProcessingException e) {
@@ -216,6 +302,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
     public String serializePretty(@NotNull final JsonNode data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
+        checkDottedKeys(data);
         try {
             return MAPPER_PRETTY.writeValueAsString(data);
         } catch (final JsonProcessingException e) {

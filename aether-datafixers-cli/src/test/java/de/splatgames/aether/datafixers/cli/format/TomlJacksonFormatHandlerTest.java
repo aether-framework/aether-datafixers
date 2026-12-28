@@ -290,6 +290,30 @@ class TomlJacksonFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("counts tables nested by dotted keys")
+        void dottedKeys() {
+            final int depth = TomlJacksonFormatHandler.MAX_NESTING_DEPTH;
+            // The root table and the tables of all parts but the last of a key, or of all parts of a header
+            final String keyWithin = dotted(depth);
+            final String keyDeeper = dotted(depth + 1);
+            final String headerWithin = dotted(depth - 1);
+            final String headerDeeper = dotted(depth);
+
+            assertThat(handler.parse(keyWithin + " = 1")).isNotNull();
+            assertThat(handler.parse("[" + headerWithin + "]\nv = 1")).isNotNull();
+            assertThatThrownBy(() -> handler.parse(keyDeeper + " = 1")).isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("nesting depth");
+            assertThatThrownBy(() -> handler.parse("[" + headerDeeper + "]\nv = 1"))
+                    .isInstanceOf(FormatParseException.class).hasMessageContaining("nesting depth");
+            assertThatThrownBy(() -> handler.parse(dotted(60_000) + " = 1"))
+                    .isInstanceOf(FormatParseException.class).hasMessageContaining("nesting depth");
+        }
+
+        private static String dotted(final int parts) {
+            return String.join(".", java.util.Collections.nCopies(parts, "k"));
+        }
+
+        @Test
         @DisplayName("refuses deeper arrays and inline tables, also on a thread with a small stack")
         void deeper() throws InterruptedException {
             final String arrays = "a = " + "[".repeat(1000) + "]".repeat(1000);
