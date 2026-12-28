@@ -8,6 +8,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- A `maxSnapshotLength` of 0 in `DiagnosticOptions` now stands for a default length of at most 1,048,576 characters instead of no limit, for bounded output. The default of 10,000 characters is unchanged. A text, list or map that occurs in many places of the data could make a snapshot far longer than the data in memory.
+
 ### Fixed
 
 - The error messages of the getters and merge methods of all format adapters, including the deprecated `codec.gson.GsonOps` and `codec.jackson.JacksonOps`, name the kind of a value instead of its content, for example `Not a number: string` or `Not an array: object`. Converting nested data no longer builds text that nobody reads.
@@ -24,7 +28,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The `yaml-snakeyaml` and `yaml-jackson` formats of the command-line tool read a text that consists of white space which YAML does not count as white space, such as U+2000, U+3000 or U+1680. The writer writes such a text without quotes, and reading it back ended in `Cannot parse empty or whitespace-only content`.
 - `SnakeYamlOps.wrap` and `SnakeYamlOps.unwrap` keep keys of a map that are not texts, such as the number in `1: a`, as they are. Until now, `wrap` ended in a `ClassCastException` for such a key. `set` and the merge methods keep these keys too, and `convertTo` of the other adapters writes them as texts.
 - `convertTo` of all format adapters and the copies of `SnakeYamlOps` (`wrap`, `unwrap`, `set` and the merge methods) keep their own list of the open lists and maps instead of calling themselves for each level. Data nested up to `MAX_DEPTH` levels is converted and copied with the same small amount of stack at every depth, also on threads with a small stack, where it ended in a `StackOverflowError` before. The six adapters share this code in the package `codec.internal`, which is no API.
-- Snapshots of a migration report are written with the same small amount of stack at every depth, also on threads with a small stack. A `maxSnapshotLength` of 0 now means the largest length of 1,048,576 characters instead of no limit, because a text, list or map that occurs in many places of the data could make a snapshot far longer than the data in memory.
+- Snapshots of a migration report are written with the same small amount of stack at every depth, also on threads with a small stack.
 - The `yaml-snakeyaml` format of the command-line tool writes a text of at least 64 characters, a binary value of at least 48 bytes or a number of about 58 digits or more that occurs in several places of the data once, with an anchor, and refers to it with an alias at each further place, as the input did. Until now, such a value was written in full at every place, so a short input with many aliases could produce an output far larger than the input.
 
 ---
