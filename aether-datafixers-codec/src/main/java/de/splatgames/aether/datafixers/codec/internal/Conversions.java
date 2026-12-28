@@ -36,8 +36,10 @@ import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /**
@@ -124,6 +126,30 @@ public final class Conversions {
     }
 
     /**
+     * Checks the depth of a walk that does not tell lists and maps apart by identity.
+     *
+     * <p>Only when the depth is reached are the open lists and maps compared by identity, to tell a list or map that
+     * contains itself from data that is merely too deep. Below the limit, this costs nothing.</p>
+     *
+     * @param depth the number of lists and maps around the next one
+     * @param open  the open lists and maps of the walk
+     * @throws IllegalArgumentException if {@code depth} is {@link #MAX_DEPTH} or more: that a list or map contains
+     *                                  itself if one of the open ones occurs twice, else that the data is too deep
+     */
+    public static void checkDepth(final int depth, @NotNull final Iterable<? extends Repeats.Open> open) {
+        if (depth < MAX_DEPTH) {
+            return;
+        }
+        final Map<Object, Boolean> seen = new IdentityHashMap<>();
+        for (final Repeats.Open level : open) {
+            if (seen.put(level.source(), Boolean.TRUE) != null) {
+                throw containsItself();
+            }
+        }
+        checkDepth(depth);
+    }
+
+    /**
      * Checks that a list or map may be followed inside a key of a map.
      *
      * @param keyDepth the number of lists and maps of the key around it, itself included
@@ -187,6 +213,34 @@ public final class Conversions {
     }
 
     /**
+     * The classes of the adapters whose parsers never put one array or object in several places: Gson and Jackson
+     * build a new node for each place, and Jackson YAML does not resolve aliases. In their trees, only program code
+     * shares a node, for example a fix that sets one default object in many entries. Named as text, so that this class
+     * does not load a library that is not on the class path.
+     */
+    private static final java.util.Set<String> TREES_WITHOUT_ALIASES = java.util.Set.of(
+            "de.splatgames.aether.datafixers.codec.json.gson.GsonOps",
+            "de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps",
+            "de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps",
+            "de.splatgames.aether.datafixers.codec.toml.jackson.JacksonTomlOps",
+            "de.splatgames.aether.datafixers.codec.xml.jackson.JacksonXmlOps",
+            "de.splatgames.aether.datafixers.codec.gson.GsonOps",
+            "de.splatgames.aether.datafixers.codec.jackson.JacksonOps");
+
+    /**
+     * Tells whether the parser of a format can put one list or map in several places, as the aliases of YAML do in
+     * the data of SnakeYAML. Only for such a source does a conversion count the values of lists and maps that occur
+     * more than once against {@link #MAX_REPEATED_VALUES}; a source of unknown ops counts them too. A shared array or
+     * object of a Gson or Jackson tree is converted at each place, as before.
+     *
+     * @param source the ops of the source
+     * @return whether lists and maps that occur more than once are counted
+     */
+    static boolean sharesByParsing(@NotNull final DynamicOps<?> source) {
+        return !TREES_WITHOUT_ALIASES.contains(source.getClass().getName());
+    }
+
+    /**
      * One conversion, with its open lists and maps.
      *
      * @param <T> the type of the target format
@@ -205,9 +259,11 @@ public final class Conversions {
         private final DynamicOps<U> source;
 
         /**
-         * The lists and maps of this conversion.
+         * The lists and maps of this conversion, told apart by identity, or {@code null} for a source whose lists
+         * and maps occur in one place each, unless program code shares them, see {@link #sharesByParsing}.
          */
-        private final Repeats repeats = new Repeats();
+        @Nullable
+        private final Repeats repeats;
 
         /**
          * The open lists and maps, the innermost one first.
@@ -225,6 +281,7 @@ public final class Conversions {
         Conversion(@NotNull final DynamicOps<T> target, @NotNull final DynamicOps<U> source) {
             this.target = target;
             this.source = source;
+            this.repeats = sharesByParsing(source) ? new Repeats() : null;
         }
 
         /**
@@ -252,7 +309,9 @@ public final class Conversions {
                 }
                 if (!level.children.hasNext()) {
                     this.open.pop();
-                    this.repeats.leave(level.input, level.repeated);
+                    if (this.repeats != null) {
+                        this.repeats.leave(level.input, level.repeated);
+                    }
                     final T result = level.finish(this.target);
                     final Level<T, U> parent = this.open.peek();
                     if (parent == null) {
@@ -269,14 +328,14 @@ public final class Conversions {
                     if (key == null) {
                         continue; // Entries with null keys are left out
                     }
-                    this.repeats.count();
+                    count();
                     level.value = entry.second();
                     level.awaitingKey = true;
                     converted = start(key);
                 } else {
                     @SuppressWarnings("unchecked")
                     final U element = Preconditions.checkNotNull((U) level.children.next(), "input must not be null");
-                    this.repeats.count();
+                    count();
                     converted = start(element);
                 }
                 if (converted != null) {
@@ -312,21 +371,40 @@ public final class Conversions {
             }
             final DataResult<Stream<U>> list = this.source.getList(value);
             if (list.isSuccess()) {
-                checkDepth(this.open.size());
                 final int keyDepth = keyDepth(this.open.peek());
-                final boolean repeated = this.repeats.enter(value, this.open);
+                final boolean repeated = enter(value);
                 this.open.push(new Level<>(value, list.result().orElseThrow().iterator(), false, repeated, keyDepth));
                 return null;
             }
             final DataResult<Stream<Pair<U, U>>> map = this.source.getMapEntries(value);
             if (map.isSuccess()) {
-                checkDepth(this.open.size());
                 final int keyDepth = keyDepth(this.open.peek());
-                final boolean repeated = this.repeats.enter(value, this.open);
+                final boolean repeated = enter(value);
                 this.open.push(new Level<>(value, map.result().orElseThrow().iterator(), true, repeated, keyDepth));
                 return null;
             }
             return this.target.empty();
+        }
+
+        /**
+         * Checks the depth and tells whether a list or map is reached again, see {@link Repeats#enter}.
+         */
+        private boolean enter(@NotNull final U value) {
+            if (this.repeats == null) {
+                checkDepth(this.open.size(), this.open);
+                return false;
+            }
+            checkDepth(this.open.size());
+            return this.repeats.enter(value, this.open);
+        }
+
+        /**
+         * Counts one value of the current list or map, see {@link Repeats#count()}.
+         */
+        private void count() {
+            if (this.repeats != null) {
+                this.repeats.count();
+            }
         }
 
         /**

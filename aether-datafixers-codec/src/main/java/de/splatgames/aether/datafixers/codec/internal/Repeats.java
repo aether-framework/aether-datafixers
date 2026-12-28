@@ -69,6 +69,14 @@ public final class Repeats {
     private Map<Object, Boolean> reached;
 
     /**
+     * Creates the table for one conversion or copy; it tells lists and maps apart only after
+     * {@link #TRACKED_AFTER} values.
+     */
+    public Repeats() {
+        // Nothing to set up before the first value
+    }
+
+    /**
      * The number of lists and maps on the current path that were reached before.
      */
     private int repeats;
@@ -139,7 +147,10 @@ public final class Repeats {
 
     /**
      * A list or map that is being copied, as the walk that copies it keeps it.
+     *
+     * <p><b>Internal:</b> this interface is no API and can change in every release.</p>
      */
+    @ApiStatus.Internal
     public interface Open {
 
         /**

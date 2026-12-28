@@ -1241,8 +1241,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link ObjectNode} with the field set; never {@code null}
      * @throws IllegalArgumentException if arrays and objects in the copied input are nested deeper than
-     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
-     *                                  occur more than once would be copied with more than 100,000 values again
+     *                                  {@link #MAX_DEPTH} or one of them contains itself
      */
     @NotNull
     @Override
@@ -1283,8 +1282,7 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * @return a {@link JsonNode} with the field removed (or unchanged if not applicable);
      *         never {@code null}
      * @throws IllegalArgumentException if arrays and objects in the copied input are nested deeper than
-     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
-     *                                  occur more than once would be copied with more than 100,000 values again
+     *                                  {@link #MAX_DEPTH} or one of them contains itself
      */
     @NotNull
     @Override

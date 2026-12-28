@@ -36,7 +36,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -77,18 +76,6 @@ class TreeCopyTest {
             depth++;
         }
         return depth;
-    }
-
-    /**
-     * Returns an object with the field {@code x}: arrays nested 60 levels deep, each of which holds the next one
-     * twice, so that the tree below {@code x} has 2 to the power of 60 paths.
-     */
-    private static Object sharedArrays(final DynamicOps<Object> ops) {
-        Object value = ops.createInt(1);
-        for (int i = 0; i < 60; i++) {
-            value = ops.createList(Stream.of(value, value));
-        }
-        return ops.createMap(Stream.of(Pair.of(ops.createString("x"), value)));
     }
 
     /**
@@ -183,21 +170,6 @@ class TreeCopyTest {
         assertThat(ops.mergeToMap(map, ops.createString("y"), ops.createInt(2)).error()).contains(tooDeep);
         assertThat(ops.mergeToMap(map, ops.emptyMap()).error()).contains(tooDeep);
         assertThat(depthOf(ops, ops.set(nestedMaps(ops, MAX_DEPTH), "y", ops.createInt(2)))).isEqualTo(MAX_DEPTH);
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(value = Format.class, names = "SNAKE_YAML", mode = EnumSource.Mode.EXCLUDE)
-    @DisplayName("an array that is held in very many places stops the copy instead of being copied for each place")
-    void sharedValues(final Format format) {
-        final DynamicOps<Object> ops = format.ops();
-        final Object map = sharedArrays(ops);
-        final Object list = ops.createList(IntStream.range(0, 3).mapToObj(i -> ops.get(map, "x")));
-        final String repeats = "Lists and maps that occur more than once repeat more than 100000 values";
-
-        assertThatThrownBy(() -> ops.set(map, "y", ops.createInt(2))).hasMessage(repeats);
-        assertThatThrownBy(() -> ops.remove(map, "y")).hasMessage(repeats);
-        assertThat(ops.mergeToMap(map, ops.emptyMap()).error()).contains(repeats);
-        assertThat(ops.mergeToList(list, ops.createInt(2)).error()).contains(repeats);
     }
 
     @ParameterizedTest(name = "{0}")
