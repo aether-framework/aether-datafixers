@@ -65,7 +65,8 @@ final class DataPath {
     /**
      * Cache for parsed paths, because a fix can create its rules again for every migration. It holds at most
      * {@link #MAX_CACHED_PATHS} paths of at most {@link #MAX_CACHED_LENGTH} characters; when it is full, it is
-     * emptied and fills again with the paths in use.
+     * emptied and fills again with the paths in use. Lookups need no lock; a new path is added under the lock of the
+     * cache, so that threads that add paths at once cannot take it beyond its size.
      */
     private static final Map<String, DataPath> CACHE = new ConcurrentHashMap<>();
 
@@ -102,11 +103,13 @@ final class DataPath {
         if (path.length() > MAX_CACHED_LENGTH) {
             return parsed;
         }
-        if (CACHE.size() >= MAX_CACHED_PATHS) {
-            CACHE.clear();
+        synchronized (CACHE) {
+            if (CACHE.size() >= MAX_CACHED_PATHS) {
+                CACHE.clear();
+            }
+            final DataPath earlier = CACHE.putIfAbsent(path, parsed);
+            return earlier != null ? earlier : parsed;
         }
-        final DataPath earlier = CACHE.putIfAbsent(path, parsed);
-        return earlier != null ? earlier : parsed;
     }
 
     /**

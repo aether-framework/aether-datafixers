@@ -24,6 +24,12 @@ package de.splatgames.aether.datafixers.api.rewrite;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -56,5 +62,45 @@ class DataPathCacheTest {
             DataPath.parse("cache.full." + i);
         }
         assertThat(DataPath.parse("cache.again")).isSameAs(DataPath.parse("cache.again"));
+    }
+
+    @Test
+    @DisplayName("keeps at most MAX_CACHED_PATHS paths while many threads parse new paths at once")
+    void boundedUnderConcurrency() throws InterruptedException {
+        final int threads = 16;
+        final CountDownLatch start = new CountDownLatch(1);
+        final AtomicBoolean running = new AtomicBoolean(true);
+        final AtomicInteger largest = new AtomicInteger();
+        final Thread watcher = new Thread(() -> {
+            while (running.get()) {
+                largest.accumulateAndGet(DataPath.cachedPaths(), Math::max);
+            }
+        });
+        final List<Thread> parsers = new ArrayList<>();
+        for (int t = 0; t < threads; t++) {
+            final int id = t;
+            parsers.add(new Thread(() -> {
+                try {
+                    start.await();
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                for (int i = 0; i < 50_000; i++) {
+                    DataPath.parse("cache.parallel." + id + "." + i);
+                    largest.accumulateAndGet(DataPath.cachedPaths(), Math::max);
+                }
+            }));
+        }
+        watcher.start();
+        parsers.forEach(Thread::start);
+        start.countDown();
+        for (final Thread parser : parsers) {
+            parser.join();
+        }
+        running.set(false);
+        watcher.join();
+
+        assertThat(largest.get()).isLessThanOrEqualTo(DataPath.MAX_CACHED_PATHS);
     }
 }
