@@ -41,6 +41,7 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.JacksonTrees;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -156,7 +157,7 @@ import java.util.stream.StreamSupport;
  * <h2>Immutability Contract</h2>
  * <p>All modification operations in this class preserve immutability of input data:</p>
  * <ul>
- *   <li>{@link #set(JsonNode, String, JsonNode)} creates a deep copy via
+ *   <li>{@link #set(JsonNode, String, JsonNode)} creates a deep copy like
  *       {@link JsonNode#deepCopy()} before modification</li>
  *   <li>{@link #remove(JsonNode, String)} creates a deep copy before removal</li>
  *   <li>{@link #mergeToMap(JsonNode, JsonNode, JsonNode)} creates a deep copy of
@@ -216,7 +217,8 @@ import java.util.stream.StreamSupport;
 public final class JacksonTomlOps implements DynamicOps<JsonNode> {
 
     /**
-     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} follows: {@value}.
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} and the copies of
+     * {@code set}, {@code remove} and the merge methods follow: {@value}.
      *
      * <p>The conversion keeps its open lists and maps in a list of its own instead of calling itself for each level,
      * so it needs the same small stack at every depth. The limit lies far above the depth that a conversion calling
@@ -929,7 +931,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original list is never modified. A deep copy
-     * is created via {@link ArrayNode#deepCopy()} before the new element is appended.</p>
+     * is created without recursion before the new element is appended.</p>
      *
      * <p><b>TOML Context</b></p>
      * <p>When building arrays for TOML serialization, ensure type consistency
@@ -950,7 +952,12 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         if (!list.isArray() && !list.isNull()) {
             return DataResult.error("Not an array: " + kindOf(list));
         }
-        final ArrayNode result = list.isNull() ? this.nodeFactory.arrayNode() : ((ArrayNode) list).deepCopy();
+        final ArrayNode result;
+        try {
+            result = list.isNull() ? this.nodeFactory.arrayNode() : JacksonTrees.copy((ArrayNode) list);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         result.add(value);
         return DataResult.success(result);
     }
@@ -1082,7 +1089,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A deep copy
-     * is created via {@link ObjectNode#deepCopy()} before the entry is added.</p>
+     * is created without recursion before the entry is added.</p>
      *
      * @param map   the object to add the entry to; must not be {@code null}; may be
      *              {@link NullNode} (treated as empty object)
@@ -1105,7 +1112,12 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         if (!key.isTextual()) {
             return DataResult.error("Key is not a string: " + kindOf(key));
         }
-        final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
+        final ObjectNode result;
+        try {
+            result = map.isNull() ? this.nodeFactory.objectNode() : JacksonTrees.copy((ObjectNode) map);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         result.set(key.asText(), value);
         return DataResult.success(result);
     }
@@ -1137,7 +1149,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> Neither input object is modified. A deep copy
-     * of the first map is created via {@link ObjectNode#deepCopy()} before merging.</p>
+     * of the first map is created without recursion before merging.</p>
      *
      * @param map   the base object; must not be {@code null}; may be {@link NullNode}
      * @param other the object to merge into the base; must not be {@code null}; may be
@@ -1157,7 +1169,12 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         if (!other.isObject() && !other.isNull()) {
             return DataResult.error("Second argument is not an object: " + kindOf(other));
         }
-        final ObjectNode result = map.isNull() ? this.nodeFactory.objectNode() : ((ObjectNode) map).deepCopy();
+        final ObjectNode result;
+        try {
+            result = map.isNull() ? this.nodeFactory.objectNode() : JacksonTrees.copy((ObjectNode) map);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(e.getMessage());
+        }
         if (!other.isNull()) {
             final Iterator<Map.Entry<String, JsonNode>> fields = other.fields();
             while (fields.hasNext()) {
@@ -1221,12 +1238,15 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.</p>
+     * input is an object, a deep copy is made without recursion.</p>
      *
      * @param input    the node to set the field on; must not be {@code null}
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link ObjectNode} with the field set; never {@code null}
+     * @throws IllegalArgumentException if arrays and objects in the copied input are nested deeper than
+     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
+     *                                  occur more than once would be copied with more than 100,000 values again
      */
     @NotNull
     @Override
@@ -1241,7 +1261,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
             result.set(key, newValue);
             return result;
         }
-        final ObjectNode result = input.deepCopy();
+        final ObjectNode result = JacksonTrees.copy((ObjectNode) input);
         result.set(key, newValue);
         return result;
     }
@@ -1260,12 +1280,15 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original input is never modified. When the
-     * input is an object, {@link JsonNode#deepCopy()} is used to create the copy.</p>
+     * input is an object, a deep copy is made without recursion.</p>
      *
      * @param input the node to remove the field from; must not be {@code null}
      * @param key   the field name to remove; must not be {@code null}
      * @return a {@link JsonNode} with the field removed (or unchanged if not applicable);
      *         never {@code null}
+     * @throws IllegalArgumentException if arrays and objects in the copied input are nested deeper than
+     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
+     *                                  occur more than once would be copied with more than 100,000 values again
      */
     @NotNull
     @Override
@@ -1276,7 +1299,7 @@ public final class JacksonTomlOps implements DynamicOps<JsonNode> {
         if (!input.isObject()) {
             return input;
         }
-        final ObjectNode result = input.deepCopy();
+        final ObjectNode result = JacksonTrees.copy((ObjectNode) input);
         result.remove(key);
         return result;
     }
