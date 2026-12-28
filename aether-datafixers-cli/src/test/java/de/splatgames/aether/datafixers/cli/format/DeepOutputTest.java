@@ -21,6 +21,8 @@
  */
 package de.splatgames.aether.datafixers.cli.format;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -148,8 +150,30 @@ class DeepOutputTest {
         assertThatThrownBy(() -> format.serialize(format.parse(document), document, true))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessage("The TOML text would be more than " + TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH
-                        + " times as long as the input, because TOML writes the full path of every nested value;"
-                        + " nest the data less deeply or use another format");
+                        + " times as long as the data in compact JSON, because TOML writes the full path of every"
+                        + " nested value; nest the data less deeply or use another format");
+    }
+
+    @Test
+    @DisplayName("TOML writes data that a fix made far longer than the input")
+    void tomlWritesDataAddedByAFix() {
+        final TomlJacksonFormatHandler format = new TomlJacksonFormatHandler();
+        final String document = "[entries]\n" + IntStream.range(0, 5_000).mapToObj(i -> "e" + i + " = {}")
+                .collect(Collectors.joining("\n")) + "\n";
+        final JsonNode data = format.parse(document);
+        // A fix adds a default of 50 fields to every entry
+        data.get("entries").properties().forEach(entry -> {
+            final ObjectNode defaults = (ObjectNode) entry.getValue();
+            for (int i = 0; i < 50; i++) {
+                defaults.put("field" + i, i);
+            }
+        });
+
+        final String written = format.serialize(data, document, false);
+
+        assertThat(written.length()).isGreaterThan(TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH * document.length())
+                .isGreaterThan(TomlJacksonFormatHandler.MIN_OUTPUT_LIMIT);
+        assertThat(written).contains("entries.e4999.field49 = 49");
     }
 
     @Test

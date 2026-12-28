@@ -35,6 +35,9 @@ import org.jetbrains.annotations.NotNull;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Map;
 
 /**
  * Format handler for TOML using the Jackson Dataformat TOML library.
@@ -61,9 +64,10 @@ import java.io.Writer;
  * <h2>Length of the Output</h2>
  * <p>Jackson writes the full path of keys in front of every nested value, such as {@code a.b.c.x = 1}, also for data
  * that the input nests in tables or inline tables. Deeply nested data with many values can therefore make a text far
- * longer than its input. {@link #serialize(JsonNode, String, boolean)}, which the commands call, refuses to write more
- * than {@value #MAX_OUTPUT_GROWTH} times the length of the input, or {@value #MIN_OUTPUT_LIMIT} characters for a short
- * input.</p>
+ * longer than the data. {@link #serialize(JsonNode, String, boolean)}, which the commands call, refuses to write more
+ * than {@value #MAX_OUTPUT_GROWTH} times the length of the migrated data written as compact JSON, or
+ * {@value #MIN_OUTPUT_LIMIT} characters for little data. Data that a fix adds counts as well, so a migration that adds
+ * fields to many entries is written in full.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. The internal {@link TomlMapper} instances are
@@ -102,15 +106,15 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
     private static final ObjectWriter WRITER_PRETTY = MAPPER.writer(SerializationFeature.INDENT_OUTPUT);
 
     /**
-     * How many times the length of the input the written text of {@link #serialize(JsonNode, String, boolean)} may
-     * have: {@value}. A longer text is refused.
+     * How many times the length of the migrated data, written as compact JSON, the written text of
+     * {@link #serialize(JsonNode, String, boolean)} may have: {@value}. A longer text is refused.
      *
      * @since 1.0.0
      */
     public static final int MAX_OUTPUT_GROWTH = 16;
 
     /**
-     * The characters that {@link #serialize(JsonNode, String, boolean)} may always write, also for a short input:
+     * The characters that {@link #serialize(JsonNode, String, boolean)} may always write, also for little data:
      * {@value}.
      *
      * @since 1.0.0
@@ -234,14 +238,15 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
     }
 
     /**
-     * Serializes migrated data and refuses a text more than {@link #MAX_OUTPUT_GROWTH} times as long as the source,
-     * or longer than {@link #MIN_OUTPUT_LIMIT} characters if that is more.
+     * Serializes migrated data and refuses a text more than {@link #MAX_OUTPUT_GROWTH} times as long as the data
+     * written as compact JSON, or longer than {@link #MIN_OUTPUT_LIMIT} characters if that is more.
      *
      * <p>TOML repeats the path of the keys in front of every nested value, so the text of deeply nested data with
-     * many values grows with their number times their depth. The writer stops as soon as the text is too long.</p>
+     * many values grows with their number times their depth. The limit is measured on the migrated data, not on the
+     * input, so that data which a fix added counts as well. The writer stops as soon as the text is too long.</p>
      *
      * @param data   the data to serialize, must not be {@code null}
-     * @param source the text from which the data was parsed, must not be {@code null}
+     * @param source the text from which the data was parsed, must not be {@code null}; the limit does not use it
      * @param pretty whether to format the output for human readers; TOML is written the same way in both cases
      * @return the TOML text
      * @throws RuntimeException if the data cannot be written, or if the text would be too long
@@ -253,7 +258,8 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
         Preconditions.checkNotNull(source, "source must not be null");
 
-        final long limit = Math.max(MIN_OUTPUT_LIMIT, (long) MAX_OUTPUT_GROWTH * source.length());
+        final long limit = Math.max(MIN_OUTPUT_LIMIT,
+                Math.min(Long.MAX_VALUE / MAX_OUTPUT_GROWTH, compactLength(data)) * MAX_OUTPUT_GROWTH);
         final StringWriter text = new StringWriter();
         try {
             (pretty ? WRITER_PRETTY : MAPPER.writer()).writeValue(new LimitedWriter(text, limit), data);
@@ -261,13 +267,48 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
             for (Throwable cause = e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof TooLongException) {
                     throw new RuntimeException("The TOML text would be more than " + MAX_OUTPUT_GROWTH
-                            + " times as long as the input, because TOML writes the full path of every nested"
-                            + " value; nest the data less deeply or use another format");
+                            + " times as long as the data in compact JSON, because TOML writes the full path of"
+                            + " every nested value; nest the data less deeply or use another format");
                 }
             }
             throw new RuntimeException("Failed to serialize TOML", e);
         }
         return text.toString();
+    }
+
+    /**
+     * Returns about the length of the data written as compact JSON: keys and texts with their quotes, numbers and
+     * other values with their text, and one character for each bracket, colon and comma. Escape sequences are not
+     * counted. The data is walked with a stack of its own.
+     *
+     * @param data the data
+     * @return the length, at least 1
+     */
+    static long compactLength(@NotNull final JsonNode data) {
+        final Deque<JsonNode> open = new ArrayDeque<>();
+        open.push(data);
+        long length = 0;
+        while (!open.isEmpty()) {
+            final JsonNode next = open.pop();
+            if (next.isObject()) {
+                length += 2;
+                for (final Map.Entry<String, JsonNode> entry : next.properties()) {
+                    length += entry.getKey().length() + 4; // Quotes, colon and comma
+                    open.push(entry.getValue());
+                }
+            } else if (next.isArray()) {
+                length += 2;
+                for (final JsonNode element : next) {
+                    length += 1;
+                    open.push(element);
+                }
+            } else if (next.isTextual()) {
+                length += next.textValue().length() + 2;
+            } else {
+                length += next.asText().length();
+            }
+        }
+        return Math.max(1, length);
     }
 
     /**
