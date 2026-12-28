@@ -1539,10 +1539,12 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      *   <li>Map keys become element names, which must be valid XML element names</li>
      * </ul>
      *
-     * <p>A list or map that occurs several times in the input, such as the target of a YAML alias of SnakeYAML data,
-     * is converted once, and occurs several times in the result as one object; serializing the result to a format
-     * without aliases writes it once per occurrence. Arrays and objects of Gson and Jackson trees, whose parsers never
-     * share them, are converted at each place.</p>
+     * <p>The result is a tree: a list or map that occurs several times in the input, such as the target of a YAML
+     * alias of SnakeYAML data, is converted once and copied for each further place, so that changing the result at
+     * one place does not change it at the others. Before it builds anything, the conversion counts the values of the
+     * tree at every place; they may be at most {@code SnakeYamlOps.MAX_REPEATED_VALUES}, or
+     * {@code SnakeYamlOps.MAX_REPEAT_FACTOR} times the distinct values of the input if that is more. Arrays and objects
+     * of Gson and Jackson trees, whose parsers never share them, are converted at each place without this count.</p>
      *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
@@ -1551,9 +1553,11 @@ public final class JacksonXmlOps implements DynamicOps<JsonNode> {
      * @return the converted {@link JsonNode}; never {@code null}; returns {@link NullNode}
      *         if conversion is not possible
      * @throws IllegalArgumentException if lists and maps in the input are nested deeper than
-     *                                  {@link #MAX_DEPTH} or one of them contains itself, or if
+     *                                  {@link #MAX_DEPTH} or one of them contains itself, if
      *                                  keys of maps that are no texts would be written
-     *                                  with more than 10,000,000 characters
+     *                                  with more than 10,000,000 characters,
+     *                                  or if lists and maps that occur more than once would make
+     *                                  the tree hold too many values
      */
     @NotNull
     @Override

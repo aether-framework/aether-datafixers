@@ -73,22 +73,118 @@ class ConversionSharedValuesTest {
         assertThat(converted.get("second").get("size").asInt().result()).contains(1);
     }
 
-    @ParameterizedTest(name = "{0}")
-    @EnumSource(Format.class)
-    @DisplayName("nested aliases are converted once each, also far beyond the size of the input")
-    void nestedAliases(final Format target) {
+    /**
+     * Returns YAML with lists {@code a0} to {@code a<levels>}, each holding the one before twice.
+     */
+    private static Object nestedAliases(final int levels) {
         final StringBuilder text = new StringBuilder("a0: &a0 [1, 1]\n");
-        for (int i = 1; i <= 24; i++) {
+        for (int i = 1; i <= levels; i++) {
             text.append("a").append(i).append(": &a").append(i)
                     .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
         }
-        final Object loaded = new Yaml().load(text.toString());
+        return new Yaml().load(text.toString());
+    }
 
-        final Dynamic<Object> converted = new Dynamic<>(target.ops(), target.ops().convertTo(YAML, loaded));
+    @org.junit.jupiter.api.Test
+    @DisplayName("nested aliases converted into SnakeYAML are converted once each, also far beyond the input")
+    void nestedAliasesIntoSnakeYaml() {
+        final Dynamic<Object> converted = new Dynamic<>(YAML, YAML.convertTo(YAML, nestedAliases(24)));
         final List<Object> top = converted.get("a24").asListStream().result().orElseThrow().map(Dynamic::value)
                 .toList();
         assertThat(top).hasSize(2);
         assertThat(top.get(0)).isSameAs(top.get(1));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Format.class, names = "SNAKE_YAML", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("nested aliases converted into a tree of Gson or Jackson are refused once they repeat too much")
+    void nestedAliasesIntoTrees(final Format target) {
+        final Object loaded = nestedAliases(24);
+
+        assertThatThrownBy(() -> target.ops().convertTo(YAML, loaded))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("the limit is");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Format.class, names = "SNAKE_YAML", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("empty lists and maps in many places count against the limit")
+    void emptyContainersCount(final Format target) {
+        final List<Object> empty = new ArrayList<>();
+        final List<Object> list = new ArrayList<>();
+        for (int i = 0; i < SnakeYamlOps.MAX_REPEATED_VALUES; i++) {
+            list.add(empty);
+        }
+
+        assertThatThrownBy(() -> target.ops().convertTo(YAML, list))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("would make " + (SnakeYamlOps.MAX_REPEATED_VALUES + 1) + " values");
+    }
+
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Format.class, names = "SNAKE_YAML", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("a tree converted from aliases shares no node, and its places can be changed one by one")
+    void treesFromAliasesShareNoNode(final Format target) {
+        final Object loaded = nestedAliases(8);
+        final DynamicOps<Object> ops = target.ops();
+
+        final Object converted = ops.convertTo(YAML, loaded);
+
+        final java.util.Set<Object> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final java.util.Deque<Object> todo = new java.util.ArrayDeque<>(List.of(converted));
+        int containers = 0;
+        while (!todo.isEmpty()) {
+            final Object value = todo.pop();
+            if (ops.getList(value).isSuccess()) {
+                assertThat(seen.add(value)).as("a node in two places").isTrue();
+                containers++;
+                ops.getList(value).result().orElseThrow().forEach(todo::push);
+            } else if (ops.getMapEntries(value).isSuccess()) {
+                assertThat(seen.add(value)).as("a node in two places").isTrue();
+                containers++;
+                ops.getMapEntries(value).result().orElseThrow().forEach(pair -> todo.push(pair.second()));
+            }
+        }
+        // a0 to a8 as written in full: 2^(k+1) - 1 lists for a_k, plus the root
+        int expected = 1;
+        for (int k = 0; k <= 8; k++) {
+            expected += (1 << (k + 1)) - 1;
+        }
+        assertThat(containers).isEqualTo(expected);
+    }
+
+    /**
+     * Returns a tree built in Java whose {@code entries} all hold one default map of {@code fields} fields.
+     */
+    private static Map<String, Object> sharedDefault(final int entries, final int fields) {
+        final Map<String, Object> pos = new LinkedHashMap<>();
+        for (int i = 0; i < fields; i++) {
+            pos.put("f" + i, i);
+        }
+        final List<Object> list = new ArrayList<>();
+        for (int i = 0; i < entries; i++) {
+            final Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", i);
+            entry.put("pos", pos);
+            list.add(entry);
+        }
+        final Map<String, Object> root = new LinkedHashMap<>();
+        root.put("entries", list);
+        return root;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Format.class, names = "SNAKE_YAML", mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("a map that a tree built in Java shares in many entries is copied into each entry of a tree")
+    void sharedDefaultIntoTrees(final Format target) {
+        final Dynamic<Object> converted = new Dynamic<>(target.ops(),
+                target.ops().convertTo(YAML, sharedDefault(200_000, 10)));
+
+        final List<Dynamic<Object>> list = converted.get("entries").asListStream().result().orElseThrow().toList();
+        assertThat(list).hasSize(200_000);
+        assertThat(list.get(199_999).get("pos").value()).isNotSameAs(list.get(199_998).get("pos").value());
+        assertThat(list.get(199_999).get("pos").get("f9").asInt().result()).contains(9);
     }
 
     @ParameterizedTest(name = "{0}")

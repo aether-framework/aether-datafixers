@@ -87,6 +87,27 @@ public final class Conversions {
     public static final int MAX_KEY_TEXT = 10_000_000;
 
     /**
+     * The values that a conversion into a tree of Gson or Jackson may always make from an input in which lists and
+     * maps occur more than once: {@value}. {@code SnakeYamlOps} publishes it as its {@code MAX_REPEATED_VALUES}.
+     *
+     * <p>Such a conversion copies a list or map for each of its places, because programs change a tree of Gson or
+     * Jackson in place, and a change at one place must not appear at the others. Before it builds anything, it counts
+     * the values that the tree will hold, each list and map, empty ones included, and each value in them, at every
+     * place. The tree may hold at most this number of values, or {@link #MAX_REPEAT_FACTOR} times the distinct values
+     * of the input if that is more; otherwise the conversion is refused. Conversions into SnakeYAML have no such
+     * limit, as one result takes all places of a list or map, and neither have inputs that are trees of Gson or
+     * Jackson, whose parsers never share a node.</p>
+     */
+    public static final int MAX_REPEATED_VALUES = 10_000_000;
+
+    /**
+     * How many times the distinct values of its input a conversion into a tree of Gson or Jackson may make, when that
+     * is more than {@link #MAX_REPEATED_VALUES}: {@value}. {@code SnakeYamlOps} publishes it as its
+     * {@code MAX_REPEAT_FACTOR}.
+     */
+    public static final int MAX_REPEAT_FACTOR = 4;
+
+    /**
      * The length from which a key that is a number counts against {@link #MAX_KEY_TEXT}.
      */
     public static final int MIN_COUNTED_KEY_LENGTH = 64;
@@ -167,6 +188,22 @@ public final class Conversions {
     }
 
     /**
+     * Returns the exception for a conversion into Gson or Jackson whose result would hold more values than
+     * {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR} allow.
+     *
+     * @param values the values that the result would hold, or {@link Long#MAX_VALUE} if more
+     * @param limit  the most values allowed for this input
+     * @return the exception; never {@code null}
+     */
+    @NotNull
+    public static IllegalArgumentException repeatsTooMuch(final long values, final long limit) {
+        return new IllegalArgumentException("Lists and maps that occur more than once would make "
+                + (values == Long.MAX_VALUE ? "more than " + limit : String.valueOf(values))
+                + " values; the limit is " + limit + ", the larger of " + MAX_REPEATED_VALUES + " and "
+                + MAX_REPEAT_FACTOR + " times the distinct values");
+    }
+
+    /**
      * Returns the exception for keys of maps that would be written with too many characters.
      *
      * @return the exception; never {@code null}
@@ -216,8 +253,17 @@ public final class Conversions {
         Preconditions.checkNotNull(target, "target must not be null");
         Preconditions.checkNotNull(source, "source must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        if (!SNAKE_YAML_OPS.equals(target.getClass().getName()) && sharesByParsing(source)) {
+            Materialized.check(source, input);
+        }
         return new Conversion<>(target, source).run(input);
     }
+
+    /**
+     * The class of the SnakeYAML adapter, whose results may share a list or map; named as text, so that this class
+     * does not load SnakeYAML when it is not on the class path.
+     */
+    private static final String SNAKE_YAML_OPS = "de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps";
 
     /**
      * The classes of the adapters whose parsers never put one array or object in several places: Gson and Jackson
@@ -283,12 +329,21 @@ public final class Conversions {
         private long keyText;
 
         /**
+         * Whether a list or map that occurs more than once takes its one result at all places, as in SnakeYAML, rather
+         * than a copy for each place, as a tree of Gson or Jackson needs.
+         */
+        private final boolean shareResults;
+
+
+
+        /**
          * Creates a conversion.
          */
         Conversion(@NotNull final DynamicOps<T> target, @NotNull final DynamicOps<U> source) {
             this.target = target;
             this.source = source;
             this.copies = sharesByParsing(source) ? new Copies() : null;
+            this.shareResults = SNAKE_YAML_OPS.equals(target.getClass().getName());
         }
 
         /**
@@ -409,12 +464,27 @@ public final class Conversions {
                 } else {
                     copy = this.copies.open(value, null);
                     if (!copy.isOpen()) {
-                        return (T) copy.target();
+                        return again(copy);
                     }
                 }
             }
             this.open.push(new Level<>(value, children, map, copy, keyDepth));
             return null;
+        }
+
+        /**
+         * Returns the result of a list or map that was converted before: the same result if the target shares it, else
+         * a copy of its own for this place, as a tree of Gson or Jackson shares no node. {@link #convert} counted the
+         * values of these copies before.
+         */
+        @NotNull
+        @SuppressWarnings("unchecked")
+        private T again(@NotNull final Copies.Copy copy) {
+            final T earlier = (T) copy.target();
+            if (this.shareResults) {
+                return earlier;
+            }
+            return this.target.convertTo(this.target, earlier);
         }
 
         /**

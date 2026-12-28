@@ -111,16 +111,16 @@ class SnakeYamlAliasSmallHeapTest {
     }
 
     @Test
-    @DisplayName("nested aliases that were not passed through wrap stay small in conversions")
+    @DisplayName("nested aliases that were not passed through wrap stay small in conversions into SnakeYAML and "
+            + "are refused by conversions into Gson and Jackson")
     void conversionWithoutWrap() {
         final Object loaded = new Yaml().load(nestedAliases());
         final String top = "a" + LEVELS;
 
-        final var gson = new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE).value()
-                .getAsJsonObject().getAsJsonArray(top);
-        assertThat(gson.get(0)).isSameAs(gson.get(1));
-        final var jackson = JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded).get(top);
-        assertThat(jackson.get(0)).isSameAs(jackson.get(1));
+        assertThatThrownBy(() -> new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
+                .isInstanceOf(IllegalArgumentException.class);
         @SuppressWarnings("unchecked")
         final List<Object> snake = (List<Object>) ((Map<String, Object>) SnakeYamlOps.INSTANCE
                 .convertTo(SnakeYamlOps.INSTANCE, loaded)).get(top);
@@ -166,5 +166,31 @@ class SnakeYamlAliasSmallHeapTest {
                 .isTrue();
         assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded).isObject()).isTrue();
         assertThat(SnakeYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded)).isInstanceOf(Map.class);
+    }
+
+    @Test
+    @DisplayName("nested aliases are refused when wrapped data is converted into each tree format")
+    void wrappedAliasesIntoEveryTreeFormat() {
+        final int levels = 40;
+        final StringBuilder yaml = new StringBuilder("a0: &a0 [x, y, z]\n");
+        for (int i = 1; i <= levels; i++) {
+            yaml.append('a').append(i).append(": &a").append(i).append(" [*a").append(i - 1).append(", *a")
+                    .append(i - 1).append("]\n");
+        }
+        final org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
+        options.setMaxAliasesForCollections(1_000);
+        final Object wrapped = SnakeYamlOps.wrap(new Yaml(options).load(yaml.toString()));
+
+        for (final de.splatgames.aether.datafixers.codec.testsupport.Format format
+                : de.splatgames.aether.datafixers.codec.testsupport.Format.values()) {
+            if (format == de.splatgames.aether.datafixers.codec.testsupport.Format.SNAKE_YAML) {
+                final Object copy = format.ops().convertTo(SnakeYamlOps.INSTANCE, wrapped);
+                assertThat(SnakeYamlOps.INSTANCE.set(copy, "v", 1)).isNotNull();
+                continue;
+            }
+            assertThatThrownBy(() -> format.ops().convertTo(SnakeYamlOps.INSTANCE, wrapped)).as("%s", format)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("occur more than once would make");
+        }
     }
 }

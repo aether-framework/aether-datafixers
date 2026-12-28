@@ -172,6 +172,9 @@ import java.util.stream.Stream;
  * grow with the number of distinct lists and maps, also for nested aliases. Serializing the result to a format
  * without aliases, such as JSON, writes such a list or map once per occurrence, as it does for a text that occurs in
  * many places. A list or map that contains itself is refused with an {@link IllegalArgumentException}.</p>
+ * <p>A conversion into a tree of Gson or Jackson is the exception: those trees are changed in place, so each place
+ * gets a copy of its own, and the values of the tree are limited by {@link #MAX_REPEATED_VALUES} and
+ * {@link #MAX_REPEAT_FACTOR}.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -233,6 +236,29 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @since 0.5.1
      */
     public static final int MAX_DEPTH = 65_536;
+
+    /**
+     * The values that a conversion of SnakeYAML data into a tree of Gson or Jackson may always make: {@value}.
+     *
+     * <p>Gson and Jackson trees are changed in place by the programs that use them, so such a conversion copies a
+     * list or map that occurs in several places of the data, such as the target of a YAML alias, for each of its
+     * places, and a change at one place does not appear at the others. Before it builds anything, the conversion
+     * counts the values of the tree: each list and map, empty ones included, and each value in them, at every place.
+     * The tree may hold at most this number of values, or {@link #MAX_REPEAT_FACTOR} times the distinct values of the
+     * data if that is more; otherwise the conversion ends with an {@link IllegalArgumentException}. The copies of this
+     * adapter and conversions into SnakeYAML have no such limit, as one copy takes all places of a list or map.</p>
+     *
+     * @since 0.5.1
+     */
+    public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
+
+    /**
+     * How many times the distinct values of SnakeYAML data a conversion into a tree of Gson or Jackson may make, when
+     * that is more than {@link #MAX_REPEATED_VALUES}: {@value}.
+     *
+     * @since 0.5.1
+     */
+    public static final int MAX_REPEAT_FACTOR = Conversions.MAX_REPEAT_FACTOR;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
