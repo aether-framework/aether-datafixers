@@ -134,7 +134,7 @@ class SameFormatCopyTest {
     @DisplayName("a list that a SnakeYAML tree built in Java holds twice is copied once, and both places hold the copy")
     void sharedList() {
         final DynamicOps<Object> ops = Format.SNAKE_YAML.ops();
-        final Object above = numbers(ops, Conversions.MAX_REPEATED_VALUES + 1);
+        final Object above = numbers(ops, 100_001);
         final Object twice = ops.createList(Stream.of(above, above));
 
         final List<?> copy = (List<?>) ops.convertTo(ops, twice);
@@ -154,7 +154,7 @@ class SameFormatCopyTest {
     @DisplayName("a node that a Gson or Jackson tree holds in several places is copied once per place")
     void sharedNodeOfATree(final Format format) {
         final DynamicOps<Object> ops = format.ops();
-        final Object above = numbers(ops, Conversions.MAX_REPEATED_VALUES + 1);
+        final Object above = numbers(ops, 100_001);
         final Object twice = ops.createList(Stream.of(above, above));
 
         final Object copy = ops.convertTo(ops, twice);
@@ -165,7 +165,7 @@ class SameFormatCopyTest {
         assertThat(places).hasSize(2);
         assertThat(places.get(0)).isNotSameAs(places.get(1)).isNotSameAs(above);
         assertThat(ops.getList(places.get(1)).result().orElseThrow().count())
-                .isEqualTo(Conversions.MAX_REPEATED_VALUES + 1L);
+                .isEqualTo(100_001L);
         assertThat(merged).isNotNull();
         assertThat(ops.get(set, "k")).isNotSameAs(twice);
     }

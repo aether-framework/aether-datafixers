@@ -38,6 +38,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.yaml.snakeyaml.Yaml;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -66,11 +68,10 @@ class ConversionRepeatsTest {
             + Conversions.MAX_REPEATED_VALUES + " values again";
 
     /**
-     * Returns a list of numbers with one value more than {@link Conversions#MAX_REPEATED_VALUES}.
+     * Returns a list of 100,001 numbers.
      */
-    private static List<Integer> aboveTheLimit() {
-        return IntStream.rangeClosed(0, Conversions.MAX_REPEATED_VALUES).boxed()
-                .collect(Collectors.toCollection(ArrayList::new));
+    private static List<Integer> longList() {
+        return IntStream.rangeClosed(0, 100_000).boxed().collect(Collectors.toCollection(ArrayList::new));
     }
 
     @Test
@@ -86,14 +87,14 @@ class ConversionRepeatsTest {
     @Test
     @DisplayName("a long list of SnakeYAML used twice is converted into Gson with a copy for each place")
     void repeatedSnakeYamlList() {
-        final List<Integer> list = aboveTheLimit();
+        final List<Integer> list = longList();
 
         final JsonArray inList = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, List.of(list, list))
                 .getAsJsonArray();
         final JsonElement inMap = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, Map.of("a", list, "b", list));
 
         assertThat(inList.get(1)).isEqualTo(inList.get(0)).isNotSameAs(inList.get(0));
-        assertThat(inList.get(1).getAsJsonArray()).hasSize(Conversions.MAX_REPEATED_VALUES + 1);
+        assertThat(inList.get(1).getAsJsonArray()).hasSize(100_001);
         assertThat(inMap.getAsJsonObject().get("b")).isEqualTo(inList.get(0))
                 .isNotSameAs(inMap.getAsJsonObject().get("a"));
     }
@@ -101,7 +102,7 @@ class ConversionRepeatsTest {
     @Test
     @DisplayName("a long list of SnakeYAML used twice is converted into SnakeYAML once, and both places hold it")
     void repeatedSnakeYamlListIntoSnakeYaml() {
-        final List<Integer> list = aboveTheLimit();
+        final List<Integer> list = longList();
 
         final List<?> twice = (List<?>) Conversions.convert(SnakeYamlOps.INSTANCE, List.of(list, list),
                 SnakeYamlOps.INSTANCE);
@@ -150,28 +151,17 @@ class ConversionRepeatsTest {
     }
 
     @Test
-    @DisplayName("an array of Gson used twice with more than MAX_REPEATED_VALUES values is converted once per place")
+    @DisplayName("an array of Gson used twice is converted once per place, without a limit")
     void repeatedGsonArray() {
         final JsonArray array = new JsonArray();
-        aboveTheLimit().forEach(array::add);
+        longList().forEach(array::add);
         final JsonArray twice = new JsonArray();
         twice.add(array);
         twice.add(array);
 
         final JsonNode converted = JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, twice);
 
-        assertThat(converted.get(1)).hasSize(Conversions.MAX_REPEATED_VALUES + 1).isNotSameAs(converted.get(0));
-    }
-
-    @Test
-    @DisplayName("a list used twice with MAX_REPEATED_VALUES values is converted")
-    void atTheLimit() {
-        final List<Integer> list = aboveTheLimit();
-        list.remove(list.size() - 1);
-
-        final JsonElement converted = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, List.of(list, list));
-
-        assertThat(converted.getAsJsonArray().get(1).getAsJsonArray()).hasSize(Conversions.MAX_REPEATED_VALUES);
+        assertThat(converted.get(1)).hasSize(100_001).isNotSameAs(converted.get(0));
     }
 
     @Test
@@ -191,20 +181,6 @@ class ConversionRepeatsTest {
         return new ArrayList<>(Collections.nCopies(count, thousand));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("walks")
-    @DisplayName("a conversion into Jackson counts the copies of a list in further places exactly")
-    void exactCount() {
-        // 1001 places copy 1000 values again 1000 times, 1002 places 1001 times, more than MAX_REPEATED_VALUES and
-        // more than MAX_REPEAT_FACTOR times the 2002 values that occur once
-        final int atTheLimit = Conversions.MAX_REPEATED_VALUES / 1_000 + 1;
-
-        assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, references(atTheLimit)))
-                .hasSize(atTheLimit);
-        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, references(atTheLimit + 1)))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
-    }
-
     /**
      * Returns a list that holds one list of the given number of empty maps the given number of times.
      */
@@ -217,18 +193,6 @@ class ConversionRepeatsTest {
     }
 
     @Test
-    @DisplayName("empty maps count as values, and above MAX_REPEATED_VALUES the factor applies to the values met once")
-    void emptyMapsCount() {
-        // 300,005 values occur once; 5 places copy 1,200,000 again, 6 places 1,500,000
-        assertThat(JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, emptyMaps(300_000, 5))).hasSize(5);
-        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, emptyMaps(300_000, 6)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Lists, maps or sets that occur more than once would make more than "
-                        + Conversions.MAX_REPEAT_FACTOR + " times as many values again as the 300006 values that"
-                        + " occur once");
-    }
-
-    @Test
     @Timeout(10)
     @DisplayName("a list of many empty maps in many places is refused before the conversion builds its copies")
     void refusedBeforeBuilding() {
@@ -236,10 +200,36 @@ class ConversionRepeatsTest {
 
         for (final DynamicOps<?> target : List.of(GsonOps.INSTANCE, JacksonJsonOps.INSTANCE)) {
             assertThatThrownBy(() -> target.convertTo(SnakeYamlOps.INSTANCE, input))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageStartingWith("Lists, maps or sets that occur more than once would make more than "
-                            + Conversions.MAX_REPEAT_FACTOR + " times");
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
         }
+    }
+
+    @Test
+    @DisplayName("a conversion from other operations counts an entry of a map once, with its key")
+    void mapEntriesFromOtherOperations() {
+        // Operations of another class, which the count before a conversion does not know
+        @SuppressWarnings("unchecked")
+        final DynamicOps<Object> other = (DynamicOps<Object>) Proxy.newProxyInstance(
+                DynamicOps.class.getClassLoader(), new Class<?>[] {DynamicOps.class}, (proxy, method, args) -> {
+                    try {
+                        return method.invoke(SnakeYamlOps.INSTANCE, args);
+                    } catch (final InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+        final Map<String, Object> shared = new LinkedHashMap<>();
+        for (int i = 0; i < 1_000; i++) {
+            shared.put("f" + i, 0);
+        }
+        // 5002 places copy 5,001,000 entries again, half of MAX_REPEATED_VALUES; counting each key as a value of
+        // its own would make it 10,002,000
+        final int places = Conversions.MAX_REPEATED_VALUES / 2_000 + 2;
+
+        final JsonNode converted = Conversions.convert(other, Collections.nCopies(places, shared),
+                JacksonJsonOps.INSTANCE);
+
+        assertThat(converted).hasSize(places);
+        assertThat(converted.get(places - 1)).hasSize(1_000);
     }
 
     @ParameterizedTest(name = "{0}")

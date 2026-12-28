@@ -78,11 +78,12 @@ public final class Conversions {
      * <p>Such a conversion copies a list or map once for each place, because a tree of Gson or Jackson is changed in
      * place by the programs that use it. The values made again may be at most this number, or
      * {@link #MAX_REPEAT_FACTOR} times the values that occur once in the input if that is more. Each element of a list
-     * and each entry of a map counts as a value, an empty list or map included. A conversion from SnakeYAML counts
-     * before it builds anything, so that it refuses such an input before the tree grows. Copies of SnakeYAML and
+     * counts as a value, an empty list or map included, and so does each entry of a map, with its key. A
+     * conversion from SnakeYAML counts before it builds anything, so that it refuses such an input before the tree
+     * grows. Copies of SnakeYAML and
      * conversions into SnakeYAML have no such limit, as they put one copy into all places of a list or map.</p>
      */
-    public static final int MAX_REPEATED_VALUES = 1_000_000;
+    public static final int MAX_REPEATED_VALUES = 10_000_000;
 
     /**
      * How many times as many values as occur once in its input a conversion into a tree of Gson or Jackson may make
@@ -350,7 +351,7 @@ public final class Conversions {
                     if (entry.first() == null) {
                         continue; // An entry without a key has no counterpart
                     }
-                    repeats.count();
+                    repeats.count(); // The entry, as in Level.accept
                     level.expect(entry.second());
                     next = entry.first();
                 } else {
@@ -578,7 +579,10 @@ public final class Conversions {
         void accept(@NotNull final T result, @NotNull final Done<T> done) {
             this.converted.add(result);
             this.levels = Math.max(this.levels, done.levels);
-            this.values += 1 + done.values;
+            if (!this.map || this.keyDone) {
+                // An entry of a map counts once, with its value, as in Repeats.count()
+                this.values += 1 + done.values;
+            }
             if (this.map) {
                 if (this.keyDone) {
                     this.inEntry = false;
@@ -720,8 +724,8 @@ public final class Conversions {
      * {@code UNCOUNTED_VALUES} values: so few values cannot exceed the limits, and most data ends there.
      *
      * <p>A list or map that contains itself, or data deeper than {@link #MAX_DEPTH}, ends the count without a result;
-     * the conversion refuses it with its own message. Map keys are not counted: they become texts, which
-     * {@link #MAX_KEY_TEXT} limits.</p>
+     * the conversion refuses it with its own message. An entry of a map counts as one value with its key, as in the
+     * conversion: a key that is a list or map becomes a text, which {@link #MAX_KEY_TEXT} limits.</p>
      *
      * @param input the data of SnakeYAML
      * @throws IllegalArgumentException if the values made again would exceed the limits
@@ -752,7 +756,7 @@ public final class Conversions {
             }
             Object child = children.next();
             if (child instanceof java.util.Map.Entry<?, ?> entry) {
-                child = entry.getValue();
+                child = entry.getValue(); // The entry counts as one value, its key with it
             }
             distinct++;
             values = saturatedAdd(values, 1);

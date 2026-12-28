@@ -171,7 +171,7 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("nested aliases are copied while they repeat at most MAX_REPEATED_VALUES values")
+        @DisplayName("nested aliases are copied")
         void nestedAliasesBelowTheLimit() {
             final StringBuilder text = new StringBuilder("a0: &a0 [1, 1]\n");
             for (int i = 1; i <= 10; i++) {
@@ -186,7 +186,7 @@ class SnakeYamlCopyLimitsTest {
         @Test
         @DisplayName("a long list used twice is copied once, and both places hold the copy")
         void repeatedLongList() {
-            final List<Integer> list = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
+            final List<Integer> list = IntStream.rangeClosed(0, 100_000).boxed()
                     .collect(Collectors.toCollection(ArrayList::new));
 
             final List<?> wrapped = (List<?>) SnakeYamlOps.wrap(List.of(list, list));

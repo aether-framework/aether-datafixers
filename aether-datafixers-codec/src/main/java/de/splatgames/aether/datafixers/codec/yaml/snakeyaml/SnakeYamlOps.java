@@ -260,10 +260,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * because their trees are changed in place by the programs that use them. Nested aliases multiply, so that a short
      * text can stand for far more values than it has. The conversion makes at most this number of values again, or
      * {@link #MAX_REPEAT_FACTOR} times as many as occur once in the input if that is more; otherwise it stops with an
-     * {@link IllegalArgumentException} whose message names the limit. Each element of a list and each entry of a map
-     * counts as a value, an empty list or map included. The values are counted before the conversion builds anything,
-     * so that such an input is refused before the tree grows. A default map in each of many entries adds a few values
-     * to each entry and passes.</p>
+     * {@link IllegalArgumentException} whose message names the limit. Each element of a list counts as a value, an
+     * empty list or map included, and so does each entry of a map, with its key. The values are counted
+     * before the conversion builds anything, so that such an input is refused before the tree grows. A default map in
+     * each of many entries, such as one of 10 fields in 200,000 entries, passes.</p>
      *
      * <p>{@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a conversion into this format
      * no longer count against this number: they copy each collection once and put the copy into all its places. A
