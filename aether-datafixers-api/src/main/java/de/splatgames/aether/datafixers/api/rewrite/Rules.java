@@ -33,6 +33,7 @@ import de.splatgames.aether.datafixers.api.optic.Finder;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import java.math.BigDecimal;
@@ -2176,8 +2177,9 @@ public final class Rules {
             }
 
             // Remove the nested object and add its fields to root
-            Dynamic<T> result = typedDynamic.remove(fieldName);
+            final Dynamic<T> result = typedDynamic.remove(fieldName);
             final var entries = entriesResult.result().orElse(java.util.stream.Stream.empty()).toList();
+            final List<Pair<T, T>> fields = new ArrayList<>(entries.size());
             for (final var entry : entries) {
                 final Dynamic<?> keyDynamic = entry.first();
                 final Dynamic<T> value = entry.second();
@@ -2190,9 +2192,19 @@ public final class Rules {
                     continue;
                 }
                 FieldWrites.warnIfReplaced(ruleName, key, result.get(key), value);
-                result = result.set(key, value);
+                fields.add(Pair.of(ops.createString(key), value.value()));
             }
-            return result;
+            // One merge for all fields: a set per field would copy the growing map once per field
+            final DataResult<T> merged = ops.mergeToMap(result.value(), ops.createMap(fields.stream()));
+            if (merged.isSuccess()) {
+                return new Dynamic<>(ops, merged.result().orElseThrow());
+            }
+            Dynamic<T> stepwise = result;
+            for (final Pair<T, T> field : fields) {
+                stepwise = stepwise.set(ops.getStringValue(field.first()).result().orElseThrow(),
+                        new Dynamic<>(ops, field.second()));
+            }
+            return stepwise;
         });
         return withFieldOps(base, List.of(FieldOperation.flatten(fieldName)), ruleName);
     }
