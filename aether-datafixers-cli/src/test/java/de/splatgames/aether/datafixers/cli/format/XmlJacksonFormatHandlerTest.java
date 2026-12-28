@@ -285,6 +285,29 @@ class XmlJacksonFormatHandlerTest {
     }
 
     @Test
+    @DisplayName("checks the element names of deep data on a thread with the smallest stack")
+    void checksDeepDataWithoutRecursion() throws InterruptedException {
+        final XmlJacksonFormatHandler xml = new XmlJacksonFormatHandler();
+        final int depth = 900;
+        final String source = "<e>".repeat(depth) + "<name lang=\"de\">Al</name>" + "</e>".repeat(depth);
+        final JsonNode data = xml.parse("<root>" + source + "</root>");
+        final java.util.concurrent.atomic.AtomicReference<Throwable> thrown =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final Thread thread = new Thread(null, () -> {
+            try {
+                xml.serialize(data);
+            } catch (final Throwable e) {
+                thrown.set(e);
+            }
+        }, "small-stack", 64L * 1024);
+        thread.start();
+        thread.join();
+
+        assertThat(thrown.get()).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("both text and attributes or child elements");
+    }
+
+    @Test
     @DisplayName("refuses to write an element with text and attributes, whatever the method")
     void refusesMixedContent() {
         final XmlJacksonFormatHandler xml = new XmlJacksonFormatHandler();

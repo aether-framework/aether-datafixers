@@ -37,6 +37,8 @@ import javax.xml.stream.XMLOutputFactory;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 import java.io.StringReader;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Iterator;
 import java.util.Map;
 
@@ -341,18 +343,24 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * @throws IllegalArgumentException if a field name is empty
      */
     private static void checkElementNames(@NotNull final JsonNode data) {
-        final Iterator<Map.Entry<String, JsonNode>> fields = data.fields();
-        while (fields.hasNext()) {
-            final Map.Entry<String, JsonNode> field = fields.next();
-            if (field.getKey().isEmpty()) {
-                throw new IllegalArgumentException("An element with both text and attributes or child elements"
-                        + " cannot be written as XML (" + textKind(field.getValue()) + ")");
+        // Without recursion, so that deep data needs no more of the Java stack than flat data
+        final Deque<JsonNode> pending = new ArrayDeque<>();
+        pending.push(data);
+        while (!pending.isEmpty()) {
+            final JsonNode node = pending.pop();
+            final Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+            while (fields.hasNext()) {
+                final Map.Entry<String, JsonNode> field = fields.next();
+                if (field.getKey().isEmpty()) {
+                    throw new IllegalArgumentException("An element with both text and attributes or child elements"
+                            + " cannot be written as XML (" + textKind(field.getValue()) + ")");
+                }
+                pending.push(field.getValue());
             }
-            checkElementNames(field.getValue());
-        }
-        if (data.isArray()) {
-            for (final JsonNode element : data) {
-                checkElementNames(element);
+            if (node.isArray()) {
+                for (final JsonNode element : node) {
+                    pending.push(element);
+                }
             }
         }
     }

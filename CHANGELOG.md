@@ -111,6 +111,7 @@ Some results change without a compiler error:
 
 #### Command-line tool (`aether-datafixers-cli`)
 
+- `XmlJacksonFormatHandler` checks the element names of deep data before it writes without recursion.
 - Messages about a file pass on at most 200 characters of the message of the parser (the new constant `FormatParseException.MAX_CAUSE_MESSAGE_LENGTH`), shortened in the middle so that the reason and the position stay. The text of an XML element with attributes, a decimal out of range, and a long value of the version field are named by their length.
 - A second run on migrated files changes nothing (#332).
 - Bare file names work in place. Two inputs with the same output file, a missing output folder, and a folder as input are reported before anything is written (#334).
