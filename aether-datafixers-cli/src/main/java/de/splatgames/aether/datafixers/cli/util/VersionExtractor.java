@@ -26,6 +26,7 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.result.DataResult;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -165,6 +166,40 @@ public final class VersionExtractor {
                 .map(DataVersion::new)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Version field is not a valid integer: " + fieldPath
-                                + " (value: " + finalDynamic.value() + ")"));
+                                + " (" + kindOf(ops, finalDynamic.value()) + ")"));
+    }
+
+    /**
+     * Names the kind of a value for a message, without its content.
+     *
+     * <p>The value comes from the input file. Its text can hold content that does not belong in a message, and for a
+     * list or map that an alias puts in many places, or that contains itself, it could be far longer than the file or
+     * have no end. A text is named by its length.</p>
+     *
+     * @param <T>   the type of the value
+     * @param ops   the ops of the value; must not be {@code null}
+     * @param value the value; must not be {@code null}
+     * @return the kind, such as {@code a map}, {@code a list}, {@code a number}, {@code a boolean} or
+     *         {@code a text of 12 characters}; never {@code null}
+     */
+    @NotNull
+    static <T> String kindOf(@NotNull final DynamicOps<T> ops, @NotNull final T value) {
+        if (ops.getNumberValue(value).isSuccess()) {
+            return "a number";
+        }
+        if (ops.getBooleanValue(value).isSuccess()) {
+            return "a boolean";
+        }
+        final DataResult<String> text = ops.getStringValue(value);
+        if (text.isSuccess()) {
+            return "a text of " + text.result().orElseThrow().length() + " characters";
+        }
+        if (ops.getMapEntries(value).isSuccess()) {
+            return "a map";
+        }
+        if (ops.getList(value).isSuccess()) {
+            return "a list";
+        }
+        return "a value that is no number";
     }
 }

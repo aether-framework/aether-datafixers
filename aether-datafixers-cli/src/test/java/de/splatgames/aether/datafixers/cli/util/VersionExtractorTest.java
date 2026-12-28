@@ -26,6 +26,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.yaml.snakeyaml.Yaml;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -259,6 +263,58 @@ class VersionExtractorTest {
                     data, GsonOps.INSTANCE, "dataVersion");
 
             assertThat(version.getVersion()).isEqualTo(100);
+        }
+    }
+
+    @Nested
+    @DisplayName("Message for a value that is no number")
+    class MessageWithoutTheValue {
+
+        private static final String PREFIX = "Version field is not a valid integer: dataVersion (";
+
+        @Test
+        @DisplayName("names a map, without its content")
+        void secretInAMap() {
+            final Object data = new Yaml().load("dataVersion: {secret: \"PASSWORD-hunter2-SECRET\"}");
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, SnakeYamlOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PREFIX + "a map)");
+        }
+
+        @Test
+        @DisplayName("names a text by its length")
+        void secretText() throws Exception {
+            final var data = new ObjectMapper().readTree("{\"dataVersion\": \"SECRET-JSON-abc\"}");
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, JacksonJsonOps.INSTANCE, "dataVersion"))
+                    .hasMessage(PREFIX + "a text of 15 characters)");
+        }
+
+        @Test
+        @DisplayName("names a list that contains itself")
+        void selfReference() {
+            final Object data = new Yaml().load("dataVersion: &a [[*a]]");
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, SnakeYamlOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PREFIX + "a list)");
+        }
+
+        @Test
+        @DisplayName("names a list that aliases put in more places than memory holds as text")
+        void aliasChain() {
+            final StringBuilder yaml = new StringBuilder("l24: &l24 [x]\n");
+            for (int i = 23; i >= 0; i--) {
+                yaml.append("l").append(i).append(": &l").append(i).append(" [*l").append(i + 1).append(", *l")
+                        .append(i + 1).append("]\n");
+            }
+            yaml.append("dataVersion: *l0\n");
+            final Object data = new Yaml().load(yaml.toString());
+
+            assertThatThrownBy(() -> VersionExtractor.extract(data, SnakeYamlOps.INSTANCE, "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage(PREFIX + "a list)");
         }
     }
 }
