@@ -101,10 +101,10 @@ import java.util.Set;
  * one value. A list or map that occurs in several places of the data, such as one behind aliases of the input or a
  * default map that a fix put into many entries, is one object there, as {@link SnakeYamlOps} copies it once. It is
  * written in full at each place as well, so that readers which accept few aliases for lists and maps, as SnakeYAML
- * does by default, can read the file. When that would make the text more than
- * {@value #MAX_SHARED_LIST_GROWTH} times as long as with each such list or map written once, or longer by more than
- * {@value #MAX_REPEATED_OUTPUT} characters, each of them is written once with an anchor instead and referred to with
- * an alias at its other places, as the input wrote it. The handler measures this before it writes anything. Lines
+ * does by default, can read the file. Only when the whole text written in this way would be longer than
+ * {@value #MAX_REPEATED_OUTPUT} characters and more than {@value #MAX_SHARED_LIST_GROWTH} times as long as with each
+ * such list or map written once, each of them is written once with an anchor instead and referred to with an alias
+ * at its other places, as the input wrote it. The handler measures this before it writes anything. Lines
  * of nested data are indented as well; data nested deeper than
  * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
@@ -133,12 +133,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public static final int MAX_REPEATED_OUTPUT = 1_048_576;
 
     /**
-     * How many times as long as the data with each of them written once the lists and maps that occur in several
-     * places may make the written text when they are written in full at each place. Beyond this growth, or beyond
-     * {@link #MAX_REPEATED_OUTPUT} more characters, each of them is written once with an anchor and referred to with
-     * aliases.
+     * How many times as long as the text with each list or map that occurs in several places written once the whole
+     * text may be when they are written in full at each place. If the text written in full is longer than this and
+     * longer than {@link #MAX_REPEATED_OUTPUT} characters, each of them is written once with an anchor and referred
+     * to with aliases.
      */
-    public static final int MAX_SHARED_LIST_GROWTH = 64;
+    public static final int MAX_SHARED_LIST_GROWTH = 16;
 
     /**
      * The length of the text from which a value that occurs in several places can be written once and then referred
@@ -412,10 +412,10 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * would add more than {@link #MAX_REPEATED_OUTPUT} characters and more than the size of the data with each
      * of them written once. Then the values that would add the most are chosen until the rest is below both.
      *
-     * <p>The lists and maps that occur in several places are chosen all together, if writing them in full at each
-     * place would add more than {@link #MAX_REPEATED_OUTPUT} characters or more than
-     * {@link #MAX_SHARED_LIST_GROWTH} times the size of the data with each of them written once. This is counted
-     * here, before the writer makes its nodes for any place.</p>
+     * <p>The lists and maps that occur in several places are chosen all together, for the whole document, if the
+     * text with all of them written in full at each place would be longer than {@link #MAX_REPEATED_OUTPUT}
+     * characters and more than {@link #MAX_SHARED_LIST_GROWTH} times as long as the text with each of them written
+     * once. This is counted here, before the writer makes its nodes for any place.</p>
      *
      * <p>Lists and maps are walked once each, by identity, with a stack of their own.</p>
      *
@@ -467,9 +467,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         final long allowed = Math.max(MAX_REPEATED_OUTPUT, once);
         final Set<Object> anchored = Collections.newSetFromMap(new IdentityHashMap<>());
         if (!sharedCollections.isEmpty()) {
-            final long growthAllowed = Math.min(MAX_REPEATED_OUTPUT,
-                    Math.min(Long.MAX_VALUE / 2, once) * MAX_SHARED_LIST_GROWTH);
-            if (writtenInFull(data, once + growthAllowed) - once > growthAllowed) {
+            final long fullAllowed = Math.max(MAX_REPEATED_OUTPUT,
+                    Math.min(Long.MAX_VALUE / (2L * MAX_SHARED_LIST_GROWTH), once) * MAX_SHARED_LIST_GROWTH);
+            if (writtenInFull(data, fullAllowed) > fullAllowed) {
                 anchored.addAll(sharedCollections);
             }
         }

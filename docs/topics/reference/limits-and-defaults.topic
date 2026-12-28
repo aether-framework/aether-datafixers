@@ -47,9 +47,9 @@
             <tr><td>Length of a TOML text that the command-line tool writes
                 (<code>TomlJacksonFormatHandler.MAX_OUTPUT_GROWTH</code>, <code>MIN_OUTPUT_LIMIT</code>)</td>
                 <td>16 times the migrated data as compact JSON, at least 1,048,576 characters</td></tr>
-            <tr><td>Growth when <code>yaml-snakeyaml</code> writes shared lists and maps in full at each place
-                (<code>YamlSnakeYamlFormatHandler.MAX_SHARED_LIST_GROWTH</code>)</td><td>64 times, and 1,048,576
-                characters; beyond either, it writes anchors</td></tr>
+            <tr><td>Text that <code>yaml-snakeyaml</code> writes with shared lists and maps in full at each place
+                (<code>YamlSnakeYamlFormatHandler.MAX_SHARED_LIST_GROWTH</code>)</td><td>16 times the text with
+                anchors, or 1,048,576 characters; beyond both, it writes anchors</td></tr>
             <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
             <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>
         </table>

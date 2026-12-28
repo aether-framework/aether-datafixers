@@ -686,8 +686,8 @@ class YamlSnakeYamlFormatHandlerTest {
         @Test
         @DisplayName("a long list behind 49 aliases is written once with an anchor, not in full at each place")
         void longListBehindManyAliases() {
-            // In full, the 49 places would add about 2,000,000 characters: less than 64 times the list, more than
-            // MAX_REPEATED_OUTPUT
+            // In full, the text would have about 2,000,000 characters: more than MAX_REPEATED_OUTPUT and about 50
+            // times the text with anchors
             final String yaml = "m: &m [" + String.join(",", Collections.nCopies(20_000, "0")) + "]\nr: ["
                     + String.join(", ", Collections.nCopies(49, "*m")) + "]\n";
 
@@ -700,6 +700,33 @@ class YamlSnakeYamlFormatHandlerTest {
                 assertThat(written.length()).isLessThan(4 * yaml.length());
                 assertThat(written).contains("&id", "*id");
                 assertThat(handler.parse(written)).isEqualTo(parsed);
+            }
+        }
+
+        @Test
+        @DisplayName("one default map in 12,000 entries is written in full, and the handler reads the text back")
+        void sharedDefaultsWrittenInFull() {
+            // In full, the text has more than MAX_REPEATED_OUTPUT characters, but a few times the text with anchors,
+            // and fewer than the code points that SnakeYAML reads by default
+            final Map<String, Object> defaults = new LinkedHashMap<>();
+            for (int i = 0; i < 10; i++) {
+                defaults.put("field" + i, i);
+            }
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 12_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("pos", defaults);
+                entries.add(entry);
+            }
+            final Map<String, Object> data = new LinkedHashMap<>();
+            data.put("entries", entries);
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            for (final String written : List.of(handler.serialize(data), handler.serializePretty(data))) {
+                assertThat(written.length()).isGreaterThan(YamlSnakeYamlFormatHandler.MAX_REPEATED_OUTPUT);
+                assertThat(written).doesNotContain("&id", "*id");
+                assertThat(handler.parse(written)).isEqualTo(data);
             }
         }
 
