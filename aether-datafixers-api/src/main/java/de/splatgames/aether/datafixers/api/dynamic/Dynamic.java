@@ -80,6 +80,11 @@ import java.util.stream.Stream;
  * then changes both. To change the tree of a result in place, copy it first with
  * {@code ops.convertTo(ops, value)}.</p>
  *
+ * <h2>Equality</h2>
+ * <p>{@link #equals(Object)}, {@link #hashCode()} and {@link #toString()} are those of the record: they call the
+ * methods of the value, which walk the whole value, a list or map that occurs in several places once for each place,
+ * as YAML aliases in data of SnakeYAML make it. The library itself never calls them on data.</p>
+ *
  * <h2>Thread Safety</h2>
  * <p>{@code Dynamic} is thread-safe if the underlying value type and
  * {@link DynamicOps} implementation are thread-safe.</p>
