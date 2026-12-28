@@ -137,7 +137,7 @@
             <code>Dynamic</code> changes with it. What a conversion keeps is part of
             <a href="convert-between-formats.topic">Convert data between formats</a>.</p>
         <p>The result of <code>set</code>, <code>remove</code>, <code>update</code>, and the merge methods shares the
-            parts it did not change with the tree it came from, and so does the result of a migration. Do not change
+            parts it did not change with the tree it came from. So does the result of a migration. Do not change
             either tree from outside. To change a result in place, copy it first with
             <code>ops.convertTo(ops, value)</code>.</p>
         <p>A <code>TaggedDynamic</code> adds the type name to the data. Its methods <code>type()</code> and

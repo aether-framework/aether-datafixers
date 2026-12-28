@@ -41,8 +41,7 @@
             <tr><td><code>--backup</code>, <code>--no-backup</code></td><td>on</td>
                 <td>Keep the old file when a file is replaced in place</td></tr>
             <tr><td><code>--pretty</code>, <code>--no-pretty</code></td><td>on</td>
-                <td>Indented output, or the compact form. Data nested deeper than 32 levels is always written in
-                    the compact form</td></tr>
+                <td>Indented output, or the compact form, which data nested deeper than 32 levels always gets</td></tr>
             <tr><td><code>--fail-fast</code></td><td>off</td>
                 <td>Stop at the first file with an error</td></tr>
             <tr><td><code>--report</code></td><td>off</td><td>Print one entry per migrated file</td></tr>
@@ -53,8 +52,8 @@
             <tr><td><code>--report-file</code></td><td>standard error</td>
                 <td>File for reports and diagnostics</td></tr>
             <tr><td><code>--verbose</code>, <code>-v</code></td><td>off</td>
-                <td>Print one line per file, the summary, and stack traces. A stack trace shows the full message of the
-                    parser, which can quote the file</td></tr>
+                <td>Print one line per file, the summary, and stack traces with the full parser messages, which can
+                    quote the file</td></tr>
         </table>
         <p>Where the result goes depends on the number of files and on <code>-o</code>:</p>
         <table>
