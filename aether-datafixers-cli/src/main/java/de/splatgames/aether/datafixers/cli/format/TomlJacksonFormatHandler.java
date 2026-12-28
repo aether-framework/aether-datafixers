@@ -23,8 +23,10 @@
 package de.splatgames.aether.datafixers.cli.format;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.dataformat.toml.TomlFactory;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
@@ -74,11 +76,21 @@ import org.jetbrains.annotations.NotNull;
 public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
 
     /**
-     * TomlMapper instance for compact TOML serialization.
+     * The deepest nesting of arrays and tables that is read: {@value}.
      *
-     * <p>Uses default Jackson TOML configuration.</p>
+     * <p>The TOML parser of Jackson calls itself for each level of arrays and inline tables, so a deeper document
+     * could end with a {@link StackOverflowError} on a thread with a small stack.</p>
      */
-    private static final TomlMapper MAPPER = new TomlMapper();
+    static final int MAX_NESTING_DEPTH = 256;
+
+    /**
+     * TomlMapper instance for reading and for compact TOML serialization.
+     *
+     * <p>Uses the default Jackson TOML configuration and reads at most {@link #MAX_NESTING_DEPTH} levels.</p>
+     */
+    private static final TomlMapper MAPPER = new TomlMapper(TomlFactory.builder()
+            .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(MAX_NESTING_DEPTH).build())
+            .build());
 
     /**
      * TomlMapper instance for pretty-printed TOML serialization.

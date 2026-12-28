@@ -58,7 +58,8 @@ final class ParseErrors {
     private static final Pattern SNAKEYAML_LIMIT = Pattern.compile(
             "The incoming YAML document exceeds the limit: \\d+ code points\\.?"
                     + "|Number of aliases for non-scalar nodes exceeds the specified max=\\d+"
-                    + "|Nesting Depth exceeded max \\d+");
+                    + "|Nesting Depth exceeded max \\d+"
+                    + "|An integer is longer than \\d+ characters");
 
     /**
      * The longest message of a limit that is reported.

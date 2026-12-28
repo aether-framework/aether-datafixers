@@ -448,4 +448,38 @@ class YamlSnakeYamlFormatHandlerTest {
                     .hasMessageNotContaining("SECRET");
         }
     }
+    @Nested
+    @DisplayName("Long integers")
+    class LongIntegers {
+
+        @Test
+        @DisplayName("reads an integer of MAX_INTEGER_LENGTH characters")
+        @SuppressWarnings("unchecked")
+        void withinTheLimit() {
+            final String digits = "9".repeat(YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH);
+            final Map<String, Object> parsed = (Map<String, Object>) handler.parse("a: !!int " + digits);
+
+            assertThat(parsed.get("a")).isEqualTo(new java.math.BigInteger(digits));
+        }
+
+        @Test
+        @DisplayName("refuses a longer integer with a message without its digits")
+        void longer() {
+            final String digits = "9".repeat(YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH + 1);
+
+            assertThatThrownBy(() -> handler.parse("a: !!int " + digits))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: An integer is longer than "
+                            + YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH + " characters");
+        }
+
+        @Test
+        @DisplayName("reads a plain scalar of many digits as a text, as before")
+        @SuppressWarnings("unchecked")
+        void plainDigits() {
+            final String digits = "9".repeat(5000);
+
+            assertThat(((Map<String, Object>) handler.parse("a: " + digits)).get("a")).isEqualTo(digits);
+        }
+    }
 }

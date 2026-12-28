@@ -27,8 +27,15 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.jetbrains.annotations.NotNull;
 import org.yaml.snakeyaml.DumperOptions;
+import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.AbstractConstruct;
+import org.yaml.snakeyaml.constructor.Construct;
+import org.yaml.snakeyaml.constructor.Constructor;
+import org.yaml.snakeyaml.error.YAMLException;
 import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.Tag;
 import org.yaml.snakeyaml.representer.Represent;
 import org.yaml.snakeyaml.representer.Representer;
 
@@ -90,6 +97,15 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     static final int MIN_SHARED_BYTES = 48;
 
     /**
+     * The most characters of an integer that is read, as the text of the scalar: {@value}.
+     *
+     * <p>SnakeYAML turns an integer into a {@link BigInteger} in a time that grows with the square of its length. A
+     * plain scalar of digits that is longer than 1,100 characters is read as a text anyway, so the limit only applies
+     * to scalars that are marked {@code !!int}.</p>
+     */
+    static final int MAX_INTEGER_LENGTH = 4300;
+
+    /**
      * Yaml instance for parsing.
      *
      * <p>Uses default SnakeYAML configuration.</p>
@@ -114,7 +130,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * Creates a new SnakeYAML format handler with default configuration.
      */
     public YamlSnakeYamlFormatHandler() {
-        this.yaml = new Yaml();
+        this.yaml = new Yaml(new LimitedConstructor(new LoaderOptions()));
 
         this.compactOptions = new DumperOptions();
         this.compactOptions.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
@@ -256,6 +272,32 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
         final Yaml prettyYaml = new Yaml(new SharingRepresenter(this.prettyOptions), this.prettyOptions);
         return prettyYaml.dump(data);
+    }
+
+    /**
+     * The constructor of SnakeYAML that {@code new Yaml()} uses, which refuses integers of more than
+     * {@link #MAX_INTEGER_LENGTH} characters.
+     */
+    private static final class LimitedConstructor extends Constructor {
+
+        /**
+         * Creates a constructor.
+         *
+         * @param options the options of the loader
+         */
+        LimitedConstructor(@NotNull final LoaderOptions options) {
+            super(options);
+            final Construct integers = this.yamlConstructors.get(Tag.INT);
+            this.yamlConstructors.put(Tag.INT, new AbstractConstruct() {
+                @Override
+                public Object construct(final Node node) {
+                    if (node instanceof ScalarNode scalar && scalar.getValue().length() > MAX_INTEGER_LENGTH) {
+                        throw new YAMLException("An integer is longer than " + MAX_INTEGER_LENGTH + " characters");
+                    }
+                    return integers.construct(node);
+                }
+            });
+        }
     }
 
     /**

@@ -276,4 +276,41 @@ class TomlJacksonFormatHandlerTest {
                     .isEqualTo(parsed.get("config").get("key").asText());
         }
     }
+
+    @Nested
+    @DisplayName("Nesting")
+    class Nesting {
+
+        @Test
+        @DisplayName("reads arrays and inline tables nested up to MAX_NESTING_DEPTH levels")
+        void withinTheLimit() {
+            final int depth = TomlJacksonFormatHandler.MAX_NESTING_DEPTH - 1;
+            assertThat(handler.parse("a = " + "[".repeat(depth) + "]".repeat(depth))).isNotNull();
+            assertThat(handler.parse("a = " + "{b = ".repeat(depth - 1) + "1" + "}".repeat(depth - 1))).isNotNull();
+        }
+
+        @Test
+        @DisplayName("refuses deeper arrays and inline tables, also on a thread with a small stack")
+        void deeper() throws InterruptedException {
+            final String arrays = "a = " + "[".repeat(1000) + "]".repeat(1000);
+            final String tables = "a = " + "{b = ".repeat(1000) + "1" + "}".repeat(1000);
+            final Throwable[] errors = new Throwable[2];
+            final Thread thread = new Thread(null, () -> {
+                for (int i = 0; i < 2; i++) {
+                    try {
+                        handler.parse(i == 0 ? arrays : tables);
+                    } catch (final Throwable e) {
+                        errors[i] = e;
+                    }
+                }
+            }, "small-stack", 256 * 1024);
+            thread.start();
+            thread.join();
+
+            for (final Throwable error : errors) {
+                assertThat(error).isInstanceOf(FormatParseException.class)
+                        .hasMessageContaining("nesting depth");
+            }
+        }
+    }
 }
