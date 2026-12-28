@@ -203,7 +203,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public Object parse(@NotNull final String content) {
         Preconditions.checkNotNull(content, "content must not be null");
 
-        if (content.isBlank()) {
+        if (isYamlWhiteSpace(content)) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
         try {
@@ -253,6 +253,23 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         return keepLeadingByteOrderMark(this.prettyYaml.dump(SnakeYamlOps.unwrap(data)));
+    }
+
+    /**
+     * Tells whether a text has only the white space of YAML: spaces, tabs, line breaks and byte order marks. Other
+     * spaces of Unicode, such as U+2000, are content: a document can be such a text.
+     *
+     * @param content the text
+     * @return {@code true} if it is empty or has only YAML white space
+     */
+    private static boolean isYamlWhiteSpace(@NotNull final String content) {
+        for (int i = 0; i < content.length(); i++) {
+            final char c = content.charAt(i);
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\uFEFF') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

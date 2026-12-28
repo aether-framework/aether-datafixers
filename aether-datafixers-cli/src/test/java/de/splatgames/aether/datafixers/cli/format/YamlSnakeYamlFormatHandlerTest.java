@@ -175,6 +175,27 @@ class YamlSnakeYamlFormatHandlerTest {
                     .isInstanceOf(FormatParseException.class);
         }
 
+        @ParameterizedTest(name = "U+{0}")
+        @ValueSource(strings = {"2000", "3000", "1680", "00A0"})
+        @DisplayName("a document that is only a space of Unicode is read, written and read again")
+        void unicodeSpace(final String code) {
+            final String space = String.valueOf((char) Integer.parseInt(code, 16));
+
+            final Object parsed = handler.parse("'" + space + "'\n");
+
+            assertThat(parsed).isEqualTo(space);
+            assertThat(handler.parse(handler.serialize(parsed))).isEqualTo(space);
+            assertThat(handler.parse(handler.serializePretty(parsed))).isEqualTo(space);
+        }
+
+        @Test
+        @DisplayName("throws FormatParseException on YAML white space and a byte order mark only")
+        void throwsOnYamlWhiteSpaceOnly() {
+            assertThatThrownBy(() -> handler.parse("\uFEFF \r\n\t"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Cannot parse empty or whitespace-only content");
+        }
+
         @Test
         @DisplayName("parses empty YAML object")
         void parsesEmptyObject() {
