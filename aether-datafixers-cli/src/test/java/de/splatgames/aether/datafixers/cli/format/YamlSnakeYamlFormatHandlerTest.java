@@ -199,6 +199,28 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("reads a marked whole number up to MAX_INTEGER_LENGTH characters and refuses a longer one")
+        void markedIntegerLength() {
+            final String most = "7".repeat(YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH);
+
+            assertThat(((Map<?, ?>) handler.parse("v: !!int " + most)).get("v")).hasToString(most);
+            assertThatThrownBy(() -> handler.parse("v: !!int " + most + "7"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: A whole number has more than "
+                            + YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH + " characters (line 1, column ")
+                    .hasMessageNotContaining("777");
+        }
+
+        @Test
+        @DisplayName("reads a list with an empty value")
+        void listWithNull() {
+            final Object parsed = handler.parse("a: [1, ~, 2]");
+
+            assertThat(((Map<?, ?>) parsed).get("a")).asList().hasSize(3).hasToString("[1, null, 2]");
+            assertThat(handler.parse(handler.serialize(parsed))).hasToString(parsed.toString());
+        }
+
+        @Test
         @DisplayName("parses empty YAML object")
         void parsesEmptyObject() {
             final Object result = handler.parse("{}");

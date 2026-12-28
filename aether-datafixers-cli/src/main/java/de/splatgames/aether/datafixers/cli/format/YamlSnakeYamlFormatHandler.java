@@ -131,6 +131,13 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     static final int MIN_SHARED_KEY_LENGTH = 64;
 
     /**
+     * The most characters of a whole number that is marked with {@code !!int}. SnakeYAML reads a plain number with
+     * many more digits as text, but makes a marked one of any length a {@link BigInteger}. A longer marked number is
+     * refused with a {@link FormatParseException}.
+     */
+    public static final int MAX_INTEGER_LENGTH = 10_000;
+
+    /**
      * The length of a written date with time and milliseconds.
      */
     private static final int DATE_LENGTH = 24;
@@ -556,7 +563,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     }
 
     /**
-     * The constructor of {@code new Yaml()}, with decimals read by {@link #exactDecimal(String, Double)}.
+     * The constructor of {@code new Yaml()}, with decimals read by {@link #exactDecimal(String, Double)} and whole
+     * numbers up to {@link #MAX_INTEGER_LENGTH} characters.
      */
     private static final class ExactDecimalConstructor extends Constructor {
 
@@ -566,6 +574,24 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         ExactDecimalConstructor() {
             super(new LoaderOptions());
             this.yamlConstructors.put(Tag.FLOAT, new ConstructExactFloat());
+            this.yamlConstructors.put(Tag.INT, new ConstructLimitedInt());
+        }
+
+        /**
+         * Reads a {@code !!int} scalar of at most {@link #MAX_INTEGER_LENGTH} characters.
+         */
+        private final class ConstructLimitedInt extends ConstructYamlInt {
+
+            @Override
+            @NotNull
+            public Object construct(@NotNull final Node node) {
+                if (node instanceof ScalarNode scalar && scalar.getValue().length() > MAX_INTEGER_LENGTH) {
+                    throw new YAMLException("A whole number has more than " + MAX_INTEGER_LENGTH
+                            + " characters (line " + (node.getStartMark().getLine() + 1) + ", column "
+                            + (node.getStartMark().getColumn() + 1) + ")");
+                }
+                return super.construct(node);
+            }
         }
 
         /**
