@@ -90,6 +90,20 @@ class SnapshotLeavesTest {
     }
 
     @Test
+    @DisplayName("a missing node of Jackson is written as null, not as an empty text")
+    void missingNode() {
+        final com.fasterxml.jackson.databind.node.ArrayNode array =
+                com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.arrayNode();
+        array.addNull();
+        array.add(com.fasterxml.jackson.databind.node.MissingNode.getInstance());
+        array.add("");
+
+        assertThat(SnapshotWriter.write(new Dynamic<>(
+                de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps.INSTANCE, array), 10_000))
+                .isEqualTo("[null,null,\"\"]");
+    }
+
+    @Test
     @DisplayName("the empty value of the ops is written as null, not as a text")
     void emptyValues() {
         final Map<String, Object> snake = new LinkedHashMap<>();

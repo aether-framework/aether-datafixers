@@ -67,6 +67,11 @@ final class SnapshotWriter {
     static final int MAX_DEPTH = 65_536;
 
     /**
+     * The class of the missing node of Jackson, which the core does not depend on.
+     */
+    private static final String MISSING_NODE = "com.fasterxml.jackson.databind.node.MissingNode";
+
+    /**
      * The text that ends a snapshot that was cut.
      */
     static final String TRUNCATED = "... (truncated)";
@@ -246,8 +251,8 @@ final class SnapshotWriter {
      * Writes a value that the ops read as none of the kinds of JSON, such as a date or a binary value.
      *
      * <p>A collection, such as the set of SnakeYAML for {@code !!set}, and an array of objects are written as a list
-     * of their elements, a binary value as a text in Base64, and any other value as the text of
-     * {@link String#valueOf(Object)}. A text that is a JSON string already, as Jackson writes a binary or POJO node,
+     * of their elements, a binary value as a text in Base64, a missing node of Jackson as {@code null}, as before,
+     * and any other value as the text of {@link String#valueOf(Object)}. A text that is a JSON string already, as Jackson writes a binary or POJO node,
      * is written without its quotes.</p>
      *
      * @return whether a list was opened
@@ -261,6 +266,10 @@ final class SnapshotWriter {
         }
         if (value instanceof byte[] bytes) {
             string(Base64.getEncoder().encodeToString(bytes));
+            return false;
+        }
+        if (MISSING_NODE.equals(value.getClass().getName())) {
+            this.out.append("null"); // A missing node of Jackson stands for no value, and its text is empty
             return false;
         }
         final String text = String.valueOf(value);
