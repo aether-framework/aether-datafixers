@@ -1281,6 +1281,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @Nullable
     private static Object deepCopy(@Nullable final Object value) {
+        if (!(value instanceof Map) && !(value instanceof List)) {
+            return value; // A leaf is not copied, so it needs no copier
+        }
         return new Copier(UnaryOperator.identity()).copy(value, 0);
     }
 
@@ -1569,6 +1572,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     private static final class Copier {
 
         /**
+         * The number of levels that a copy follows by calling itself.
+         */
+        private static final int MAX_NEAR_DEPTH = 32;
+
+        /**
          * The function that every value that is no map or list passes through.
          */
         private final UnaryOperator<Object> leaves;
@@ -1582,6 +1590,29 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          * The open maps and lists, the innermost one first.
          */
         private final Deque<Level> open = new ArrayDeque<>();
+
+        /**
+         * The maps and lists that {@link #copyNear} has opened by calling itself, the outermost one first.
+         */
+        private final Object[] near = new Object[MAX_NEAR_DEPTH];
+
+        /**
+         * The number of maps and lists in {@link #near}.
+         */
+        private int nearSize;
+
+        /**
+         * The open maps and lists of both ways of copying, as {@link Repeats} needs them when it starts to tell maps
+         * and lists apart by identity.
+         */
+        private final Iterable<Repeats.Open> allOpen = () -> {
+            final List<Repeats.Open> all = new ArrayList<>(this.open);
+            for (int i = 0; i < this.nearSize; i++) {
+                final Object source = this.near[i];
+                all.add(() -> source);
+            }
+            return all.iterator();
+        };
 
         /**
          * Creates a copier.
@@ -1605,6 +1636,65 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             if (!isCollection(value)) {
                 return this.leaves.apply(value);
             }
+            return copyNear(value, depth);
+        }
+
+        /**
+         * Copies a map or list near the root by calling itself for each level, which is faster than keeping a list of
+         * open levels. A map or list below {@link #MAX_NEAR_DEPTH} levels, and a map with a key that is a map or list,
+         * is copied by {@link #copyFar} with the same limits, starting where the calls stopped.
+         */
+        @NotNull
+        @SuppressWarnings("unchecked")
+        private Object copyNear(@NotNull final Object source, final int depth) {
+            if (this.nearSize >= MAX_NEAR_DEPTH
+                    || source instanceof Map && hasCollectionKey((Map<Object, Object>) source)) {
+                return copyFar(source, depth);
+            }
+            Conversions.checkDepth(depth);
+            final boolean repeated = this.repeats.enter(source, this.allOpen);
+            this.near[this.nearSize++] = source;
+            final Object copy;
+            if (source instanceof Map) {
+                final Map<Object, Object> map = (Map<Object, Object>) source;
+                final Map<Object, Object> target = new LinkedHashMap<>();
+                for (final Map.Entry<Object, Object> entry : map.entrySet()) {
+                    this.repeats.count();
+                    final Object value = entry.getValue();
+                    target.put(entry.getKey(), isCollection(value) ? copyNear(value, depth + 1) : this.leaves.apply(value));
+                }
+                copy = target;
+            } else {
+                final List<Object> list = (List<Object>) source;
+                final List<Object> target = new ArrayList<>(list.size());
+                for (final Object element : list) {
+                    this.repeats.count();
+                    target.add(isCollection(element) ? copyNear(element, depth + 1) : this.leaves.apply(element));
+                }
+                copy = target;
+            }
+            this.nearSize--;
+            this.repeats.leave(source, repeated);
+            return copy;
+        }
+
+        /**
+         * Tells whether a key of a map is a map or list.
+         */
+        private static boolean hasCollectionKey(@NotNull final Map<Object, Object> map) {
+            for (final Object key : map.keySet()) {
+                if (isCollection(key)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Copies a map or list with its own list of the open maps and lists.
+         */
+        @NotNull
+        private Object copyFar(@NotNull final Object value, final int depth) {
             final Object root = enter(value, depth);
             while (!this.open.isEmpty()) {
                 final Level level = this.open.peek();
@@ -1665,7 +1755,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             final int keyDepth = parent == null ? 0
                     : parent.keyDepth > 0 ? parent.keyDepth + 1 : parent.awaitingKey ? 1 : 0;
             Conversions.checkKeyDepth(keyDepth);
-            final boolean repeated = this.repeats.enter(source, this.open);
+            final boolean repeated = this.repeats.enter(source, this.allOpen);
             final Level level;
             if (source instanceof Map) {
                 final Map<Object, Object> map = (Map<Object, Object>) source;
