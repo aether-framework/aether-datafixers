@@ -74,6 +74,12 @@ import java.util.stream.Stream;
  * <p>{@code Dynamic} is immutable. All modification operations return new
  * {@code Dynamic} instances rather than modifying the original.</p>
  *
+ * <p>The tree of a new instance shares the parts that the operation did not change with the tree of the original:
+ * {@link #set(String, Dynamic)}, {@link #remove(String)}, {@link #update(String, Function)} and
+ * the merge methods change only the outer object or list. A Gson or Jackson tree can be changed from outside, which
+ * then changes both. To change the tree of a result in place, copy it first with
+ * {@code ops.convertTo(ops, value)}.</p>
+ *
  * <h2>Thread Safety</h2>
  * <p>{@code Dynamic} is thread-safe if the underlying value type and
  * {@link DynamicOps} implementation are thread-safe.</p>

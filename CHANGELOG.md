@@ -42,6 +42,7 @@ Some results change without a compiler error:
 - `help` with a wrong command line ends with exit code 1, like every other command.
 - In the command-line tool, `YamlSnakeYamlFormatHandler.parse` returns a `BigDecimal` for a decimal that a `double` cannot hold, and `TomlJacksonFormatHandler.parse` returns an empty object for empty text instead of throwing (#405, #414).
 - The testkit compares numbers by value in all six formats: with Jackson, SnakeYAML, TOML, and XML data, a comparison of 5 with 5L or 5.0 passes instead of failing. A text is still never equal to a number.
+- With Gson and Jackson, the results of `set`, `remove`, the merge methods, the rules, and `DataFixer.update` share the parts they did not change with their input, as `SnakeYamlOps` already did. If you change a result in place, for example with `ObjectNode.put`, copy it first with `ops.convertTo(ops, value)`, or the input changes too.
 - `Codecs.optional`, `Codec.optionalOf`, `Type.optional`, and `DSL.optional` read only `null` as empty. A value of the wrong type is an error instead of an empty optional, which the next save dropped. An optional part of an object, such as `DSL.optional(DSL.field("b", ...))` inside `DSL.and`, is empty while none of its fields is there, and an error while one of them does not fit (#406).
 
 ### Fixed
