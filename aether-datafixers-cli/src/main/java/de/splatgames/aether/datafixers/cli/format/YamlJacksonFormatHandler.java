@@ -23,11 +23,15 @@
 package de.splatgames.aether.datafixers.cli.format;
 
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParseException;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.util.JsonParserDelegate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
@@ -160,8 +164,9 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      *
      * @param content the YAML string to parse, must not be {@code null}
      * @return the parsed {@link JsonNode}, never {@code null}
-     * @throws FormatParseException if the content is empty, parses to null,
-     *                              or contains invalid YAML syntax
+     * @throws FormatParseException if the content is empty, parses to null, contains invalid YAML syntax, or
+     *                              contains an alias such as {@code *id001}, which Jackson would read as the text
+     *                              {@code id001}
      */
     @Override
     @NotNull
@@ -171,7 +176,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         if (content.isBlank()) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
-        try (JsonParser parser = new ExactDecimalParser(MAPPER.createParser(content))) {
+        try (JsonParser parser = new ExactDecimalParser(new NoAliasParser(MAPPER.createParser(content)))) {
             final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("YAML parsed to null");
@@ -244,5 +249,42 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
             mapper.writeValue(generator, data);
         }
         return text.toString();
+    }
+
+    /**
+     * Refuses an alias of YAML. Jackson reads an alias such as {@code *id001} as the text {@code id001} and loses the
+     * value it refers to; {@code yaml-snakeyaml} reads it.
+     */
+    private static final class NoAliasParser extends JsonParserDelegate {
+
+        /**
+         * Creates the parser.
+         *
+         * @param delegate the parser of Jackson for YAML
+         */
+        NoAliasParser(@NotNull final JsonParser delegate) {
+            super(delegate);
+        }
+
+        @Override
+        public JsonToken nextToken() throws IOException {
+            return checked(super.nextToken());
+        }
+
+        @Override
+        public JsonToken nextValue() throws IOException {
+            return checked(super.nextValue());
+        }
+
+        /**
+         * Refuses the current token if it is an alias.
+         */
+        private JsonToken checked(final JsonToken token) throws IOException {
+            if (this.delegate instanceof YAMLParser yaml && yaml.isCurrentAlias()) {
+                throw new JsonParseException(this, "An alias of YAML cannot be read with yaml-jackson; read the file"
+                        + " with yaml-snakeyaml");
+            }
+            return token;
+        }
     }
 }

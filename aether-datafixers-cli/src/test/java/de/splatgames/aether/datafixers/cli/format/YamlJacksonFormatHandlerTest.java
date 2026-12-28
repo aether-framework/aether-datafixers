@@ -159,6 +159,40 @@ class YamlJacksonFormatHandlerTest {
         }
 
         @ParameterizedTest
+        @ValueSource(strings = {"a: &x long text\nb: *x\n", "a: &x [1, 2]\nb: [*x]\n",
+            "- &id001 Imported from the old system\n- *id001\n"})
+        @DisplayName("throws FormatParseException on an alias instead of reading it as the text of its name")
+        void throwsOnAlias(@NotNull final String content) {
+            assertThatThrownBy(() -> handler.parse(content))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: An alias of YAML cannot be read with yaml-jackson;"
+                            + " read the file with yaml-snakeyaml (line ");
+        }
+
+        @Test
+        @DisplayName("throws FormatParseException on an alias as a key")
+        void throwsOnAliasAsKey() {
+            assertThatThrownBy(() -> handler.parse("a: &x k\n*x : 1\n")).isInstanceOf(FormatParseException.class);
+        }
+
+        @Test
+        @DisplayName("reads what yaml-snakeyaml writes for data that a migration filled with one text")
+        void readsTheOutputOfSnakeYaml() {
+            final String note = "Imported from the old system, please check the values of this entry by hand.";
+            final java.util.List<Object> entries = new java.util.ArrayList<>();
+            for (int i = 0; i < 100; i++) {
+                entries.add(new java.util.LinkedHashMap<>(Map.of("note", note)));
+            }
+
+            final String written = new YamlSnakeYamlFormatHandler().serializePretty(entries);
+            final JsonNode read = handler.parse(written);
+
+            assertThat(read).hasSize(100);
+            read.forEach(entry -> assertThat(entry.get("note").asText()).isEqualTo(note));
+            assertThat(new YamlSnakeYamlFormatHandler().parse(handler.serializePretty(read))).isEqualTo(entries);
+        }
+
+        @ParameterizedTest
         @ValueSource(strings = {"a: 1\n...\n", "---\na: 1\n", "a: 1\n# end\n"})
         @DisplayName("reads a file with a single document and markers")
         void readsMarkers(@NotNull final String content) {
