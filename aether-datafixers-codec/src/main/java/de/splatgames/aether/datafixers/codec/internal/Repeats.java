@@ -28,6 +28,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.IdentityHashMap;
@@ -36,20 +37,23 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * The limits of one copy or conversion for values that occur more than once, and for depth.
+ * The limits of one copy or conversion for lists and maps that occur more than once, and for depth.
  *
- * <p>A walk first runs in a fast mode that only counts: as long as it meets at most {@link #FAST_VALUES} values of
- * lists and maps and at most {@link #FAST_TEXT} characters of texts, nothing in it can repeat more than the limits
- * allow, and no identity sets are needed. A walk that goes beyond these counts, or deeper than
- * {@link Conversions#MAX_DEPTH}, starts again in the exact mode with {@link #run(Function)}. The exact mode tells lists
- * and maps apart by identity, never by {@code equals} or {@code hashCode}, which would not end for one that contains
- * itself. It refuses a list or map that contains itself, counts the values below lists and maps that were reached
- * before up to {@link Conversions#MAX_REPEATED_VALUES}, and counts the characters of values that were reached
- * before up to {@link Conversions#MAX_REPEATED_TEXT}. A value counts with the length of its text, as
- * {@link #textLength(Object)} tells it: texts, numbers, binary values and dates alike. A value that is reached again
- * is converted once: the walk reuses its first result. Values whose text is shorter than
- * {@link Conversions#MIN_COUNTED_TEXT} characters are neither remembered nor counted, because each of their places
- * repeats at most that many characters, and each place is a value of the input.</p>
+ * <p>A walk starts in a fast mode that only counts and notes each list and map it enters, with the number of values
+ * it had met then and when it left it. As long as it meets at most {@link #FAST_VALUES} values of lists and maps,
+ * nothing in it can repeat more than the limits allow, and no identity sets are needed. When it goes beyond this
+ * count or deeper than {@link Conversions#MAX_DEPTH}, it changes to the exact mode in place and goes on where it is:
+ * from its notes it learns which lists and maps it reached more than once and how many values it walked below
+ * them, as the exact mode would have counted them. The exact mode tells lists and maps apart by identity, never by
+ * {@code equals} or {@code hashCode}, which would not end for one that contains itself. It refuses a list or map
+ * that contains itself and counts the values below lists and maps that were reached before up to
+ * {@link Conversions#MAX_REPEATED_VALUES}. The count is the same whichever mode a value was met in.</p>
+ *
+ * <p>A value that is no list or map is not counted: a copy or conversion makes it once, and every place of the value
+ * shares the result. The walk remembers the result of a long value, such as the Base64 text of binary data, by
+ * identity in both modes, so that the value is converted once for all its places. Only text that the walk makes
+ * anew at each place counts, with {@link #countText(long)}, up to {@link Conversions#MAX_KEY_TEXT}: the text of a
+ * map key that is a list, map or set, or of a key of an unknown class.</p>
  *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
@@ -63,15 +67,14 @@ import java.util.function.Function;
 public final class Repeats {
 
     /**
-     * The number of values that a walk in the fast mode may meet before it starts again in the exact mode.
+     * The number of values that a walk in the fast mode may meet before it changes to the exact mode.
      */
     static final int FAST_VALUES = 10_000;
 
     /**
-     * The number of characters of texts that a walk in the fast mode may meet before it starts again in the exact
-     * mode.
+     * The number of notes that a walk in the fast mode has room for at first.
      */
-    static final long FAST_TEXT = 1_000_000;
+    private static final int INITIAL_NOTES = 16;
 
     /**
      * The length that a date counts with, the length of its longest text.
@@ -103,31 +106,73 @@ public final class Repeats {
     /**
      * Whether this walk tells values apart by identity.
      */
-    private final boolean exact;
+    private boolean exact;
+
+    /**
+     * The lists and maps that the fast mode entered, in the order it entered them.
+     */
+    @Nullable
+    private Object[] entered = new Object[INITIAL_NOTES];
+
+    /**
+     * For each list or map that the fast mode entered, the number of values it had met when it entered it.
+     */
+    @Nullable
+    private int[] firstValue = new int[INITIAL_NOTES];
+
+    /**
+     * For each list or map that the fast mode entered, the number of values it had met when it left it, or -1 while
+     * it is open.
+     */
+    @Nullable
+    private int[] endValue = new int[INITIAL_NOTES];
+
+    /**
+     * The number of lists and maps that the fast mode entered.
+     */
+    private int notes;
+
+    /**
+     * The notes of the lists and maps of the current path in the fast mode, from the root down to the current one.
+     */
+    @Nullable
+    private int[] path = new int[INITIAL_NOTES];
+
+    /**
+     * The number of lists and maps on the current path in the fast mode.
+     */
+    private int depth;
+
+    /**
+     * The lists and maps on the current path that the fast mode had reached before; the exact mode counts them as
+     * repeated until it leaves them.
+     */
+    @Nullable
+    private Set<Object> repeatedOnPath;
 
     /**
      * The lists and maps that are being walked, from the root down to the current one; only in the exact mode.
      */
     @Nullable
-    private final Set<Object> open;
+    private Set<Object> open;
 
     /**
      * The lists and maps that were reached before; only in the exact mode.
      */
     @Nullable
-    private final Set<Object> reached;
+    private Set<Object> reached;
 
     /**
-     * The values that were reached before, with their result and length; only in the exact mode.
+     * The values that were reached before, with their result; created with the first one.
      */
     @Nullable
-    private final Map<Object, Leaf> leaves;
+    private Map<Object, Object> leaves;
 
     /**
-     * The keys that were reached before, with their text and length; only in the exact mode.
+     * The keys that were reached before, with their text; created with the first one.
      */
     @Nullable
-    private final Map<Object, Leaf> keys;
+    private Map<Object, String> keys;
 
     /**
      * In the fast mode, the values met; in the exact mode, the values met below lists and maps reached before.
@@ -135,7 +180,7 @@ public final class Repeats {
     private int values;
 
     /**
-     * In the fast mode, the characters met; in the exact mode, the characters of texts reached before.
+     * The characters that {@link #countText(long)} counted.
      */
     private long text;
 
@@ -145,33 +190,26 @@ public final class Repeats {
     private int repeats;
 
     /**
-     * Creates the state of one walk.
+     * Creates the state of one walk, in the fast mode.
      */
-    private Repeats(final boolean exact) {
-        this.exact = exact;
-        this.open = exact ? Collections.newSetFromMap(new IdentityHashMap<>()) : null;
-        this.reached = exact ? Collections.newSetFromMap(new IdentityHashMap<>()) : null;
-        this.leaves = exact ? new IdentityHashMap<>() : null;
-        this.keys = exact ? new IdentityHashMap<>() : null;
+    private Repeats() {
     }
 
     /**
-     * Runs a walk in the fast mode, and again in the exact mode if the fast mode cannot decide.
+     * Runs a walk, as the walk that runs on this thread.
      *
-     * @param walk the walk; it must have no effect besides its result, because it may run twice
+     * @param walk the walk
      * @param <R>  the type of the result
      * @return the result of the walk
-     * @throws IllegalArgumentException if the walk in the exact mode reaches a limit
+     * @throws IllegalArgumentException if the walk reaches a limit
      */
     public static <R> R run(@NotNull final Function<Repeats, R> walk) {
         Preconditions.checkNotNull(walk, "walk must not be null");
         final Repeats outer = CURRENT.get();
         try {
-            try {
-                return within(walk, new Repeats(false));
-            } catch (final Restart restart) {
-                return within(walk, new Repeats(true));
-            }
+            final Repeats repeats = new Repeats();
+            CURRENT.set(repeats);
+            return walk.apply(repeats);
         } finally {
             if (outer == null) {
                 CURRENT.remove();
@@ -179,14 +217,6 @@ public final class Repeats {
                 CURRENT.set(outer);
             }
         }
-    }
-
-    /**
-     * Runs a walk as the current one of this thread.
-     */
-    private static <R> R within(@NotNull final Function<Repeats, R> walk, @NotNull final Repeats repeats) {
-        CURRENT.set(repeats);
-        return walk.apply(repeats);
     }
 
     /**
@@ -200,14 +230,70 @@ public final class Repeats {
     }
 
     /**
+     * Changes to the exact mode. The lists and maps that the fast mode entered become the ones reached so far, and the
+     * values that it met below the ones it reached more than once are counted.
+     *
+     * @throws IllegalArgumentException if a list or map on the current path contains itself, or if the values met
+     *                                  below repeated lists and maps are more than
+     *                                  {@link Conversions#MAX_REPEATED_VALUES}
+     */
+    private void becomeExact() {
+        this.exact = true;
+        this.open = Collections.newSetFromMap(new IdentityHashMap<>());
+        this.reached = Collections.newSetFromMap(new IdentityHashMap<>());
+        final boolean[] repeated = new boolean[this.notes];
+        long counted = 0;
+        int coveredTo = 0;
+        for (int i = 0; i < this.notes; i++) {
+            if (this.reached.add(this.entered[i])) {
+                continue;
+            }
+            repeated[i] = true;
+            // The notes are in the order of entry, so the ranges of values nest or follow each other
+            final int end = this.endValue[i] >= 0 ? this.endValue[i] : this.values;
+            final int from = Math.max(this.firstValue[i], coveredTo);
+            if (end > from) {
+                counted += end - from;
+            }
+            coveredTo = Math.max(coveredTo, end);
+        }
+        for (int k = 0; k < this.depth; k++) {
+            final int note = this.path[k];
+            final Object collection = this.entered[note];
+            if (!this.open.add(collection)) {
+                throw Conversions.containsItself();
+            }
+            if (repeated[note]) {
+                this.repeats++;
+                if (this.repeatedOnPath == null) {
+                    this.repeatedOnPath = Collections.newSetFromMap(new IdentityHashMap<>());
+                }
+                this.repeatedOnPath.add(collection);
+            }
+        }
+        this.entered = null;
+        this.firstValue = null;
+        this.endValue = null;
+        this.path = null;
+        this.values = (int) Math.min(Integer.MAX_VALUE, counted);
+        if (this.values > Conversions.MAX_REPEATED_VALUES) {
+            throw Conversions.repeatsTooMuch();
+        }
+    }
+
+    /**
      * Checks the depth of a list or map that is about to be walked.
      *
      * @param depth the number of lists and maps around it
-     * @throws IllegalArgumentException if it is {@link Conversions#MAX_DEPTH} or more in the exact mode
+     * @throws IllegalArgumentException if it is {@link Conversions#MAX_DEPTH} or more, or if a list or map on the
+     *                                  path contains itself
      */
     public void checkDepth(final int depth) {
         if (depth >= Conversions.MAX_DEPTH) {
-            throw this.exact ? Conversions.tooDeep() : Restart.INSTANCE;
+            if (!this.exact) {
+                becomeExact();
+            }
+            throw Conversions.tooDeep();
         }
     }
 
@@ -220,6 +306,7 @@ public final class Repeats {
      */
     public boolean enter(@NotNull final Object collection) {
         if (!this.exact) {
+            note(collection);
             return false;
         }
         if (!this.open.add(collection)) {
@@ -233,6 +320,25 @@ public final class Repeats {
     }
 
     /**
+     * Notes a list or map that the fast mode enters.
+     */
+    private void note(@NotNull final Object collection) {
+        if (this.notes == this.entered.length) {
+            final int size = this.notes * 2;
+            this.entered = Arrays.copyOf(this.entered, size);
+            this.firstValue = Arrays.copyOf(this.firstValue, size);
+            this.endValue = Arrays.copyOf(this.endValue, size);
+        }
+        if (this.depth == this.path.length) {
+            this.path = Arrays.copyOf(this.path, this.depth * 2);
+        }
+        this.entered[this.notes] = collection;
+        this.firstValue[this.notes] = this.values;
+        this.endValue[this.notes] = -1;
+        this.path[this.depth++] = this.notes++;
+    }
+
+    /**
      * Counts one value of the current list or map.
      *
      * @throws IllegalArgumentException if more than {@link Conversions#MAX_REPEATED_VALUES} values were walked again
@@ -240,7 +346,7 @@ public final class Repeats {
     public void count() {
         if (!this.exact) {
             if (++this.values > FAST_VALUES) {
-                throw Restart.INSTANCE;
+                becomeExact();
             }
         } else if (this.repeats > 0 && ++this.values > Conversions.MAX_REPEATED_VALUES) {
             throw Conversions.repeatsTooMuch();
@@ -255,104 +361,84 @@ public final class Repeats {
      */
     public void leave(@NotNull final Object collection, final boolean repeated) {
         if (!this.exact) {
+            this.endValue[this.path[--this.depth]] = this.values;
             return;
         }
-        if (repeated) {
+        if (repeated || this.repeatedOnPath != null && this.repeatedOnPath.remove(collection)) {
             this.repeats--;
         }
         this.open.remove(collection);
     }
 
     /**
-     * Returns the result of a text or binary value that was reached before, and counts its length again.
+     * Returns the result of a value that was reached before.
      *
-     * @param leaf the text or binary value of the input
+     * @param leaf the value of the input
      * @return its earlier result, or {@code null} if it was not reached before
-     * @throws IllegalArgumentException if texts and binary values reached again have more than
-     *                                  {@link Conversions#MAX_REPEATED_TEXT} characters or bytes
      */
     @Nullable
     public Object earlier(@NotNull final Object leaf) {
-        return this.exact ? earlier(this.leaves, leaf) : null;
+        return this.leaves != null ? this.leaves.get(leaf) : null;
     }
 
     /**
-     * Records the result of a text or binary value that is reached for the first time.
+     * Records the result of a value that is reached for the first time, so that its other places share it.
      *
-     * @param leaf   the text or binary value of the input
+     * @param leaf   the value of the input
      * @param result its result
-     * @param length its number of characters or bytes
      */
-    public void remember(@NotNull final Object leaf, @NotNull final Object result, final int length) {
-        remember(this.leaves, leaf, result, length);
+    public void remember(@NotNull final Object leaf, @NotNull final Object result) {
+        leaves().put(leaf, result);
     }
 
     /**
-     * Returns the text of a key that was reached before, such as a binary value, and counts its length again. Keys
-     * have a table of their own, as the text of a key differs from the copy of the same value.
+     * Records the result of a value under the value and under a second object that stands for the same value, such
+     * as the text inside a node, so that the walk finds it again by either one.
+     *
+     * @param leaf   the value
+     * @param inner  the object inside the value, or the value itself
+     * @param result the result of the value
+     */
+    public void remember(@NotNull final Object leaf, @NotNull final Object inner, @NotNull final Object result) {
+        final Map<Object, Object> table = leaves();
+        table.put(leaf, result);
+        table.put(inner, result);
+    }
+
+    /**
+     * Returns the table of values reached before, and creates it the first time.
+     */
+    @NotNull
+    private Map<Object, Object> leaves() {
+        if (this.leaves == null) {
+            this.leaves = new IdentityHashMap<>();
+        }
+        return this.leaves;
+    }
+
+    /**
+     * Returns the text of a key that was reached before, such as a long number. Keys have a table of their own, as
+     * the text of a key differs from the copy of the same value.
      *
      * @param key the key of the input
      * @return its earlier text, or {@code null} if it was not reached before
-     * @throws IllegalArgumentException if texts and binary values reached again have more than
-     *                                  {@link Conversions#MAX_REPEATED_TEXT} characters or bytes
      */
     @Nullable
     public String earlierKey(@NotNull final Object key) {
-        return this.exact ? (String) earlier(this.keys, key) : null;
+        return this.keys != null ? this.keys.get(key) : null;
     }
 
     /**
-     * Records the text of a key that is reached for the first time.
+     * Records the text of a key that is reached for the first time, so that its other places share it.
      *
      * @param key  the key of the input
      * @param text its text
      */
     public void rememberKey(@NotNull final Object key, @NotNull final String text) {
-        remember(this.keys, key, text, text.length());
-    }
-
-    /**
-     * Looks up a value in a table of the exact mode and counts its length again.
-     */
-    @Nullable
-    private Object earlier(@NotNull final Map<Object, Leaf> table, @NotNull final Object leaf) {
-        if (table.isEmpty()) {
-            return null;
+        if (this.keys == null) {
+            this.keys = new IdentityHashMap<>();
         }
-        final Leaf earlier = table.get(leaf);
-        if (earlier == null) {
-            return null;
-        }
-        this.text += earlier.length;
-        if (this.text > Conversions.MAX_REPEATED_TEXT) {
-            throw Conversions.repeatsTooMuchText();
-        }
-        return earlier.result;
-    }
-
-    /**
-     * Counts a value in the fast mode, or records it in a table of the exact mode.
-     */
-    private void remember(@Nullable final Map<Object, Leaf> table,
-                          @NotNull final Object leaf,
-                          @NotNull final Object result,
-                          final int length) {
-        if (!this.exact) {
-            this.text += length;
-            if (this.text > FAST_TEXT) {
-                throw Restart.INSTANCE;
-            }
-            return;
-        }
-        if (this.repeats > 0) {
-            // A value inside a list or map reached before that is not found again was made fresh by the source,
-            // such as the key of a Gson object: this place repeats it all the same.
-            this.text += length;
-            if (this.text > Conversions.MAX_REPEATED_TEXT) {
-                throw Conversions.repeatsTooMuchText();
-            }
-        }
-        table.put(leaf, new Leaf(result, length));
+        this.keys.put(key, text);
     }
 
     /**
@@ -406,75 +492,25 @@ public final class Repeats {
     }
 
     /**
-     * Counts the characters of a text that the walk makes from values of its input, such as the text of a key that
-     * is a list or map, against the limit of the mode.
+     * Counts the characters of a text that the walk makes anew from values of its input, such as the text of a key
+     * that is a list or map.
      *
      * @param length the number of characters
-     * @throws IllegalArgumentException if the exact mode goes beyond {@link Conversions#MAX_REPEATED_TEXT}
+     * @throws IllegalArgumentException if the walk made more than {@link Conversions#MAX_KEY_TEXT} characters
      */
     public void countText(final long length) {
         this.text += length;
-        if (!this.exact) {
-            if (this.text > FAST_TEXT) {
-                throw Restart.INSTANCE;
-            }
-        } else if (this.text > Conversions.MAX_REPEATED_TEXT) {
-            throw Conversions.repeatsTooMuchText();
+        if (this.text > Conversions.MAX_KEY_TEXT) {
+            throw Conversions.keyTextTooLong();
         }
     }
 
     /**
      * Returns how many characters {@link #countText(long)} accepts before it stops the walk.
      *
-     * @return the characters left in the limit of the mode, at least 0
+     * @return the characters left, at least 0
      */
     public long remainingText() {
-        return Math.max(0, (this.exact ? Conversions.MAX_REPEATED_TEXT : FAST_TEXT) - this.text);
-    }
-
-    /**
-     * Remembers the result of a value under the value and under a second object that stands for the same value,
-     * such as the text inside a node, so that the walk finds it again by either one. It counts once.
-     *
-     * @param leaf   the value
-     * @param inner  the object inside the value, or the value itself
-     * @param result the result of the value
-     * @param length the length of its text, see {@link #textLength(Object)}
-     */
-    public void remember(@NotNull final Object leaf,
-                         @NotNull final Object inner,
-                         @NotNull final Object result,
-                         final int length) {
-        remember(this.leaves, leaf, result, length);
-        if (this.exact && inner != leaf) {
-            this.leaves.put(inner, this.leaves.get(leaf));
-        }
-    }
-
-    /**
-     * The result and length of a value that was reached.
-     *
-     * @param result the result
-     * @param length the number of characters or bytes
-     */
-    private record Leaf(@NotNull Object result, int length) {
-    }
-
-    /**
-     * Ends a walk in the fast mode, so that {@link #run(Function)} starts it again in the exact mode. It has no stack
-     * trace, as it never leaves this class.
-     */
-    private static final class Restart extends RuntimeException {
-
-        private static final long serialVersionUID = 1L;
-
-        /**
-         * The only instance.
-         */
-        static final Restart INSTANCE = new Restart();
-
-        private Restart() {
-            super(null, null, false, false);
-        }
+        return Math.max(0, Conversions.MAX_KEY_TEXT - this.text);
     }
 }

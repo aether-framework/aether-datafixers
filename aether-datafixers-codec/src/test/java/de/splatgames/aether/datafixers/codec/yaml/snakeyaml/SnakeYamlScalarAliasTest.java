@@ -21,6 +21,8 @@
  */
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.gson.JsonElement;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
@@ -31,16 +33,18 @@ import org.yaml.snakeyaml.Yaml;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Copies and converts YAML whose aliases refer to texts and binary values. SnakeYAML gives every reference the same
- * Java object and does not count such aliases, so the adapter counts their length.
+ * Java object and does not count such aliases. The adapter makes such a value once and lets all its places share it,
+ * so many aliases to a long value cost little memory and are accepted.
  *
  * @author Erik Pförtner
  * @since 1.0.0
@@ -48,8 +52,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("SnakeYamlOps with aliases to texts and binary values")
 class SnakeYamlScalarAliasTest {
 
-    private static final String MESSAGE = "Texts, numbers or binary values that occur more than once repeat more than "
-            + SnakeYamlOps.MAX_REPEATED_TEXT + " characters";
+    /** More references than the walks meet before they tell values apart by identity. */
+    private static final int MANY = 20_000;
 
     /**
      * Returns YAML with one binary value and a list of references to it.
@@ -70,28 +74,43 @@ class SnakeYamlScalarAliasTest {
     }
 
     @Test
-    @DisplayName("aliases to a binary value beyond MAX_REPEATED_TEXT bytes are refused by wrap, unwrap and conversions")
-    void binaryBeyondTheLimit() {
-        final Object loaded = new Yaml().load(binary(10_000, SnakeYamlOps.MAX_REPEATED_TEXT / 10_000 + 2));
+    @DisplayName("many aliases to a long binary value share few copies in wrap, unwrap and conversions")
+    void binaryInManyPlaces() {
+        final Object loaded = new Yaml().load(binary(10_000, MANY));
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(MESSAGE);
-        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(MESSAGE);
-        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(distinct(((Map<?, ?>) SnakeYamlOps.wrap(loaded)).get("b"))).isLessThan(MANY / 10);
+        assertThat(distinct(((Map<?, ?>) SnakeYamlOps.unwrap(loaded)).get("b"))).isLessThan(MANY / 10);
+        assertThat(distinct(((Map<?, ?>) SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded)).get("k"),
+                "b")).isLessThan(MANY / 10);
+        final JsonElement json = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded);
+        assertThat(json.getAsJsonObject().getAsJsonArray("b")).hasSize(MANY);
     }
 
     @Test
-    @DisplayName("aliases to a text beyond MAX_REPEATED_TEXT characters are refused by wrap and conversions")
-    void textBeyondTheLimit() {
-        final Object loaded = new Yaml().load(text(1_000, SnakeYamlOps.MAX_REPEATED_TEXT / 1_000 + 2));
+    @DisplayName("many aliases to a long text are wrapped and converted, and all places hold the one text")
+    void textInManyPlaces() {
+        final Map<?, ?> loaded = new Yaml().load(text(1_000, MANY));
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(MESSAGE);
-        assertThatThrownBy(() -> new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(JacksonJsonOps.INSTANCE))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(MESSAGE);
+        assertThat(distinct(((Map<?, ?>) SnakeYamlOps.wrap(loaded)).get("b"))).isEqualTo(1);
+        final JsonNode json = new Dynamic<>(SnakeYamlOps.INSTANCE, (Object) loaded).convert(JacksonJsonOps.INSTANCE)
+                .value();
+        assertThat(json.get("b")).hasSize(MANY);
+    }
+
+    /**
+     * Returns the number of distinct objects in a list, told apart by identity.
+     */
+    private static int distinct(final Object list) {
+        final Set<Object> objects = Collections.newSetFromMap(new IdentityHashMap<>());
+        objects.addAll((List<?>) list);
+        return objects.size();
+    }
+
+    /**
+     * Returns the number of distinct objects in the list under a key of a map, told apart by identity.
+     */
+    private static int distinct(final Object map, final String key) {
+        return distinct(((Map<?, ?>) map).get(key));
     }
 
     @Test
@@ -110,16 +129,14 @@ class SnakeYamlScalarAliasTest {
     }
 
     @Test
-    @DisplayName("a tree built in Java that holds one long text in many places counts like aliases")
+    @DisplayName("a tree built in Java that holds one long text in many places is wrapped like aliases")
     void javaTree() {
         final String text = "y".repeat(1_000);
         final List<Object> list = new ArrayList<>();
-        for (int i = 0; i < SnakeYamlOps.MAX_REPEATED_TEXT / 1_000 + 2; i++) {
+        for (int i = 0; i < MANY; i++) {
             list.add(text);
         }
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(list)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(MESSAGE);
-        assertThat(SnakeYamlOps.wrap(list.subList(0, 100))).isInstanceOf(List.class);
+        assertThat(distinct(SnakeYamlOps.wrap(list))).isEqualTo(1);
     }
 }

@@ -45,9 +45,12 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.Date;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -59,9 +62,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Copies and converts data that holds one value in many places, for every kind of value that SnakeYAML, Jackson and
- * Gson produce. A value whose text has at least {@code MIN_COUNTED_TEXT} characters counts at each later place against
- * {@code MAX_REPEATED_TEXT}, so that the data is refused before a writer repeats the text; a shorter value is
- * accepted. Values that are lists, maps or sets count against {@code MAX_REPEATED_VALUES}.
+ * Gson produce. A value that is no list, map or set is made once and shared by all its places, so it is accepted
+ * however long it is and however often it occurs, and the copy fits into a small heap. Values that are lists, maps
+ * or sets count against {@code MAX_REPEATED_VALUES}. The text of a map key that is a list is made at each place and
+ * counts against {@code MAX_KEY_TEXT}, so a key that is a list of many long values is refused.
  *
  * <p>The kinds of SnakeYAML are those of its {@code SafeConstructor} (null, bool, int as {@code Integer}, {@code Long}
  * or {@code BigInteger}, float, binary, timestamp, str, set, omap, pairs, seq, map) and the values that its
@@ -86,6 +90,10 @@ class RepeatedScalarsSmallHeapTest {
 
     private static final JsonNodeFactory NODES = JsonNodeFactory.instance;
 
+    private static final String VALUES = "as values";
+
+    private static final String KEY_LIST = "in a key that is a list";
+
     enum Weekday { MONDAY }
 
     /** An object of a class that no adapter knows, as a custom constructor of SnakeYAML makes it. */
@@ -109,7 +117,7 @@ class RepeatedScalarsSmallHeapTest {
     }
 
     /**
-     * The kinds of SnakeYAML: name, value, whether it is refused in many places, references.
+     * The kinds of SnakeYAML: name, value, whether its text is long, whether it is a collection, references.
      */
     static Stream<Arguments> snakeYamlKinds() {
         return Stream.of(
@@ -120,16 +128,17 @@ class RepeatedScalarsSmallHeapTest {
                 kind("!!float .inf (Double)", () -> yaml(".inf"), false, MANY),
                 kind("!!str with 1000 characters", () -> yaml("x".repeat(1_000)), true, MANY),
                 kind("!!str with 10 characters", () -> yaml("abcdefghij"), false, MANY),
+                // A key that is a list holds the copy of a binary value, whose text is the short name of its class
                 kind("!!binary with 1000 bytes", () -> yaml("!!binary "
-                        + Base64.getEncoder().encodeToString(new byte[1_000])), true, MANY),
+                        + Base64.getEncoder().encodeToString(new byte[1_000])), false, MANY),
                 kind("!!binary with 30 bytes", () -> yaml("!!binary "
                         + Base64.getEncoder().encodeToString(new byte[30])), false, MANY),
                 kind("!!timestamp (Date)", () -> yaml("2001-12-14t21:59:43.10-05:00"), false, MANY),
                 kind("!!bool", () -> yaml("true"), false, MANY),
                 kind("!!null", () -> yaml("~"), false, MANY),
-                kind("!!set with 20 entries", () -> yaml("!!set {" + entries(20, "") + "}"), true, MANY),
-                kind("!!omap with 20 entries", () -> yaml("!!omap [" + entries(20, ": 1") + "]"), true, MANY),
-                kind("!!pairs with a number of 1000 digits", () -> yaml("!!pairs [k: " + DIGITS + "]"), true, SOME),
+                collection("!!set with 20 entries", () -> yaml("!!set {" + entries(20, "") + "}"), MANY),
+                collection("!!omap with 20 entries", () -> yaml("!!omap [" + entries(20, ": 1") + "]"), MANY),
+                collection("!!pairs with a number of 1000 digits", () -> yaml("!!pairs [k: " + DIGITS + "]"), SOME),
                 kind("BigDecimal with 1000 digits", () -> new BigDecimal(DIGITS + ".5"), true, MANY),
                 kind("BigDecimal with 1000 digits and exponent", () -> new BigDecimal(new BigInteger(DIGITS), -50),
                         true, MANY),
@@ -139,9 +148,13 @@ class RepeatedScalarsSmallHeapTest {
                 kind("enum", () -> Weekday.MONDAY, false, MANY));
     }
 
-    private static Arguments kind(final String name, final Supplier<Object> value, final boolean refused,
+    private static Arguments kind(final String name, final Supplier<Object> value, final boolean longText,
                                   final int references) {
-        return Arguments.of(name, value, refused, references);
+        return Arguments.of(name, value, longText, false, references);
+    }
+
+    private static Arguments collection(final String name, final Supplier<Object> value, final int references) {
+        return Arguments.of(name, value, true, true, references);
     }
 
     private static String entries(final int count, final String suffix) {
@@ -185,13 +198,17 @@ class RepeatedScalarsSmallHeapTest {
         final List<Arguments> all = new ArrayList<>();
         final List<Arguments> kinds = snakeYamlKinds().toList();
         final Map<String, Function<Object[], Object>> places = new LinkedHashMap<>();
-        places.put("as values", a -> asValues(a[0], (int) a[1]));
-        places.put("in a key that is a list", a -> asKeyList(a[0], (int) a[1]));
+        places.put(VALUES, a -> asValues(a[0], (int) a[1]));
+        places.put(KEY_LIST, a -> asKeyList(a[0], (int) a[1]));
         places.put("as keys of many maps", a -> asKeys(a[0], (int) a[1]));
         for (final Map.Entry<String, Function<Object[], Object>> place : places.entrySet()) {
             for (final Arguments kind : kinds) {
                 final Object[] k = kind.get();
-                all.add(Arguments.of(k[0] + " " + place.getKey(), k[1], k[2], k[3], place.getValue()));
+                final boolean longText = (boolean) k[2];
+                final boolean collection = (boolean) k[3];
+                final boolean refused = collection || longText && place.getKey().equals(KEY_LIST);
+                all.add(Arguments.of(k[0] + " " + place.getKey(), k[1], refused, k[4], place.getValue(),
+                        place.getKey().equals(VALUES) && !collection));
             }
         }
         return all.stream();
@@ -199,10 +216,11 @@ class RepeatedScalarsSmallHeapTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("snakeYamlPlaces")
-    @DisplayName("SnakeYAML: wrap, unwrap and a conversion refuse a long value in many places and accept a short one")
+    @DisplayName("SnakeYAML: wrap, unwrap and a conversion share a value in many places, and refuse long key texts")
     void snakeYaml(final String name, final Supplier<Object> kind, final boolean refused, final int references,
-                   final Function<Object[], Object> place) {
-        final Object data = place.apply(new Object[]{kind.get(), references});
+                   final Function<Object[], Object> place, final boolean shared) {
+        final Object value = kind.get();
+        final Object data = place.apply(new Object[]{value, references});
 
         if (refused) {
             assertThatThrownBy(() -> SnakeYamlOps.wrap(data)).as("wrap").isInstanceOf(IllegalArgumentException.class);
@@ -212,78 +230,81 @@ class RepeatedScalarsSmallHeapTest {
                     .isInstanceOf(IllegalArgumentException.class);
         } else {
             final Object wrapped = SnakeYamlOps.wrap(data);
+            // A date and a short binary value are copied at each place, every other value is shared
+            if (shared && !(value instanceof Date) && !(value instanceof byte[] bytes && bytes.length < 48)) {
+                final Set<Object> distinct = Collections.newSetFromMap(new IdentityHashMap<>());
+                distinct.addAll((List<?>) ((Map<?, ?>) wrapped).get("b"));
+                assertThat(distinct).as("distinct objects in the places of the value").hasSize(1);
+            }
             assertThat(SnakeYamlOps.unwrap(data)).as("unwrap").isNotNull();
             try {
                 assertThat(GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, wrapped)).as("conversion").isNotNull();
             } catch (final IllegalArgumentException e) {
                 // Some kinds, such as a UUID, have no counterpart in JSON; but no limit may be reached
-                assertThat(e.getMessage()).as("conversion").doesNotContain("repeat more than");
+                assertThat(e.getMessage()).as("conversion").doesNotContain("more than");
             }
         }
     }
 
     /**
-     * The value nodes of Jackson: name, node, whether it is refused in many places by a conversion and by a copy.
+     * The value nodes of Jackson: name, node.
      */
     static Stream<Arguments> jacksonKinds() {
         return Stream.of(
-                Arguments.of("TextNode with 1000 characters", NODES.textNode("x".repeat(1_000)), true, true),
-                Arguments.of("TextNode with 10 characters", NODES.textNode("abcdefghij"), false, false),
-                Arguments.of("BigIntegerNode with 1000 digits", NODES.numberNode(new BigInteger(DIGITS)), true, true),
-                Arguments.of("DecimalNode with 1000 digits", NODES.numberNode(new BigDecimal(DIGITS + ".5")), true,
-                        true),
-                Arguments.of("BinaryNode with 1000 bytes", NODES.binaryNode(new byte[1_000]), true, true),
-                Arguments.of("LongNode", NODES.numberNode(1234567890123456789L), false, false),
-                Arguments.of("DoubleNode", NODES.numberNode(1.5), false, false),
-                Arguments.of("BooleanNode", NODES.booleanNode(true), false, false),
-                Arguments.of("NullNode", NODES.nullNode(), false, false));
+                Arguments.of("TextNode with 1000 characters", NODES.textNode("x".repeat(1_000))),
+                Arguments.of("TextNode with 10 characters", NODES.textNode("abcdefghij")),
+                Arguments.of("BigIntegerNode with 1000 digits", NODES.numberNode(new BigInteger(DIGITS))),
+                Arguments.of("DecimalNode with 1000 digits", NODES.numberNode(new BigDecimal(DIGITS + ".5"))),
+                Arguments.of("BinaryNode with 1000 bytes", NODES.binaryNode(new byte[1_000])),
+                Arguments.of("LongNode", NODES.numberNode(1234567890123456789L)),
+                Arguments.of("DoubleNode", NODES.numberNode(1.5)),
+                Arguments.of("BooleanNode", NODES.booleanNode(true)),
+                Arguments.of("NullNode", NODES.nullNode()));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("jacksonKinds")
-    @DisplayName("Jackson: conversions and copies refuse a long value node in many places and accept a short one")
-    void jackson(final String name, final JsonNode node, final boolean refusedByConversion,
-                 final boolean refusedByCopy) {
+    @DisplayName("Jackson: conversions and copies accept a value node in many places")
+    void jackson(final String name, final JsonNode node) {
         final ArrayNode data = NODES.arrayNode();
         for (int i = 0; i < MANY; i++) {
             data.add(node);
         }
 
-        check(refusedByConversion, () -> GsonOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, data));
-        check(refusedByConversion, () -> SnakeYamlOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, data));
-        check(refusedByCopy, () -> JacksonJsonOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, data));
+        assertThat(GsonOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, data).getAsJsonArray()).hasSize(MANY);
+        assertThat((List<?>) SnakeYamlOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, data)).hasSize(MANY);
+        assertThat(JacksonJsonOps.INSTANCE.convertTo(JacksonJsonOps.INSTANCE, data)).hasSize(MANY);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("gsonKinds")
-    @DisplayName("Gson: conversions and copies refuse a long primitive in many places and accept a short one")
-    void gson(final String name, final JsonElement element, final boolean refused) {
+    @DisplayName("Gson: conversions and copies accept a primitive in many places")
+    void gson(final String name, final JsonElement element) {
         final JsonArray data = new JsonArray();
         for (int i = 0; i < MANY; i++) {
             data.add(element);
         }
 
-        check(refused, () -> JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data));
-        check(refused, () -> SnakeYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, data));
-        check(refused, () -> GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data));
+        assertThat(JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data)).hasSize(MANY);
+        assertThat((List<?>) SnakeYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, data)).hasSize(MANY);
+        assertThat(GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data).getAsJsonArray()).hasSize(MANY);
     }
 
     static Stream<Arguments> gsonKinds() {
         return Stream.of(
-                Arguments.of("string with 1000 characters", new JsonPrimitive("x".repeat(1_000)), true),
-                Arguments.of("string with 10 characters", new JsonPrimitive("abcdefghij"), false),
-                Arguments.of("BigInteger with 1000 digits", new JsonPrimitive(new BigInteger(DIGITS)), true),
-                Arguments.of("number as read, with 1000 digits", new JsonPrimitive(new LazilyParsedNumber(DIGITS)),
-                        true),
-                Arguments.of("int", new JsonPrimitive(12345), false),
-                Arguments.of("boolean", new JsonPrimitive(true), false));
+                Arguments.of("string with 1000 characters", new JsonPrimitive("x".repeat(1_000))),
+                Arguments.of("string with 10 characters", new JsonPrimitive("abcdefghij")),
+                Arguments.of("BigInteger with 1000 digits", new JsonPrimitive(new BigInteger(DIGITS))),
+                Arguments.of("number as read, with 1000 digits", new JsonPrimitive(new LazilyParsedNumber(DIGITS))),
+                Arguments.of("int", new JsonPrimitive(12345)),
+                Arguments.of("boolean", new JsonPrimitive(true)));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("keyHolders")
-    @DisplayName("an object with a long key in many places is refused by conversions and copies")
+    @DisplayName("an object with a long key in many places is accepted by conversions and copies")
     void longKeys(final String name, final Object data, final Function<Object, Object> operation) {
-        assertThatThrownBy(() -> operation.apply(data)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(operation.apply(data)).isNotNull();
     }
 
     static Stream<Arguments> keyHolders() {
@@ -311,14 +332,6 @@ class RepeatedScalarsSmallHeapTest {
                 Arguments.of("Gson copy", gson,
                         (Function<Object, Object>) d -> GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE,
                                 (JsonElement) d)));
-    }
-
-    private static void check(final boolean refused, final Supplier<Object> operation) {
-        if (refused) {
-            assertThatThrownBy(operation::get).isInstanceOf(IllegalArgumentException.class);
-        } else {
-            assertThat(operation.get()).isNotNull();
-        }
     }
 
     @ParameterizedTest(name = "{0}")

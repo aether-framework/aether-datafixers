@@ -33,8 +33,8 @@
             <tr><td>Depth of lists and maps that a conversion or a change follows</td><td>1,000 levels
                 (<code>MAX_DEPTH</code> of each adapter), deeper data makes the fix fail</td></tr>
             <tr><td>Values that repeated lists and maps make again, such as YAML aliases</td><td>100,000</td></tr>
-            <tr><td>Characters that repeated texts, numbers and binary values make again</td><td>10,000,000, counting
-                values of 64 characters or more</td></tr>
+            <tr><td>Text of YAML map keys that are lists, maps or sets (<code>SnakeYamlOps.MAX_KEY_TEXT</code>)</td>
+                <td>10,000,000 characters</td></tr>
             <tr><td>Nesting of a TOML text read by <code>JacksonTomlOps.INSTANCE</code></td><td>256 levels, the table of the document included</td></tr>
             <tr><td>Number of fixes, schemas, or types</td><td>No limit</td></tr>
             <tr><td>Size of the data</td><td>No limit, but it must fit into memory</td></tr>

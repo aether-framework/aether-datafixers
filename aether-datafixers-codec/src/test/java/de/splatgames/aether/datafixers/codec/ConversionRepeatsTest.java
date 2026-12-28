@@ -30,13 +30,19 @@ import de.splatgames.aether.datafixers.codec.json.jackson.JacksonJsonOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -114,5 +120,42 @@ class ConversionRepeatsTest {
 
         assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("A list, map or set contains itself");
+    }
+
+    /**
+     * Returns a Gson array that holds one array of 1000 numbers the given number of times.
+     */
+    private static JsonArray references(final int count) {
+        final JsonArray thousand = new JsonArray();
+        IntStream.range(0, 1_000).forEach(thousand::add);
+        final JsonArray all = new JsonArray();
+        for (int i = 0; i < count; i++) {
+            all.add(thousand);
+        }
+        return all;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("walks")
+    @DisplayName("repeats count exactly, also those met before the walk tells lists apart by identity")
+    void exactAcrossTheModes(final String name, final Function<JsonArray, Object> walk) {
+        // 101 places repeat 100 times 1000 values, 102 places 101 times
+        final int atTheLimit = Conversions.MAX_REPEATED_VALUES / 1_000 + 1;
+
+        assertThat(walk.apply(references(atTheLimit))).isNotNull();
+        assertThatThrownBy(() -> walk.apply(references(atTheLimit + 1)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATS);
+    }
+
+    static Stream<Arguments> walks() {
+        return Stream.of(
+                Arguments.of("conversion", (Function<JsonArray, Object>) data ->
+                        JacksonJsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data)),
+                Arguments.of("copy within the format", (Function<JsonArray, Object>) data ->
+                        GsonOps.INSTANCE.convertTo(GsonOps.INSTANCE, data)),
+                Arguments.of("SnakeYAML wrap", (Function<JsonArray, Object>) data -> {
+                    final List<Integer> thousand = IntStream.range(0, 1_000).boxed().toList();
+                    return SnakeYamlOps.wrap(Collections.nCopies(data.size(), thousand));
+                }));
     }
 }

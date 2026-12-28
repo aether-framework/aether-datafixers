@@ -174,25 +174,6 @@ public final class GsonOps implements DynamicOps<JsonElement> {
     public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
-     * The most characters that the copies of this class make again for texts, numbers and binary values that occur
-     * more than once in their input: {@value}. A tree built in Java can hold one node in several places; the copy
-     * keeps one node for all of them, but a writer repeats its text at every place. Each place after the first one
-     * adds the length of the text of the node, when that has at least {@link #MIN_COUNTED_TEXT} characters. A copy
-     * that would repeat more is an {@link IllegalArgumentException}, or an error result of the merge methods.
-     *
-     * @since 1.0.0
-     */
-    public static final int MAX_REPEATED_TEXT = Conversions.MAX_REPEATED_TEXT;
-
-    /**
-     * The shortest text of a value that counts against {@link #MAX_REPEATED_TEXT}: {@value} characters. A shorter
-     * value repeats at most this many characters at each of its places, and each place is a value of the input.
-     *
-     * @since 1.0.0
-     */
-    public static final int MIN_COUNTED_TEXT = Conversions.MIN_COUNTED_TEXT;
-
-    /**
      * The singleton instance of {@code GsonOps}.
      *
      * <p>This instance should be used for all Gson JSON operations throughout the application.
@@ -1157,8 +1138,8 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
      * deep stack. A list or map that occurs more than once in the input is converted at each place; a tree built in
      * Java can hold one node in many places, as YAML aliases do, and such repeats make at most
-     * {@link #MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A text or binary value
-     * that occurs more than once is converted once, and repeats at most {@code 10,000,000} characters.</p>
+     * {@link #MAX_REPEATED_VALUES} values again. A list or map that contains itself is refused. A long text, number or
+     * binary value that occurs more than once is converted once, and all its places share the result.</p>
      *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
@@ -1286,19 +1267,6 @@ public final class GsonOps implements DynamicOps<JsonElement> {
         @Override
         public JsonElement leaf(@NotNull final JsonElement node) {
             return node;
-        }
-
-        @Nullable
-        @Override
-        public Object scalar(@NotNull final JsonElement node) {
-            if (!node.isJsonPrimitive()) {
-                return null;
-            }
-            final JsonPrimitive primitive = node.getAsJsonPrimitive();
-            if (primitive.isString()) {
-                return primitive.getAsString();
-            }
-            return primitive.isNumber() ? primitive.getAsNumber() : null;
         }
     };
 

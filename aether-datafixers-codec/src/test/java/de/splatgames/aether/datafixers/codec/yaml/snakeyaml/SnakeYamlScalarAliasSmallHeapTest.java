@@ -28,12 +28,11 @@ import org.junit.jupiter.api.Test;
 import org.yaml.snakeyaml.Yaml;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Copies YAML with many aliases to one large binary value or text in a small heap. The build runs this class with a
- * small heap, in which the copy must end with an exception.
+ * small heap. The copy makes the value once and shares it, so it fits.
  *
  * @author Erik Pförtner
  * @since 1.0.0
@@ -52,23 +51,23 @@ class SnakeYamlScalarAliasSmallHeapTest {
     }
 
     @Test
-    @DisplayName("3000 aliases to a binary value of 100000 bytes are refused by wrap and a conversion")
+    @DisplayName("3000 aliases to a binary value of 100000 bytes are accepted by wrap and a conversion")
     void binary() {
         final Object loaded = new Yaml().load(SnakeYamlScalarAliasTest.binary(100_000, 3_000));
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(SnakeYamlOps.wrap(loaded)).isNotNull();
+        assertThat(SnakeYamlOps.unwrap(loaded)).isNotNull();
+        assertThat(GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded).getAsJsonObject().getAsJsonArray("b"))
+                .hasSize(3_000);
     }
 
     @Test
-    @DisplayName("200000 aliases to a text of 1000 characters are refused by wrap and a conversion")
+    @DisplayName("200000 aliases to a text of 1000 characters are accepted by wrap and a conversion")
     void text() {
         final Object loaded = new Yaml().load(SnakeYamlScalarAliasTest.text(1_000, 200_000));
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(SnakeYamlOps.wrap(loaded)).isNotNull();
+        assertThat(GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded).getAsJsonObject().getAsJsonArray("b"))
+                .hasSize(200_000);
     }
 }

@@ -75,26 +75,24 @@ public final class Conversions {
     public static final int MAX_REPEATED_VALUES = 100_000;
 
     /**
-     * The most characters that a copy or conversion makes again for values that occur more than once in its input,
-     * such as YAML aliases to a text, a long number, a binary value or a date. {@code SnakeYamlOps} publishes it as
-     * its {@code MAX_REPEATED_TEXT}.
+     * The most characters of text that a copy or conversion makes for the keys of maps that are no text, such as a
+     * key that is a list, a map or a set. {@code SnakeYamlOps} publishes it as its {@code MAX_KEY_TEXT}.
      *
-     * <p>A value counts with the length of its text: a text with its characters, a binary value with its Base64
-     * text, a number with its digits. Such a value is converted once and its result is reused, so it costs little
-     * memory. The limit is for the text that a writer makes of the result, which repeats the value at every place.
-     * Values shorter than {@link #MIN_COUNTED_TEXT} characters are not counted.</p>
+     * <p>Such a text is made anew at every place of the key: a YAML key that is a list of aliases has a short YAML
+     * text and a long text as key, and an alias can put one such key into many maps. The limit counts all key texts
+     * of one walk that are made from a list, map or set or from a value of an unknown class.</p>
      */
-    public static final int MAX_REPEATED_TEXT = 10_000_000;
+    public static final int MAX_KEY_TEXT = 10_000_000;
 
     /**
-     * The shortest text of a value that counts against {@link #MAX_REPEATED_TEXT} when the value occurs more than
-     * once: {@value} characters.
+     * The shortest text of a value, in characters, whose result a walk remembers, so that all places of the value
+     * share one result.
      *
-     * <p>A shorter value, such as a {@code long}, a word or a name, repeats at most this many characters at each of
-     * its places, and each place is a value of the input. Not keeping track of such values saves the memory of a
-     * table entry for each of them, as data has many short values.</p>
+     * <p>A conversion can make something new of a value, such as the Base64 text of binary data. A shorter value
+     * makes at most this many characters at each of its places, and each place is a value of the input. Not keeping
+     * track of such values saves the memory of a table entry for each of them, as data has many short values.</p>
      */
-    public static final int MIN_COUNTED_TEXT = 64;
+    public static final int MIN_SHARED_TEXT = 64;
 
     /**
      * The largest number of bits, without the sign, that fit into an {@code int}.
@@ -232,9 +230,9 @@ public final class Conversions {
      *
      * <p>Lists and maps are told apart by identity. One that occurs in several places of the input, such as a YAML
      * alias that SnakeYAML loaded as a second reference, is converted once per place; the values converted again in
-     * this way may be at most {@link #MAX_REPEATED_VALUES}. A list or map that contains itself is refused. A text or
-     * number of at least {@link #MIN_COUNTED_TEXT} characters that occurs in several places is converted once, and
-     * its later places may repeat at most {@link #MAX_REPEATED_TEXT} characters.</p>
+     * this way may be at most {@link #MAX_REPEATED_VALUES}. A list or map that contains itself is refused. A text,
+     * number or binary value of at least {@link #MIN_SHARED_TEXT} characters that occurs in several places is
+     * converted once, and all its places share the result.</p>
      *
      * @param source the operations of the input's format; must not be {@code null}
      * @param input  the value; must not be {@code null}
@@ -245,8 +243,7 @@ public final class Conversions {
      * @throws IllegalArgumentException if a value has no counterpart in the target format, if lists and maps are
      *                                  nested deeper than {@link #MAX_DEPTH}, if one of them contains itself, or if
      *                                  the ones that occur more than once would be converted to more than
-     *                                  {@link #MAX_REPEATED_VALUES} values or {@link #MAX_REPEATED_TEXT} characters
-     *                                  again
+     *                                  {@link #MAX_REPEATED_VALUES} values again
      */
     @NotNull
     public static <U, T> T convert(@NotNull final DynamicOps<U> source,
@@ -378,9 +375,9 @@ public final class Conversions {
     /**
      * Converts a number or text, once for all its places if its text is long.
      *
-     * <p>A value with a text of at least {@link #MIN_COUNTED_TEXT} characters is remembered under the node of the
+     * <p>A value with a text of at least {@link #MIN_SHARED_TEXT} characters is remembered under the node of the
      * input and under the number or text inside it, because some formats make a new node at every visit, such as
-     * Gson for keys, but keep the text inside. Every later place counts against {@link #MAX_REPEATED_TEXT}.</p>
+     * Gson for keys, but keep the text inside. Its later places share the result.</p>
      *
      * @param repeats the limits of the walk
      * @param input   the node of the input, which {@link #start} did not find before
@@ -397,7 +394,7 @@ public final class Conversions {
                                  @NotNull final V inner,
                                  final int length,
                                  @NotNull final Function<V, T> convert) {
-        if (length < MIN_COUNTED_TEXT) {
+        if (length < MIN_SHARED_TEXT) {
             return convert.apply(inner);
         }
         if (inner != input) {
@@ -408,7 +405,7 @@ public final class Conversions {
             }
         }
         final T converted = convert.apply(inner);
-        repeats.remember(input, inner, converted, length);
+        repeats.remember(input, inner, converted);
         return converted;
     }
 
@@ -559,15 +556,15 @@ public final class Conversions {
     }
 
     /**
-     * Returns the exception for values that occur more than once and repeat more than
-     * {@link #MAX_REPEATED_TEXT} characters.
+     * Returns the exception for keys of maps that are no text and whose texts have more than
+     * {@link #MAX_KEY_TEXT} characters.
      *
      * @return the exception, never {@code null}
      */
     @NotNull
-    public static IllegalArgumentException repeatsTooMuchText() {
-        return new IllegalArgumentException("Texts, numbers or binary values that occur more than once repeat more "
-                + "than " + MAX_REPEATED_TEXT + " characters");
+    public static IllegalArgumentException keyTextTooLong() {
+        return new IllegalArgumentException("Map keys that are no text make more than " + MAX_KEY_TEXT
+                + " characters of text");
     }
 
     /**
