@@ -398,6 +398,45 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("a literal that a fix writes into many entries is written in full at each place")
+        void literalInManyEntries() {
+            final String note = "Imported from the old system; check the address before the next delivery.";
+            final List<Object> items = new java.util.ArrayList<>();
+            for (int i = 0; i < 10_000; i++) {
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", i);
+                item.put("note", note);
+                items.add(item);
+            }
+
+            assertThat(handler.serialize(items)).doesNotContain("&").doesNotContain("*");
+            assertThat(handler.serializePretty(items)).doesNotContain("&").doesNotContain("*");
+        }
+
+        @Test
+        @DisplayName("values are shared only once their further places would repeat more than the limit")
+        void threshold() {
+            final String text = "t".repeat(10_000);
+            final long places = YamlSnakeYamlFormatHandler.MAX_REPEATED_CHARACTERS / text.length() + 1;
+
+            final String atTheLimit = handler.serialize(java.util.Collections.nCopies((int) places, text));
+            final String overTheLimit = handler.serialize(java.util.Collections.nCopies((int) places + 1, text));
+
+            assertThat(atTheLimit).doesNotContain("&");
+            assertThat(overTheLimit).containsOnlyOnce("&");
+        }
+
+        @Test
+        @DisplayName("a text of 63 characters that 990000 aliases repeat is written within three times the input")
+        void shortTextAlias() {
+            final String yaml = "a: &a " + "t".repeat(63) + "\nb: [" + "*a,".repeat(990_000) + "*a]\n";
+
+            final String written = handler.serialize(handler.parse(yaml));
+
+            assertThat(written.length()).isLessThan(3 * yaml.length());
+        }
+
+        @Test
         @DisplayName("short texts, and equal texts that are different objects, are written in full at each place")
         void shortAndDistinctTexts() {
             final Map<String, Object> data = new LinkedHashMap<>();
@@ -480,6 +519,46 @@ class YamlSnakeYamlFormatHandlerTest {
             final String digits = "9".repeat(5000);
 
             assertThat(((Map<String, Object>) handler.parse("a: " + digits)).get("a")).isEqualTo(digits);
+        }
+    }
+
+    @Nested
+    @DisplayName("Round trip with yaml-jackson")
+    class RoundTripWithJackson {
+
+        @Test
+        @DisplayName("the output of a fix that writes a literal into many entries reads the same with yaml-jackson")
+        @SuppressWarnings("unchecked")
+        void literal() {
+            final String note = "Imported from the old system; check the address before the next delivery.";
+            final List<Object> items = new java.util.ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", i);
+                item.put("note", note);
+                items.add(item);
+            }
+            final YamlJacksonFormatHandler jackson = new YamlJacksonFormatHandler();
+
+            for (final String written : List.of(handler.serialize(items), handler.serializePretty(items))) {
+                final com.fasterxml.jackson.databind.JsonNode read = jackson.parse(written);
+                assertThat(read).hasSize(3);
+                assertThat(read.get(2).get("note").asText()).isEqualTo(note);
+                final List<Object> back = (List<Object>) handler.parse(jackson.serialize(read));
+                assertThat(back).isEqualTo(items);
+            }
+        }
+
+        @Test
+        @DisplayName("an output with aliases is refused by yaml-jackson instead of being read as texts")
+        void aliases() {
+            final String text = "t".repeat(10_000);
+            final String written = handler.serialize(java.util.Collections.nCopies(2_000, text));
+            final YamlJacksonFormatHandler jackson = new YamlJacksonFormatHandler();
+
+            assertThat(written).contains("*id");
+            assertThatThrownBy(() -> jackson.parse(written)).isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("YAML aliases are not supported by the yaml-jackson format");
         }
     }
 }

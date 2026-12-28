@@ -297,4 +297,24 @@ class YamlJacksonFormatHandlerTest {
             }
         }
     }
+
+    @Nested
+    @DisplayName("Aliases")
+    class Aliases {
+
+        @Test
+        @DisplayName("a document with an alias is refused, with the place of the alias")
+        void refused() {
+            assertThatThrownBy(() -> handler.parse("a: &x SECRET-VALUE\nb: *x\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("YAML aliases are not supported by the yaml-jackson format, which would read them as "
+                            + "texts (alias at line 2, column 4); use the yaml-snakeyaml format");
+        }
+
+        @Test
+        @DisplayName("an anchor without an alias is read")
+        void anchorOnly() {
+            assertThat(handler.parse("a: &x 1\n").get("a").asInt()).isEqualTo(1);
+        }
+    }
 }

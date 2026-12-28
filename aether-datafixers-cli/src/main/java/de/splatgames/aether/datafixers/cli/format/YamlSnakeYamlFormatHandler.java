@@ -26,6 +26,7 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -41,8 +42,18 @@ import org.yaml.snakeyaml.representer.Representer;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Format handler for YAML using the SnakeYAML library.
@@ -67,11 +78,13 @@ import java.util.Map;
  * </ul>
  *
  * <h2>Repeated Values</h2>
- * <p>A YAML alias makes one value appear in many places of the parsed data. When the same text of at least
- * 64 characters, the same binary value of at least 48 bytes, or the same number of about 58 digits or more
- * occurs in several places of the data to write, it is written once with an anchor, and each further place refers
- * to it with an alias, as in the input. The written text therefore stays within a small multiple of the size of the
- * data and does not repeat such a value once per place. Shorter texts and other values, which are short, are written in full at each place.</p>
+ * <p>A YAML alias makes one value appear in many places of the parsed data. Texts, numbers and binary values are
+ * written in full at each place, so that readers which do not resolve aliases of such values, such as Jackson, read
+ * the output correctly. Only when writing them in full would repeat more than {@value #MAX_REPEATED_CHARACTERS}
+ * characters in one document are the values that repeat the most written once with an anchor, and each further place
+ * refers to them with an alias, until the rest repeats no more than that. So a short input with many aliases cannot
+ * produce an output far larger than the input. Lists and maps that occur in several places are written with anchors
+ * and aliases by SnakeYAML itself, as before.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This handler is thread-safe. New {@link Yaml} instances are created for each
@@ -86,15 +99,16 @@ import java.util.Map;
 public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
-     * The shortest text that is written once and then referred to by aliases when it occurs in several places.
+     * The most characters that texts, numbers and binary values occurring in several places may repeat in one written
+     * document before the ones that repeat the most are written once and referred to by aliases: {@value}.
      */
-    static final int MIN_SHARED_LENGTH = 64;
+    static final long MAX_REPEATED_CHARACTERS = 1L << 24;
 
     /**
-     * The smallest binary value that is written once and then referred to by aliases when it occurs in several
-     * places.
+     * The shortest written value that counts against {@link #MAX_REPEATED_CHARACTERS}. A shorter value is not longer
+     * than an alias that could replace it, about {@code *id001}.
      */
-    static final int MIN_SHARED_BYTES = 48;
+    static final int MIN_COUNTED_LENGTH = 8;
 
     /**
      * The most characters of an integer that is read, as the text of the scalar: {@value}.
@@ -252,7 +266,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Yaml compactYaml = new Yaml(new SharingRepresenter(this.compactOptions), this.compactOptions);
+        final Yaml compactYaml = new Yaml(new SharingRepresenter(this.compactOptions, RepeatedValues.select(data)),
+                this.compactOptions);
         return compactYaml.dump(data);
     }
 
@@ -270,7 +285,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Yaml prettyYaml = new Yaml(new SharingRepresenter(this.prettyOptions), this.prettyOptions);
+        final Yaml prettyYaml = new Yaml(new SharingRepresenter(this.prettyOptions, RepeatedValues.select(data)),
+                this.prettyOptions);
         return prettyYaml.dump(data);
     }
 
@@ -301,16 +317,18 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     }
 
     /**
-     * A representer that gives a long text or binary value that occurs in several places one node, so that it is
-     * written once with an anchor and then referred to by aliases.
-     *
-     * <p>Values are told apart by identity: only the same object in several places is shared, as a YAML alias
-     * produces it. SnakeYAML itself shares only lists and maps this way. A representer is used for one document.</p>
+     * Writes the values that {@link RepeatedValues#select(Object)} chose once and refers to them with aliases at their
+     * further places. All other values are written as by SnakeYAML. A representer is used for one document.
      */
     private static final class SharingRepresenter extends Representer {
 
         /**
-         * The node of each long text or binary value written so far.
+         * The values to write once, by identity.
+         */
+        private final Set<Object> shared;
+
+        /**
+         * The node of each shared value written so far.
          */
         private final Map<Object, Node> nodes = new IdentityHashMap<>();
 
@@ -318,37 +336,28 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          * Creates a representer.
          *
          * @param options the options of the document
+         * @param shared  the values to write once, by identity
          */
-        SharingRepresenter(@NotNull final DumperOptions options) {
+        SharingRepresenter(@NotNull final DumperOptions options, @NotNull final Set<Object> shared) {
             super(options);
+            this.shared = shared;
+            if (shared.isEmpty()) {
+                return;
+            }
             final Represent text = this.representers.get(String.class);
             final Represent binary = this.representers.get(byte[].class);
-            this.representers.put(String.class,
-                    data -> share(data, text, ((String) data).length() >= MIN_SHARED_LENGTH));
-            this.representers.put(byte[].class,
-                    data -> share(data, binary, ((byte[]) data).length >= MIN_SHARED_BYTES));
             final Represent number = this.multiRepresenters.get(Number.class);
-            this.multiRepresenters.put(Number.class,
-                    data -> share(data, number, isLongNumber((Number) data)));
+            this.representers.put(String.class, data -> share(data, text));
+            this.representers.put(byte[].class, data -> share(data, binary));
+            this.multiRepresenters.put(Number.class, data -> share(data, number));
         }
 
         /**
-         * Tells whether a number is written with at least {@link #MIN_SHARED_LENGTH} characters. Only
-         * {@link BigInteger} and {@link BigDecimal} can be that long.
-         */
-        private static boolean isLongNumber(@NotNull final Number number) {
-            if (number instanceof BigInteger big) {
-                return big.bitLength() >= MIN_SHARED_LENGTH * 3; // At least about 58 digits
-            }
-            return number instanceof BigDecimal decimal && decimal.precision() >= MIN_SHARED_LENGTH - 6;
-        }
-
-        /**
-         * Returns the node of a value, the same node for the same long value.
+         * Returns the node of a value, the same node at each place of a shared value.
          */
         @NotNull
-        private Node share(@NotNull final Object data, @NotNull final Represent represent, final boolean large) {
-            if (!large) {
+        private Node share(@NotNull final Object data, @NotNull final Represent represent) {
+            if (!this.shared.contains(data)) {
                 return represent.representData(data);
             }
             Node node = this.nodes.get(data);
@@ -357,6 +366,150 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                 this.nodes.put(data, node);
             }
             return node;
+        }
+    }
+
+    /**
+     * Chooses the texts, numbers and binary values of a document that are written once and referred to by aliases.
+     */
+    static final class RepeatedValues {
+
+        /**
+         * Private constructor, this class has only static methods.
+         */
+        private RepeatedValues() {
+            // Static methods only
+        }
+
+        /**
+         * Chooses the values to write once.
+         *
+         * <p>The data is walked once for each list, map, set and array, by identity, as SnakeYAML writes one that
+         * occurs in several places only once. If the values of at least {@link #MIN_COUNTED_LENGTH} characters take
+         * up no more than {@link #MAX_REPEATED_CHARACTERS} characters at all their places, none is chosen, without
+         * telling them apart. Otherwise the values are counted by identity, and the ones whose further places take up
+         * the most characters are chosen until the further places of the rest take up no more than
+         * {@link #MAX_REPEATED_CHARACTERS}.</p>
+         *
+         * @param data the document
+         * @return the chosen values, by identity; empty if nothing is shared
+         */
+        @NotNull
+        static Set<Object> select(@NotNull final Object data) {
+            final long[] total = new long[1];
+            walk(data, (value, length) -> total[0] += length);
+            if (total[0] <= MAX_REPEATED_CHARACTERS) {
+                return Collections.emptySet();
+            }
+            final Map<Object, long[]> counts = new IdentityHashMap<>();
+            walk(data, (value, length) -> counts.computeIfAbsent(value, v -> new long[]{0, length})[0]++);
+            final List<Map.Entry<Object, long[]>> repeated = new ArrayList<>();
+            long excess = 0;
+            for (final Map.Entry<Object, long[]> entry : counts.entrySet()) {
+                final long further = (entry.getValue()[0] - 1) * entry.getValue()[1];
+                if (further > 0) {
+                    repeated.add(entry);
+                    excess += further;
+                }
+            }
+            repeated.sort(Comparator.comparingLong(
+                    (Map.Entry<Object, long[]> entry) -> (entry.getValue()[0] - 1) * entry.getValue()[1]).reversed());
+            final Set<Object> shared = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (final Map.Entry<Object, long[]> entry : repeated) {
+                if (excess <= MAX_REPEATED_CHARACTERS) {
+                    break;
+                }
+                shared.add(entry.getKey());
+                excess -= (entry.getValue()[0] - 1) * entry.getValue()[1];
+            }
+            return shared;
+        }
+
+        /**
+         * Passes each text, number and binary value of at least {@link #MIN_COUNTED_LENGTH} written characters to
+         * the visitor, once for each place at which it is written.
+         */
+        private static void walk(@NotNull final Object data, @NotNull final Visitor visitor) {
+            final Set<Object> walked = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Deque<Iterator<?>> open = new ArrayDeque<>();
+            visit(data, walked, open, visitor);
+            while (!open.isEmpty()) {
+                final Iterator<?> children = open.peek();
+                if (!children.hasNext()) {
+                    open.pop();
+                    continue;
+                }
+                final Object child = children.next();
+                if (child instanceof Map.Entry<?, ?> entry) {
+                    visit(entry.getKey(), walked, open, visitor);
+                    visit(entry.getValue(), walked, open, visitor);
+                } else {
+                    visit(child, walked, open, visitor);
+                }
+            }
+        }
+
+        /**
+         * Opens a list, map, set or array the first time it is reached, or passes a long value to the visitor.
+         */
+        private static void visit(@Nullable final Object value, @NotNull final Set<Object> walked,
+                                  @NotNull final Deque<Iterator<?>> open, @NotNull final Visitor visitor) {
+            if (value instanceof Map<?, ?> map) {
+                if (walked.add(value)) {
+                    open.push(map.entrySet().iterator());
+                }
+            } else if (value instanceof Collection<?> collection) {
+                if (walked.add(value)) {
+                    open.push(collection.iterator());
+                }
+            } else if (value instanceof Object[] array) {
+                if (walked.add(value)) {
+                    open.push(Arrays.asList(array).iterator());
+                }
+            } else if (value != null) {
+                final long length = writtenLength(value);
+                if (length >= MIN_COUNTED_LENGTH) {
+                    visitor.visit(value, length);
+                }
+            }
+        }
+
+        /**
+         * Estimates the written length of a text, number or binary value, without writing a large number; 0 for
+         * other values.
+         */
+        private static long writtenLength(@NotNull final Object value) {
+            if (value instanceof String text) {
+                return text.length();
+            }
+            if (value instanceof byte[] bytes) {
+                return (bytes.length + 2L) / 3 * 4;
+            }
+            if (value instanceof BigInteger big) {
+                return (long) (big.bitLength() * 0.30103) + 1;
+            }
+            if (value instanceof BigDecimal decimal) {
+                return decimal.precision() + 2L;
+            }
+            if (value instanceof Number number) {
+                return String.valueOf(number).length();
+            }
+            return 0;
+        }
+
+        /**
+         * Receives the values of a walk.
+         */
+        @FunctionalInterface
+        private interface Visitor {
+
+            /**
+             * Receives a value at one of its places.
+             *
+             * @param value  the value
+             * @param length its written length
+             */
+            void visit(@NotNull Object value, long length);
         }
     }
 }

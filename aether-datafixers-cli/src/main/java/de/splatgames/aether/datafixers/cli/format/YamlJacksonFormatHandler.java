@@ -22,14 +22,19 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.NotNull;
+
+import java.io.IOException;
 
 /**
  * Format handler for YAML using the Jackson Dataformat YAML library.
@@ -135,6 +140,31 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     }
 
     /**
+     * Refuses a document with an alias.
+     *
+     * <p>Jackson does not resolve aliases: it reads {@code *id001} as the text {@code id001}, so the data would
+     * change without notice. The document is read once as tokens before the tree is built, and an alias ends the
+     * parse with a message that names the {@code yaml-snakeyaml} format, which resolves aliases.</p>
+     *
+     * @param content the document
+     * @throws FormatParseException if the document has an alias
+     * @throws IOException          if the document cannot be read
+     */
+    private static void rejectAliases(@NotNull final String content) throws IOException {
+        try (JsonParser parser = MAPPER.getFactory().createParser(content)) {
+            final YAMLParser yaml = (YAMLParser) parser;
+            while (yaml.nextToken() != null) {
+                if (yaml.isCurrentAlias()) {
+                    final JsonLocation location = yaml.currentTokenLocation();
+                    throw new FormatParseException("YAML aliases are not supported by the yaml-jackson format, "
+                            + "which would read them as texts (alias at line " + location.getLineNr() + ", column "
+                            + location.getColumnNr() + "); use the yaml-snakeyaml format");
+                }
+            }
+        }
+    }
+
+    /**
      * Parses a YAML string into a {@link JsonNode}.
      *
      * <p>This method validates the input and provides descriptive error messages:</p>
@@ -158,12 +188,15 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
         try {
+            rejectAliases(content);
             final JsonNode result = MAPPER.readTree(content);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("YAML parsed to null");
             }
             return result;
         } catch (final JsonProcessingException e) {
+            throw new FormatParseException("Failed to parse YAML: " + ParseErrors.describe(e), e);
+        } catch (final IOException e) {
             throw new FormatParseException("Failed to parse YAML: " + ParseErrors.describe(e), e);
         }
     }
