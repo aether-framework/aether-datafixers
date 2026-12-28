@@ -53,8 +53,8 @@ class SnakeYamlCopyLimitsTest {
 
     private static final String CONTAINS_ITSELF = "A list or map contains itself";
 
-    private static final String REPEATED = "Lists and maps that occur more than once repeat more than "
-            + SnakeYamlOps.MAX_REPEATED_VALUES + " values";
+    private static final String KEY_TEXT = "The keys of a map that are lists or maps would be written with more "
+            + "than 10000000 characters";
 
     private static final String KEY_TOO_DEEP = "A key of a map holds lists and maps nested deeper than 512 levels";
 
@@ -202,58 +202,53 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("a normal alias used twice gives both values, as copies of their own")
+        @DisplayName("an alias used twice gives one copy at both places, which is not the original")
         void aliasUsedTwice() {
-            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load(
-                    "base: &base {size: 1, tags: [a, b]}\nfirst: *base\nsecond: *base\n"));
+            final Map<?, ?> loaded = new Yaml().load(
+                    "base: &base {size: 1, tags: [a, b]}\nfirst: *base\nsecond: *base\n");
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(loaded);
 
             assertThat(wrapped.get("first")).isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
-            assertThat(wrapped.get("second")).isEqualTo(wrapped.get("first")).isNotSameAs(wrapped.get("first"));
-            assertThat(SnakeYamlOps.unwrap(wrapped)).isEqualTo(wrapped);
+            assertThat(wrapped.get("second")).isSameAs(wrapped.get("first"));
+            assertThat(wrapped.get("first")).isNotSameAs(loaded.get("first"));
+            final Map<?, ?> unwrapped = (Map<?, ?>) SnakeYamlOps.unwrap(wrapped);
+            assertThat(unwrapped).isEqualTo(wrapped);
+            assertThat(unwrapped.get("second")).isSameAs(unwrapped.get("first")).isNotSameAs(wrapped.get("first"));
         }
 
         @Test
-        @DisplayName("nested aliases are copied while they repeat at most MAX_REPEATED_VALUES values")
-        void nestedAliasesBelowTheLimit() {
+        @DisplayName("nested aliases are copied once per alias, in time and memory linear in the input")
+        void nestedAliases() {
             final StringBuilder text = new StringBuilder("a0: &a0 [1, 1]\n");
-            for (int i = 1; i <= 10; i++) {
+            for (int i = 1; i <= 24; i++) {
                 text.append("a").append(i).append(": &a").append(i)
                         .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
             }
-            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(new Yaml().load(text.toString()));
+            final Object loaded = new Yaml().load(text.toString());
 
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(loaded);
+            final List<?> top = (List<?>) wrapped.get("a24");
+            assertThat(top.get(0)).isSameAs(top.get(1)).isSameAs(wrapped.get("a23"));
             assertThat(leaves(wrapped.get("a10"))).isEqualTo(2048);
+            final Map<?, ?> set = (Map<?, ?>) OPS.set(new LinkedHashMap<>(), "k", loaded);
+            final List<?> setTop = (List<?>) ((Map<?, ?>) set.get("k")).get("a24");
+            assertThat(setTop.get(0)).isSameAs(setTop.get(1)).isNotSameAs(top.get(0));
+            assertThat(OPS.mergeToList(new ArrayList<>(), loaded).result()).isPresent();
+            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), loaded).result()).isPresent();
         }
 
         @Test
-        @DisplayName("a list used twice repeats its values, and one value more than MAX_REPEATED_VALUES is refused")
-        void repeatedValuesLimit() {
-            final List<Integer> atTheLimit = IntStream.range(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
-                    .collect(Collectors.toCollection(ArrayList::new));
-            final List<Integer> aboveTheLimit = new ArrayList<>(atTheLimit);
-            aboveTheLimit.add(0);
-
-            // The first two copies are made before lists and maps are told apart, the third one is counted
-            assertThat(((List<?>) SnakeYamlOps.wrap(List.of(atTheLimit, atTheLimit, atTheLimit))).get(2))
-                    .isEqualTo(atTheLimit);
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit)))
-                    .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATED);
-            assertThat(OPS.mergeToList(new ArrayList<>(),
-                    List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit)).error())
-                    .contains(REPEATED);
-        }
-
-        @Test
-        @DisplayName("a list that a tree built in Java shares in many places is refused with a neutral message")
+        @DisplayName("a list that a tree built in Java shares in many places stays one list in the copy")
         void sharedListOfJava() {
             final List<String> shared = IntStream.range(0, 200).mapToObj(i -> "v" + i).toList();
             final Map<String, Object> root = new LinkedHashMap<>();
-            for (int i = 0; i < 1000; i++) {
+            for (int i = 0; i < 100_000; i++) {
                 root.put("k" + i, shared);
             }
 
-            assertThatThrownBy(() -> SnakeYamlOps.wrap(root)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(REPEATED);
+            final Map<?, ?> wrapped = (Map<?, ?>) SnakeYamlOps.wrap(root);
+            assertThat(wrapped.get("k0")).isEqualTo(shared).isNotSameAs(shared);
+            assertThat(wrapped.get("k99999")).isSameAs(wrapped.get("k0"));
         }
 
         @Test
@@ -278,19 +273,38 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
-        @DisplayName("a key of a map counts towards MAX_REPEATED_VALUES like a value")
-        void repeatedValuesInAKey() {
-            final List<Integer> aboveTheLimit = IntStream.rangeClosed(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
+        @DisplayName("a key of a map is copied at each place, and its text is limited")
+        void keysAreCopiedAtEachPlace() {
+            final List<Integer> big = IntStream.range(0, 1_000_000).boxed()
                     .collect(Collectors.toCollection(ArrayList::new));
             final Map<Object, Object> map = new LinkedHashMap<>();
-            map.put(List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit), "x");
+            map.put(List.of(big, big, big, big, big, big), "x");
+            final Map<Object, Object> small = new LinkedHashMap<>();
+            final List<Object> sharedKey = List.of(1, 2);
+            small.put(List.of(sharedKey, sharedKey), "x");
 
+            final Map<?, ?> copied = (Map<?, ?>) SnakeYamlOps.wrap(small);
+            final List<?> key = (List<?>) copied.keySet().iterator().next();
+            assertThat(key).isEqualTo(List.of(List.of(1, 2), List.of(1, 2)));
+            assertThat(key.get(0)).isNotSameAs(key.get(1));
             assertThatThrownBy(() -> SnakeYamlOps.wrap(map)).isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage(REPEATED);
+                    .hasMessage(KEY_TEXT);
             assertThatThrownBy(() -> SnakeYamlOps.unwrap(map)).isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> OPS.set(new LinkedHashMap<>(), "a", map))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), Map.of("a", map)).error()).contains(REPEATED);
+            assertThat(OPS.mergeToMap(new LinkedHashMap<>(), Map.of("a", map)).error()).contains(KEY_TEXT);
+        }
+
+        @Test
+        @DisplayName("mergeToMap copies keys of the second map that are lists")
+        void mergeCopiesKeys() {
+            final List<Object> key = new ArrayList<>(List.of(1, 2));
+            final Map<Object, Object> other = new LinkedHashMap<>();
+            other.put(key, "x");
+
+            final Map<?, ?> merged = (Map<?, ?>) OPS.mergeToMap(new LinkedHashMap<>(), other).result().orElseThrow();
+            final Object copiedKey = merged.keySet().iterator().next();
+            assertThat(copiedKey).isEqualTo(key).isNotSameAs(key);
         }
 
         @Test

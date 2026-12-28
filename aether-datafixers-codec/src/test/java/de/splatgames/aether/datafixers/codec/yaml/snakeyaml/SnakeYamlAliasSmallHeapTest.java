@@ -73,21 +73,28 @@ class SnakeYamlAliasSmallHeapTest {
     }
 
     @Test
-    @DisplayName("nested aliases are refused by wrap, unwrap and set")
-    void nestedAliasesAreRefused() {
+    @DisplayName("nested aliases stay small in wrap, unwrap, set and the merges, as each list is copied once")
+    @SuppressWarnings("unchecked")
+    void nestedAliasesStaySmall() {
         final Object loaded = new Yaml().load(nestedAliases());
 
-        assertThatThrownBy(() -> SnakeYamlOps.wrap(loaded)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Lists and maps that occur more than once repeat more than "
-                        + SnakeYamlOps.MAX_REPEATED_VALUES + " values");
-        assertThatThrownBy(() -> SnakeYamlOps.unwrap(loaded)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(SnakeYamlOps.INSTANCE.mergeToList(new ArrayList<>(), loaded).error()).isPresent();
+        final List<Object> copies = new ArrayList<>();
+        copies.add(SnakeYamlOps.wrap(loaded));
+        copies.add(SnakeYamlOps.unwrap(loaded));
+        copies.add(((Map<String, Object>) SnakeYamlOps.INSTANCE.set(new LinkedHashMap<>(), "k", loaded)).get("k"));
+        copies.add(((Map<String, Object>) SnakeYamlOps.INSTANCE.mergeToMap(new LinkedHashMap<>(), Map.of("k", loaded))
+                .result().orElseThrow()).get("k"));
+        copies.add(((List<Object>) SnakeYamlOps.INSTANCE.mergeToList(new ArrayList<>(), loaded).result()
+                .orElseThrow()).get(0));
+        for (final Object copy : copies) {
+            final List<Object> top = (List<Object>) ((Map<String, Object>) copy).get("a" + LEVELS);
+            assertThat(top.get(0)).isSameAs(top.get(1));
+        }
     }
 
     @Test
-    @DisplayName("nested aliases in the key of a map are refused by wrap, unwrap and the copies")
+    @DisplayName("nested aliases in the key of a map are refused by wrap, unwrap and the copies, which copy keys "
+            + "at each place")
     void aliasesInAKey() {
         final StringBuilder key = new StringBuilder("[&a0 [1,1]");
         for (int i = 1; i <= LEVELS; i++) {
@@ -104,16 +111,20 @@ class SnakeYamlAliasSmallHeapTest {
     }
 
     @Test
-    @DisplayName("nested aliases that were not passed through wrap are refused by conversions")
+    @DisplayName("nested aliases that were not passed through wrap stay small in conversions")
     void conversionWithoutWrap() {
         final Object loaded = new Yaml().load(nestedAliases());
+        final String top = "a" + LEVELS;
 
-        assertThatThrownBy(() -> new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> SnakeYamlOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded))
-                .isInstanceOf(IllegalArgumentException.class);
+        final var gson = new Dynamic<>(SnakeYamlOps.INSTANCE, loaded).convert(GsonOps.INSTANCE).value()
+                .getAsJsonObject().getAsJsonArray(top);
+        assertThat(gson.get(0)).isSameAs(gson.get(1));
+        final var jackson = JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, loaded).get(top);
+        assertThat(jackson.get(0)).isSameAs(jackson.get(1));
+        @SuppressWarnings("unchecked")
+        final List<Object> snake = (List<Object>) ((Map<String, Object>) SnakeYamlOps.INSTANCE
+                .convertTo(SnakeYamlOps.INSTANCE, loaded)).get(top);
+        assertThat(snake.get(0)).isSameAs(snake.get(1));
     }
 
     /**

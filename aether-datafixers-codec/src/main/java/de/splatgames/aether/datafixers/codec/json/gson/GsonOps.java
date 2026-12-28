@@ -1105,6 +1105,11 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      *   <li>Empty collections are preserved as empty arrays/objects</li>
      * </ul>
      *
+     * <p>A list or map that occurs several times in the input, such as the target of a YAML alias of SnakeYAML data,
+     * is converted once, and occurs several times in the result as one object; serializing the result to a format
+     * without aliases writes it once per occurrence. Arrays and objects of Gson and Jackson trees, whose parsers never
+     * share them, are converted at each place.</p>
+     *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
@@ -1112,9 +1117,9 @@ public final class GsonOps implements DynamicOps<JsonElement> {
      * @return the converted {@link JsonElement}; never {@code null}; returns
      *         {@link JsonNull#INSTANCE} if conversion is not possible
      * @throws IllegalArgumentException if lists and maps in the input are nested deeper than
-     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
-     *                                  occur more than once, such as the targets of YAML aliases, would be
-     *                                  converted with more than 100,000 values again
+     *                                  {@link #MAX_DEPTH} or one of them contains itself, or if
+     *                                  keys of maps that are no texts would be written
+     *                                  with more than 10,000,000 characters
      */
     @NotNull
     @Override

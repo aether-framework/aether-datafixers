@@ -188,6 +188,6 @@ public final class JacksonTrees {
      * @param children the children of the original that are left
      */
     private record Level(@NotNull JsonNode source, @NotNull JsonNode target, @NotNull Iterator<?> children)
-            implements Repeats.Open {
+            implements Copies.Open {
     }
 }

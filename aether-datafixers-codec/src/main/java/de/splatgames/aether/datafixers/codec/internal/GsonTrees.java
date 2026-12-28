@@ -187,6 +187,6 @@ public final class GsonTrees {
      * @param children the children of the original that are left
      */
     private record Level(@NotNull JsonElement source, @NotNull JsonElement target, @NotNull Iterator<?> children)
-            implements Repeats.Open {
+            implements Copies.Open {
     }
 }

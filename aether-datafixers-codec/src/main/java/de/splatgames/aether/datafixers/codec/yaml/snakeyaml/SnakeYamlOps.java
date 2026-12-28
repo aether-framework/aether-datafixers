@@ -27,7 +27,7 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
-import de.splatgames.aether.datafixers.codec.internal.Repeats;
+import de.splatgames.aether.datafixers.codec.internal.Copies;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -164,6 +164,15 @@ import java.util.stream.Stream;
  * collections, at most {@link #MAX_DEPTH} levels deep and without recursion, while leaving
  * other values unchanged.</p>
  *
+ * <h2>Shared Lists and Maps</h2>
+ * <p>SnakeYAML loads an alias as a second reference to the same list or map, and a fix can put one default map into
+ * many entries. {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of the modification operations and
+ * {@code convertTo} copy each list or map once: a list or map that occurs several times in the input occurs several
+ * times in the result as one object, and the result shares no list or map with the input. Time and memory therefore
+ * grow with the number of distinct lists and maps, also for nested aliases. Serializing the result to a format
+ * without aliases, such as JSON, writes such a list or map once per occurrence, as it does for a text that occurs in
+ * many places. A list or map that contains itself is refused with an {@link IllegalArgumentException}.</p>
+ *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
  * <ul>
@@ -224,23 +233,6 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @since 0.5.1
      */
     public static final int MAX_DEPTH = 65_536;
-
-    /**
-     * The most values that {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies inside this class and
-     * {@link #convertTo(DynamicOps, Object)} make again for lists and maps that occur more than once in their input:
-     * {@value}. The {@code convertTo} of the other adapters of this module uses the same limit.
-     *
-     * <p>SnakeYAML loads an alias as a second reference to the same list or map, and a copy writes it out once per
-     * reference. Nested aliases multiply, so that a short text can stand for a very large number of values. A copy
-     * that would make more values again stops with an {@link IllegalArgumentException}. A list or map that contains
-     * itself is an {@link IllegalArgumentException} as well. The first occurrence of a list or map is not counted.
-     * Lists and maps are told apart only once a copy has made 10,000 values, so that the copy of smaller data costs
-     * nothing extra; up to 10,000 values and two copies of one list or map can therefore be made before counting
-     * starts.</p>
-     *
-     * @since 0.5.1
-     */
-    public static final int MAX_REPEATED_VALUES = 100_000;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
@@ -1026,7 +1018,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         final Copier copier = new Copier(UnaryOperator.identity());
         try {
             for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) other).entrySet()) {
-                result.put(entry.getKey(), copier.copy(entry.getValue(), 0));
+                result.put(copier.copyKey(entry.getKey()), copier.copy(entry.getValue(), 0));
             }
         } catch (final IllegalArgumentException e) {
             return DataResult.error(e.getMessage());
@@ -1093,8 +1085,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
      * @throws IllegalArgumentException if lists and maps in the value are nested deeper than {@link #MAX_DEPTH},
-     *                                  if one of them contains itself, or if the ones that occur more than once
-     *                                  would make more than {@link #MAX_REPEATED_VALUES} values again
+     *                                  if one of them contains itself, or if keys of maps that are
+     *                                  lists or maps are nested deeper than 512 levels or would be written with
+     *                                  more than 10,000,000 characters
      */
     @NotNull
     @Override
@@ -1224,6 +1217,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *   <li>Numeric types are preserved where the source format supports them</li>
      * </ul>
      *
+     * <p>A list or map that occurs several times in the input, such as the target of a YAML alias of SnakeYAML data,
+     * is converted once, and occurs several times in the result as one object; serializing the result to a format
+     * without aliases writes it once per occurrence. Arrays and objects of Gson and Jackson trees, whose parsers never
+     * share them, are converted at each place.</p>
+     *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
@@ -1231,9 +1229,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return the converted value as a SnakeYAML native type; returns the {@link #NULL}
      *         sentinel for empty/null source values; never {@code null}
      * @throws IllegalArgumentException if lists and maps in the input are nested deeper than
-     *                                  {@link #MAX_DEPTH}, if one of them contains itself, or if the ones that
-     *                                  occur more than once, such as the targets of YAML aliases, would be
-     *                                  converted with more than {@link #MAX_REPEATED_VALUES} values again
+     *                                  {@link #MAX_DEPTH} or one of them contains itself, or if
+     *                                  keys of maps that are no texts would be written
+     *                                  with more than 10,000,000 characters
      */
     @NotNull
     @Override
@@ -1276,8 +1274,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
      * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}, if one of them
-     *                                  contains itself, or if the ones that occur more than once would make more
-     *                                  than {@link #MAX_REPEATED_VALUES} values again
+     *                                  contains itself, or if keys of maps that are
+     *                                  lists or maps are nested deeper than 512 levels or would be written with
+     *                                  more than 10,000,000 characters
      */
     @Nullable
     private static Object deepCopy(@Nullable final Object value) {
@@ -1493,12 +1492,15 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * // Output: {name: Alice, nickname: null}
      * }</pre>
      *
+     * <p>A list or map that occurs several times in the input, such as the target of an alias, is copied once and
+     * occurs several times in the result as one object, see "Shared Lists and Maps" above.</p>
+     *
      * @param value the value to unwrap; may be {@code null}
      * @return the value with all sentinel instances replaced by Java {@code null}
      * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}; if one of them
-     *                                  contains itself, such as the list of {@code a: &a [*a]}; or if the ones that
-     *                                  occur more than once would make more than {@link #MAX_REPEATED_VALUES}
-     *                                  values again
+     *                                  contains itself, such as the list of {@code a: &a [*a]}; or if keys of
+     *                                  maps that are lists or maps are nested deeper than 512 levels or would be
+     *                                  written with more than 10,000,000 characters
      */
     @Nullable
     public static Object unwrap(@Nullable final Object value) {
@@ -1533,13 +1535,16 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * Dynamic<Object> dynamic = new Dynamic<>(SnakeYamlOps.INSTANCE, wrapped);
      * }</pre>
      *
+     * <p>A list or map that occurs several times in the input, such as the target of an alias, is copied once and
+     * occurs several times in the result as one object, see "Shared Lists and Maps" above.</p>
+     *
      * @param value the value to wrap; may be {@code null}
      * @return the value with all Java {@code null} instances replaced by the sentinel;
      *         never {@code null} (returns {@link #NULL} if input is {@code null})
      * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}; if one of them
-     *                                  contains itself, such as the list of {@code a: &a [*a]}; or if the ones that
-     *                                  occur more than once would make more than {@link #MAX_REPEATED_VALUES}
-     *                                  values again
+     *                                  contains itself, such as the list of {@code a: &a [*a]}; or if keys of
+     *                                  maps that are lists or maps are nested deeper than 512 levels or would be
+     *                                  written with more than 10,000,000 characters
      */
     @NotNull
     public static Object wrap(@Nullable final Object value) {
@@ -1553,21 +1558,23 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * Copies a tree of Java maps and lists once, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
      * {@link #deepCopy(Object)} need it.
      *
-     * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. A key of a map that is a map or list
-     * is copied the same way, with the same limits; other keys are kept as they are. Every value that is no map or
-     * list is passed through the function for leaves; it is not copied, so a value that occurs in many places, such
-     * as the target of a YAML alias, stays one object. Maps and lists are told apart by identity, never by
-     * {@code equals} or {@code hashCode}, which would not end for a list that contains itself. The copy stops with an
-     * {@link IllegalArgumentException}:</p>
-     * <ul>
-     *   <li>below {@link #MAX_DEPTH} levels of maps and lists</li>
-     *   <li>at a map or list that contains itself</li>
-     *   <li>when maps and lists that occur more than once would make more than {@link #MAX_REPEATED_VALUES} values
-     *       again</li>
-     * </ul>
+     * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. Every value that is no map or list is
+     * passed through the function for leaves; it is not copied, so a value that occurs in many places, such as the
+     * target of a YAML alias, stays one object. Each map and list is copied once: one that occurs in several places of
+     * the input, such as the target of a YAML alias or a default map that a fix puts into many entries, gets one copy,
+     * and all of its places in the result refer to that copy, see {@link Copies}. The copy shares no map or list with
+     * the input. Maps and lists are told apart by identity, never by {@code equals} or {@code hashCode}, which would
+     * not end for a list that contains itself.</p>
      *
-     * <p>The copier keeps its own list of the open maps and lists instead of the Java stack, so that it needs the same
-     * small amount of stack for every depth. A copier is used for one copy on one thread.</p>
+     * <p>A key of a map that is a map or list is copied at each place instead, as its map computes its hash code from
+     * its content. Such keys may be nested at most {@link Conversions#MAX_KEY_DEPTH} levels deep, and the keys of one
+     * copy may hold at most {@link Conversions#MAX_KEY_TEXT} characters of brackets and separators. The copy stops
+     * with an {@link IllegalArgumentException} below {@link #MAX_DEPTH} levels of maps and lists, at a map or list that
+     * contains itself, and at those limits of keys.</p>
+     *
+     * <p>Near the root, the copier calls itself for each level; below {@link #MAX_NEAR_DEPTH} levels it keeps its own
+     * list of the open maps and lists instead of the Java stack, so that it needs the same small amount of stack for
+     * every depth. A copier is used for one copy on one thread.</p>
      */
     private static final class Copier {
 
@@ -1582,37 +1589,24 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         private final UnaryOperator<Object> leaves;
 
         /**
-         * The maps and lists of this copy.
+         * The copies of the maps and lists of this copy, found by identity.
          */
-        private final Repeats repeats = new Repeats();
+        private final Copies copies = new Copies();
 
         /**
-         * The open maps and lists, the innermost one first.
+         * The open maps and lists below {@link #MAX_NEAR_DEPTH} levels, the innermost one first.
          */
         private final Deque<Level> open = new ArrayDeque<>();
 
         /**
-         * The maps and lists that {@link #copyNear} has opened by calling itself, the outermost one first.
-         */
-        private final Object[] near = new Object[MAX_NEAR_DEPTH];
-
-        /**
-         * The number of maps and lists in {@link #near}.
+         * The number of levels that {@link #copyNear} has opened by calling itself.
          */
         private int nearSize;
 
         /**
-         * The open maps and lists of both ways of copying, as {@link Repeats} needs them when it starts to tell maps
-         * and lists apart by identity.
+         * The characters that the keys of this copy that are maps or lists take up as text so far.
          */
-        private final Iterable<Repeats.Open> allOpen = () -> {
-            final List<Repeats.Open> all = new ArrayList<>(this.open);
-            for (int i = 0; i < this.nearSize; i++) {
-                final Object source = this.near[i];
-                all.add(() -> source);
-            }
-            return all.iterator();
-        };
+        private long keyText;
 
         /**
          * Creates a copier.
@@ -1640,67 +1634,84 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         }
 
         /**
+         * Copies a key of a map, which is copied at each place.
+         *
+         * @param key the key; may be {@code null}
+         * @return the copy
+         * @throws IllegalArgumentException if a limit of keys is reached
+         */
+        @Nullable
+        Object copyKey(@Nullable final Object key) {
+            if (!isCollection(key)) {
+                return key;
+            }
+            return copyFar(key, 1, 1);
+        }
+
+        /**
          * Copies a map or list near the root by calling itself for each level, which is faster than keeping a list of
-         * open levels. A map or list below {@link #MAX_NEAR_DEPTH} levels, and a map with a key that is a map or list,
-         * is copied by {@link #copyFar} with the same limits, starting where the calls stopped.
+         * open levels. A map or list below {@link #MAX_NEAR_DEPTH} levels, and a key that is a map or list, is copied
+         * by {@link #copyFar} with the same limits, starting where the calls stopped.
          */
         @NotNull
         @SuppressWarnings("unchecked")
         private Object copyNear(@NotNull final Object source, final int depth) {
-            if (this.nearSize >= MAX_NEAR_DEPTH
-                    || source instanceof Map && hasCollectionKey((Map<Object, Object>) source)) {
-                return copyFar(source, depth);
+            if (this.nearSize >= MAX_NEAR_DEPTH) {
+                return copyFar(source, depth, 0);
             }
             Conversions.checkDepth(depth);
-            final boolean repeated = this.repeats.enter(source, this.allOpen);
-            this.near[this.nearSize++] = source;
-            final Object copy;
+            final Object target;
             if (source instanceof Map) {
-                final Map<Object, Object> map = (Map<Object, Object>) source;
-                final Map<Object, Object> target = new LinkedHashMap<>();
-                for (final Map.Entry<Object, Object> entry : map.entrySet()) {
-                    this.repeats.count();
-                    final Object value = entry.getValue();
-                    target.put(entry.getKey(), isCollection(value) ? copyNear(value, depth + 1) : this.leaves.apply(value));
-                }
-                copy = target;
+                target = new LinkedHashMap<>(capacity(((Map<Object, Object>) source).size()));
             } else {
-                final List<Object> list = (List<Object>) source;
-                final List<Object> target = new ArrayList<>(list.size());
-                for (final Object element : list) {
-                    this.repeats.count();
-                    target.add(isCollection(element) ? copyNear(element, depth + 1) : this.leaves.apply(element));
+                target = new ArrayList<>(((List<Object>) source).size());
+            }
+            final Copies.Copy copy = this.copies.open(source, target);
+            if (!copy.isOpen()) {
+                return copy.target();
+            }
+            this.nearSize++;
+            if (source instanceof Map) {
+                final Map<Object, Object> into = (Map<Object, Object>) target;
+                for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) source).entrySet()) {
+                    final Object key = entry.getKey();
+                    final Object value = entry.getValue();
+                    into.put(isCollection(key) ? copyFar(key, depth + 1, 1) : key,
+                            isCollection(value) ? copyNear(value, depth + 1) : this.leaves.apply(value));
                 }
-                copy = target;
+            } else {
+                final List<Object> into = (List<Object>) target;
+                for (final Object element : (List<Object>) source) {
+                    into.add(isCollection(element) ? copyNear(element, depth + 1) : this.leaves.apply(element));
+                }
             }
             this.nearSize--;
-            this.repeats.leave(source, repeated);
-            return copy;
+            copy.close(target);
+            return target;
         }
 
         /**
-         * Tells whether a key of a map is a map or list.
+         * Returns the initial capacity of a hash map that holds the given number of entries without growing.
          */
-        private static boolean hasCollectionKey(@NotNull final Map<Object, Object> map) {
-            for (final Object key : map.keySet()) {
-                if (isCollection(key)) {
-                    return true;
-                }
-            }
-            return false;
+        private static int capacity(final int size) {
+            return size < 3 ? size + 1 : (int) (size / 0.75f + 1.0f);
         }
 
         /**
          * Copies a map or list with its own list of the open maps and lists.
+         *
+         * @param keyDepth the number of levels of a key of a map that the value is, itself included; 0 for no key
          */
         @NotNull
-        private Object copyFar(@NotNull final Object value, final int depth) {
-            final Object root = enter(value, depth);
+        private Object copyFar(@NotNull final Object value, final int depth, final int keyDepth) {
+            final Object root = enter(value, depth, keyDepth);
             while (!this.open.isEmpty()) {
                 final Level level = this.open.peek();
                 if (!level.children.hasNext()) {
                     this.open.pop();
-                    this.repeats.leave(level.source, level.repeated);
+                    if (level.copy != null) {
+                        level.copy.close(level.target);
+                    }
                     final Level parent = this.open.peek();
                     if (parent != null && parent.awaitingKey) {
                         // A key is put into its map only when it is complete, as its hash code depends on its content
@@ -1712,7 +1723,6 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     continue;
                 }
                 final Object next = level.children.next();
-                this.repeats.count();
                 if (level.target instanceof Map) {
                     @SuppressWarnings("unchecked")
                     final Map.Entry<Object, Object> entry = (Map.Entry<Object, Object>) next;
@@ -1720,14 +1730,16 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     if (isCollection(key)) {
                         level.awaitingKey = true;
                         level.value = entry.getValue();
-                        enter(key, level.depth + 1);
+                        enter(key, level.depth + 1, level.keyDepth + 1);
                     } else {
+                        countKeyText(level, key);
                         put(level, key, entry.getValue());
                     }
                 } else {
                     @SuppressWarnings("unchecked")
                     final List<Object> list = (List<Object>) level.target;
-                    list.add(isCollection(next) ? enter(next, level.depth + 1) : this.leaves.apply(next));
+                    list.add(isCollection(next) ? enter(next, level.depth + 1, childKeyDepth(level))
+                            : leaf(level, next));
                 }
             }
             return root;
@@ -1739,33 +1751,85 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         private void put(@NotNull final Level level, @Nullable final Object key, @Nullable final Object value) {
             @SuppressWarnings("unchecked")
             final Map<Object, Object> map = (Map<Object, Object>) level.target;
-            map.put(key, isCollection(value) ? enter(value, level.depth + 1) : this.leaves.apply(value));
+            map.put(key, isCollection(value) ? enter(value, level.depth + 1, childKeyDepth(level))
+                    : leaf(level, value));
         }
 
         /**
-         * Opens a map or list: checks the limits, creates its empty copy and puts it on top of the open levels.
+         * Passes a value that is no map or list through the function for leaves, and counts it if it lies in a key.
+         */
+        @Nullable
+        private Object leaf(@NotNull final Level level, @Nullable final Object value) {
+            countKeyText(level, value);
+            return this.leaves.apply(value);
+        }
+
+        /**
+         * Counts a value that is no map or list if it lies in a key of a map, with the two characters of its
+         * separator. The value itself is not copied, so its text is counted only when a key is written as text.
          *
-         * @return the new, still empty copy
+         * @throws IllegalArgumentException if the keys of this copy would be longer than
+         *                                  {@link Conversions#MAX_KEY_TEXT}
+         */
+        private void countKeyText(@NotNull final Level level, @Nullable final Object scalar) {
+            if (level.keyDepth > 0) {
+                addKeyText(2);
+            }
+        }
+
+        /**
+         * Adds characters to the text of the keys of this copy.
+         */
+        private void addKeyText(final long length) {
+            this.keyText += length;
+            if (this.keyText > Conversions.MAX_KEY_TEXT) {
+                throw new IllegalArgumentException("The keys of a map that are lists or maps would be written with "
+                        + "more than " + Conversions.MAX_KEY_TEXT + " characters");
+            }
+        }
+
+        /**
+         * Returns the number of levels of a key that a value of a level lies in, as for an element or entry value.
+         */
+        private static int childKeyDepth(@NotNull final Level level) {
+            return level.keyDepth > 0 ? level.keyDepth + 1 : 0;
+        }
+
+        /**
+         * Opens a map or list: checks the limits and creates its empty copy, or finds the copy made before.
+         *
+         * <p>A map or list inside a key is copied at each place, and its brackets count against the text of keys;
+         * any other is copied once, see {@link Copies}.</p>
+         *
+         * @return the copy: new and still empty, then on top of the open levels, or the one made before
          */
         @NotNull
         @SuppressWarnings("unchecked")
-        private Object enter(@NotNull final Object source, final int depth) {
+        private Object enter(@NotNull final Object source, final int depth, final int keyDepth) {
             Conversions.checkDepth(depth);
-            final Level parent = this.open.peek();
-            final int keyDepth = parent == null ? 0
-                    : parent.keyDepth > 0 ? parent.keyDepth + 1 : parent.awaitingKey ? 1 : 0;
             Conversions.checkKeyDepth(keyDepth);
-            final boolean repeated = this.repeats.enter(source, this.allOpen);
-            final Level level;
+            final Object target;
+            final Iterator<?> children;
             if (source instanceof Map) {
                 final Map<Object, Object> map = (Map<Object, Object>) source;
-                level = new Level(source, new LinkedHashMap<>(), map.entrySet().iterator(), depth, repeated, keyDepth);
+                target = new LinkedHashMap<>();
+                children = map.entrySet().iterator();
             } else {
                 final List<Object> list = (List<Object>) source;
-                level = new Level(source, new ArrayList<>(list.size()), list.iterator(), depth, repeated, keyDepth);
+                target = new ArrayList<>(list.size());
+                children = list.iterator();
             }
-            this.open.push(level);
-            return level.target;
+            Copies.Copy copy = null;
+            if (keyDepth > 0) {
+                addKeyText(2);
+            } else {
+                copy = this.copies.open(source, target);
+                if (!copy.isOpen()) {
+                    return copy.target();
+                }
+            }
+            this.open.push(new Level(target, children, depth, copy, keyDepth));
+            return target;
         }
 
         /**
@@ -1778,12 +1842,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         /**
          * A map or list whose children are being copied.
          */
-        private static final class Level implements Repeats.Open {
-
-            /**
-             * The original.
-             */
-            final Object source;
+        private static final class Level {
 
             /**
              * The copy.
@@ -1801,9 +1860,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             final int depth;
 
             /**
-             * Whether the original was reached before, see {@link Repeats#enter(Object, Iterable)}.
+             * The entry of the original in the table of copies; {@code null} inside a key.
              */
-            final boolean repeated;
+            @Nullable
+            final Copies.Copy copy;
 
             /**
              * The number of levels of a key of a map that this copy lies in, itself included; 0 outside of a key.
@@ -1823,20 +1883,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             /**
              * Opens a level.
              */
-            Level(@NotNull final Object source, @NotNull final Object target, @NotNull final Iterator<?> children,
-                  final int depth, final boolean repeated, final int keyDepth) {
-                this.source = source;
+            Level(@NotNull final Object target, @NotNull final Iterator<?> children, final int depth,
+                  @Nullable final Copies.Copy copy, final int keyDepth) {
                 this.target = target;
                 this.children = children;
                 this.depth = depth;
-                this.repeated = repeated;
+                this.copy = copy;
                 this.keyDepth = keyDepth;
-            }
-
-            @NotNull
-            @Override
-            public Object source() {
-                return this.source;
             }
         }
     }

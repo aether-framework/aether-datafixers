@@ -74,12 +74,6 @@ public final class Conversions {
     public static final int MAX_KEY_DEPTH = 512;
 
     /**
-     * The most values that a conversion or copy makes again for lists and maps that occur more than once in its
-     * input. {@code SnakeYamlOps} publishes it as its {@code MAX_REPEATED_VALUES}.
-     */
-    public static final int MAX_REPEATED_VALUES = 100_000;
-
-    /**
      * Private constructor, this class has only static methods.
      */
     private Conversions() {
@@ -136,12 +130,12 @@ public final class Conversions {
      * @throws IllegalArgumentException if {@code depth} is {@link #MAX_DEPTH} or more: that a list or map contains
      *                                  itself if one of the open ones occurs twice, else that the data is too deep
      */
-    public static void checkDepth(final int depth, @NotNull final Iterable<? extends Repeats.Open> open) {
+    public static void checkDepth(final int depth, @NotNull final Iterable<? extends Copies.Open> open) {
         if (depth < MAX_DEPTH) {
             return;
         }
         final Map<Object, Boolean> seen = new IdentityHashMap<>();
-        for (final Repeats.Open level : open) {
+        for (final Copies.Open level : open) {
             if (seen.put(level.source(), Boolean.TRUE) != null) {
                 throw containsItself();
             }
@@ -173,14 +167,27 @@ public final class Conversions {
     }
 
     /**
-     * Returns the exception for lists and maps that occur so often that they would repeat too many values.
+     * Returns the exception for keys of maps that would be written with too many characters.
      *
      * @return the exception; never {@code null}
      */
     @NotNull
-    public static IllegalArgumentException repeatsTooMuch() {
-        return new IllegalArgumentException("Lists and maps that occur more than once repeat more than "
-                + MAX_REPEATED_VALUES + " values");
+    public static IllegalArgumentException keyTextTooLong() {
+        return new IllegalArgumentException("Keys of maps that are no texts would be written with more than "
+                + MAX_KEY_TEXT + " characters");
+    }
+
+    /**
+     * Estimates the characters that a value which is no list or map takes up in a key that is written as text,
+     * with the separator after it.
+     *
+     * @param scalar the value; may be {@code null}
+     * @return the estimated length
+     */
+    public static long keyTextLength(@Nullable final Object scalar) {
+        final long length = scalar instanceof Number number ? textLength(number)
+                : scalar instanceof CharSequence text ? text.length() : 5;
+        return length + 2;
     }
 
     /**
@@ -198,9 +205,9 @@ public final class Conversions {
      * @param <U>    the type of the source format
      * @return the converted value; never {@code null}
      * @throws NullPointerException     if an argument or an element of a list is {@code null}
-     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH}, if one of them
-     *                                  contains itself, or if the ones that occur more than once would be converted
-     *                                  with more than {@link #MAX_REPEATED_VALUES} values again
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link #MAX_DEPTH} or one of them
+     *                                  contains itself, or if keys that are no texts would be written with more than
+     *                                  {@link #MAX_KEY_TEXT} characters
      */
     @NotNull
     public static <T, U> T convert(@NotNull final DynamicOps<T> target,
@@ -229,12 +236,12 @@ public final class Conversions {
 
     /**
      * Tells whether the parser of a format can put one list or map in several places, as the aliases of YAML do in
-     * the data of SnakeYAML. Only for such a source does a conversion count the values of lists and maps that occur
-     * more than once against {@link #MAX_REPEATED_VALUES}; a source of unknown ops counts them too. A shared array or
-     * object of a Gson or Jackson tree is converted at each place, as before.
+     * the data of SnakeYAML. Only for such a source, and for a source of unknown ops, does a conversion convert each
+     * list or map once and refer to that one result at each of its places, see {@link Copies}. A shared array or
+     * object of a Gson or Jackson tree is converted at each place, as in earlier releases.
      *
      * @param source the ops of the source
-     * @return whether lists and maps that occur more than once are counted
+     * @return whether lists and maps are converted once each
      */
     static boolean sharesByParsing(@NotNull final DynamicOps<?> source) {
         return !TREES_WITHOUT_ALIASES.contains(source.getClass().getName());
@@ -259,11 +266,11 @@ public final class Conversions {
         private final DynamicOps<U> source;
 
         /**
-         * The lists and maps of this conversion, told apart by identity, or {@code null} for a source whose lists
-         * and maps occur in one place each, unless program code shares them, see {@link #sharesByParsing}.
+         * The converted lists and maps of this conversion, found by identity, or {@code null} for a source whose
+         * lists and maps occur in one place each, unless program code shares them, see {@link #sharesByParsing}.
          */
         @Nullable
-        private final Repeats repeats;
+        private final Copies copies;
 
         /**
          * The open lists and maps, the innermost one first.
@@ -281,7 +288,7 @@ public final class Conversions {
         Conversion(@NotNull final DynamicOps<T> target, @NotNull final DynamicOps<U> source) {
             this.target = target;
             this.source = source;
-            this.repeats = sharesByParsing(source) ? new Repeats() : null;
+            this.copies = sharesByParsing(source) ? new Copies() : null;
         }
 
         /**
@@ -309,10 +316,10 @@ public final class Conversions {
                 }
                 if (!level.children.hasNext()) {
                     this.open.pop();
-                    if (this.repeats != null) {
-                        this.repeats.leave(level.input, level.repeated);
-                    }
                     final T result = level.finish(this.target);
+                    if (level.copy != null) {
+                        level.copy.close(result);
+                    }
                     final Level<T, U> parent = this.open.peek();
                     if (parent == null) {
                         return result;
@@ -328,14 +335,12 @@ public final class Conversions {
                     if (key == null) {
                         continue; // Entries with null keys are left out
                     }
-                    count();
                     level.value = entry.second();
                     level.awaitingKey = true;
                     converted = start(key);
                 } else {
                     @SuppressWarnings("unchecked")
                     final U element = Preconditions.checkNotNull((U) level.children.next(), "input must not be null");
-                    count();
                     converted = start(element);
                 }
                 if (converted != null) {
@@ -371,39 +376,56 @@ public final class Conversions {
             }
             final DataResult<Stream<U>> list = this.source.getList(value);
             if (list.isSuccess()) {
-                final int keyDepth = keyDepth(this.open.peek());
-                final boolean repeated = enter(value);
-                this.open.push(new Level<>(value, list.result().orElseThrow().iterator(), false, repeated, keyDepth));
-                return null;
+                return open(value, list.result().orElseThrow().iterator(), false);
             }
             final DataResult<Stream<Pair<U, U>>> map = this.source.getMapEntries(value);
             if (map.isSuccess()) {
-                final int keyDepth = keyDepth(this.open.peek());
-                final boolean repeated = enter(value);
-                this.open.push(new Level<>(value, map.result().orElseThrow().iterator(), true, repeated, keyDepth));
-                return null;
+                return open(value, map.result().orElseThrow().iterator(), true);
             }
             return this.target.empty();
         }
 
         /**
-         * Checks the depth and tells whether a list or map is reached again, see {@link Repeats#enter}.
+         * Opens a list or map, or returns its earlier result.
+         *
+         * <p>A list or map of a source that can share them is converted once, and each further place refers to its
+         * one result, see {@link Copies}. Inside a key of a map it is converted at each place instead, since the
+         * target writes each key as text, and its brackets count against {@link #MAX_KEY_TEXT}.</p>
+         *
+         * @return the earlier result of the list or map, or {@code null} if it was opened
          */
-        private boolean enter(@NotNull final U value) {
-            if (this.repeats == null) {
+        @Nullable
+        @SuppressWarnings("unchecked")
+        private T open(@NotNull final U value, @NotNull final Iterator<?> children, final boolean map) {
+            final Level<T, U> parent = this.open.peek();
+            final int keyDepth = keyDepth(parent);
+            Copies.Copy copy = null;
+            if (this.copies == null) {
                 checkDepth(this.open.size(), this.open);
-                return false;
+            } else {
+                checkDepth(this.open.size());
+                if (keyDepth > 0) {
+                    addKeyText(2);
+                } else {
+                    copy = this.copies.open(value, null);
+                    if (!copy.isOpen()) {
+                        return (T) copy.target();
+                    }
+                }
             }
-            checkDepth(this.open.size());
-            return this.repeats.enter(value, this.open);
+            this.open.push(new Level<>(value, children, map, copy, keyDepth));
+            return null;
         }
 
         /**
-         * Counts one value of the current list or map, see {@link Repeats#count()}.
+         * Adds characters to the text of the keys of this conversion.
+         *
+         * @throws IllegalArgumentException if the keys would be longer than {@link #MAX_KEY_TEXT}
          */
-        private void count() {
-            if (this.repeats != null) {
-                this.repeats.count();
+        private void addKeyText(final long length) {
+            this.keyText += length;
+            if (this.keyText > MAX_KEY_TEXT) {
+                throw keyTextTooLong();
             }
         }
 
@@ -424,16 +446,11 @@ public final class Conversions {
             if (parent == null || parent.keyDepth == 0 && !(parent.awaitingKey && scalar instanceof Number)) {
                 return;
             }
-            final long length = scalar instanceof Number number ? textLength(number)
-                    : scalar instanceof String text ? text.length() : 5;
-            if (parent.keyDepth == 0 && length < MIN_COUNTED_KEY_LENGTH) {
+            final long length = keyTextLength(scalar);
+            if (parent.keyDepth == 0 && length < MIN_COUNTED_KEY_LENGTH + 2) {
                 return; // A short number as a key
             }
-            this.keyText += length + 2; // With the separator around it
-            if (this.keyText > MAX_KEY_TEXT) {
-                throw new IllegalArgumentException("Keys of maps that are no texts would be written with more than "
-                        + MAX_KEY_TEXT + " characters");
-            }
+            addKeyText(length);
         }
 
         /**
@@ -459,7 +476,7 @@ public final class Conversions {
      * @param <T> the type of the target format
      * @param <U> the type of the source format
      */
-    private static final class Level<T, U> implements Repeats.Open {
+    private static final class Level<T, U> implements Copies.Open {
 
         /**
          * The list or map in the source format.
@@ -472,9 +489,10 @@ public final class Conversions {
         final Iterator<?> children;
 
         /**
-         * Whether the list or map was reached before, see {@link Repeats#enter(Object, Iterable)}.
+         * The entry of the list or map in the table of converted lists and maps; {@code null} if it has none.
          */
-        final boolean repeated;
+        @Nullable
+        final Copies.Copy copy;
 
         /**
          * The number of levels of a key of a map that this list or map lies in, itself included; 0 outside of a key.
@@ -514,11 +532,11 @@ public final class Conversions {
         /**
          * Opens a list or map.
          */
-        Level(@NotNull final U input, @NotNull final Iterator<?> children, final boolean map, final boolean repeated,
-              final int keyDepth) {
+        Level(@NotNull final U input, @NotNull final Iterator<?> children, final boolean map,
+              @Nullable final Copies.Copy copy, final int keyDepth) {
             this.input = input;
             this.children = children;
-            this.repeated = repeated;
+            this.copy = copy;
             this.keyDepth = keyDepth;
             this.elements = map ? null : new ArrayList<>();
             this.entries = map ? new ArrayList<>() : null;

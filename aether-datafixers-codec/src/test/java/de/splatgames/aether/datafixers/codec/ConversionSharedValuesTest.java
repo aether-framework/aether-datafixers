@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.yaml.snakeyaml.Yaml;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -49,9 +50,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ConversionSharedValuesTest {
 
     private static final DynamicOps<Object> YAML = Format.SNAKE_YAML.ops();
-
-    private static final String REPEATED = "Lists and maps that occur more than once repeat more than "
-            + SnakeYamlOps.MAX_REPEATED_VALUES + " values";
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(Format.class)
@@ -77,20 +75,33 @@ class ConversionSharedValuesTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(Format.class)
-    @DisplayName("a list used twice is converted up to MAX_REPEATED_VALUES values again, and refused above")
-    void repeatedValuesLimit(final Format target) {
-        final List<Integer> atTheLimit = IntStream.range(0, SnakeYamlOps.MAX_REPEATED_VALUES).boxed()
-                .collect(Collectors.toCollection(ArrayList::new));
-        final List<Integer> aboveTheLimit = new ArrayList<>(atTheLimit);
-        aboveTheLimit.add(0);
+    @DisplayName("nested aliases are converted once each, also far beyond the size of the input")
+    void nestedAliases(final Format target) {
+        final StringBuilder text = new StringBuilder("a0: &a0 [1, 1]\n");
+        for (int i = 1; i <= 24; i++) {
+            text.append("a").append(i).append(": &a").append(i)
+                    .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
+        }
+        final Object loaded = new Yaml().load(text.toString());
 
-        // The first two copies are made before lists and maps are told apart, the third one is counted
-        final Object converted = target.ops().convertTo(YAML,
-                Map.of("a", List.of(atTheLimit, atTheLimit, atTheLimit)));
-        assertThat(new Dynamic<>(target.ops(), converted).get("a").asListStream().result().orElseThrow().count())
-                .isEqualTo(3);
-        assertThatThrownBy(() -> target.ops().convertTo(YAML,
-                Map.of("a", List.of(aboveTheLimit, aboveTheLimit, aboveTheLimit))))
-                .isInstanceOf(IllegalArgumentException.class).hasMessage(REPEATED);
+        final Dynamic<Object> converted = new Dynamic<>(target.ops(), target.ops().convertTo(YAML, loaded));
+        final List<Object> top = converted.get("a24").asListStream().result().orElseThrow().map(Dynamic::value)
+                .toList();
+        assertThat(top).hasSize(2);
+        assertThat(top.get(0)).isSameAs(top.get(1));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Format.class)
+    @DisplayName("a list used as a key in many places is converted at each place, and its text is limited")
+    void keysAreConvertedAtEachPlace(final Format target) {
+        final List<Integer> big = IntStream.range(0, 1_000_000).boxed()
+                .collect(Collectors.toCollection(ArrayList::new));
+        final Map<Object, Object> map = new LinkedHashMap<>();
+        map.put(List.of(big, big, big, big), "x");
+
+        assertThatThrownBy(() -> target.ops().convertTo(YAML, Map.of("a", map)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Keys of maps that are no texts would be written with more than 10000000 characters");
     }
 }
