@@ -35,6 +35,7 @@ import org.jetbrains.annotations.Nullable;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Date;
@@ -256,19 +257,29 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
 
     /**
-     * The most characters of texts, and bytes of binary values and dates, that {@link #wrap(Object)},
-     * {@link #unwrap(Object)}, the copies of this class and a conversion to another format make again for values that
-     * occur more than once: {@value}.
+     * The most characters that {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a
+     * conversion to another format make again for values that occur more than once: {@value}.
      *
-     * <p>A YAML alias can refer to a text, a binary value or a date. SnakeYAML gives each reference the same Java
-     * object, and does not count it against its limit for aliases, which only counts collections. Such a value is
-     * copied or converted once and takes each of its places, so it costs little memory, but a writer repeats its text
-     * at every place. A tree built in Java that holds one text in several places counts the same way. An input that
-     * would repeat more is an {@link IllegalArgumentException}.</p>
+     * <p>A YAML alias can refer to any scalar: a text, a whole number or decimal with many digits, a binary value, a
+     * date. SnakeYAML gives each reference the same Java object, and does not count it against its limit for aliases,
+     * which only counts collections. Such a value is copied or converted once and takes each of its places, so it
+     * costs little memory, but a writer repeats its text at every place. Each place after the first one adds the
+     * length of the text of the value, when that has at least {@link #MIN_COUNTED_TEXT} characters; a binary value
+     * counts with its Base64 text, a number with its digits. The text of a map key that is a list, map or set counts
+     * in full. A tree built in Java that holds one value in several places counts the same way. An input that would
+     * repeat more is an {@link IllegalArgumentException}.</p>
      *
      * @since 1.0.0
      */
     public static final int MAX_REPEATED_TEXT = Conversions.MAX_REPEATED_TEXT;
+
+    /**
+     * The shortest text of a value that counts against {@link #MAX_REPEATED_TEXT}: {@value} characters. A shorter
+     * value repeats at most this many characters at each of its places, and each place is a value of the input.
+     *
+     * @since 1.0.0
+     */
+    public static final int MIN_COUNTED_TEXT = Conversions.MIN_COUNTED_TEXT;
 
     /**
      * The singleton instance of {@code SnakeYamlOps}.
@@ -953,6 +964,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         try {
             map = withStringKeys((Map<?, ?>) input);
         } catch (final IllegalArgumentException e) {
+            if (Repeats.current() != null) {
+                throw e; // A conversion that reads the map stops with the reason
+            }
             return DataResult.error(String.valueOf(e.getMessage()));
         }
         return DataResult.success(
@@ -1386,7 +1400,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         final Map<String, Object> copy = Maps.newLinkedHashMapWithExpectedSize(map.size());
         for (final Map.Entry<?, ?> entry : map.entrySet()) {
             final Object rawKey = entry.getKey();
-            final String key = keyText(isCollection(rawKey) ? function.apply(rawKey) : rawKey);
+            final String key = keyText(isCollection(rawKey) ? function.apply(rawKey) : rawKey, Repeats.current());
             final int size = copy.size();
             copy.put(key, function.apply(entry.getValue()));
             if (copy.size() == size) { // The result of put does not tell it if the first value was null
@@ -1433,27 +1447,54 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * made. Its text then has as many values as the copy, and a key that contains itself is refused instead of
      * printed without end.</p>
      *
-     * @param key the key; may be {@code null}
+     * <p>Inside a walk, such as a conversion that reads this map, the text counts against the limits of the walk:
+     * a key with a long text that occurs again, such as an alias to a long number, counts at each later place, and
+     * the text of a key that is a collection counts in full.</p>
+     *
+     * @param key     the key; may be {@code null}
+     * @param repeats the walk that runs on this thread, or {@code null}
      * @return {@code "null"} for {@code null}, the text of {@link #getStringValue(Object)} for a date
      *         or binary value, otherwise {@link Object#toString()}
-     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses
+     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses, or if a
+     *                                  limit is reached
+     */
+    @NotNull
+    private static String keyText(@Nullable final Object key, @Nullable final Repeats repeats) {
+        if (repeats == null) {
+            return keyText(key);
+        }
+        if (isCollection(key)) {
+            return collectionText(Objects.requireNonNull(deepCopy(key)), repeats);
+        }
+        return Copier.leafKeyText(key, repeats);
+    }
+
+    /**
+     * Returns the string for the key of a map, outside of a walk.
+     *
+     * @param key the key; may be {@code null}
+     * @return the text, see {@link #keyText(Object, Repeats)}
+     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses, or whose
+     *                                  text is longer than {@link #MAX_REPEATED_TEXT}
      */
     @NotNull
     private static String keyText(@Nullable final Object key) {
         if (key == null) {
             return "null";
         }
-        return isCollection(key) ? collectionText(Objects.requireNonNull(deepCopy(key))) : textOf(key);
+        return isCollection(key) ? collectionText(Objects.requireNonNull(deepCopy(key)), null) : textOf(key);
     }
 
     /**
-     * Returns whether a value is a map, list or set, the values that a {@link Copier} counts.
+     * Returns whether a value is a map, list or set, the values that a {@link Copier} counts. An array of objects,
+     * which SnakeYAML makes of the pairs of {@code !!pairs}, counts as a list.
      *
      * @param value the value; may be {@code null}
-     * @return {@code true} for a {@link Map}, {@link List} or {@link Set}
+     * @return {@code true} for a {@link Map}, {@link List}, {@link Set} or {@code Object[]}
      */
     private static boolean isCollection(@Nullable final Object value) {
-        return value instanceof Map<?, ?> || value instanceof List<?> || value instanceof Set<?>;
+        return value instanceof Map<?, ?> || value instanceof List<?> || value instanceof Set<?>
+                || value instanceof Object[];
     }
 
     /**
@@ -1675,7 +1716,13 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * </ul>
      *
      * <p>A binary value or date that occurs more than once, such as through an alias, is copied once, and the copy
-     * takes each of its places, as the value did in the input.</p>
+     * takes each of its places, as the value did in the input. Texts, numbers and the other values of SnakeYAML are
+     * not changed by anyone and are not copied. Every value counts with the length of its text, see
+     * {@link Repeats#textLength(Object)}, when it occurs again and its text has at least
+     * {@link Conversions#MIN_COUNTED_TEXT} characters; so do keys that are no text. The text of a key that is a
+     * collection counts in full. An object of another class, such as one of a custom constructor, is passed on
+     * unchanged and not counted: the conversions refuse it, and only its own representer writes it. An array of
+     * objects, as {@code !!pairs} makes them, is copied into a list.</p>
      */
     private static final class Copier {
 
@@ -1683,11 +1730,6 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          * Stands for a collection that was opened and whose copy is not finished.
          */
         private static final Object OPENED = new Object();
-
-        /**
-         * The length that a date counts with, the length of its longest text.
-         */
-        private static final int DATE_LENGTH = 24;
 
         /**
          * The function that the copy of every value that is no collection passes through.
@@ -1730,7 +1772,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             while (true) {
                 final Level level = Objects.requireNonNull(open.peek());
                 if (done != OPENED) {
-                    level.accept(done);
+                    level.accept(level.phase == Level.KEY ? collectionText(Objects.requireNonNull(done), repeats)
+                            : done);
                     done = OPENED;
                 }
                 final Object next;
@@ -1793,40 +1836,46 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          */
         @Nullable
         private Object leaf(@Nullable final Object value, @Nullable final Repeats repeats) {
-            if (value == null) {
-                return this.nulls.apply(null);
+            if (value == null || value instanceof Boolean) {
+                return this.nulls.apply(value);
             }
             final Object earlier = repeats != null ? repeats.earlier(value) : null;
             if (earlier != null) {
                 return earlier;
             }
+            final boolean mutable = value instanceof byte[] || value instanceof Date;
+            final int length = Repeats.textLength(value);
             final Object copy;
-            final int length;
-            if (value instanceof String text) {
-                copy = text;
-                length = text.length();
-            } else if (value instanceof byte[] bytes) {
+            if (value instanceof byte[] bytes) {
                 copy = bytes.clone();
-                length = bytes.length;
             } else if (value instanceof Date date) {
                 copy = date.clone();
-                length = DATE_LENGTH;
             } else {
-                return this.nulls.apply(value);
+                copy = this.nulls.apply(value);
             }
-            if (repeats != null) {
+            if (repeats != null && length >= Conversions.MIN_COUNTED_TEXT) {
                 repeats.remember(value, copy, length);
+            } else if (repeats != null && mutable) {
+                repeats.remember(value, copy, 0); // Copied once all the same, but short enough not to count
             }
             return copy;
         }
 
         /**
-         * Returns the text of a key that is no collection; the text of a binary value or date is made once.
+         * Returns the text of a key that is no collection. The text of a key with a long text, such as a long number
+         * or a binary value, is made once and counts again at every later place; the text of a key of an unknown
+         * class counts at every place.
          */
         @NotNull
         private static String leafKeyText(@Nullable final Object key, @NotNull final Repeats repeats) {
-            if (!(key instanceof byte[]) && !(key instanceof Date)) {
+            final int length = Repeats.textLength(key);
+            if (key == null || (length >= 0 && length < Conversions.MIN_COUNTED_TEXT)) {
                 return keyText(key);
+            }
+            if (length < 0) {
+                final String text = keyText(key);
+                repeats.countText(text.length());
+                return text;
             }
             final String earlier = repeats.earlierKey(key);
             if (earlier != null) {
@@ -1895,6 +1944,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     this.map = null;
                     this.elements = new ArrayList<>(input.size());
                     this.children = input.iterator();
+                } else if (source instanceof Object[] input) {
+                    this.map = null;
+                    this.elements = new ArrayList<>(input.length);
+                    this.children = Arrays.asList(input).iterator();
                 } else {
                     this.map = null;
                     this.elements = new LinkedHashSet<>();
@@ -1903,7 +1956,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             }
 
             /**
-             * Takes the copy of a child.
+             * Takes the copy of a child, or the text of a key that is a collection.
              *
              * @throws IllegalArgumentException if two keys of a map become the same string
              */
@@ -1911,7 +1964,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                 if (this.map == null) {
                     Objects.requireNonNull(this.elements).add(copy);
                 } else if (this.phase == KEY) {
-                    this.key = collectionText(Objects.requireNonNull(copy));
+                    this.key = (String) copy;
                     this.phase = VALUE_NEXT;
                 } else {
                     final String name = Objects.requireNonNull(this.key);
@@ -1941,12 +1994,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * Returns the text of a copied collection in the form of {@link java.util.AbstractMap#toString()} and
      * {@link java.util.AbstractCollection#toString()}, without recursion.
      *
-     * @param copy a collection made by a {@link Copier}, which has string keys and contains no collection twice on
-     *             one path
+     * <p>The characters of the text count against the limit of the walk that made the copy, or against
+     * {@link #MAX_REPEATED_TEXT} without one: a key that is a list of aliases has a short YAML text and a long text
+     * as key. The text stops as soon as it is over the limit.</p>
+     *
+     * @param copy    a collection made by a {@link Copier}, which has string keys and contains no collection twice
+     *                on one path
+     * @param repeats the limits of the walk that made the copy, or {@code null}
      * @return the text
+     * @throws IllegalArgumentException if the text is longer than the limit
      */
     @NotNull
-    private static String collectionText(@NotNull final Object copy) {
+    private static String collectionText(@NotNull final Object copy, @Nullable final Repeats repeats) {
+        final long limit = repeats != null ? repeats.remainingText() : MAX_REPEATED_TEXT;
         final StringBuilder out = new StringBuilder();
         final Deque<Iterator<?>> open = new ArrayDeque<>();
         final Deque<Character> closers = new ArrayDeque<>();
@@ -1990,8 +2050,15 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     out.append("null");
                 }
             }
-            if (next == null) {
-                return out.toString();
+            if (out.length() > limit || next == null) {
+                if (repeats != null) {
+                    repeats.countText(out.length());
+                } else if (out.length() > limit) {
+                    throw Conversions.repeatsTooMuchText();
+                }
+                if (next == null) {
+                    return out.toString();
+                }
             }
         }
     }

@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DisplayName("SnakeYamlOps with aliases to texts and binary values")
 class SnakeYamlScalarAliasTest {
 
-    private static final String MESSAGE = "Texts or binary values that occur more than once repeat more than "
+    private static final String MESSAGE = "Texts, numbers or binary values that occur more than once repeat more than "
             + SnakeYamlOps.MAX_REPEATED_TEXT + " characters";
 
     /**

@@ -43,6 +43,7 @@ import de.splatgames.aether.datafixers.api.result.DataResult;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.JacksonScalars;
 import de.splatgames.aether.datafixers.codec.internal.TreeCopy;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -253,6 +254,25 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
      * @since 1.0.0
      */
     public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
+
+    /**
+     * The most characters that the copies of this class make again for texts, numbers and binary values that occur
+     * more than once in their input: {@value}. A tree built in Java can hold one node in several places; the copy
+     * keeps one node for all of them, but a writer repeats its text at every place. Each place after the first one
+     * adds the length of the text of the node, when that has at least {@link #MIN_COUNTED_TEXT} characters. A copy
+     * that would repeat more is an {@link IllegalArgumentException}, or an error result of the merge methods.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEATED_TEXT = Conversions.MAX_REPEATED_TEXT;
+
+    /**
+     * The shortest text of a value that counts against {@link #MAX_REPEATED_TEXT}: {@value} characters. A shorter
+     * value repeats at most this many characters at each of its places, and each place is a value of the input.
+     *
+     * @since 1.0.0
+     */
+    public static final int MIN_COUNTED_TEXT = Conversions.MIN_COUNTED_TEXT;
 
     /**
      * The singleton instance of {@code JacksonYamlOps} with a {@link YAMLMapper} in default settings.
@@ -1535,6 +1555,12 @@ public final class JacksonYamlOps implements DynamicOps<JsonNode> {
         @Override
         public JsonNode leaf(@NotNull final JsonNode node) {
             return node.deepCopy();
+        }
+
+        @Nullable
+        @Override
+        public Object scalar(@NotNull final JsonNode node) {
+            return JacksonScalars.scalar(node);
         }
     }
 

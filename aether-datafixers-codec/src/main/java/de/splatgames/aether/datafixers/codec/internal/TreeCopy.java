@@ -143,6 +143,16 @@ public final class TreeCopy {
          */
         @NotNull
         N leaf(@NotNull N node);
+
+        /**
+         * Returns the Java value inside a node that is no object or array, such as its text, number or bytes, as
+         * {@link Repeats#textLength(Object)} measures it.
+         *
+         * @param node the node
+         * @return the value inside it, or {@code null} for a boolean, a null or a node of an unknown kind
+         */
+        @Nullable
+        Object scalar(@NotNull N node);
     }
 
     /**
@@ -201,9 +211,12 @@ public final class TreeCopy {
                 final N element = (N) next;
                 child = element;
             }
+            if (key != null && key.length() >= Conversions.MIN_COUNTED_TEXT && repeats.earlierKey(key) == null) {
+                repeats.rememberKey(key, key);
+            }
             final N copy = isContainer(shape, child)
                     ? enter(shape, child, depth + open.size(), repeats, open)
-                    : shape.leaf(child);
+                    : leaf(shape, child, repeats);
             attach(shape, level, key, copy);
         }
         return root;
@@ -212,6 +225,35 @@ public final class TreeCopy {
     /**
      * Tells whether a node is an object or an array.
      */
+    /**
+     * Copies a node that is no object or array, once for all its places if its text is long.
+     *
+     * <p>A node whose value has a text of at least {@link Conversions#MIN_COUNTED_TEXT} characters is remembered, and
+     * every later place counts against {@link Conversions#MAX_REPEATED_TEXT}, because a writer repeats the text at
+     * every place.</p>
+     */
+    @NotNull
+    private static <N> N leaf(@NotNull final Shape<N> shape, @NotNull final N node, @NotNull final Repeats repeats) {
+        final Object scalar = shape.scalar(node);
+        final int length = Repeats.textLength(scalar);
+        if (scalar == null || length < Conversions.MIN_COUNTED_TEXT) {
+            return shape.leaf(node);
+        }
+        @SuppressWarnings("unchecked")
+        N earlier = (N) repeats.earlier(node);
+        if (earlier == null) {
+            @SuppressWarnings("unchecked")
+            final N inner = (N) repeats.earlier(scalar);
+            earlier = inner;
+        }
+        if (earlier != null) {
+            return earlier;
+        }
+        final N copy = shape.leaf(node);
+        repeats.remember(node, scalar, copy, length);
+        return copy;
+    }
+
     private static <N> boolean isContainer(@NotNull final Shape<N> shape, @NotNull final N node) {
         return shape.isObject(node) || shape.isArray(node);
     }

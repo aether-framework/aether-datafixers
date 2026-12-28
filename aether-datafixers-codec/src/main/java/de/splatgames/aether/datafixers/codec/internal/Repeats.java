@@ -26,7 +26,10 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.Collections;
+import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -41,9 +44,12 @@ import java.util.function.Function;
  * {@link Conversions#MAX_DEPTH}, starts again in the exact mode with {@link #run(Function)}. The exact mode tells lists
  * and maps apart by identity, never by {@code equals} or {@code hashCode}, which would not end for one that contains
  * itself. It refuses a list or map that contains itself, counts the values below lists and maps that were reached
- * before up to {@link Conversions#MAX_REPEATED_VALUES}, and counts the characters of texts and binary values that
- * were reached before up to {@link Conversions#MAX_REPEATED_TEXT}. A text or binary value that is reached again is
- * converted once: the walk reuses its first result.</p>
+ * before up to {@link Conversions#MAX_REPEATED_VALUES}, and counts the characters of values that were reached
+ * before up to {@link Conversions#MAX_REPEATED_TEXT}. A value counts with the length of its text, as
+ * {@link #textLength(Object)} tells it: texts, numbers, binary values and dates alike. A value that is reached again
+ * is converted once: the walk reuses its first result. Values whose text is shorter than
+ * {@link Conversions#MIN_COUNTED_TEXT} characters are neither remembered nor counted, because each of their places
+ * repeats at most that many characters, and each place is a value of the input.</p>
  *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
@@ -68,6 +74,33 @@ public final class Repeats {
     static final long FAST_TEXT = 1_000_000;
 
     /**
+     * The length that a date counts with, the length of its longest text.
+     */
+    static final int DATE_LENGTH = 24;
+
+    /**
+     * The length that a {@code long}, {@code int}, {@code double} or other number of fixed size counts with, the
+     * length of its longest text.
+     */
+    static final int NUMBER_LENGTH = 24;
+
+    /**
+     * The characters that a decimal may need besides its digits: sign, point and exponent.
+     */
+    private static final int DECIMAL_EXTRA = 16;
+
+    /**
+     * The decimal logarithm of 2, the decimal digits per bit.
+     */
+    private static final double LOG10_2 = 0.30103;
+
+    /**
+     * The walk that runs on this thread, so that the operations of a format that the walk calls can count what they
+     * make, such as the text of a key that is no string.
+     */
+    private static final ThreadLocal<Repeats> CURRENT = new ThreadLocal<>();
+
+    /**
      * Whether this walk tells values apart by identity.
      */
     private final boolean exact;
@@ -85,7 +118,7 @@ public final class Repeats {
     private final Set<Object> reached;
 
     /**
-     * The texts and binary values that were reached before, with their result and length; only in the exact mode.
+     * The values that were reached before, with their result and length; only in the exact mode.
      */
     @Nullable
     private final Map<Object, Leaf> leaves;
@@ -132,11 +165,38 @@ public final class Repeats {
      */
     public static <R> R run(@NotNull final Function<Repeats, R> walk) {
         Preconditions.checkNotNull(walk, "walk must not be null");
+        final Repeats outer = CURRENT.get();
         try {
-            return walk.apply(new Repeats(false));
-        } catch (final Restart restart) {
-            return walk.apply(new Repeats(true));
+            try {
+                return within(walk, new Repeats(false));
+            } catch (final Restart restart) {
+                return within(walk, new Repeats(true));
+            }
+        } finally {
+            if (outer == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(outer);
+            }
         }
+    }
+
+    /**
+     * Runs a walk as the current one of this thread.
+     */
+    private static <R> R within(@NotNull final Function<Repeats, R> walk, @NotNull final Repeats repeats) {
+        CURRENT.set(repeats);
+        return walk.apply(repeats);
+    }
+
+    /**
+     * Returns the walk that runs on this thread, for the operations of a format that the walk calls.
+     *
+     * @return the innermost walk of {@link #run(Function)} on this thread, or {@code null} outside of one
+     */
+    @Nullable
+    public static Repeats current() {
+        return CURRENT.get();
     }
 
     /**
@@ -284,11 +344,115 @@ public final class Repeats {
             }
             return;
         }
+        if (this.repeats > 0) {
+            // A value inside a list or map reached before that is not found again was made fresh by the source,
+            // such as the key of a Gson object: this place repeats it all the same.
+            this.text += length;
+            if (this.text > Conversions.MAX_REPEATED_TEXT) {
+                throw Conversions.repeatsTooMuchText();
+            }
+        }
         table.put(leaf, new Leaf(result, length));
     }
 
     /**
-     * The result and length of a text or binary value.
+     * Returns the number of characters that the text of a value that is no list or map has, or a close upper
+     * estimate of it, without making the text.
+     *
+     * <p>A text counts with its length, a binary value with the length of its Base64 text, a date with the length of
+     * its longest text, and a whole number or decimal with its digits, its sign and room for an exponent. The other
+     * numbers of Java, such as {@link Long} and {@link Double}, count with the length of their longest text. A boolean
+     * counts as 0. A value of another class, such as an object of a custom constructor of SnakeYAML, has no known
+     * text: the result is -1, and the caller decides.</p>
+     *
+     * @param value the value; may be {@code null}
+     * @return the length of its text, 0 for {@code null} and booleans, or -1 for a value of an unknown class
+     */
+    public static int textLength(@Nullable final Object value) {
+        if (value == null || value instanceof Boolean) {
+            return 0;
+        }
+        if (value instanceof CharSequence text) {
+            return text.length();
+        }
+        if (value instanceof byte[] bytes) {
+            return (int) Math.min(Integer.MAX_VALUE, (bytes.length + 2L) / 3 * 4);
+        }
+        if (value instanceof Date) {
+            return DATE_LENGTH;
+        }
+        if (value instanceof BigInteger number) {
+            return digits(number.bitLength()) + 1;
+        }
+        if (value instanceof BigDecimal number) {
+            return digits(number.unscaledValue().bitLength()) + DECIMAL_EXTRA;
+        }
+        if (value instanceof Long || value instanceof Integer || value instanceof Short || value instanceof Byte
+                || value instanceof Double || value instanceof Float) {
+            return NUMBER_LENGTH;
+        }
+        if (value instanceof Number || value instanceof Character || value instanceof Enum<?>
+                || value instanceof java.util.UUID) {
+            return value.toString().length();
+        }
+        return -1;
+    }
+
+    /**
+     * Returns the most decimal digits that a whole number of a number of bits has.
+     */
+    private static int digits(final int bits) {
+        return (int) Math.min(Integer.MAX_VALUE - DECIMAL_EXTRA, (long) (bits * LOG10_2) + 1);
+    }
+
+    /**
+     * Counts the characters of a text that the walk makes from values of its input, such as the text of a key that
+     * is a list or map, against the limit of the mode.
+     *
+     * @param length the number of characters
+     * @throws IllegalArgumentException if the exact mode goes beyond {@link Conversions#MAX_REPEATED_TEXT}
+     */
+    public void countText(final long length) {
+        this.text += length;
+        if (!this.exact) {
+            if (this.text > FAST_TEXT) {
+                throw Restart.INSTANCE;
+            }
+        } else if (this.text > Conversions.MAX_REPEATED_TEXT) {
+            throw Conversions.repeatsTooMuchText();
+        }
+    }
+
+    /**
+     * Returns how many characters {@link #countText(long)} accepts before it stops the walk.
+     *
+     * @return the characters left in the limit of the mode, at least 0
+     */
+    public long remainingText() {
+        return Math.max(0, (this.exact ? Conversions.MAX_REPEATED_TEXT : FAST_TEXT) - this.text);
+    }
+
+    /**
+     * Remembers the result of a value under the value and under a second object that stands for the same value,
+     * such as the text inside a node, so that the walk finds it again by either one. It counts once.
+     *
+     * @param leaf   the value
+     * @param inner  the object inside the value, or the value itself
+     * @param result the result of the value
+     * @param length the length of its text, see {@link #textLength(Object)}
+     */
+    public void remember(@NotNull final Object leaf,
+                         @NotNull final Object inner,
+                         @NotNull final Object result,
+                         final int length) {
+        remember(this.leaves, leaf, result, length);
+        if (this.exact && inner != leaf) {
+            this.leaves.put(inner, this.leaves.get(leaf));
+        }
+    }
+
+    /**
+     * The result and length of a value that was reached.
      *
      * @param result the result
      * @param length the number of characters or bytes

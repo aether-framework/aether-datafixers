@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -74,14 +75,26 @@ public final class Conversions {
     public static final int MAX_REPEATED_VALUES = 100_000;
 
     /**
-     * The most characters of texts, and bytes of binary values, that a copy or conversion makes again for texts and
-     * binary values that occur more than once in its input, such as YAML aliases to a text. {@code SnakeYamlOps}
-     * publishes it as its {@code MAX_REPEATED_TEXT}.
+     * The most characters that a copy or conversion makes again for values that occur more than once in its input,
+     * such as YAML aliases to a text, a long number, a binary value or a date. {@code SnakeYamlOps} publishes it as
+     * its {@code MAX_REPEATED_TEXT}.
      *
-     * <p>Such a value is converted once and its result is reused, so it costs little memory. The limit is for the
-     * text that a writer makes of the result, which repeats the value at every place.</p>
+     * <p>A value counts with the length of its text: a text with its characters, a binary value with its Base64
+     * text, a number with its digits. Such a value is converted once and its result is reused, so it costs little
+     * memory. The limit is for the text that a writer makes of the result, which repeats the value at every place.
+     * Values shorter than {@link #MIN_COUNTED_TEXT} characters are not counted.</p>
      */
     public static final int MAX_REPEATED_TEXT = 10_000_000;
+
+    /**
+     * The shortest text of a value that counts against {@link #MAX_REPEATED_TEXT} when the value occurs more than
+     * once: {@value} characters.
+     *
+     * <p>A shorter value, such as a {@code long}, a word or a name, repeats at most this many characters at each of
+     * its places, and each place is a value of the input. Not keeping track of such values saves the memory of a
+     * table entry for each of them, as data has many short values.</p>
+     */
+    public static final int MIN_COUNTED_TEXT = 64;
 
     /**
      * The largest number of bits, without the sign, that fit into an {@code int}.
@@ -219,7 +232,9 @@ public final class Conversions {
      *
      * <p>Lists and maps are told apart by identity. One that occurs in several places of the input, such as a YAML
      * alias that SnakeYAML loaded as a second reference, is converted once per place; the values converted again in
-     * this way may be at most {@link #MAX_REPEATED_VALUES}. A list or map that contains itself is refused.</p>
+     * this way may be at most {@link #MAX_REPEATED_VALUES}. A list or map that contains itself is refused. A text or
+     * number of at least {@link #MIN_COUNTED_TEXT} characters that occurs in several places is converted once, and
+     * its later places may repeat at most {@link #MAX_REPEATED_TEXT} characters.</p>
      *
      * @param source the operations of the input's format; must not be {@code null}
      * @param input  the value; must not be {@code null}
@@ -230,7 +245,8 @@ public final class Conversions {
      * @throws IllegalArgumentException if a value has no counterpart in the target format, if lists and maps are
      *                                  nested deeper than {@link #MAX_DEPTH}, if one of them contains itself, or if
      *                                  the ones that occur more than once would be converted to more than
-     *                                  {@link #MAX_REPEATED_VALUES} values again
+     *                                  {@link #MAX_REPEATED_VALUES} values or {@link #MAX_REPEATED_TEXT} characters
+     *                                  again
      */
     @NotNull
     public static <U, T> T convert(@NotNull final DynamicOps<U> source,
@@ -331,14 +347,13 @@ public final class Conversions {
         }
         final DataResult<Number> number = source.getNumberValue(input);
         if (number.isSuccess()) {
-            return target.createNumeric(number.result().orElseThrow());
+            final Number value = number.result().orElseThrow();
+            return leaf(repeats, input, value, Repeats.textLength(value), target::createNumeric);
         }
         final DataResult<String> string = source.getStringValue(input);
         if (string.isSuccess()) {
             final String text = string.result().orElseThrow();
-            final T converted = target.createString(text);
-            repeats.remember(input, converted, text.length());
-            return converted;
+            return leaf(repeats, input, text, text.length(), target::createString);
         }
         final DataResult<Stream<U>> list = source.getList(input);
         if (list.isSuccess()) {
@@ -358,6 +373,43 @@ public final class Conversions {
             return target.empty();
         }
         throw unsupported(source, input);
+    }
+
+    /**
+     * Converts a number or text, once for all its places if its text is long.
+     *
+     * <p>A value with a text of at least {@link #MIN_COUNTED_TEXT} characters is remembered under the node of the
+     * input and under the number or text inside it, because some formats make a new node at every visit, such as
+     * Gson for keys, but keep the text inside. Every later place counts against {@link #MAX_REPEATED_TEXT}.</p>
+     *
+     * @param repeats the limits of the walk
+     * @param input   the node of the input, which {@link #start} did not find before
+     * @param inner   the number or text inside it
+     * @param length  the length of its text, or -1 if it is unknown
+     * @param convert the conversion of the inner value
+     * @param <V>     the type of the inner value
+     * @param <T>     the type of the result
+     * @return the converted value
+     */
+    @NotNull
+    private static <V, T> T leaf(@NotNull final Repeats repeats,
+                                 @NotNull final Object input,
+                                 @NotNull final V inner,
+                                 final int length,
+                                 @NotNull final Function<V, T> convert) {
+        if (length < MIN_COUNTED_TEXT) {
+            return convert.apply(inner);
+        }
+        if (inner != input) {
+            @SuppressWarnings("unchecked")
+            final T earlier = (T) repeats.earlier(inner);
+            if (earlier != null) {
+                return earlier;
+            }
+        }
+        final T converted = convert.apply(inner);
+        repeats.remember(input, inner, converted, length);
+        return converted;
     }
 
     /**
@@ -507,15 +559,15 @@ public final class Conversions {
     }
 
     /**
-     * Returns the exception for texts and binary values that occur more than once and repeat more than
+     * Returns the exception for values that occur more than once and repeat more than
      * {@link #MAX_REPEATED_TEXT} characters.
      *
      * @return the exception, never {@code null}
      */
     @NotNull
     public static IllegalArgumentException repeatsTooMuchText() {
-        return new IllegalArgumentException("Texts or binary values that occur more than once repeat more than "
-                + MAX_REPEATED_TEXT + " characters");
+        return new IllegalArgumentException("Texts, numbers or binary values that occur more than once repeat more "
+                + "than " + MAX_REPEATED_TEXT + " characters");
     }
 
     /**
