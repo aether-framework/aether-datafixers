@@ -29,8 +29,10 @@ import de.splatgames.aether.datafixers.api.optic.Finder;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.type.Type;
 import de.splatgames.aether.datafixers.api.type.Typed;
+import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -1564,17 +1566,25 @@ public final class Rules {
                 return dynamic;
             }
 
-            // Remove the nested object and add its fields to root
-            Dynamic<T> result = typedDynamic.remove(fieldName);
-            final var entries = entriesResult.result().orElse(java.util.stream.Stream.empty()).toList();
-            for (final var entry : entries) {
+            // Remove the nested object and add its fields to root in one merge, which copies the root once instead
+            // of once for each field
+            final Dynamic<T> removed = typedDynamic.remove(fieldName);
+            final DynamicOps<T> dataOps = removed.ops();
+            final List<Pair<T, T>> fields = new ArrayList<>();
+            entriesResult.result().orElse(java.util.stream.Stream.empty()).forEach(entry -> {
                 final String key = entry.first().asString().result().orElse(null);
                 if (key != null) {
-                    final Dynamic<T> value = entry.second();
-                    result = result.set(key, value);
+                    fields.add(Pair.of(dataOps.createString(key), entry.second().value()));
                 }
+            });
+            if (fields.isEmpty()) {
+                return removed;
             }
-            return result;
+            final DataResult<T> merged = dataOps.mergeToMap(removed.value(), dataOps.createMap(fields.stream()));
+            if (merged.isError()) {
+                throw new IllegalArgumentException(merged.error().orElse("The fields could not be merged"));
+            }
+            return new Dynamic<>(dataOps, merged.result().orElseThrow());
         });
     }
 
