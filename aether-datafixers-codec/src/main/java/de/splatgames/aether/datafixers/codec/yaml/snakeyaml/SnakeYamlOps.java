@@ -1022,10 +1022,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (!(other instanceof Map)) {
             return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
+        final Map<Object, Object> result = new LinkedHashMap<>((Map<Object, Object>) map);
         final Copier copier = new Copier(UnaryOperator.identity());
         try {
-            for (final Map.Entry<String, Object> entry : ((Map<String, Object>) other).entrySet()) {
+            for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) other).entrySet()) {
                 result.put(entry.getKey(), copier.copy(entry.getValue(), 0));
             }
         } catch (final IllegalArgumentException e) {
