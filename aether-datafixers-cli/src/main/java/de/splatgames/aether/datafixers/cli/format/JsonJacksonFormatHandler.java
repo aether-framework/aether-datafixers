@@ -163,7 +163,7 @@ public class JsonJacksonFormatHandler implements FormatHandler<JsonNode> {
             }
             return result;
         } catch (final JsonProcessingException e) {
-            throw new FormatParseException("Failed to parse JSON: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse JSON: " + ParseErrors.describe(e), e);
         }
     }
 

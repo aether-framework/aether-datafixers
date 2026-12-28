@@ -164,7 +164,7 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
             }
             return result;
         } catch (final JsonProcessingException e) {
-            throw new FormatParseException("Failed to parse YAML: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse YAML: " + ParseErrors.describe(e), e);
         }
     }
 

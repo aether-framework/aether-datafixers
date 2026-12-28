@@ -199,7 +199,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             }
             return result;
         } catch (final Exception e) {
-            throw new FormatParseException("Failed to parse YAML: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse YAML: " + ParseErrors.describe(e), e);
         }
     }
 

@@ -164,7 +164,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
             }
             return result;
         } catch (final JsonProcessingException e) {
-            throw new FormatParseException("Failed to parse TOML: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse TOML: " + ParseErrors.describe(e), e);
         }
     }
 

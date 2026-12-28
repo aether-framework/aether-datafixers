@@ -411,4 +411,18 @@ class YamlSnakeYamlFormatHandlerTest {
         }
     }
 
+    @Nested
+    @DisplayName("Messages of the parser")
+    class ParserMessages {
+
+        @Test
+        @DisplayName("name the kind and the place of an error, not the content")
+        void noContent() {
+            assertThatThrownBy(() -> handler.parse("a: [SECRET-TOKEN-1234\nb: {"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: ")
+                    .hasMessageContaining("line")
+                    .hasMessageNotContaining("SECRET");
+        }
+    }
 }

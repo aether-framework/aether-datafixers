@@ -165,7 +165,7 @@ public class XmlJacksonFormatHandler implements FormatHandler<JsonNode> {
             }
             return result;
         } catch (final JsonProcessingException e) {
-            throw new FormatParseException("Failed to parse XML: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse XML: " + ParseErrors.describe(e), e);
         }
     }
 
