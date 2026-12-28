@@ -267,7 +267,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * {@link IllegalArgumentException}.</p>
      *
      * <p>Other values that occur more than once, such as aliases to a text, a number, a binary value or a date, are
-     * not limited: the copy or conversion makes them once, and all their places share the result.</p>
+     * not limited: the copy or conversion makes them once, and all their places share the result. They stay shared in
+     * memory, also in Gson or Jackson data that {@code convertTo} makes from them. Only a writer for a format without
+     * aliases, such as JSON, writes such a value in full at each place: a short YAML text with many aliases to a long
+     * text can then become a very long file. Write such data as YAML with anchors, or limit what you write.</p>
      *
      * @since 1.0.0
      */
