@@ -170,6 +170,16 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public static final int MAX_DECIMAL_LENGTH = MAX_INTEGER_LENGTH;
 
     /**
+     * The most values that the keys of maps and the elements of sets of one document may hold together when they are
+     * lists, maps or sets. Each such list, map or set counts as one value, and so does each value within it, at any
+     * depth. Java can only compare such keys with each other one by one, so that reading many of them, or long ones,
+     * takes the square of their number. A document with more of them is refused with a
+     * {@link FormatParseException}. Keys and elements that are texts, numbers, booleans, dates or null are not
+     * counted.
+     */
+    public static final int MAX_KEY_COLLECTION_VALUES = 1_000;
+
+    /**
      * The length of a written date with time and milliseconds.
      */
     private static final int DATE_LENGTH = 24;
@@ -297,6 +307,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *   <li>A decimal with an exponent beyond the range of {@link BigDecimal}, such as {@code 1.0e-9999999999},
      *       throws {@link FormatParseException}</li>
      *   <li>A map key that is a list or map and holds an alias or an anchor, such as {@code ? [*a, *a]}, throws
+     *       {@link FormatParseException}</li>
+     *   <li>Keys of maps and elements of sets that are lists, maps or sets and hold more than
+     *       {@value #MAX_KEY_COLLECTION_VALUES} values together, themselves included, throw
      *       {@link FormatParseException}</li>
      *   <li>A whole number marked with {@code !!int} that has more than {@value #MAX_INTEGER_LENGTH} characters, or
      *       a decimal marked with {@code !!float} that has more than {@value #MAX_DECIMAL_LENGTH}, throws
@@ -828,6 +841,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     /**
      * The constructor of {@code new Yaml()}, with decimals read by {@link #exactDecimal(String, Double)} and whole
      * numbers up to {@link #MAX_INTEGER_LENGTH} characters and marked decimals up to {@link #MAX_DECIMAL_LENGTH}.
+     * It checks each document against the limits of this handler before it builds the values.
      */
     private static final class ExactDecimalConstructor extends Constructor {
 
@@ -840,6 +854,119 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             super(loaderOptions());
             this.yamlConstructors.put(Tag.FLOAT, new ConstructExactFloat());
             this.yamlConstructors.put(Tag.INT, new ConstructLimitedInt());
+        }
+
+        /**
+         * How many calls of {@link #constructObject(Node)} are running. The call that starts at zero is the one for
+         * the root of a document.
+         */
+        private int constructing;
+
+        /**
+         * Builds the value of a node as SnakeYAML does. The first call for a document checks the whole document
+         * with {@link #checkDocument(Node)} before any map of it is built.
+         *
+         * @param node the node
+         * @return the value of the node, {@code null} for a null of YAML
+         * @throws YAMLException if the document is beyond a limit of this handler
+         */
+        @Override
+        @Nullable
+        protected Object constructObject(@NotNull final Node node) {
+            if (this.constructing == 0) {
+                checkDocument(node);
+            }
+            this.constructing++;
+            try {
+                return super.constructObject(node);
+            } finally {
+                this.constructing--;
+            }
+        }
+
+        /**
+         * Walks the nodes of a document once, before SnakeYAML builds any value, and counts the values of the keys
+         * of maps and the elements of sets that are lists, maps or sets. A set is a map without values for
+         * SnakeYAML, and an ordered map a list of maps, so the keys of all maps cover them.
+         *
+         * <p>SnakeYAML puts every key into a {@link HashMap}. Lists, maps and sets with equal hash codes are easy to
+         * write, and Java cannot order them, so each new key is compared with all the others, value by value. The
+         * time for this grows with the number of such keys times the values in them, which is why both together are
+         * limited by {@link #MAX_KEY_COLLECTION_VALUES}.</p>
+         *
+         * <p>Each list and map is walked once, by identity, with a stack of its own. A key with an alias or an
+         * anchor is refused here as {@link #flattenMapping(MappingNode, boolean)} does, before its values are
+         * counted: it can stand for far more values than its text has.</p>
+         *
+         * @param root the root node of the document
+         * @throws YAMLException if the keys and elements that are lists, maps or sets hold more than
+         *                       {@link #MAX_KEY_COLLECTION_VALUES} values, or one of them holds an alias or anchor
+         */
+        private void checkDocument(@NotNull final Node root) {
+            final Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Deque<Node> open = new ArrayDeque<>();
+            // The nodes of keys that are lists, maps or sets: such a key is a tree, each node is counted
+            final Deque<Node> inKeys = new ArrayDeque<>();
+            int keyValues = 0;
+            if (!(root instanceof ScalarNode)) {
+                open.push(root);
+            }
+            while (!open.isEmpty() || !inKeys.isEmpty()) {
+                final boolean inKey = !inKeys.isEmpty();
+                final Node next = inKey ? inKeys.pop() : open.pop();
+                if (inKey && ++keyValues > MAX_KEY_COLLECTION_VALUES) {
+                    throw new YAMLException("The keys of maps and the elements of sets that are lists, maps or sets"
+                            + " hold more than " + MAX_KEY_COLLECTION_VALUES + " values (reached at line "
+                            + (next.getStartMark().getLine() + 1) + ", column "
+                            + (next.getStartMark().getColumn() + 1) + ")");
+                }
+                if (next instanceof ScalarNode || !seen.add(next)) {
+                    continue;
+                }
+                if (next instanceof SequenceNode sequence) {
+                    for (final Node element : sequence.getValue()) {
+                        if (inKey) {
+                            inKeys.push(element);
+                        } else if (!(element instanceof ScalarNode)) {
+                            open.push(element);
+                        }
+                    }
+                } else if (next instanceof MappingNode mapping) {
+                    for (final NodeTuple tuple : mapping.getValue()) {
+                        final Node key = tuple.getKeyNode();
+                        final Node value = tuple.getValueNode();
+                        if (inKey) {
+                            if (!Tag.MERGE.equals(key.getTag())) {
+                                inKeys.push(key);
+                            }
+                            inKeys.push(value);
+                            continue;
+                        }
+                        if (!(key instanceof ScalarNode)) {
+                            if (holdsReference(key)) {
+                                throw referenceInKey(mapping);
+                            }
+                            inKeys.push(key);
+                        }
+                        if (!(value instanceof ScalarNode)) {
+                            open.push(value);
+                        }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Creates the exception for a key that is a list or map and holds an alias or an anchor.
+         *
+         * @param map the map with the key
+         * @return the exception, with the line and column of the map
+         */
+        @NotNull
+        private static YAMLException referenceInKey(@NotNull final MappingNode map) {
+            return new YAMLException("A key of the map at line " + (map.getStartMark().getLine() + 1)
+                    + ", column " + (map.getStartMark().getColumn() + 1)
+                    + " is a list or map that holds an alias or an anchor");
         }
 
         /**
@@ -884,9 +1011,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                             }
                         }
                     } else if (!(key instanceof ScalarNode) && holdsReference(key)) {
-                        throw new YAMLException("A key of the map at line " + (map.getStartMark().getLine() + 1)
-                                + ", column " + (map.getStartMark().getColumn() + 1)
-                                + " is a list or map that holds an alias or an anchor");
+                        throw referenceInKey(map);
                     }
                 }
             }

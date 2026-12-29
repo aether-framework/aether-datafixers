@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.cli.format;
 
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -923,6 +924,107 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(written.split(longKey, -1)).hasSize(4);
             assertThat(written).doesNotContain("&id").doesNotContain("*id");
             assertThat(handler.parse(written)).isEqualTo(entries);
+        }
+    }
+
+    @Nested
+    @DisplayName("Lists, maps and sets as keys of maps and elements of sets")
+    class CollectionKeys {
+
+        /**
+         * Writes entries for the numbers from {@code first} to {@code last}, each from the pattern with its number in
+         * place of {@code #}.
+         */
+        @NotNull
+        private static String entries(@NotNull final String pattern, final int first, final int last) {
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = first; i <= last; i++) {
+                yaml.append(pattern.replace("#", Integer.toString(i)));
+            }
+            return yaml.toString();
+        }
+
+        @Test
+        @DisplayName("reads keys that are lists with 1,000 values together, the lists included")
+        void listKeysAtTheLimit() {
+            final Object parsed = handler.parse(entries("? [k#]\n: #\n", 1, 500));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_KEY_COLLECTION_VALUES).isEqualTo(1_000);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(500)
+                    .containsEntry("[k1]", 1).containsEntry("[k500]", 500);
+        }
+
+        @Test
+        @DisplayName("reads elements of a set that are lists with 1,000 values together")
+        void setElementsAtTheLimit() {
+            final Object parsed = handler.parse("s: !!set\n" + entries("  ? [k#]\n", 1, 500));
+
+            assertThat(((Map<?, ?>) parsed).get("s")).asInstanceOf(InstanceOfAssertFactories.COLLECTION).hasSize(500);
+        }
+
+        @Test
+        @DisplayName("reads one key that is a list of 999 values")
+        void oneLongKeyAtTheLimit() {
+            final Object parsed = handler.parse("? [" + entries("#, ", 1, 998) + "999]\n: x\n");
+
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(1).containsValue("x");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+            "keys that are lists           | ''         | '? [k#]\n: #\n'       | 501",
+            "keys that are maps            | ''         | '? {k#: 1}\n: #\n'    | 334",
+            "keys that are sets            | ''         | '? !!set {k#}\n: #\n' | 334",
+            "keys that are lists of lists  | ''         | '? [[k#]]\n: #\n'     | 334",
+            "elements of a set             | 's: !!set\n' | '  ? [k#]\n'        | 501",
+            "keys in an ordered map        | '!!omap\n'   | '- ? [k#]\n  : #\n' | 501",
+            "keys of many maps             | ''         | 'm#:\n  ? [k]\n  : #\n' | 501",
+            "keys within a key             | ''         | '? {[k#]: {[j#]: 1}}\n: #\n' | 143",
+            "empty lists in several maps   | ''         | 'm#: {[]: 1}\n'        | 1001"})
+        @DisplayName("refuses more than 1,000 values in keys and elements that are lists, maps or sets")
+        void refusesMoreThanTheLimit(final String name, final String start, final String pattern, final int count) {
+            final String yaml = start + entries(pattern, 1, count);
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: The keys of maps and the elements of sets that are"
+                            + " lists, maps or sets hold more than 1000 values (reached at line ")
+                    .hasMessageNotContaining("k1");
+        }
+
+        @Test
+        @DisplayName("refuses one key that is a list of 1,000 values and names where the limit was passed")
+        void refusesOneLongKey() {
+            assertThatThrownBy(() -> handler.parse("? [" + entries("#, ", 1, 999) + "1000]\n: x\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The keys of maps and the elements of sets that are lists, maps"
+                            + " or sets hold more than 1000 values (reached at line 1, column 4)");
+        }
+
+        @Test
+        @DisplayName("keeps keys that are lists with equal hash codes apart")
+        void keysWithEqualHashCodes() {
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = 0; i < 64; i++) { // "Aa" and "BB" have the same hash code, so all these lists have it
+                yaml.append("? [");
+                for (int bit = 0; bit < 6; bit++) {
+                    yaml.append((i >> bit & 1) == 0 ? "Aa" : "BB").append(bit < 5 ? ", " : "]\n: " + i + "\n");
+                }
+            }
+
+            final Object parsed = handler.parse(yaml.toString());
+
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(64)
+                    .containsEntry("[Aa, Aa, Aa, Aa, Aa, Aa]", 0).containsEntry("[BB, BB, BB, BB, BB, BB]", 63);
+        }
+
+        @Test
+        @DisplayName("does not count keys and elements that are texts or numbers")
+        void scalarKeysAreNotCounted() {
+            final Object parsed = handler.parse("m:\n" + entries("  k#: #\n", 1, 2_000) + "s: !!set\n"
+                    + entries("  ? #\n", 1, 2_000));
+
+            assertThat(((Map<?, ?>) parsed).get("m")).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(2_000);
         }
     }
 
