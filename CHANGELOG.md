@@ -10,7 +10,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Security
 
-This release fixes the problems described in two security advisories, GHSA-xxxx-xxxx-gx87 and GHSA-xxxx-xxxx-hr4x. Both concern data whose lists and maps occur in many places, as YAML aliases can make them, or are nested very deeply. All walks over data now keep their own stack and follow at most `MAX_DEPTH` levels, copies and conversions count the values of lists and maps that occur in several places before they build anything, and the command-line tool bounds what it reads and writes. The limits are listed under Changed and Fixed below.
+This release fixes the problems described in two security advisories, GHSA-gx87-5wwq-25c4 and GHSA-hr4x-mqh2-ggcv. Both concern data whose lists and maps occur in many places, as YAML aliases can make them, or are nested very deeply. All walks over data now keep their own stack and follow at most `MAX_DEPTH` levels, copies and conversions count the values of lists and maps that occur in several places before they build anything, and the command-line tool bounds what it reads and writes. The limits are listed under Changed and Fixed below.
 
 All users of 0.5.0 and earlier versions should upgrade to 0.5.1, in particular applications that migrate YAML, JSON, TOML, or XML from sources they do not control. 0.5.1 changes no public API; it only adds the constants `MAX_DEPTH` of `GsonOps`, `JacksonJsonOps`, `JacksonYamlOps`, `JacksonTomlOps`, `JacksonXmlOps` and `SnakeYamlOps`, and `MAX_REPEATED_VALUES` and `MAX_REPEAT_FACTOR` of `SnakeYamlOps`, and the package `codec.internal`, which is no API. There is no configuration that gives the same protection on an older version.
 
