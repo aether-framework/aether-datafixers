@@ -451,8 +451,8 @@ public final class Conversions {
         /**
          * Opens a list or map, or returns its earlier result.
          *
-         * <p>A list or map of a source that can share them is converted once, and each further place refers to its
-         * one result, see {@link Copies}. Inside a key of a map it is converted at each place instead, since the
+         * <p>With a table of copies, a list or map of a source that can share them is converted once, and each further
+         * place takes its one result or a copy of it, see {@link Copies}; without one, it is converted at each place. Inside a key of a map it is converted at each place instead, since the
          * target writes each key as text, and its brackets count against {@link #MAX_KEY_TEXT}.</p>
          *
          * @return the earlier result of the list or map, or {@code null} if it was opened

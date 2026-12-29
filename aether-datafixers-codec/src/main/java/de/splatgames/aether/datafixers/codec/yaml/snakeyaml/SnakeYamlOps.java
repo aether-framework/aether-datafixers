@@ -249,7 +249,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * counts the values of the tree: each list and map, empty ones included, and each value in them, at every place.
      * The tree may hold at most this number of values, or {@link #MAX_REPEAT_FACTOR} times the distinct values of the
      * data if that is more; otherwise the conversion ends with an {@link IllegalArgumentException}. The copies of this
-     * adapter and conversions into SnakeYAML have no such limit, as one copy takes all places of a list or map.</p>
+     * adapter and conversions into SnakeYAML apply the same count, but do not fail beyond it: they then make one copy
+     * of a list or map for all its places.</p>
      *
      * @since 0.5.1
      */
@@ -1247,8 +1248,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * </ul>
      *
      * <p>A list or map that occurs several times in the input, such as the target of a YAML alias of SnakeYAML data,
-     * is converted once, and occurs several times in the result as one object; serializing the result to a format
-     * without aliases writes it once per occurrence. Arrays and objects of Gson and Jackson trees, whose parsers never
+     * is converted at each place while the result written out in full stays within {@link #MAX_REPEATED_VALUES} and
+     * {@link #MAX_REPEAT_FACTOR}; beyond that it is converted once and occurs several times in the result as one
+     * object, and serializing the result to a format without aliases writes it once per occurrence. Arrays and objects of Gson and Jackson trees, whose parsers never
      * share them, are converted at each place.</p>
      *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
@@ -1521,8 +1523,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * // Output: {name: Alice, nickname: null}
      * }</pre>
      *
-     * <p>A list or map that occurs several times in the input, such as the target of an alias, is copied once and
-     * occurs several times in the result as one object, see "Shared Lists and Maps" above.</p>
+     * <p>A list or map that occurs several times in the input, such as the target of an alias, is copied for each
+     * place while the data written out in full stays within {@link #MAX_REPEATED_VALUES} and
+     * {@link #MAX_REPEAT_FACTOR}, as in 0.5.0; beyond that, as with nested aliases, it is copied once and occurs
+     * several times in the result as one object, see "Shared Lists and Maps" above.</p>
      *
      * @param value the value to unwrap; may be {@code null}
      * @return the value with all sentinel instances replaced by Java {@code null}
@@ -1564,8 +1568,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * Dynamic<Object> dynamic = new Dynamic<>(SnakeYamlOps.INSTANCE, wrapped);
      * }</pre>
      *
-     * <p>A list or map that occurs several times in the input, such as the target of an alias, is copied once and
-     * occurs several times in the result as one object, see "Shared Lists and Maps" above.</p>
+     * <p>A list or map that occurs several times in the input, such as the target of an alias, is copied for each
+     * place while the data written out in full stays within {@link #MAX_REPEATED_VALUES} and
+     * {@link #MAX_REPEAT_FACTOR}, as in 0.5.0; beyond that, as with nested aliases, it is copied once and occurs
+     * several times in the result as one object, see "Shared Lists and Maps" above.</p>
      *
      * @param value the value to wrap; may be {@code null}
      * @return the value with all Java {@code null} instances replaced by the sentinel;
@@ -1584,7 +1590,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     // ==================== Inner Classes ====================
 
     /**
-     * Copies a tree of Java maps and lists once, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
+     * Copies a tree of Java maps and lists, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
      * {@link #deepCopy(Object)} need it.
      *
      * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. Every value that is no map or list is
@@ -1833,7 +1839,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          * Opens a map or list: checks the limits and creates its empty copy, or finds the copy made before.
          *
          * <p>A map or list inside a key is copied at each place, and its brackets count against the text of keys;
-         * any other is copied once, see {@link Copies}.</p>
+         * any other is copied once or at each place, as the {@link Copies} of this copier decide.</p>
          *
          * @return the copy: new and still empty, then on top of the open levels, or the one made before
          */

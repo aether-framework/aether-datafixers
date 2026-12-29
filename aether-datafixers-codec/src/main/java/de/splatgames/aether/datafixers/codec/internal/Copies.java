@@ -35,7 +35,7 @@ import java.util.Map;
  * The copies of the lists and maps of one conversion or copy, found by the identity of the original, never by
  * {@code equals} or {@code hashCode}, which would not end for a list or map that contains itself.
  *
- * <p>Each list or map of the input is copied once. A list or map that occurs in several places of the input, such as
+ * <p>A table made with {@link #Copies()} copies each list or map of the input once. A list or map that occurs in several places of the input, such as
  * the target of a YAML alias or one default map that a fix puts into many entries, gets one copy, and each of its
  * places in the result refers to that copy. The result therefore holds the same sharing as the input, and never shares
  * a list or map with the input itself. Time and memory grow with the number of distinct lists and maps, not with the
