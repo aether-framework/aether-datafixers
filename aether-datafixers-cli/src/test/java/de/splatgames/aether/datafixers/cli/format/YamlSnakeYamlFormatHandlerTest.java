@@ -1037,7 +1037,15 @@ class YamlSnakeYamlFormatHandlerTest {
          */
         @NotNull
         private static Map<String, Object> sharedList(final int numbers, final int places) {
-            final List<Object> shared = new ArrayList<>(Collections.nCopies(numbers, 1_234_567));
+            return sharedList(numbers, places, 1_234_567);
+        }
+
+        /**
+         * Returns a map with the given number of entries that all hold one list of the given number.
+         */
+        @NotNull
+        private static Map<String, Object> sharedList(final int numbers, final int places, final int number) {
+            final List<Object> shared = new ArrayList<>(Collections.nCopies(numbers, number));
             final Map<String, Object> data = new LinkedHashMap<>();
             for (int i = 1; i <= places; i++) {
                 data.put("e" + i, shared);
@@ -1094,6 +1102,127 @@ class YamlSnakeYamlFormatHandlerTest {
                 assertThat(count(written, "1234567")).isEqualTo(120_000);
                 assertThat(handler.parse(written)).isEqualTo(data);
             }
+        }
+
+        @Test
+        @DisplayName("a short map and a short list behind aliases are written in full at each place, as before")
+        void shortSharedValuesKeepTheirText() {
+            final Object parsed = handler.parse("d: &d {x: 1, y: [a, b]}\nl: &l [1, 2]\ne: [*d, *l]\nf: *d\ng: *l\n");
+
+            assertThat(handler.serializePretty(parsed)).isEqualTo("d:\n  x: 1\n  y:\n  - a\n  - b\nl:\n- 1\n- 2\n"
+                    + "e:\n- x: 1\n  y:\n  - a\n  - b\n- - 1\n  - 2\nf:\n  x: 1\n  y:\n  - a\n  - b\ng:\n- 1\n- 2\n");
+            // The compact text is wrapped after 80 columns
+            assertThat(handler.serialize(parsed)).isEqualTo("{d: {x: 1, y: [a, b]}, l: [1, 2],"
+                    + " e: [{x: 1, y: [a, b]}, [1, 2]], f: {x: 1, y: [a,\n      b]}, g: [1, 2]}\n");
+        }
+
+        @Test
+        @DisplayName("a list in two places that adds 1,048,576 characters is written in full, as shorter ones are")
+        void sharingThatAddsTheLimitIsWrittenInFull() {
+            // Each 0 counts with 3 characters and the alias that is not written with 8: 3 * 349,528 - 8 = 1,048,576
+            final Map<String, Object> data = sharedList(349_528, 2, 0);
+
+            final String written = handler.serialize(data);
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_REPEATED_OUTPUT).isEqualTo(1_048_576);
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            assertThat(count(written, "&id")).isZero();
+            assertThat(count(written, "0")).isEqualTo(699_056);
+        }
+
+        @Test
+        @DisplayName("a list in two places that adds more than 1,048,576 characters is written once with an anchor")
+        void sharingThatAddsMoreIsWrittenWithAnAnchor() {
+            final Map<String, Object> data = sharedList(349_529, 2, 0);
+
+            final String written = handler.serialize(data);
+
+            assertThat(count(written, "&id001")).isEqualTo(1);
+            assertThat(count(written, "*id001")).isEqualTo(1);
+            assertThat(written.length()).isLessThan(1_500_000);
+            assertThat(handler.parse(written)).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a long list behind 12 aliases is written once with an anchor, in a text as long as the file")
+        void longListBehindAFewAliases() {
+            final StringBuilder yaml = new StringBuilder("m: &m [");
+            yaml.append(String.join(",", Collections.nCopies(40_000, "0"))).append("]\n");
+            for (int i = 1; i <= 12; i++) {
+                yaml.append('r').append(i).append(": *m\n");
+            }
+            final Object parsed = handler.parse(yaml.toString());
+
+            for (final String written : List.of(handler.serialize(parsed), handler.serializePretty(parsed))) {
+                assertThat(count(written, "*id001")).isEqualTo(12);
+                assertThat(written.length()).isLessThan(2 * yaml.length());
+                assertThat(handler.parse(written)).isEqualTo(parsed);
+            }
+        }
+
+        @Test
+        @DisplayName("an indented text just within the length that the reader accepts is written and read back")
+        void indentedTextAtTheLengthOfTheReader() {
+            // 60 lists of 5,242 lines "- 1234567" and 60 lines for the keys: 3,145,200 + 291 characters
+            final Map<String, Object> data = sharedList(5_242, 60);
+
+            final String written = handler.serializePretty(data);
+
+            assertThat(written).hasSize(3_145_491);
+            assertThat(count(written, "*id")).isZero();
+            assertThat(handler.parse(written)).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("an indented text that would be longer than the reader accepts is refused, the compact one is not")
+        void refusesIndentedTextBeyondTheLengthOfTheReader() {
+            // 600 characters more: 3,146,091, although the handler counts fewer before it writes
+            final Map<String, Object> data = sharedList(5_243, 60);
+
+            assertThatThrownBy(() -> handler.serializePretty(data))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The lists and maps that occur in several places need 59 aliases, more than the 50"
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than 3145728 characters");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        /**
+         * Puts data below three maps, so that each line of its lists is indented by six spaces.
+         */
+        @NotNull
+        private static Map<String, Object> nested(@NotNull final Map<String, Object> data) {
+            return Map.of("a", Map.of("b", Map.of("c", data)));
+        }
+
+        @Test
+        @DisplayName("a list in two places whose indented text would be longer than the reader accepts gets an anchor")
+        void indentationBeyondTheLengthOfTheReaderWithFewAliases() {
+            // In full: 400,000 lines "      - 0" of 10 characters, although the handler counts 3 for each 0
+            final Map<String, Object> data = nested(sharedList(200_000, 2, 0));
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            assertThat(count(pretty, "*id001")).isEqualTo(1);
+            assertThat(pretty).hasSize(2_000_049);
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(count(handler.serialize(data), "*id")).isZero();
+        }
+
+        @Test
+        @DisplayName("a list in 60 places whose indented text would be longer than the reader accepts is refused")
+        void indentationBeyondTheLengthOfTheReaderWithManyAliases() {
+            // In full: 355,560 lines "      - 0" of 10 characters, although the handler counts 3 for each 0
+            final Map<String, Object> data = nested(sharedList(5_926, 60, 0));
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            assertThatThrownBy(() -> handler.serializePretty(data))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The lists and maps that occur in several places need 59 aliases, more than the 50"
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than 3145728 characters");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
         }
 
         @Test

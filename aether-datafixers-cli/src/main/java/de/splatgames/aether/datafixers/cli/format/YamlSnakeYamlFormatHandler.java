@@ -103,15 +103,18 @@ import java.util.Set;
  * one value. A list or map that occurs in several places of the data, such as one behind aliases of the input or a
  * default map that a fix put into many entries, is one object there, as {@link SnakeYamlOps} copies it once. It is
  * written in full at each place as well, so that readers which accept few aliases for lists and maps, as SnakeYAML
- * does by default, can read the file. Only when the whole text written in this way would be longer than
- * {@value #MAX_REPEATED_OUTPUT} characters and more than {@value #MAX_SHARED_LIST_GROWTH} times as long as with each
- * such list or map written once, each of them is written once with an anchor instead and referred to with an alias
- * at its other places, as the input wrote it. If that would take more than {@value #MAX_COLLECTION_ALIASES} such
- * aliases, which this handler and other readers refuse to read, they are written in full at each place after all,
- * as long as the text stays within {@value #MAX_FULL_OUTPUT} characters. Data that fits neither way is not written:
- * {@link #serialize(Object)} and {@link #serializePretty(Object)} throw an {@link IllegalArgumentException}. This
- * happens to a file whose merge keys {@code <<} bring long lists into many maps: each of the lists is one value in
- * all these maps. The handler measures this before it writes anything. Lines
+ * does by default, can read the file. Only when writing these lists and maps in full would add more than
+ * {@value #MAX_REPEATED_OUTPUT} characters to the text with each of them written once, however long that text is,
+ * each of them is written once with an anchor instead and referred to with an alias at its other places, as the
+ * input wrote it. If that would take more than {@value #MAX_COLLECTION_ALIASES} such aliases, which this handler and
+ * other readers refuse to read, they are written in full at each place after all, as long as the written text stays
+ * within {@value #MAX_FULL_OUTPUT} characters, which is the length that the reader accepts. Data that fits neither
+ * way is not written: {@link #serialize(Object)} and {@link #serializePretty(Object)} throw an
+ * {@link IllegalArgumentException}. This happens to a file whose merge keys {@code <<} bring long lists into many
+ * maps: each of the lists is one value in all these maps. The handler counts the characters before it writes
+ * anything. Indentation adds to them, so a text with such lists and maps in full is measured again when it is
+ * written: beyond {@value #MAX_FULL_OUTPUT} characters it is written with anchors after all, or refused if they
+ * would need too many aliases. Lines
  * of nested data are indented as well; data nested deeper than
  * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
@@ -134,18 +137,13 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
      * The characters that the values which occur in several places may add to the written text, beyond the size of
-     * the data with each of them written once. Beyond this size, and beyond the size of the data, the values
-     * that repeat the most are written once with an anchor and referred to with aliases.
+     * the data with each of them written once. Beyond this size, and beyond the size of the data, the texts, binary
+     * values, numbers and dates that repeat the most are written once with an anchor and referred to with aliases.
+     * Lists and maps that occur in several places are written once with an anchor as soon as writing them in full
+     * would add more than this, whatever the size of the data: each place of a list or map in full costs memory for
+     * every value in it.
      */
     public static final int MAX_REPEATED_OUTPUT = 1_048_576;
-
-    /**
-     * How many times as long as the text with each list or map that occurs in several places written once the whole
-     * text may be when they are written in full at each place. If the text written in full is longer than this and
-     * longer than {@link #MAX_REPEATED_OUTPUT} characters, each of them is written once with an anchor and referred
-     * to with aliases.
-     */
-    public static final int MAX_SHARED_LIST_GROWTH = 16;
 
     /**
      * The most aliases of lists and maps in one document: the number that SnakeYAML reads by default, and that the
@@ -155,10 +153,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
      * The most characters of a text in which the lists and maps that occur in several places are written in full at
-     * each place although {@link #MAX_REPEATED_OUTPUT} and {@link #MAX_SHARED_LIST_GROWTH} ask for anchors, because
-     * the anchors would need more than {@link #MAX_COLLECTION_ALIASES} aliases: the characters of a document that
-     * SnakeYAML reads by default, and that the reader of this handler accepts. Data that is longer in full is not
-     * written at all.
+     * each place although {@link #MAX_REPEATED_OUTPUT} asks for anchors, because the anchors would need more than
+     * {@link #MAX_COLLECTION_ALIASES} aliases: the characters of a document that SnakeYAML reads by default, and
+     * that the reader of this handler accepts. The written text itself is measured, with its indentation, also
+     * when {@link #MAX_REPEATED_OUTPUT} asked for no anchors: beyond this length, lists and maps that occur in
+     * several places get anchors if those need no more than {@link #MAX_COLLECTION_ALIASES} aliases, and the data
+     * is not written at all otherwise.
      */
     public static final int MAX_FULL_OUTPUT = 3 * MAX_REPEATED_OUTPUT;
 
@@ -409,8 +409,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Object plain = plainShared(data);
-        return keepLeadingByteOrderMark(writer(options(plain, this.compactOptions), plain).dump(plain));
+        return write(data, this.compactOptions);
     }
 
     /**
@@ -433,8 +432,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Object plain = plainShared(data);
-        return keepLeadingByteOrderMark(writer(options(plain, this.prettyOptions), plain).dump(plain));
+        return write(data, this.prettyOptions);
     }
 
     /**
@@ -536,17 +534,73 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     }
 
     /**
-     * Creates the writer for one document.
+     * Writes one document.
      *
-     * @param options the options of the writer
-     * @param data    the data that the writer writes, or {@code null} for a document that is only null
-     * @return a new writer
+     * <p>{@link #sharing(Object)} counts fewer characters than an indented text has. So if lists and maps that
+     * occur in several places were written in full, the written text is measured. A text of more than
+     * {@link #MAX_FULL_OUTPUT} characters could not be read again: it is written once more with an anchor for each
+     * of them if that takes at most {@link #MAX_COLLECTION_ALIASES} aliases, and is refused otherwise.</p>
+     *
+     * @param data   the data to write
+     * @param wanted the options for data that is not nested deeper than {@link #MAX_INDENTED_DEPTH} levels
+     * @return the written document
      * @throws IllegalArgumentException if the data can be written neither with anchors nor in full, see
-     *                                  {@link #anchored(Object)}
+     *                                  {@link #sharing(Object)}
      */
     @NotNull
-    private static Yaml writer(@NotNull final DumperOptions options, @Nullable final Object data) {
-        return new Yaml(new HandlerRepresenter(options, data == null ? Set.of() : anchored(data)), options);
+    private String write(@NotNull final Object data, @NotNull final DumperOptions wanted) {
+        final Object plain = plainShared(data);
+        final Sharing sharing = plain == null ? new Sharing(Set.of(), Set.of(), 0) : sharing(plain);
+        final DumperOptions options = options(plain, wanted);
+        final String written = keepLeadingByteOrderMark(
+                new Yaml(new HandlerRepresenter(options, sharing.anchored()), options).dump(plain));
+        if (sharing.inFull().isEmpty() || written.codePointCount(0, written.length()) <= MAX_FULL_OUTPUT) {
+            return written;
+        }
+        if (sharing.aliases() > MAX_COLLECTION_ALIASES) {
+            throw tooLongInFull(sharing.aliases());
+        }
+        final Set<Object> anchored = Collections.newSetFromMap(new IdentityHashMap<>());
+        anchored.addAll(sharing.anchored());
+        anchored.addAll(sharing.inFull());
+        return keepLeadingByteOrderMark(new Yaml(new HandlerRepresenter(options, anchored), options).dump(plain));
+    }
+
+    /**
+     * What {@link #sharing(Object)} decided for one document.
+     *
+     * @param anchored the values to write once with an anchor, by identity
+     * @param inFull   the lists and maps that occur in several places and are written in full at each place, by
+     *                 identity; empty if there are none or they are in {@code anchored}
+     * @param aliases  the aliases that the lists and maps which occur in several places need when each of them is
+     *                 written once
+     */
+    private record Sharing(@NotNull Set<Object> anchored, @NotNull Set<Object> inFull, long aliases) {
+    }
+
+    /**
+     * Creates the exception for data that can be written neither with anchors nor in full.
+     *
+     * @param aliases the aliases that anchors would need
+     * @return the exception, with both limits
+     */
+    @NotNull
+    private static IllegalArgumentException tooLongInFull(final long aliases) {
+        return new IllegalArgumentException("The lists and maps that occur in several places need " + aliases
+                + " aliases, more than the " + MAX_COLLECTION_ALIASES + " that a YAML reader accepts by default, and"
+                + " written in full at each place the text has more than " + MAX_FULL_OUTPUT + " characters");
+    }
+
+    /**
+     * Chooses the values that are written once with an anchor, see {@link #sharing(Object)}.
+     *
+     * @param data the data to write
+     * @return the values, by identity
+     * @throws IllegalArgumentException if the data can be written neither with anchors nor in full
+     */
+    @NotNull
+    static Set<Object> anchored(@NotNull final Object data) {
+        return sharing(data).anchored();
     }
 
     /**
@@ -554,27 +608,30 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * would add more than {@link #MAX_REPEATED_OUTPUT} characters and more than the size of the data with each
      * of them written once. Then the values that would add the most are chosen until the rest is below both.
      *
-     * <p>The lists and maps that occur in several places are chosen all together, for the whole document, if the
-     * text with all of them written in full at each place would be longer than {@link #MAX_REPEATED_OUTPUT}
-     * characters and more than {@link #MAX_SHARED_LIST_GROWTH} times as long as the text with each of them written
-     * once. This is counted here, before the writer makes its nodes for any place.</p>
+     * <p>The lists and maps that occur in several places are chosen all together, for the whole document, if
+     * writing all of them in full at each place would add more than {@link #MAX_REPEATED_OUTPUT} characters to the
+     * text with each of them written once. The size of the document does not raise this limit: a place in full
+     * costs the writer memory for every value of the list or map, so a few places of a long one are many times the
+     * document. This is counted here, before the writer makes its nodes for any place.</p>
      *
      * <p>Each further place of such a list or map becomes an alias. The reader of this handler, like every reader
      * with the defaults of SnakeYAML, refuses a document with more than {@link #MAX_COLLECTION_ALIASES} aliases of
      * lists and maps. So if the anchors would need more, the lists and maps are written in full at each place
      * instead, as long as the text stays within {@link #MAX_FULL_OUTPUT} characters, and otherwise the data is
-     * refused: a file that cannot be read again is never written.</p>
+     * refused: a file that cannot be read again is never written. The count of this method is no more than the
+     * written text has, so the caller measures the text with lists and maps in full again when it is written.</p>
      *
      * <p>Lists and maps are walked once each, by identity, with a stack of their own.</p>
      *
      * @param data the data to write
-     * @return the values, by identity
+     * @return the values to anchor, the lists and maps to write in full at each place, and the aliases they would
+     *         need
      * @throws IllegalArgumentException if the lists and maps that occur in several places would need more than
      *                                  {@link #MAX_COLLECTION_ALIASES} aliases and, written in full at each place,
      *                                  more than {@link #MAX_FULL_OUTPUT} characters
      */
     @NotNull
-    static Set<Object> anchored(@NotNull final Object data) {
+    private static Sharing sharing(@NotNull final Object data) {
         final Map<Object, long[]> places = new IdentityHashMap<>();
         // Dates are told apart by their time: the adapters copy a date at each place, as it can be changed
         final Map<Date, Date> dates = new HashMap<>();
@@ -583,6 +640,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         final Deque<Object> open = new ArrayDeque<>();
         long once = 0;
         long aliases = 0;
+        long nulls = 0;
         open.push(data);
         while (!open.isEmpty()) {
             final Object next = open.pop();
@@ -596,11 +654,13 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                 if (next instanceof Map<?, ?> map) {
                     for (final Map.Entry<?, ?> entry : map.entrySet()) {
                         once += 2 + place(places, dates, entry.getKey(), MIN_SHARED_KEY_LENGTH);
+                        nulls += entry.getValue() == null ? 1 : 0;
                         open.push(entry.getValue() == null ? "" : entry.getValue());
                     }
                 } else {
                     for (final Object element : (Iterable<?>) next) {
                         once += 2;
+                        nulls += element == null ? 1 : 0;
                         open.push(element == null ? "" : element);
                     }
                 }
@@ -609,32 +669,34 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             }
         }
         long repeated = 0;
+        long repeats = 0;
         final List<Map.Entry<Object, long[]>> candidates = new ArrayList<>();
         for (final Map.Entry<Object, long[]> entry : places.entrySet()) {
             final long[] lengthAndCount = entry.getValue();
             if (lengthAndCount[1] > 1) {
                 repeated += lengthAndCount[0] * (lengthAndCount[1] - 1);
+                repeats += lengthAndCount[1] - 1;
                 candidates.add(entry);
             }
         }
         final long allowed = Math.max(MAX_REPEATED_OUTPUT, once);
         final Set<Object> anchored = Collections.newSetFromMap(new IdentityHashMap<>());
         if (!sharedCollections.isEmpty()) {
-            final long fullAllowed = Math.max(MAX_REPEATED_OUTPUT,
-                    Math.min(Long.MAX_VALUE / (2L * MAX_SHARED_LIST_GROWTH), once) * MAX_SHARED_LIST_GROWTH);
+            // The text with each list and map once and everything else in full at each place, as writtenInFull
+            // counts it: a further place of a text or number was counted as an alias above, and null as ""
+            final long collectionsOnce = once + repeated - MIN_SHARED_LENGTH * repeats + 2 * nulls;
+            final long fullAllowed = collectionsOnce + MAX_REPEATED_OUTPUT;
             if (writtenInFull(data, fullAllowed) > fullAllowed) {
                 if (aliases <= MAX_COLLECTION_ALIASES) {
                     anchored.addAll(sharedCollections);
+                    sharedCollections.clear();
                 } else if (writtenInFull(data, MAX_FULL_OUTPUT) > MAX_FULL_OUTPUT) {
-                    throw new IllegalArgumentException("The lists and maps that occur in several places need "
-                            + aliases + " aliases, more than the " + MAX_COLLECTION_ALIASES
-                            + " that a YAML reader accepts by default, and written in full at each place the text"
-                            + " has more than " + MAX_FULL_OUTPUT + " characters");
+                    throw tooLongInFull(aliases);
                 }
             }
         }
         if (repeated <= allowed) {
-            return anchored;
+            return new Sharing(anchored, sharedCollections, aliases);
         }
         candidates.sort(Comparator.comparingLong(
                 (Map.Entry<Object, long[]> entry) -> entry.getValue()[0] * (entry.getValue()[1] - 1)).reversed());
@@ -645,7 +707,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             anchored.add(candidate.getKey());
             repeated -= candidate.getValue()[0] * (candidate.getValue()[1] - 1);
         }
-        return anchored;
+        return new Sharing(anchored, sharedCollections, aliases);
     }
 
     /**
