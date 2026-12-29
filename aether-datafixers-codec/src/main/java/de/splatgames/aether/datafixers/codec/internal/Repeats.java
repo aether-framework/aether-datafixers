@@ -168,6 +168,7 @@ public final class Repeats {
      * @return the result of the walk
      * @throws IllegalArgumentException if the walk reaches a limit
      */
+    @NotNull
     public static <R> R run(@NotNull final Function<Repeats, R> walk) {
         return run(true, walk);
     }
@@ -182,6 +183,7 @@ public final class Repeats {
      * @return the result of the walk
      * @throws IllegalArgumentException if the walk goes deeper than {@link Conversions#MAX_DEPTH}
      */
+    @NotNull
     public static <R> R runTree(@NotNull final Function<Repeats, R> walk) {
         return run(false, walk);
     }
@@ -197,6 +199,7 @@ public final class Repeats {
      * @return the result of the walk
      * @throws IllegalArgumentException if the walk reaches a limit
      */
+    @NotNull
     public static <R> R runEachPlace(@NotNull final Function<Repeats, R> walk) {
         return run(false, walk);
     }
@@ -204,6 +207,7 @@ public final class Repeats {
     /**
      * Runs a walk as the walk that runs on this thread.
      */
+    @NotNull
     private static <R> R run(final boolean remembering, @NotNull final Function<Repeats, R> walk) {
         Preconditions.checkNotNull(walk, "walk must not be null");
         final Repeats outer = CURRENT.get();

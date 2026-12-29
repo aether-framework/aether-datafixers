@@ -1832,7 +1832,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
          */
         @Nullable
         Object copy(@Nullable final Object value, final int depth) {
-            if (!isCollection(value)) {
+            if (value == null || !isCollection(value)) {
                 return leaf(value, null);
             }
             return this.eachPlace ? Repeats.runEachPlace(repeats -> walk(value, depth, repeats))
@@ -1889,7 +1889,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                     doneLevels = level.levels + 1;
                     continue;
                 }
-                if (isCollection(next)) {
+                if (next != null && isCollection(next)) {
                     if (repeats.earlier(next, depth + open.size()) instanceof Repeats.Made made) {
                         done = made.result(); // A further place of a collection takes its one copy
                         doneLevels = made.levels();
@@ -1924,14 +1924,15 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             if (!(value instanceof byte[]) && !(value instanceof Date)) {
                 return this.nulls.apply(value);
             }
-            final boolean shared = repeats != null && Repeats.textLength(value) >= Conversions.MIN_SHARED_TEXT;
-            final Object earlier = shared ? repeats.earlier(value, 0) : null;
+            final Repeats sharing = repeats != null && Repeats.textLength(value) >= Conversions.MIN_SHARED_TEXT
+                    ? repeats : null;
+            final Object earlier = sharing != null ? sharing.earlier(value, 0) : null;
             if (earlier != null) {
                 return earlier;
             }
             final Object copy = value instanceof byte[] bytes ? bytes.clone() : ((Date) value).clone();
-            if (shared) {
-                repeats.remember(value, copy);
+            if (sharing != null) {
+                sharing.remember(value, copy);
             }
             return copy;
         }

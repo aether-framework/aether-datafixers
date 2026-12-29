@@ -353,7 +353,7 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
         }
 
         @Override
-        public void write(final char @NotNull [] buffer, final int offset, final int length) throws IOException {
+        public void write(@NotNull final char @NotNull [] buffer, final int offset, final int length) throws IOException {
             if (length > this.left) {
                 throw new TooLongException();
             }

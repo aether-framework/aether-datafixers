@@ -79,7 +79,7 @@ public final class TreeCopy {
          * @param node the node
          * @return {@code true} for an object
          */
-        boolean isObject(@NotNull N node);
+        boolean isObject(@NotNull final N node);
 
         /**
          * Tells whether a node is an array.
@@ -87,7 +87,7 @@ public final class TreeCopy {
          * @param node the node
          * @return {@code true} for an array
          */
-        boolean isArray(@NotNull N node);
+        boolean isArray(@NotNull final N node);
 
         /**
          * Returns the fields of an object in their order.
@@ -96,7 +96,7 @@ public final class TreeCopy {
          * @return the fields; never {@code null}
          */
         @NotNull
-        Iterator<Map.Entry<String, N>> fields(@NotNull N object);
+        Iterator<Map.Entry<String, N>> fields(@NotNull final N object);
 
         /**
          * Returns the elements of an array in their order.
@@ -105,7 +105,7 @@ public final class TreeCopy {
          * @return the elements; never {@code null}
          */
         @NotNull
-        Iterator<N> elements(@NotNull N array);
+        Iterator<N> elements(@NotNull final N array);
 
         /**
          * Creates an empty object.
@@ -122,7 +122,7 @@ public final class TreeCopy {
          * @return the new array; never {@code null}
          */
         @NotNull
-        N newArray(@NotNull N source);
+        N newArray(@NotNull final N source);
 
         /**
          * Sets a field of a new object.
@@ -132,7 +132,7 @@ public final class TreeCopy {
          * @param value  the copied value
          * @throws IllegalArgumentException if the format has no place for the value
          */
-        void put(@NotNull N object, @NotNull String key, @NotNull N value);
+        void put(@NotNull final N object, @NotNull final String key, @NotNull final N value);
 
         /**
          * Adds an element to a new array.
@@ -141,7 +141,7 @@ public final class TreeCopy {
          * @param value the copied value
          * @throws IllegalArgumentException if the format has no place for the value
          */
-        void add(@NotNull N array, @NotNull N value);
+        void add(@NotNull final N array, @NotNull final N value);
 
         /**
          * Copies a node that is neither an object nor an array.
@@ -150,7 +150,7 @@ public final class TreeCopy {
          * @return the copy, or the node itself if it cannot be changed; never {@code null}
          */
         @NotNull
-        N leaf(@NotNull N node);
+        N leaf(@NotNull final N node);
     }
 
     /**

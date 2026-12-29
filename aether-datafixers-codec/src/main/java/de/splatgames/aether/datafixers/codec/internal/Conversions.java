@@ -765,7 +765,7 @@ public final class Conversions {
      */
     @Nullable
     private static long[] repeatCounts(@Nullable final Object input, final boolean noCollectionKeys) {
-        if (!isJavaCollection(input) || countsBelow(input, UNCOUNTED_VALUES, noCollectionKeys)) {
+        if (input == null || !isJavaCollection(input) || countsBelow(input, UNCOUNTED_VALUES, noCollectionKeys)) {
             return new long[] {0, 0};
         }
         final java.util.Map<Object, Long> placed = new java.util.IdentityHashMap<>();

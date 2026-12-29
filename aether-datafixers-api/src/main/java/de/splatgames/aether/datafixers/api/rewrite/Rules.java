@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -2201,8 +2202,11 @@ public final class Rules {
             }
             Dynamic<T> stepwise = result;
             for (final Pair<T, T> field : fields) {
-                stepwise = stepwise.set(ops.getStringValue(field.first()).result().orElseThrow(),
-                        new Dynamic<>(ops, field.second()));
+                // Both halves were built just above from values that are not null
+                final T name = Objects.requireNonNull(field.first(), "field name");
+                final T fieldValue = Objects.requireNonNull(field.second(), "field value");
+                stepwise = stepwise.set(ops.getStringValue(name).result().orElseThrow(),
+                        new Dynamic<>(ops, fieldValue));
             }
             return stepwise;
         });

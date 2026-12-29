@@ -37,6 +37,7 @@ import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.yaml.snakeyaml.DumperOptions;
 
 import java.io.IOException;
@@ -301,11 +302,13 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         }
 
         @Override
+        @Nullable
         public JsonToken nextToken() throws IOException {
             return checked(super.nextToken());
         }
 
         @Override
+        @Nullable
         public JsonToken nextValue() throws IOException {
             return checked(super.nextValue());
         }
@@ -313,7 +316,8 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         /**
          * Refuses the current token if it is an alias.
          */
-        private JsonToken checked(final JsonToken token) throws IOException {
+        @Nullable
+        private JsonToken checked(@Nullable final JsonToken token) throws IOException {
             if (this.delegate instanceof YAMLParser yaml && yaml.isCurrentAlias()) {
                 throw new JsonParseException(this, "An alias of YAML cannot be read with yaml-jackson; read the file"
                         + " with yaml-snakeyaml");

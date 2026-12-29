@@ -216,7 +216,7 @@ final class SelfReferenceType<A> implements Type<A> {
      * @param depth     the counter that {@link #enter()} returned
      * @param outermost whether it is the outermost self-reference of the thread
      */
-    private static void leave(final int @NotNull [] depth, final boolean outermost) {
+    private static void leave(@NotNull final int @NotNull [] depth, final boolean outermost) {
         if (outermost) {
             depth[0] = 0;
             DEPTH.remove();

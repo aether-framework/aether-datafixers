@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.cli.format;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.google.gson.JsonElement;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -170,6 +171,7 @@ final class Nesting {
          * @param value the value
          * @return the children, or {@code null} if the value is no container
          */
-        Iterator<?> of(@NotNull Object value);
+        @Nullable
+        Iterator<?> of(@NotNull final Object value);
     }
 }
