@@ -341,8 +341,9 @@ public class ValidateCommand implements Callable<Integer> {
      *   <li>Checks that the migration would not stop in the middle of a fix</li>
      * </ol>
      *
-     * <p>The method catches all exceptions and returns an error result rather
-     * than propagating exceptions, allowing batch validation to continue even
+     * <p>The method catches all exceptions, and an {@link OutOfMemoryError} or
+     * {@link StackOverflowError} that one file causes, and returns an error result
+     * rather than propagating them, allowing batch validation to continue even
      * when individual files fail.</p>
      *
      * @param <T>           the underlying data representation type (e.g., JsonElement, JsonNode)
@@ -379,7 +380,8 @@ public class ValidateCommand implements Callable<Integer> {
                 return new ValidationResult(ValidationStatus.NEEDS_MIGRATION,
                         fileVersion.getVersion(), null);
             }
-        } catch (final Exception e) {
+        } catch (final Exception | OutOfMemoryError | StackOverflowError e) {
+            // Also a file that is too large or nested too deeply for this JVM: the files after it are still checked
             return new ValidationResult(ValidationStatus.ERROR, -1, ErrorMessages.of(e));
         }
     }

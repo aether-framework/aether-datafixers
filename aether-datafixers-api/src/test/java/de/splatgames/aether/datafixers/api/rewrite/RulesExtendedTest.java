@@ -30,6 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -629,6 +631,56 @@ class RulesExtendedTest {
 
             assertThat(result).isPresent();
             assertResultHasField(result.get(), "version", 2);
+        }
+
+        @Test
+        @DisplayName("compares a BigDecimal or a BigInteger of the data as the number itself, without its text")
+        void comparesBigNumbersWithoutTheirText() {
+            final Number decimal = new BigDecimal("2.0") {
+                @Override
+                public String toString() {
+                    throw new AssertionError("The decimal was printed");
+                }
+            };
+            final Number whole = new BigInteger("2") {
+                @Override
+                public String toString() {
+                    throw new AssertionError("The whole number was printed");
+                }
+            };
+            final TypeRewriteRule two = Rules.ifFieldEquals(OPS, "mode", 2, Rules.renameField(OPS, "mode", "found"));
+            final TypeRewriteRule three = Rules.ifFieldEquals(OPS, "mode", 3, Rules.renameField(OPS, "mode", "found"));
+            final Map<String, Object> withDecimal = new LinkedHashMap<>();
+            withDecimal.put("mode", decimal);
+            final Map<String, Object> withWhole = new LinkedHashMap<>();
+            withWhole.put("mode", whole);
+
+            assertThat(getResultMap(two.rewrite(Type.PASSTHROUGH, createTyped(withDecimal)).orElseThrow()))
+                    .containsOnlyKeys("found");
+            assertThat(getResultMap(two.rewrite(Type.PASSTHROUGH, createTyped(withWhole)).orElseThrow()))
+                    .containsOnlyKeys("found");
+            assertThat(getResultMap(three.rewrite(Type.PASSTHROUGH, createTyped(withDecimal)).orElseThrow()))
+                    .containsOnlyKeys("mode");
+            assertThat(getResultMap(three.rewrite(Type.PASSTHROUGH, createTyped(withWhole)).orElseThrow()))
+                    .containsOnlyKeys("mode");
+        }
+
+        @Test
+        @DisplayName("compares an expected BigDecimal or BigInteger with the numbers of the data as before")
+        void comparesExpectedBigNumbers() {
+            final TypeRewriteRule decimal = Rules.ifFieldEquals(OPS, "mode", new BigDecimal("2.50"),
+                    Rules.renameField(OPS, "mode", "found"));
+            final TypeRewriteRule whole = Rules.ifFieldEquals(OPS, "mode", new BigInteger("2"),
+                    Rules.renameField(OPS, "mode", "found"));
+
+            assertThat(getResultMap(decimal.rewrite(Type.PASSTHROUGH, createTyped(Map.of("mode", 2.5))).orElseThrow()))
+                    .containsOnlyKeys("found");
+            assertThat(getResultMap(decimal.rewrite(Type.PASSTHROUGH, createTyped(Map.of("mode", 2))).orElseThrow()))
+                    .containsOnlyKeys("mode");
+            assertThat(getResultMap(whole.rewrite(Type.PASSTHROUGH, createTyped(Map.of("mode", 2.0f))).orElseThrow()))
+                    .containsOnlyKeys("found");
+            assertThat(getResultMap(whole.rewrite(Type.PASSTHROUGH, createTyped(Map.of("mode", Double.NaN)))
+                    .orElseThrow())).containsOnlyKeys("mode");
         }
 
         @Test

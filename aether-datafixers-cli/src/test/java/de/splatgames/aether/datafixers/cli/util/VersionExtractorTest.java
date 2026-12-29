@@ -37,8 +37,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 @DisplayName("VersionExtractor")
 class VersionExtractorTest {
@@ -57,6 +62,46 @@ class VersionExtractorTest {
                     data, GsonOps.INSTANCE, "dataVersion");
 
             assertThat(version.getVersion()).isEqualTo(100);
+        }
+
+        @Test
+        @DisplayName("reads a version that is a BigDecimal or a BigInteger from the number itself, without its text")
+        void readsBigNumbersWithoutTheirText() {
+            final Number decimal = new BigDecimal("100.0") {
+                @Override
+                public String toString() {
+                    throw new AssertionError("The decimal was printed");
+                }
+            };
+            final Number whole = new BigInteger("100") {
+                @Override
+                public String toString() {
+                    throw new AssertionError("The whole number was printed");
+                }
+            };
+
+            assertAll(
+                    () -> assertThat(VersionExtractor.extract(Map.of("dataVersion", decimal), SnakeYamlOps.INSTANCE,
+                            "dataVersion").getVersion()).isEqualTo(100),
+                    () -> assertThat(VersionExtractor.extract(Map.of("dataVersion", whole), SnakeYamlOps.INSTANCE,
+                            "dataVersion").getVersion()).isEqualTo(100));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"100.5", "5000000000", "-5000000000", "1e400", "1e-400"})
+        @DisplayName("refuses a BigDecimal that is no version, without its text")
+        void refusesBigDecimalThatIsNoVersion(final String number) {
+            final Number decimal = new BigDecimal(number) {
+                @Override
+                public String toString() {
+                    throw new AssertionError("The decimal was printed");
+                }
+            };
+
+            assertThatThrownBy(() -> VersionExtractor.extract(Map.of("dataVersion", decimal), SnakeYamlOps.INSTANCE,
+                    "dataVersion"))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version field is not a valid integer: dataVersion (a number)");
         }
 
         @Test

@@ -600,7 +600,9 @@ public class MigrateCommand implements Callable<Integer> {
                     if (!result.diagnosticOutput.isEmpty()) {
                         diagnosticBuilder.append(result.diagnosticOutput).append("\n");
                     }
-                } catch (final Exception e) {
+                } catch (final Exception | OutOfMemoryError | StackOverflowError e) {
+                    // A file that is too large or nested too deeply for this JVM is the error of this file. What
+                    // it needed is free again here, so the files after it are still migrated
                     errorCount++;
                     System.err.println("Error processing " + inputFile + ": " + ErrorMessages.of(e));
                     if (this.verbose) {

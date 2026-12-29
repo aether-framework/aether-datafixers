@@ -3011,8 +3011,8 @@ public final class Rules {
         final BigDecimal first;
         final BigDecimal second;
         try {
-            first = new BigDecimal(expected.toString());
-            second = new BigDecimal(actual.toString());
+            first = decimal(expected);
+            second = decimal(actual);
         } catch (final NumberFormatException e) {
             // NaN and the infinities have no decimal form
             return Double.valueOf(expected.doubleValue()).equals(actual.doubleValue())
@@ -3023,6 +3023,28 @@ public final class Rules {
         }
         return (expected instanceof Float && widened(expected).compareTo(second) == 0)
                 || (actual instanceof Float && widened(actual).compareTo(first) == 0);
+    }
+
+    /**
+     * Returns a number as a decimal number with the same value.
+     *
+     * <p>A {@link BigDecimal} is returned as it is and a {@link BigInteger} is converted directly. Printing such a
+     * number and reading the text again takes time that grows with the square of its digits. Every other number goes
+     * through its text, because {@code doubleValue()} rounds a {@code long}.</p>
+     *
+     * @param value the number, must not be {@code null}
+     * @return the decimal number, never {@code null}
+     * @throws NumberFormatException if the number has no decimal form, as NaN and the infinities
+     */
+    @NotNull
+    private static BigDecimal decimal(@NotNull final Number value) {
+        if (value instanceof BigDecimal exact) {
+            return exact;
+        }
+        if (value instanceof BigInteger whole) {
+            return new BigDecimal(whole);
+        }
+        return new BigDecimal(value.toString());
     }
 
     /**

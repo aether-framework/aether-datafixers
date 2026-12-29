@@ -30,7 +30,7 @@ import java.nio.file.FileSystemException;
 import java.nio.file.NoSuchFileException;
 
 /**
- * Describes exceptions to the user of the command line.
+ * Describes exceptions and errors to the user of the command line.
  *
  * @author Erik Pförtner
  * @see MigrateCommand
@@ -47,17 +47,26 @@ final class ErrorMessages {
     }
 
     /**
-     * Returns the text that describes an exception.
+     * Returns the text that describes an exception or an error.
      *
      * <p>The message of many file exceptions is only the path, without a word about what is wrong with it. They get
-     * a reason here.</p>
+     * a reason here. An {@link OutOfMemoryError} and a {@link StackOverflowError} say what the file needs more
+     * of.</p>
      *
-     * @param e the exception, must not be {@code null}
+     * @param e the exception or error, must not be {@code null}
      * @return its message with a reason, or its class name if it has no message, never {@code null}
      */
     @NotNull
-    static String of(@NotNull final Exception e) {
+    static String of(@NotNull final Throwable e) {
         Preconditions.checkNotNull(e, "e must not be null");
+
+        if (e instanceof OutOfMemoryError) {
+            final String detail = e.getMessage();
+            return "Not enough memory to process the file" + (detail != null ? " (" + detail + ")" : "");
+        }
+        if (e instanceof StackOverflowError) {
+            return "The stack of this thread is too small to process the file";
+        }
 
         if (e instanceof FileSystemException problem && problem.getReason() == null) {
             if (e instanceof NoSuchFileException) {

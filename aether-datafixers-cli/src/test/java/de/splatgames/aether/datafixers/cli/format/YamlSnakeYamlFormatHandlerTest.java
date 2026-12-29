@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.cli.format;
 
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -284,6 +285,29 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("reads a marked decimal up to MAX_DECIMAL_LENGTH characters")
+        void markedDecimalAtTheLimit() {
+            final String most = "7".repeat(9_998) + ".5";
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_DECIMAL_LENGTH).isEqualTo(10_000);
+            assertThat(((Map<?, ?>) handler.parse("v: !!float " + most)).get("v"))
+                    .isInstanceOf(BigDecimal.class).hasToString(most);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"digits only, '', 10001, ''", "with a fraction, '', 9999, .5", "with an exponent, 1., 9997, e5",
+            "with underscores, 1_, 9997, .5", "with a sign, -, 10000, ''"})
+        @DisplayName("refuses a marked decimal with more than MAX_DECIMAL_LENGTH characters")
+        void markedDecimalOverTheLimit(final String name, final String start, final int sevens, final String end) {
+            final String number = start + "7".repeat(sevens) + end;
+
+            assertThat(number).hasSize(10_001);
+            assertThatThrownBy(() -> handler.parse("v: !!float " + number))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: A decimal has more than 10000 characters (line 1, column 4)");
+        }
+
+        @Test
         @DisplayName("reads a list with an empty value")
         void listWithNull() {
             final Object parsed = handler.parse("a: [1, ~, 2]");
@@ -462,6 +486,29 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "list:\n- 1\n- null\nmap:\n  a: null\n";
 
             assertThat(handler.serializePretty(handler.parse(yaml))).isEqualTo(yaml);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"tags: !!set {~, b}", "tags: !!set {b, ~, c}", "- !!set {? ~}",
+            "outer: !!set {? [a, !!set {~, x}]}"})
+        @DisplayName("a set with a null element is written in both forms and read back")
+        void setWithNullIsWritten(final String yaml) {
+            final Object parsed = handler.parse(yaml);
+
+            assertAll(
+                    () -> assertThat(handler.parse(handler.serializePretty(parsed))).isEqualTo(parsed),
+                    () -> assertThat(handler.parse(handler.serialize(parsed))).isEqualTo(parsed));
+        }
+
+        @Test
+        @DisplayName("a null element of a set is written as null")
+        void nullElementOfASetIsWrittenAsNull() {
+            final Object parsed = handler.parse("tags: !!set {~, b}");
+
+            assertAll(
+                    () -> assertThat(handler.serializePretty(parsed))
+                            .isEqualTo("tags: !!set\n  null: null\n  b: null\n"),
+                    () -> assertThat(handler.serialize(parsed)).isEqualTo("{tags: !!set {null: null, b: null}}\n"));
         }
 
         @Test
@@ -877,6 +924,433 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(written.split(longKey, -1)).hasSize(4);
             assertThat(written).doesNotContain("&id").doesNotContain("*id");
             assertThat(handler.parse(written)).isEqualTo(entries);
+        }
+    }
+
+    @Nested
+    @DisplayName("Lists, maps and sets as keys of maps and elements of sets")
+    class CollectionKeys {
+
+        /**
+         * Writes entries for the numbers from {@code first} to {@code last}, each from the pattern with its number in
+         * place of {@code #}.
+         */
+        @NotNull
+        private static String entries(@NotNull final String pattern, final int first, final int last) {
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = first; i <= last; i++) {
+                yaml.append(pattern.replace("#", Integer.toString(i)));
+            }
+            return yaml.toString();
+        }
+
+        @Test
+        @DisplayName("reads keys that are lists with 1,000 values together, the lists included")
+        void listKeysAtTheLimit() {
+            final Object parsed = handler.parse(entries("? [k#]\n: #\n", 1, 500));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_KEY_COLLECTION_VALUES).isEqualTo(1_000);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(500)
+                    .containsEntry("[k1]", 1).containsEntry("[k500]", 500);
+        }
+
+        @Test
+        @DisplayName("reads elements of a set that are lists with 1,000 values together")
+        void setElementsAtTheLimit() {
+            final Object parsed = handler.parse("s: !!set\n" + entries("  ? [k#]\n", 1, 500));
+
+            assertThat(((Map<?, ?>) parsed).get("s")).asInstanceOf(InstanceOfAssertFactories.COLLECTION).hasSize(500);
+        }
+
+        @Test
+        @DisplayName("reads one key that is a list of 999 values")
+        void oneLongKeyAtTheLimit() {
+            final Object parsed = handler.parse("? [" + entries("#, ", 1, 998) + "999]\n: x\n");
+
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(1).containsValue("x");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+            "keys that are lists           | ''         | '? [k#]\n: #\n'       | 501",
+            "keys that are maps            | ''         | '? {k#: 1}\n: #\n'    | 334",
+            "keys that are sets            | ''         | '? !!set {k#}\n: #\n' | 334",
+            "keys that are lists of lists  | ''         | '? [[k#]]\n: #\n'     | 334",
+            "elements of a set             | 's: !!set\n' | '  ? [k#]\n'        | 501",
+            "keys in an ordered map        | '!!omap\n'   | '- ? [k#]\n  : #\n' | 501",
+            "keys of many maps             | ''         | 'm#:\n  ? [k]\n  : #\n' | 501",
+            "keys within a key             | ''         | '? {[k#]: {[j#]: 1}}\n: #\n' | 143",
+            "empty lists in several maps   | ''         | 'm#: {[]: 1}\n'        | 1001"})
+        @DisplayName("refuses more than 1,000 values in keys and elements that are lists, maps or sets")
+        void refusesMoreThanTheLimit(final String name, final String start, final String pattern, final int count) {
+            final String yaml = start + entries(pattern, 1, count);
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: The keys of maps and the elements of sets that are"
+                            + " lists, maps or sets hold more than 1000 values (reached at line ")
+                    .hasMessageNotContaining("k1");
+        }
+
+        @Test
+        @DisplayName("refuses one key that is a list of 1,000 values and names where the limit was passed")
+        void refusesOneLongKey() {
+            assertThatThrownBy(() -> handler.parse("? [" + entries("#, ", 1, 999) + "1000]\n: x\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The keys of maps and the elements of sets that are lists, maps"
+                            + " or sets hold more than 1000 values (reached at line 1, column 4)");
+        }
+
+        @Test
+        @DisplayName("keeps keys that are lists with equal hash codes apart")
+        void keysWithEqualHashCodes() {
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = 0; i < 64; i++) { // "Aa" and "BB" have the same hash code, so all these lists have it
+                yaml.append("? [");
+                for (int bit = 0; bit < 6; bit++) {
+                    yaml.append((i >> bit & 1) == 0 ? "Aa" : "BB").append(bit < 5 ? ", " : "]\n: " + i + "\n");
+                }
+            }
+
+            final Object parsed = handler.parse(yaml.toString());
+
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(64)
+                    .containsEntry("[Aa, Aa, Aa, Aa, Aa, Aa]", 0).containsEntry("[BB, BB, BB, BB, BB, BB]", 63);
+        }
+
+        @Test
+        @DisplayName("does not count keys and elements that are texts or numbers")
+        void scalarKeysAreNotCounted() {
+            final Object parsed = handler.parse("m:\n" + entries("  k#: #\n", 1, 2_000) + "s: !!set\n"
+                    + entries("  ? #\n", 1, 2_000));
+
+            assertThat(((Map<?, ?>) parsed).get("m")).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(2_000);
+        }
+    }
+
+    @Nested
+    @DisplayName("Aliases of lists and maps in the written text")
+    class WrittenAliases {
+
+        /**
+         * Returns a map with the given number of entries that all hold one list of the given number of numbers.
+         */
+        @NotNull
+        private static Map<String, Object> sharedList(final int numbers, final int places) {
+            return sharedList(numbers, places, 1_234_567);
+        }
+
+        /**
+         * Returns a map with the given number of entries that all hold one list of the given number.
+         */
+        @NotNull
+        private static Map<String, Object> sharedList(final int numbers, final int places, final int number) {
+            final List<Object> shared = new ArrayList<>(Collections.nCopies(numbers, number));
+            final Map<String, Object> data = new LinkedHashMap<>();
+            for (int i = 1; i <= places; i++) {
+                data.put("e" + i, shared);
+            }
+            return data;
+        }
+
+        private static int count(@NotNull final String text, @NotNull final String part) {
+            return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+        }
+
+        @Test
+        @DisplayName("a file with 20 merge keys of a map with long lists is written so that it is read back")
+        void mergedDefaultsAreReadBack() {
+            final StringBuilder yaml = new StringBuilder("dataVersion: 1\ndefaults: &defaults\n");
+            for (int list = 0; list < 10; list++) {
+                yaml.append("  k").append(list).append(": [").append("1000000, ".repeat(700)).append("1000000]\n");
+            }
+            for (int job = 0; job < 20; job++) {
+                yaml.append("job").append(job).append(":\n  <<: *defaults\n  own: ").append(job).append('\n');
+            }
+            final Object parsed = handler.parse(yaml.toString());
+
+            final String pretty = handler.serialize(parsed, yaml.toString(), true);
+            final String compact = handler.serialize(parsed, yaml.toString(), false);
+
+            assertAll(
+                    () -> assertThat(count(pretty, "*id")).as("aliases, indented").isZero(),
+                    () -> assertThat(count(compact, "*id")).as("aliases, compact").isZero(),
+                    () -> assertThat(handler.parse(pretty)).isEqualTo(parsed),
+                    () -> assertThat(handler.parse(compact)).isEqualTo(parsed));
+        }
+
+        @Test
+        @DisplayName("a list in 51 places is written once with an anchor and 50 aliases, and is read back")
+        void fiftyAliasesAreWritten() {
+            final Map<String, Object> data = sharedList(8_000, 51);
+
+            final String written = handler.serialize(data);
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_COLLECTION_ALIASES).isEqualTo(50);
+            assertThat(count(written, "&id001")).isEqualTo(1);
+            assertThat(count(written, "*id001")).isEqualTo(50);
+            assertThat(handler.parse(written)).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a list in 60 places that would need 59 aliases is written in full and read back")
+        void moreAliasesAreWrittenInFull() {
+            final Map<String, Object> data = sharedList(2_000, 60);
+
+            for (final String written : List.of(handler.serialize(data), handler.serializePretty(data))) {
+                assertThat(count(written, "*id")).isZero();
+                assertThat(count(written, "1234567")).isEqualTo(120_000);
+                assertThat(handler.parse(written)).isEqualTo(data);
+            }
+        }
+
+        @Test
+        @DisplayName("a short map and a short list behind aliases are written in full at each place, as before")
+        void shortSharedValuesKeepTheirText() {
+            final Object parsed = handler.parse("d: &d {x: 1, y: [a, b]}\nl: &l [1, 2]\ne: [*d, *l]\nf: *d\ng: *l\n");
+
+            assertThat(handler.serializePretty(parsed)).isEqualTo("d:\n  x: 1\n  y:\n  - a\n  - b\nl:\n- 1\n- 2\n"
+                    + "e:\n- x: 1\n  y:\n  - a\n  - b\n- - 1\n  - 2\nf:\n  x: 1\n  y:\n  - a\n  - b\ng:\n- 1\n- 2\n");
+            // The compact text is wrapped after 80 columns
+            assertThat(handler.serialize(parsed)).isEqualTo("{d: {x: 1, y: [a, b]}, l: [1, 2],"
+                    + " e: [{x: 1, y: [a, b]}, [1, 2]], f: {x: 1, y: [a,\n      b]}, g: [1, 2]}\n");
+        }
+
+        @Test
+        @DisplayName("a list in two places that adds 1,048,576 characters is written in full, as shorter ones are")
+        void sharingThatAddsTheLimitIsWrittenInFull() {
+            // Each 0 counts with 3 characters and the alias that is not written with 8: 3 * 349,528 - 8 = 1,048,576
+            final Map<String, Object> data = sharedList(349_528, 2, 0);
+
+            final String written = handler.serialize(data);
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_REPEATED_OUTPUT).isEqualTo(1_048_576);
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            assertThat(count(written, "&id")).isZero();
+            assertThat(count(written, "0")).isEqualTo(699_056);
+        }
+
+        @Test
+        @DisplayName("a list in two places that adds more than 1,048,576 characters is written once with an anchor")
+        void sharingThatAddsMoreIsWrittenWithAnAnchor() {
+            final Map<String, Object> data = sharedList(349_529, 2, 0);
+
+            final String written = handler.serialize(data);
+
+            assertThat(count(written, "&id001")).isEqualTo(1);
+            assertThat(count(written, "*id001")).isEqualTo(1);
+            assertThat(written.length()).isLessThan(1_500_000);
+            assertThat(handler.parse(written)).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a long list behind 12 aliases is written once with an anchor, in a text as long as the file")
+        void longListBehindAFewAliases() {
+            final StringBuilder yaml = new StringBuilder("m: &m [");
+            yaml.append(String.join(",", Collections.nCopies(40_000, "0"))).append("]\n");
+            for (int i = 1; i <= 12; i++) {
+                yaml.append('r').append(i).append(": *m\n");
+            }
+            final Object parsed = handler.parse(yaml.toString());
+
+            for (final String written : List.of(handler.serialize(parsed), handler.serializePretty(parsed))) {
+                assertThat(count(written, "*id001")).isEqualTo(12);
+                assertThat(written.length()).isLessThan(2 * yaml.length());
+                assertThat(handler.parse(written)).isEqualTo(parsed);
+            }
+        }
+
+        @Test
+        @DisplayName("an indented text just within the length that the reader accepts is written and read back")
+        void indentedTextAtTheLengthOfTheReader() {
+            // 60 lists of 5,242 lines "- 1234567" and 60 lines for the keys: 3,145,200 + 291 characters
+            final Map<String, Object> data = sharedList(5_242, 60);
+
+            final String written = handler.serializePretty(data);
+
+            assertThat(written).hasSize(3_145_491);
+            assertThat(count(written, "*id")).isZero();
+            assertThat(handler.parse(written)).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("an indented text that would be longer than the reader accepts is refused, the compact one is not")
+        void refusesIndentedTextBeyondTheLengthOfTheReader() {
+            // 600 characters more: 3,146,091, although the handler counts fewer before it writes
+            final Map<String, Object> data = sharedList(5_243, 60);
+
+            assertThatThrownBy(() -> handler.serializePretty(data))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The lists and maps that occur in several places need 59 aliases, more than the 50"
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than 3145728 characters");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        /**
+         * Puts data below three maps, so that each line of its lists is indented by six spaces.
+         */
+        @NotNull
+        private static Map<String, Object> nested(@NotNull final Map<String, Object> data) {
+            return Map.of("a", Map.of("b", Map.of("c", data)));
+        }
+
+        @Test
+        @DisplayName("a list in two places whose indented text would be longer than the reader accepts gets an anchor")
+        void indentationBeyondTheLengthOfTheReaderWithFewAliases() {
+            // In full: 400,000 lines "      - 0" of 10 characters, although the handler counts 3 for each 0
+            final Map<String, Object> data = nested(sharedList(200_000, 2, 0));
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            assertThat(count(pretty, "*id001")).isEqualTo(1);
+            assertThat(pretty).hasSize(2_000_049);
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(count(handler.serialize(data), "*id")).isZero();
+        }
+
+        @Test
+        @DisplayName("a list in 60 places whose indented text would be longer than the reader accepts is refused")
+        void indentationBeyondTheLengthOfTheReaderWithManyAliases() {
+            // In full: 355,560 lines "      - 0" of 10 characters, although the handler counts 3 for each 0
+            final Map<String, Object> data = nested(sharedList(5_926, 60, 0));
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            assertThatThrownBy(() -> handler.serializePretty(data))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The lists and maps that occur in several places need 59 aliases, more than the 50"
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than 3145728 characters");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a list in 52 places that is too long to be written in full is refused with the limits")
+        void refusesWhatFitsNeitherWay() {
+            final Map<String, Object> data = sharedList(8_000, 52);
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_FULL_OUTPUT).isEqualTo(3_145_728);
+            assertThatThrownBy(() -> handler.serializePretty(data))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The lists and maps that occur in several places need 51 aliases, more than the 50"
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than 3145728 characters");
+        }
+    }
+
+    @Nested
+    @DisplayName("Merge keys")
+    class MergeKeys {
+
+        /**
+         * Writes a document with a map {@code a} of the given number of entries, a list {@code pad} of the given
+         * number of zeros, and maps {@code m1}, {@code m2} and so on that merge {@code a} with the given merge key.
+         * Without the entries that the merges bring in, the document holds the entries of {@code a}, the zeros, and
+         * one entry of the document for {@code a}, {@code pad} and each merging map.
+         */
+        @NotNull
+        private static String merging(final int entries, final int zeros, final int merges,
+                                      @NotNull final String mergeKey) {
+            final StringBuilder yaml = new StringBuilder("a: &a {");
+            for (int i = 1; i <= entries; i++) {
+                yaml.append('k').append(i).append(i < entries ? ": 1, " : ": 1}\n");
+            }
+            yaml.append("pad: [").append("0, ".repeat(zeros - 1)).append("0]\n");
+            for (int i = 1; i <= merges; i++) {
+                yaml.append('m').append(i).append(": {").append(mergeKey).append("}\n");
+            }
+            return yaml.toString();
+        }
+
+        @Test
+        @DisplayName("reads a small file with merge keys as before")
+        void smallFile() {
+            final Object parsed = handler.parse("""
+                    base: &base {a: 1, b: 2}
+                    one: {<<: *base, c: 3}
+                    two: {<<: *base, a: 9}
+                    three: {<<: [*base, {d: 4}], e: 5}
+                    four:
+                      <<: {f: 6}
+                    """);
+
+            assertThat(parsed).hasToString("{base={a=1, b=2}, one={a=1, b=2, c=3}, two={a=9, b=2},"
+                    + " three={a=1, b=2, d=4, e=5}, four={f=6}}");
+            assertThat(handler.serializePretty(parsed)).isEqualTo("""
+                    base:
+                      a: 1
+                      b: 2
+                    one:
+                      a: 1
+                      b: 2
+                      c: 3
+                    two:
+                      a: 9
+                      b: 2
+                    three:
+                      a: 1
+                      b: 2
+                      d: 4
+                      e: 5
+                    four:
+                      f: 6
+                    """);
+        }
+
+        @Test
+        @DisplayName("reads merges that bring in 262,144 entries, however few the document holds without them")
+        void mergedEntriesAtTheLimit() {
+            final Object parsed = handler.parse(merging(8_192, 1, 32, "<<: *a"));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MERGED_ENTRIES).isEqualTo(262_144);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(34)
+                    .extractingByKey("m32").asInstanceOf(InstanceOfAssertFactories.MAP)
+                    .hasSize(8_192).containsEntry("k8192", 1);
+        }
+
+        @Test
+        @DisplayName("refuses merges that bring in more than 262,144 entries and more than twice the document")
+        void refusesMoreMergedEntries() {
+            final String yaml = merging(8_193, 1, 32, "<<: *a");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The merge keys of the document bring in more than 262144"
+                            + " entries and more than 2 times the 8228 entries that it holds without them");
+        }
+
+        @Test
+        @DisplayName("counts each map of a merge key with a list of maps")
+        void refusesMoreMergedEntriesOfLists() {
+            final String yaml = merging(8_193, 1, 16, "<<: [*a, *a]");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The merge keys of the document bring in more than 262144"
+                            + " entries and more than 2 times the 8212 entries that it holds without them");
+        }
+
+        @Test
+        @DisplayName("reads merges that bring in more than 262,144 entries, but not more than twice the document")
+        void mergedEntriesAtTwiceTheDocument() {
+            // The document holds 8,192 + 126,941 + 35 = 135,168 entries, the merges bring in 33 * 8,192 = 270,336
+            final Object parsed = handler.parse(merging(8_192, 126_941, 33, "<<: *a"));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MERGE_GROWTH).isEqualTo(2);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(35)
+                    .extractingByKey("m33").asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(8_192);
+        }
+
+        @Test
+        @DisplayName("refuses merges that bring in more than 262,144 entries and one more than twice the document")
+        void refusesMoreThanTwiceTheDocument() {
+            final String yaml = merging(8_192, 126_940, 33, "<<: *a");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The merge keys of the document bring in more than 262144"
+                            + " entries and more than 2 times the 135167 entries that it holds without them");
         }
     }
 
