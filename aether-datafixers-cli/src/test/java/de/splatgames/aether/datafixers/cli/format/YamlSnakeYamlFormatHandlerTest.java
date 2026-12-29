@@ -704,6 +704,23 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("the copy for the writer keeps a shared map as one object and holds null for null values")
+        void copyForTheWriterKeepsSharing() {
+            final Object parsed = handler.parse("d: &d {a: ~, b: [~, 1]}\ne: [*d, *d]\n");
+
+            final Map<?, ?> copy = (Map<?, ?>) Objects.requireNonNull(YamlSnakeYamlFormatHandler.plainShared(parsed));
+
+            final List<?> twice = (List<?>) copy.get("e");
+            assertThat(twice.get(0)).isSameAs(twice.get(1)).isSameAs(copy.get("d"))
+                    .isNotSameAs(((Map<?, ?>) parsed).get("d"));
+            final Map<?, ?> d = (Map<?, ?>) copy.get("d");
+            assertThat(d.containsKey("a")).isTrue();
+            assertThat(d.get("a")).isNull();
+            assertThat(new ArrayList<Object>((List<?>) d.get("b"))).containsExactly(null, 1);
+            assertThat(YamlSnakeYamlFormatHandler.plainShared(SnakeYamlOps.NULL)).isNull();
+        }
+
+        @Test
         @DisplayName("one default map in 12,000 entries is written in full, and the handler reads the text back")
         void sharedDefaultsWrittenInFull() {
             // In full, the text has more than MAX_REPEATED_OUTPUT characters, but a few times the text with anchors,

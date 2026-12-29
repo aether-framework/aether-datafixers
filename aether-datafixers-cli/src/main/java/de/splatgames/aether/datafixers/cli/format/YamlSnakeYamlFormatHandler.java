@@ -46,6 +46,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -54,6 +55,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.ListIterator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -340,7 +342,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serialize(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Object plain = SnakeYamlOps.unwrap(data);
+        final Object plain = plainShared(data);
         return keepLeadingByteOrderMark(writer(options(plain, this.compactOptions), plain).dump(plain));
     }
 
@@ -361,8 +363,72 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public String serializePretty(@NotNull final Object data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
-        final Object plain = SnakeYamlOps.unwrap(data);
+        final Object plain = plainShared(data);
         return keepLeadingByteOrderMark(writer(options(plain, this.prettyOptions), plain).dump(plain));
+    }
+
+    /**
+     * Copies data for the writer as {@link SnakeYamlOps#unwrap(Object)} does, but keeps a list or map that occurs in
+     * several places as one object, so that {@link #anchored(Object)} sees the sharing and decides by its own limits
+     * whether such a value is written in full at each place or once with an anchor. {@code unwrap} would give each
+     * place its own copy as long as the codec's limits allow, which are far larger than the ones of this writer.
+     *
+     * <p>{@link SnakeYamlOps#wrap(Object)} makes the copy, with each list, map and set once, string keys, and the
+     * limits of the codec. This method then replaces {@link SnakeYamlOps#NULL} by {@code null} in the copy, which
+     * belongs to this method alone, and visits each list, map and set once, with a stack of its own.</p>
+     *
+     * @param data the data to write
+     * @return the copy with {@code null} for null values, or {@code null} for a null value alone
+     */
+    @Nullable
+    static Object plainShared(@Nullable final Object data) {
+        final Object copy = SnakeYamlOps.wrap(data);
+        if (copy == SnakeYamlOps.NULL) {
+            return null;
+        }
+        final Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Deque<Object> next = new ArrayDeque<>();
+        next.push(copy);
+        while (!next.isEmpty()) {
+            final Object value = next.pop();
+            if (!(value instanceof Map<?, ?> || value instanceof Collection<?>) || !seen.add(value)) {
+                continue;
+            }
+            if (value instanceof Map<?, ?> map) {
+                @SuppressWarnings("unchecked")
+                final Map<Object, Object> entries = (Map<Object, Object>) map;
+                for (final Map.Entry<Object, Object> entry : entries.entrySet()) {
+                    if (entry.getValue() == SnakeYamlOps.NULL) {
+                        entry.setValue(null);
+                    } else {
+                        next.push(entry.getValue());
+                    }
+                    next.push(entry.getKey()); // A key that is a list or map
+                }
+            } else if (value instanceof List<?> list) {
+                @SuppressWarnings("unchecked")
+                final ListIterator<Object> elements = ((List<Object>) list).listIterator();
+                while (elements.hasNext()) {
+                    final Object element = elements.next();
+                    if (element == SnakeYamlOps.NULL) {
+                        elements.set(null);
+                    } else {
+                        next.push(element);
+                    }
+                }
+            } else {
+                @SuppressWarnings("unchecked")
+                final Collection<Object> elements = (Collection<Object>) value;
+                final List<Object> inOrder = new ArrayList<>(elements);
+                if (inOrder.contains(SnakeYamlOps.NULL)) {
+                    inOrder.replaceAll(element -> element == SnakeYamlOps.NULL ? null : element);
+                    elements.clear();
+                    elements.addAll(inOrder);
+                }
+                inOrder.forEach(next::push);
+            }
+        }
+        return copy;
     }
 
     /**
