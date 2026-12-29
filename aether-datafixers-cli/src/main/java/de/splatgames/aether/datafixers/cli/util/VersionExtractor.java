@@ -29,6 +29,7 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import org.jetbrains.annotations.NotNull;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.regex.Pattern;
 
 /**
@@ -243,6 +244,13 @@ public final class VersionExtractor {
         }
         final Number number = value.asNumber().result()
                 .orElseThrow(() -> new NumberFormatException("Not a number"));
+        // The number itself: printing many digits and reading them again takes the square of their count
+        if (number instanceof BigDecimal exact) {
+            return exact.intValueExact();
+        }
+        if (number instanceof BigInteger whole) {
+            return whole.intValueExact();
+        }
         // Through the text, because intValue() narrows and doubleValue() rounds
         return new BigDecimal(number.toString()).intValueExact();
     }

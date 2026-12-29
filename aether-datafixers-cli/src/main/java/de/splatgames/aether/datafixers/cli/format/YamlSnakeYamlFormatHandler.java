@@ -162,6 +162,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public static final int MAX_INTEGER_LENGTH = 10_000;
 
     /**
+     * The most characters of a decimal that is marked with {@code !!float}: its sign, digits, underscores, point and
+     * exponent. SnakeYAML reads a plain number with many more digits as text, but a marked one of any length as a
+     * number, which this handler keeps with all its digits. A longer marked decimal is refused with a
+     * {@link FormatParseException}, as a whole number beyond {@link #MAX_INTEGER_LENGTH} is.
+     */
+    public static final int MAX_DECIMAL_LENGTH = MAX_INTEGER_LENGTH;
+
+    /**
      * The length of a written date with time and milliseconds.
      */
     private static final int DATE_LENGTH = 24;
@@ -289,6 +297,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *   <li>A decimal with an exponent beyond the range of {@link BigDecimal}, such as {@code 1.0e-9999999999},
      *       throws {@link FormatParseException}</li>
      *   <li>A map key that is a list or map and holds an alias or an anchor, such as {@code ? [*a, *a]}, throws
+     *       {@link FormatParseException}</li>
+     *   <li>A whole number marked with {@code !!int} that has more than {@value #MAX_INTEGER_LENGTH} characters, or
+     *       a decimal marked with {@code !!float} that has more than {@value #MAX_DECIMAL_LENGTH}, throws
      *       {@link FormatParseException}</li>
      * </ul>
      *
@@ -816,7 +827,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
      * The constructor of {@code new Yaml()}, with decimals read by {@link #exactDecimal(String, Double)} and whole
-     * numbers up to {@link #MAX_INTEGER_LENGTH} characters.
+     * numbers up to {@link #MAX_INTEGER_LENGTH} characters and marked decimals up to {@link #MAX_DECIMAL_LENGTH}.
      */
     private static final class ExactDecimalConstructor extends Constructor {
 
@@ -928,13 +939,18 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         }
 
         /**
-         * Reads a {@code !!float} scalar.
+         * Reads a {@code !!float} scalar of at most {@link #MAX_DECIMAL_LENGTH} characters.
          */
         private final class ConstructExactFloat extends ConstructYamlFloat {
 
             @Override
             @NotNull
             public Object construct(@NotNull final Node node) {
+                if (node instanceof ScalarNode scalar && scalar.getValue().length() > MAX_DECIMAL_LENGTH) {
+                    throw new YAMLException("A decimal has more than " + MAX_DECIMAL_LENGTH
+                            + " characters (line " + (node.getStartMark().getLine() + 1) + ", column "
+                            + (node.getStartMark().getColumn() + 1) + ")");
+                }
                 final Object value = super.construct(node);
                 final String text = constructScalar((ScalarNode) node).replace("_", "");
                 return value instanceof Double number ? exactDecimal(text, number) : value;

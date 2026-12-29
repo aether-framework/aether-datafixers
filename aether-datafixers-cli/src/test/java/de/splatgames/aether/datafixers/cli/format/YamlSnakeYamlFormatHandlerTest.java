@@ -284,6 +284,29 @@ class YamlSnakeYamlFormatHandlerTest {
         }
 
         @Test
+        @DisplayName("reads a marked decimal up to MAX_DECIMAL_LENGTH characters")
+        void markedDecimalAtTheLimit() {
+            final String most = "7".repeat(9_998) + ".5";
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_DECIMAL_LENGTH).isEqualTo(10_000);
+            assertThat(((Map<?, ?>) handler.parse("v: !!float " + most)).get("v"))
+                    .isInstanceOf(BigDecimal.class).hasToString(most);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"digits only, '', 10001, ''", "with a fraction, '', 9999, .5", "with an exponent, 1., 9997, e5",
+            "with underscores, 1_, 9997, .5", "with a sign, -, 10000, ''"})
+        @DisplayName("refuses a marked decimal with more than MAX_DECIMAL_LENGTH characters")
+        void markedDecimalOverTheLimit(final String name, final String start, final int sevens, final String end) {
+            final String number = start + "7".repeat(sevens) + end;
+
+            assertThat(number).hasSize(10_001);
+            assertThatThrownBy(() -> handler.parse("v: !!float " + number))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: A decimal has more than 10000 characters (line 1, column 4)");
+        }
+
+        @Test
         @DisplayName("reads a list with an empty value")
         void listWithNull() {
             final Object parsed = handler.parse("a: [1, ~, 2]");
