@@ -1,0 +1,7 @@
+settings from 1 to 2: 1 fixes
+  rename-color-scheme: changed the data
+Settings from 1 to 2: 0 fixes
+settings from 1 to 2: 1 fixes
+  rename-color-scheme: found nothing to change
+settings from 1 to 2: 1 fixes
+  seq-stops-at-profile: its rule did not match

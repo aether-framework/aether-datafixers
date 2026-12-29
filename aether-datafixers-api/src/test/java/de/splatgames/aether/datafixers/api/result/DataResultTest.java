@@ -387,6 +387,35 @@ class DataResultTest {
             assertThat(combined.isError()).isTrue();
             assertThat(combined.error()).contains("age missing");
         }
+
+        @Test
+        @DisplayName("apply2() reports both errors and never passes a partial value on as the combined type")
+        void apply2CombinesErrorsWithoutPartial() {
+            final DataResult<String> partial = DataResult.error("bad name", "Al");
+            final DataResult<Integer> missing = DataResult.error("age missing");
+
+            final DataResult<String> firstPartial = partial.apply2(missing, (n, a) -> n + a);
+            assertThat(firstPartial.error()).contains("bad name; age missing");
+            assertThat(firstPartial.partialResult()).isEmpty();
+
+            final DataResult<String> secondPartial = missing.apply2(partial, (a, n) -> n + a);
+            assertThat(secondPartial.error()).contains("age missing; bad name");
+            assertThat(secondPartial.partialResult()).isEmpty();
+
+            assertThat(missing.apply2(missing, Integer::sum).error()).contains("age missing; age missing");
+        }
+
+        @Test
+        @DisplayName("apply2() keeps the partial result if both sides have a value")
+        void apply2KeepsPartial() {
+            final DataResult<String> partial = DataResult.error("bad name", "Al");
+            final DataResult<Integer> age = DataResult.error("bad age", 3);
+
+            assertThat(partial.apply2(age, (n, a) -> n + a).partialResult()).contains("Al3");
+            assertThat(partial.apply2(age, (n, a) -> n + a).error()).contains("bad name; bad age");
+            assertThat(partial.apply2(DataResult.success(4), (n, a) -> n + a).partialResult()).contains("Al4");
+            assertThat(DataResult.success("Al").apply2(age, (n, a) -> n + a).partialResult()).contains("Al3");
+        }
     }
 
     @Nested

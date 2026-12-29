@@ -59,7 +59,7 @@ import java.util.concurrent.CompletableFuture;
  *         this.migrationService = migrationService;
  *     }
  *
- *     public GameSave loadAndMigrate(TaggedDynamic<?> savedData, int savedVersion) {
+ *     public GameSave loadAndMigrate(TaggedDynamic savedData, int savedVersion) {
  *         MigrationResult result = migrationService
  *             .migrate(savedData)
  *             .from(savedVersion)
@@ -69,7 +69,7 @@ import java.util.concurrent.CompletableFuture;
  *         if (result.isSuccess()) {
  *             return deserialize(result.getData());
  *         } else {
- *             throw new MigrationException(result.getError().orElse(null));
+ *             throw new IllegalStateException("Migration failed", result.getError().orElse(null));
  *         }
  *     }
  * }
@@ -164,7 +164,7 @@ public interface MigrationService {
      * <p>Optionally, you can also specify:</p>
      * <ul>
      *   <li>Domain via {@link MigrationRequestBuilder#usingDomain(String)}</li>
-     *   <li>Custom DynamicOps via {@link MigrationRequestBuilder#withOps(DynamicOps)}</li>
+     *   <li>Conversion of the input via {@link MigrationRequestBuilder#withOps(DynamicOps)}</li>
      * </ul>
      *
      * @param data the tagged dynamic data to migrate, must not be {@code null}
@@ -245,7 +245,7 @@ public interface MigrationService {
      * <h2>Optional Configuration</h2>
      * <ul>
      *   <li>{@link #usingDomain(String)} - Select a specific domain (default: "default")</li>
-     *   <li>{@link #withOps(DynamicOps)} - Provide custom DynamicOps</li>
+     *   <li>{@link #withOps(DynamicOps)} - Convert the input to another format first</li>
      * </ul>
      *
      * <h2>Example</h2>
@@ -272,8 +272,8 @@ public interface MigrationService {
          * Specifies the source data version for the migration.
          *
          * <p>This is the version of the input data before migration. The
-         * DataFixer will apply all fixes from this version up to (but not
-         * including) the target version.</p>
+         * DataFixer will apply all fixes from this version up to the target
+         * version.</p>
          *
          * @param version the source data version, must not be {@code null}
          * @return this builder for method chaining
@@ -355,13 +355,16 @@ public interface MigrationService {
         MigrationRequestBuilder usingDomain(@NotNull final String domain);
 
         /**
-         * Specifies custom DynamicOps to use for the migration.
+         * Converts the input data to the format of the given DynamicOps before the migration.
          *
-         * <p>This allows overriding the default DynamicOps implementation for
-         * special serialization requirements. If not called, the auto-configured
-         * DynamicOps (GsonOps or JacksonJsonOps) will be used.</p>
+         * <p>If not called, the input keeps the format it has. The DynamicOps beans of the
+         * application context are not used.</p>
          *
-         * @param ops the dynamic ops implementation, must not be {@code null}
+         * <p>Only the input is converted. The fixes decide the format of the result: with fixes
+         * written for {@code GsonOps}, the result holds Gson data, even if another format is
+         * given here.</p>
+         *
+         * @param ops the dynamic ops to convert the input to, must not be {@code null}
          * @param <T> the underlying data type of the DynamicOps
          * @return this builder for method chaining
          * @throws NullPointerException if ops is {@code null}
@@ -424,12 +427,12 @@ public interface MigrationService {
          *
          * <p><b>Validation</b></p>
          * <p>Before execution, this method validates that all required configuration
-         * has been provided. It will throw {@link IllegalStateException} if:</p>
+         * has been provided. It throws an {@link IllegalStateException} if:</p>
          * <ul>
          *   <li>Source version was not specified</li>
          *   <li>Target version was not specified (neither explicit nor "latest")</li>
-         *   <li>The specified domain does not exist</li>
          * </ul>
+         * <p>It throws an {@link IllegalArgumentException} if the domain does not exist.</p>
          *
          * @return the migration result, never {@code null}
          * @throws IllegalStateException    if required configuration is missing
@@ -447,8 +450,9 @@ public interface MigrationService {
          *
          * <p><b>Error Handling</b></p>
          * <p>Migration errors are captured in the {@link MigrationResult}, not as
-         * exceptions in the future. However, validation errors (missing configuration)
-         * will cause the future to complete exceptionally.</p>
+         * exceptions in the future. However, validation errors (missing configuration
+         * or an unknown domain) cause the future to complete exceptionally with the
+         * exception that {@link #execute()} throws.</p>
          *
          * <p><b>Example</b></p>
          * <pre>{@code
@@ -466,8 +470,6 @@ public interface MigrationService {
          * }</pre>
          *
          * @return a future containing the migration result, never {@code null}
-         * @throws IllegalStateException    if required configuration is missing
-         * @throws IllegalArgumentException if the specified domain does not exist
          */
         @NotNull
         CompletableFuture<MigrationResult> executeAsync();

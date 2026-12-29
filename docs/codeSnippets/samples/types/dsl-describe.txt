@@ -1,0 +1,2 @@
+(width: int × (height: int × ?title: string))
+(theme: string × (window: (width: int × (height: int × ?title: string)) × recent: List<string>))

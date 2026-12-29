@@ -1,0 +1,8 @@
+autoSave: true
+zoom: 1.1
+backupTime: 750
+font:
+  size: 14
+printFont:
+  size: 14
+theme: dark

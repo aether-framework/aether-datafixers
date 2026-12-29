@@ -51,8 +51,8 @@
  *       Thrown when a data fix fails to apply. This may indicate a bug in the
  *       fix implementation or unexpected data structure.</li>
  *   <li>{@link de.splatgames.aether.datafixers.api.exception.RegistryException} -
- *       Thrown when registry operations fail, such as duplicate registrations
- *       or missing entries.</li>
+ *       For registries of your own. This library never throws it: its registries
+ *       throw an {@link java.lang.IllegalStateException} for a missing entry.</li>
  * </ul>
  *
  * <h2>Error Handling Strategies</h2>

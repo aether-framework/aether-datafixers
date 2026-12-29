@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
@@ -30,6 +31,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.yaml.snakeyaml.Yaml;
+
+import java.util.Locale;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -141,6 +149,54 @@ class YamlJacksonFormatHandlerTest {
             assertThatThrownBy(() -> handler.parse(invalidYaml))
                     .isInstanceOf(FormatParseException.class)
                     .hasMessageContaining("Failed to parse YAML");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a: 1\n---\nb: 2\n", "{\"a\":1}{\"b\":2}", "a: 1\n...\n---\nb: 2\n"})
+        @DisplayName("throws FormatParseException on content that would be lost")
+        void throwsOnMoreContent(@NotNull final String content) {
+            assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a: &x long text\nb: *x\n", "a: &x [1, 2]\nb: [*x]\n",
+            "- &id001 Imported from the old system\n- *id001\n"})
+        @DisplayName("throws FormatParseException on an alias instead of reading it as the text of its name")
+        void throwsOnAlias(@NotNull final String content) {
+            assertThatThrownBy(() -> handler.parse(content))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: An alias of YAML cannot be read with yaml-jackson;"
+                            + " read the file with yaml-snakeyaml (line ");
+        }
+
+        @Test
+        @DisplayName("throws FormatParseException on an alias as a key")
+        void throwsOnAliasAsKey() {
+            assertThatThrownBy(() -> handler.parse("a: &x k\n*x : 1\n")).isInstanceOf(FormatParseException.class);
+        }
+
+        @Test
+        @DisplayName("reads what yaml-snakeyaml writes for data that a migration filled with one text")
+        void readsTheOutputOfSnakeYaml() {
+            final String note = "Imported from the old system, please check the values of this entry by hand.";
+            final java.util.List<Object> entries = new java.util.ArrayList<>();
+            for (int i = 0; i < 100; i++) {
+                entries.add(new java.util.LinkedHashMap<>(Map.of("note", note)));
+            }
+
+            final String written = new YamlSnakeYamlFormatHandler().serializePretty(entries);
+            final JsonNode read = handler.parse(written);
+
+            assertThat(read).hasSize(100);
+            read.forEach(entry -> assertThat(entry.get("note").asText()).isEqualTo(note));
+            assertThat(new YamlSnakeYamlFormatHandler().parse(handler.serializePretty(read))).isEqualTo(entries);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a: 1\n...\n", "---\na: 1\n", "a: 1\n# end\n"})
+        @DisplayName("reads a file with a single document and markers")
+        void readsMarkers(@NotNull final String content) {
+            assertThat(handler.parse(content).get("a").intValue()).isEqualTo(1);
         }
 
         @Test
@@ -279,6 +335,81 @@ class YamlJacksonFormatHandlerTest {
             assertThat(reparsed.get("value").asInt()).isEqualTo(parsed.get("value").asInt());
             assertThat(reparsed.get("nested").get("key").asText())
                     .isEqualTo(parsed.get("nested").get("key").asText());
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.10", "0.12345678901234567890123", "100.0", "1.5E-10", "1.0E+5",
+                "1.0E+400", "-2.50", "7", "12345678901234567890", "-0.0", "0.0",
+                ".inf", "-.inf", ".nan"})
+        @DisplayName("numbers keep all their digits")
+        void keepsDigits(@NotNull final String number) {
+            final JsonNode data = handler.parse("d: " + number);
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+            assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("---\nd: " + number + "\n");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {".nan", ".inf", "-.inf", ".NaN"})
+        @DisplayName("a decimal after infinity or NaN keeps all its digits")
+        void keepsDigitsAfterNonFinite(@NotNull final String before) {
+            final String yaml = "---\na: " + before + "\nb: 3.14159265358979323846264338327950288\n"
+                    + "c: [" + before + ", 0.10000000000000000001]\n";
+
+            final String written = before.toLowerCase(Locale.ROOT);
+
+            assertThat(handler.serialize(handler.parse(yaml))).isEqualToNormalizingNewlines("---\na: " + written
+                    + "\nb: 3.14159265358979323846264338327950288\nc:\n- " + written + "\n- 0.10000000000000000001\n");
+        }
+
+        @Test
+        @DisplayName("a number that Java cannot hold is a parse error")
+        void hugeExponentIsAParseError() {
+            for (final String number : new String[]{"1.0e+9999999999", "!!float 1e9999999999", "!!float x"}) {
+                assertThatThrownBy(() -> handler.parse("n: " + number)).as(number)
+                        .isInstanceOf(FormatParseException.class)
+                        .hasMessageContaining("Failed to parse YAML");
+            }
+        }
+
+        @Test
+        @DisplayName("infinity and NaN of a migration are written in the spelling of YAML")
+        void writesInfinityAndNaN() {
+            final JsonNode data = JacksonYamlOps.INSTANCE.set(JacksonYamlOps.INSTANCE.emptyMap(), "d",
+                    JacksonYamlOps.INSTANCE.createDouble(Double.NaN));
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("---\nd: .nan\n");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"06E1,60.0", "6E+1,60.0", "-9.e1,-90.0", "1E+2,1.0E+2", "25E1,2.5E+2"})
+        @DisplayName("a decimal with an exponent is written so that writing it again gives the same text")
+        void exponentSpellingIsStable(@NotNull final String number, @NotNull final String written) {
+            final String once = handler.serialize(handler.parse("--- " + number + "\n"));
+
+            assertThat(once).isEqualToNormalizingNewlines("--- " + written + "\n");
+            assertThat(handler.serialize(handler.parse(once))).isEqualTo(once);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"0.0000001,1.0E-7", "1E+5,1.0E+5", "5.,5.0", "-3e5,-3.0E+5"})
+        @DisplayName("a decimal always has a point, so every YAML parser reads a decimal")
+        void writesDecimalPoint(@NotNull final String number, @NotNull final String written) {
+            final String text = handler.serialize(handler.parse("d: " + number));
+
+            assertThat(text).isEqualToNormalizingNewlines("---\nd: " + written + "\n");
+            assertThat(new Yaml().<Map<String, Object>>load(text).get("d")).isEqualTo(Double.valueOf(number));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"0E6", "0E-7", "0.0E+6", "-0E+3", "0e0"})
+        @DisplayName("a zero with an exponent is written as 0.0, so writing it again gives the same text")
+        void zeroWithExponentIsStable(@NotNull final String number) {
+            final String once = handler.serialize(handler.parse("d: " + number));
+            final String twice = handler.serialize(handler.parse(once));
+
+            assertThat(once).isEqualToNormalizingNewlines(number.startsWith("-") ? "---\nd: -0.0\n" : "---\nd: 0.0\n");
+            assertThat(twice).isEqualTo(once);
         }
     }
 }

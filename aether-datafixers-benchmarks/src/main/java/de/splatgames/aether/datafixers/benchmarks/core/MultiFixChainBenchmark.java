@@ -56,7 +56,7 @@ import org.openjdk.jmh.infra.Blackhole;
  * <h2>Benchmark Methods</h2>
  * <ul>
  *   <li>{@link #renameChain} - Chain of homogeneous field rename operations</li>
- *   <li>{@link #mixedChain} - Chain of heterogeneous operations (renames, additions, transformations)</li>
+ *   <li>{@link #mixedChain} - Chain of heterogeneous operations (renames, additions, removals, transformations)</li>
  *   <li>{@link #partialChain} - Partial chain execution stopping at halfway version</li>
  * </ul>
  *
@@ -64,7 +64,8 @@ import org.openjdk.jmh.infra.Blackhole;
  * <table border="1">
  *   <caption>Benchmark parameters and their tested values</caption>
  *   <tr><th>Parameter</th><th>Values</th><th>Description</th></tr>
- *   <tr><td>fixCount</td><td>1, 5, 10, 25, 50</td><td>Number of fixes in the chain</td></tr>
+ *   <tr><td>fixCount</td><td>1, 5, 10, 25, 50 ({@link #mixedChain}: from 5)</td>
+ *       <td>Number of fixes in the chain</td></tr>
  *   <tr><td>payloadSize</td><td>SMALL, MEDIUM</td><td>Input data complexity</td></tr>
  * </table>
  *
@@ -117,193 +118,200 @@ import org.openjdk.jmh.infra.Blackhole;
 public class MultiFixChainBenchmark {
 
     /**
-     * The number of fixes in the chain, injected by JMH.
-     *
-     * <p>This parameter controls the length of the fix chain being benchmarked.
-     * Higher values test the system's ability to handle long migration paths
-     * efficiently.</p>
-     *
-     * <ul>
-     *   <li><b>1</b>: Baseline single-fix performance (compare with {@link SingleFixBenchmark})</li>
-     *   <li><b>5</b>: Short chain typical of minor version updates</li>
-     *   <li><b>10</b>: Medium chain representing moderate version gaps</li>
-     *   <li><b>25</b>: Long chain simulating significant version jumps</li>
-     *   <li><b>50</b>: Stress test for extended migration paths</li>
-     * </ul>
-     */
-    @Param({"1", "5", "10", "25", "50"})
-    private int fixCount;
-
-    /**
-     * The payload size parameter, injected by JMH.
-     *
-     * <p>Controls the complexity of generated test data. Only SMALL and MEDIUM
-     * sizes are used to keep benchmark runtime reasonable while still capturing
-     * scaling behavior.</p>
-     *
-     * @see PayloadSize
-     */
-    @Param({"SMALL", "MEDIUM"})
-    private PayloadSize payloadSize;
-
-    /**
-     * DataFixer configured with a chain of homogeneous field rename fixes.
-     *
-     * <p>Each fix in the chain performs a simple field rename operation (v{@code n} → v{@code n+1}).
-     * This represents the best-case scenario for chain execution.</p>
-     */
-    private DataFixer chainFixer;
-
-    /**
-     * DataFixer configured with a chain of heterogeneous fix operations.
-     *
-     * <p>The chain includes a mix of rename, add, and transform operations to
-     * simulate realistic migration scenarios. Falls back to {@link #chainFixer}
-     * if mixed fixer creation fails.</p>
-     */
-    private DataFixer mixedFixer;
-
-    /**
-     * Pre-generated input data matching {@link #payloadSize}.
-     *
-     * <p>Regenerated at each iteration to ensure consistent GC behavior
-     * and avoid caching effects.</p>
-     */
-    private Dynamic<JsonElement> input;
-
-    /**
-     * Source version for migrations (always v1).
-     */
-    private DataVersion fromVersion;
-
-    /**
-     * Target version for full chain migrations (v{@link #fixCount} + 1).
-     */
-    private DataVersion toVersion;
-
-    /**
-     * Target version for partial chain migrations (approximately half of {@link #toVersion}).
-     *
-     * <p>Used by {@link #partialChain} to measure performance when only part
-     * of the available fixes are applied.</p>
-     */
-    private DataVersion halfwayToVersion;
-
-    /**
-     * Initializes the benchmark state once per trial.
-     *
-     * <p>Creates the chain and mixed fixers based on the current {@link #fixCount}
-     * parameter. Also calculates the version bounds for full and partial chain
-     * execution.</p>
-     *
-     * <p>If mixed fixer creation fails (e.g., due to unsupported operations),
-     * the chain fixer is used as a fallback to ensure the benchmark can still run.</p>
-     */
-    @Setup(Level.Trial)
-    public void setupTrial() {
-        this.chainFixer = BenchmarkBootstrap.createChainFixer(this.fixCount);
-
-        try {
-            this.mixedFixer = BenchmarkBootstrap.createMixedFixer(this.fixCount);
-        } catch (final RuntimeException ex) {
-            this.mixedFixer = this.chainFixer;
-        }
-
-        this.fromVersion = new DataVersion(1);
-        this.toVersion = new DataVersion(this.fixCount + 1);
-
-        final int halfwayVersion = Math.max(2, (this.fixCount / 2) + 1);
-        this.halfwayToVersion = new DataVersion(halfwayVersion);
-    }
-
-    /**
-     * Regenerates input data at each iteration.
-     *
-     * <p>Fresh data generation per iteration ensures that:</p>
-     * <ul>
-     *   <li>GC behavior is consistent across iterations</li>
-     *   <li>JIT optimizations don't over-specialize on specific data patterns</li>
-     *   <li>Memory allocation patterns are representative of real usage</li>
-     * </ul>
-     */
-    @Setup(Level.Iteration)
-    public void setupIteration() {
-        this.input = BenchmarkDataGenerator.generate(GsonOps.INSTANCE, this.payloadSize);
-    }
-
-    /**
      * Benchmarks a chain of homogeneous field rename operations.
      *
-     * <p>Measures the performance of applying {@link #fixCount} sequential rename
-     * fixes to migrate data from v1 to v{@code fixCount+1}. This represents an
-     * optimistic scenario where all fixes perform the same lightweight operation.</p>
+     * <p>Measures the performance of applying {@link ChainState#fixCount} sequential rename fixes to migrate data from
+     * v1 to v{@code fixCount+1}. Each fix renames the field that the fix before it has created.</p>
      *
      * <p>Use this benchmark to establish baseline chain performance and detect
      * any non-linear scaling behavior in the fix application pipeline.</p>
      *
+     * @param s         the state with the rename chain
      * @param blackhole JMH blackhole to prevent dead code elimination
      */
     @Benchmark
-    public void renameChain(@NotNull final Blackhole blackhole) {
-        final Dynamic<JsonElement> result = this.chainFixer.update(
+    public void renameChain(@NotNull final ChainState s,
+                            @NotNull final Blackhole blackhole) {
+        blackhole.consume(s.fixer.update(
                 BenchmarkBootstrap.BENCHMARK_TYPE,
-                this.input,
-                this.fromVersion,
-                this.toVersion);
-        blackhole.consume(result);
+                s.input,
+                s.fromVersion,
+                s.toVersion));
     }
 
     /**
      * Benchmarks a chain of heterogeneous fix operations.
      *
-     * <p>Measures the performance of applying {@link #fixCount} sequential fixes
-     * that include a mix of operations:</p>
+     * <p>Measures the performance of applying {@link MixedState#fixCount} sequential fixes that take turns:</p>
      * <ul>
      *   <li>Field renames</li>
      *   <li>Field additions with default values</li>
-     *   <li>Field transformations (type conversions, value mappings)</li>
+     *   <li>Field removals</li>
+     *   <li>Changes of a value</li>
      * </ul>
      *
-     * <p>This benchmark provides a more realistic performance profile compared
-     * to {@link #renameChain}, as real-world migrations typically involve
-     * diverse operations.</p>
+     * <p>A chain with fewer than four fixes would not hold all of them, so this benchmark does not run with
+     * {@code fixCount=1}.</p>
      *
+     * @param s         the state with the mixed chain
      * @param blackhole JMH blackhole to prevent dead code elimination
      */
     @Benchmark
-    public void mixedChain(@NotNull final Blackhole blackhole) {
-        final Dynamic<JsonElement> result = this.mixedFixer.update(
+    public void mixedChain(@NotNull final MixedState s,
+                           @NotNull final Blackhole blackhole) {
+        blackhole.consume(s.fixer.update(
                 BenchmarkBootstrap.BENCHMARK_TYPE,
-                this.input,
-                this.fromVersion,
-                this.toVersion);
-        blackhole.consume(result);
+                s.input,
+                s.fromVersion,
+                s.toVersion));
     }
 
     /**
      * Benchmarks partial chain execution stopping at halfway version.
      *
-     * <p>Measures the performance of applying only half of the available fixes
-     * in the chain. This simulates scenarios where:</p>
-     * <ul>
-     *   <li>Data is migrated incrementally rather than to the latest version</li>
-     *   <li>Target version is not the most recent available</li>
-     *   <li>Partial upgrades are performed for compatibility reasons</li>
-     * </ul>
+     * <p>Measures the performance of applying only half of the available fixes in the chain, as when data is migrated
+     * to a version that is not the latest. With {@code fixCount=1} the one fix runs.</p>
      *
      * <p>Comparing this benchmark with {@link #renameChain} reveals whether
      * fix selection and version range calculations add significant overhead.</p>
      *
+     * @param s         the state with the rename chain
      * @param blackhole JMH blackhole to prevent dead code elimination
      */
     @Benchmark
-    public void partialChain(@NotNull final Blackhole blackhole) {
-        final Dynamic<JsonElement> result = this.chainFixer.update(
+    public void partialChain(@NotNull final ChainState s,
+                             @NotNull final Blackhole blackhole) {
+        blackhole.consume(s.fixer.update(
                 BenchmarkBootstrap.BENCHMARK_TYPE,
-                this.input,
-                this.fromVersion,
-                this.halfwayToVersion
-        );
-        blackhole.consume(result);
+                s.input,
+                s.fromVersion,
+                s.halfwayToVersion));
+    }
+
+    /**
+     * Shared JMH state for the benchmarks of the rename chain.
+     *
+     * @see BenchmarkBootstrap#createChainFixer(int)
+     */
+    @State(Scope.Benchmark)
+    public static class ChainState {
+
+        /**
+         * The number of fixes in the chain, injected by JMH.
+         */
+        @Param({"1", "5", "10", "25", "50"})
+        public int fixCount;
+
+        /**
+         * The payload size parameter, injected by JMH. LARGE is left out to keep the runtime reasonable.
+         */
+        @Param({"SMALL", "MEDIUM"})
+        public PayloadSize payloadSize;
+
+        /**
+         * DataFixer with a chain of field renames.
+         */
+        public DataFixer fixer;
+
+        /**
+         * Pre-generated input data matching {@link #payloadSize}, created anew for each iteration.
+         */
+        public Dynamic<JsonElement> input;
+
+        /**
+         * Source version for migrations (always v1).
+         */
+        public DataVersion fromVersion;
+
+        /**
+         * Target version for full chain migrations (v{@link #fixCount} + 1).
+         */
+        public DataVersion toVersion;
+
+        /**
+         * Target version for partial chain migrations, after half of the fixes.
+         */
+        public DataVersion halfwayToVersion;
+
+        /**
+         * Creates the fixer and the versions once per trial.
+         */
+        @Setup(Level.Trial)
+        public void setupTrial() {
+            this.fixer = BenchmarkBootstrap.createChainFixer(this.fixCount);
+            this.fromVersion = new DataVersion(1);
+            this.toVersion = new DataVersion(this.fixCount + 1);
+            this.halfwayToVersion = new DataVersion(Math.max(2, (this.fixCount / 2) + 1));
+        }
+
+        /**
+         * Creates the input data anew for each iteration.
+         */
+        @Setup(Level.Iteration)
+        public void setupIteration() {
+            this.input = BenchmarkDataGenerator.generate(GsonOps.INSTANCE, this.payloadSize);
+        }
+    }
+
+    /**
+     * Shared JMH state for the benchmark of the mixed chain.
+     *
+     * @see BenchmarkBootstrap#createMixedFixer(int)
+     */
+    @State(Scope.Benchmark)
+    public static class MixedState {
+
+        /**
+         * The number of fixes in the chain, injected by JMH. A mixed chain has at least four.
+         */
+        @Param({"5", "10", "25", "50"})
+        public int fixCount;
+
+        /**
+         * The payload size parameter, injected by JMH. LARGE is left out to keep the runtime reasonable.
+         */
+        @Param({"SMALL", "MEDIUM"})
+        public PayloadSize payloadSize;
+
+        /**
+         * DataFixer with a chain of different fixes.
+         */
+        public DataFixer fixer;
+
+        /**
+         * Pre-generated input data with the fields that the chain works on, created anew for each iteration.
+         */
+        public Dynamic<JsonElement> input;
+
+        /**
+         * Source version for migrations (always v1).
+         */
+        public DataVersion fromVersion;
+
+        /**
+         * Target version for migrations (v{@link #fixCount} + 1).
+         */
+        public DataVersion toVersion;
+
+        /**
+         * Creates the fixer and the versions once per trial.
+         *
+         * @throws IllegalArgumentException if {@link #fixCount} is less than four
+         */
+        @Setup(Level.Trial)
+        public void setupTrial() {
+            this.fixer = BenchmarkBootstrap.createMixedFixer(this.fixCount);
+            this.fromVersion = new DataVersion(1);
+            this.toVersion = new DataVersion(this.fixCount + 1);
+        }
+
+        /**
+         * Creates the input data anew for each iteration.
+         */
+        @Setup(Level.Iteration)
+        public void setupIteration() {
+            this.input = BenchmarkDataGenerator.generateForMixedFixer(
+                    GsonOps.INSTANCE, this.payloadSize, this.fixCount);
+        }
     }
 }

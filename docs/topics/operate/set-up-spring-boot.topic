@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="set-up-spring-boot" title="Set up Datafixers in Spring Boot">
+    <link-summary id="summary">Add the starter, declare your migrations as a bean, and test in a Spring Boot test that an old document is migrated.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Add the starter and declare your <tooltip term="bootstrap">bootstrap</tooltip> as a bean. You then inject a
+        <code>MigrationService</code>. The example is a service that stores settings as JSON documents, and
+        <code>colorScheme</code> became <code>theme</code>:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/spring/settings-before.json"/>
+        <code-block lang="json" src="samples/spring/settings-after.json"/>
+    </compare>
+    <chapter title="Add the starter" id="add-the-starter">
+        <p>The starter supports Spring Boot 3.x. It brings the core and the format adapters with it, but no format
+            library. Add the one that your fixes are written for, here Gson. Spring Boot manages its version.</p>
+        <tabs group="build-tool">
+            <tab title="Maven" group-key="maven">
+                <code-block lang="xml" ignore-vars="false"><![CDATA[<dependency>
+    <groupId>%group%</groupId>
+    <artifactId>%spring-starter%</artifactId>
+    <version>%version%</version>
+</dependency>
+<dependency>
+    <groupId>com.google.code.gson</groupId>
+    <artifactId>gson</artifactId>
+</dependency>]]></code-block>
+            </tab>
+            <tab title="Gradle" group-key="gradle">
+                <code-block lang="kotlin" ignore-vars="false"><![CDATA[dependencies {
+    implementation(
+        "%group%" +
+            ":%spring-starter%:%version%"
+    )
+    implementation("com.google.code.gson:gson")
+}]]></code-block>
+            </tab>
+        </tabs>
+        <p>A web application usually has Jackson already. You can write the fixes for Jackson instead and leave Gson out,
+            see <a href="migrate-json-with-jackson.topic">how to migrate JSON with Jackson</a>.</p>
+    </chapter>
+    <chapter title="Give the bootstrap a current version" id="current-version">
+        <p>The bootstrap is the class in which you register your migrations. It needs a name for the kind of data, here
+            <code>settings</code>, and one <tooltip term="fix">fix</tooltip> per format change. The fix here turns version 1
+            into version 2.</p>
+        <p>The starter reads the current version of your data from a constant of this class. It must be
+            <code>public static</code>, be called <code>CURRENT_VERSION</code>, and have the type
+            <code>DataVersion</code>.</p>
+        <code-block lang="java" src="regions/spring-bootstrap.java"/>
+        <p>Each version also needs a <tooltip term="schema">schema</tooltip>, the list of the data types that exist in it.
+            This one says only that <code>settings</code> exists, so it serves both versions:</p>
+        <code-block lang="java" src="regions/tutorial-3-schema.java"/>
+        <p>The fix renames the field. <code>GsonOps</code> stands for JSON that is read with Gson:</p>
+        <code-block lang="java" src="regions/howto-rename-field.java"/>
+        <p>For version 3, register a schema for 3 and the new fix, and raise the constant to 3. With the old constant, the
+            new fix does not run.</p>
+    </chapter>
+    <chapter title="Declare the bootstrap as a bean" id="declare-the-bean">
+        <p>One bean is enough. The starter finds it by its type.</p>
+        <code-block lang="java" src="regions/spring-configuration.java"/>
+        <p>At startup, the log shows the version that the starter found:</p>
+        <code-block lang="plain text">AetherDataFixer created with current version: 2</code-block>
+    </chapter>
+    <chapter title="Check that an old document is migrated" id="check">
+        <p>This test starts the application, injects the service, and migrates one version 1 document. It compares the
+            data, because a wrong type name does not cause an exception.</p>
+        <code-block lang="java" src="regions/spring-context-test.java"/>
+        <p><code>Dynamic</code> combines the JSON with its adapter, and <code>TaggedDynamic</code> adds the name of the
+            kind of data. In the test, <code>from(1)</code> is fixed. In your application, pass the version that you stored
+            with the document, because the library does not detect it. The page about
+            <a href="migrate-documents-in-a-service.topic">stored documents in a service</a> shows the column and the
+            code.</p>
+        <p>If the document comes back with <code>colorScheme</code>, look at the type name and at the version in
+            <code>from</code>. Errors at startup and other surprises are in
+            <a href="spring-boot-problems-and-fixes.topic">Spring Boot problems and fixes</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="use-several-domains.topic"/>
+        </category>
+        <category ref="reference">
+            <a href="spring-boot-properties.topic"/>
+        </category>
+    </seealso>
+</topic>

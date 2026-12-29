@@ -23,7 +23,10 @@
 package de.splatgames.aether.datafixers.testkit.assertion;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.testkit.TestData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -34,6 +37,55 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("DynamicAssert")
 class DynamicAssertTest {
+
+    @Nested
+    @DisplayName("Exact numbers")
+    class ExactNumbers {
+
+        private final Dynamic<JsonElement> data = new Dynamic<>(GsonOps.INSTANCE, JsonParser.parseString(
+                "{\"level\":3.7,\"id\":3000000000,\"whole\":3.0,\"huge\":18446744073709551617,\"list\":[1,2.5]}"));
+
+        @Test
+        @DisplayName("a fraction is not the integer below it")
+        void fractionFails() {
+            assertThatThrownBy(() -> assertThat(this.data).hasIntField("level", 3))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("was 3.7");
+            assertThatThrownBy(() -> assertThat(this.data).hasLongField("level", 3L))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("was 3.7");
+            assertThatThrownBy(() -> assertThat(this.data).field("level").hasIntValue(3))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("was 3.7");
+            assertThatThrownBy(() -> assertThat(this.data).field("level").hasLongValue(3L))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("was 3.7");
+            assertThatThrownBy(() -> assertThat(this.data).field("list").containsIntValues(2))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("[1, 2.5]");
+        }
+
+        @Test
+        @DisplayName("a number out of range is not what is left after narrowing")
+        void numberOutOfRangeFails() {
+            assertThatThrownBy(() -> assertThat(this.data).hasIntField("id", -1294967296))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("was 3000000000");
+            assertThatThrownBy(() -> assertThat(this.data).hasLongField("huge", 1L))
+                    .isInstanceOf(AssertionError.class).hasMessageContaining("was 18446744073709551617");
+        }
+
+        @Test
+        @DisplayName("the same number in another notation passes")
+        void sameValuePasses() {
+            assertThat(this.data).hasIntField("whole", 3).hasLongField("whole", 3L).hasLongField("id", 3_000_000_000L);
+            assertThat(this.data).field("list").containsIntValues(1);
+        }
+
+        @Test
+        @DisplayName("NaN is not a number within a tolerance")
+        void nanFails() {
+            final Dynamic<JsonElement> nan = new Dynamic<>(GsonOps.INSTANCE, new JsonPrimitive(Double.NaN));
+
+            assertThatThrownBy(() -> assertThat(nan).hasDoubleValue(1.0, 0.1)).isInstanceOf(AssertionError.class);
+            assertThatThrownBy(() -> assertThat(nan).hasIntValue(0)).isInstanceOf(AssertionError.class);
+            assertThat(nan).hasDoubleValue(Double.NaN, 0.1);
+        }
+    }
 
     @Nested
     @DisplayName("Type assertions")

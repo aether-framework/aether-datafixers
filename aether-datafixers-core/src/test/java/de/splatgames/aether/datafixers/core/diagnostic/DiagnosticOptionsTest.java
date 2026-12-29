@@ -102,7 +102,7 @@ class DiagnosticOptionsTest {
         }
 
         @Test
-        @DisplayName("builder allows zero maxSnapshotLength for unlimited")
+        @DisplayName("builder allows zero maxSnapshotLength for the largest length")
         void builderAllowsZeroMaxSnapshotLength() {
             DiagnosticOptions options = DiagnosticOptions.builder()
                     .maxSnapshotLength(0)

@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.schematools.validation;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.DataVersion;
+import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
@@ -63,20 +64,20 @@ import java.util.Objects;
  *     .validate();
  *
  * // Validate entire registry
- * ValidationResult result = SchemaValidator.forRegistry(registry)
+ * ValidationResult registryResult = SchemaValidator.forRegistry(registry)
  *     .validateStructure()
  *     .validate();
  *
  * // Validate from bootstrap
- * ValidationResult result = SchemaValidator.forBootstrap(bootstrap)
+ * ValidationResult bootstrapResult = SchemaValidator.forBootstrap(bootstrap)
  *     .validateStructure()
  *     .validateConventions()
  *     .validateFixCoverage()
  *     .validate();
  *
  * // Check results
- * if (!result.isValid()) {
- *     result.errors().forEach(System.err::println);
+ * if (!bootstrapResult.isValid()) {
+ *     bootstrapResult.errors().forEach(System.err::println);
  * }
  * }</pre>
  *
@@ -244,7 +245,9 @@ public final class SchemaValidator {
      * Enables fix coverage validation.
      *
      * <p>Fix coverage checks that all type changes between versions have
-     * corresponding DataFixes. Only available when validating a bootstrap.</p>
+     * corresponding DataFixes. A type whose schemas declare no fields, for example with
+     * {@code DSL.remainder()} alone, cannot be checked for changes. If it has no DataFix either, an issue with the
+     * severity INFO says so. Only available when validating a bootstrap.</p>
      *
      * @return this validator for chaining
      * @throws IllegalStateException if not validating a bootstrap
@@ -377,7 +380,8 @@ public final class SchemaValidator {
      *
      * <p>This method uses the {@link MigrationAnalyzer} to analyze the migration path
      * and identify any coverage gaps where types changed without a DataFix to handle
-     * the migration.</p>
+     * the migration. A type that could not be checked is reported with the severity INFO and the code
+     * {@code COVERAGE_NOT_CHECKED}.</p>
      *
      * @return validation result containing coverage gap issues, never {@code null}
      */
@@ -421,10 +425,6 @@ public final class SchemaValidator {
                 .includeFieldLevel(true)
                 .analyzeCoverage();
 
-        if (coverage.isFullyCovered()) {
-            return ValidationResult.empty();
-        }
-
         // Convert coverage gaps to validation issues
         final ValidationResult.Builder resultBuilder = ValidationResult.builder();
 
@@ -457,6 +457,14 @@ public final class SchemaValidator {
                             .withContext("targetVersion", gap.targetVersion().getVersion())
             );
         }
+
+        coverage.uncheckedTypes().stream()
+                .sorted(Comparator.comparing(TypeReference::getId))
+                .forEach(type -> resultBuilder.add(
+                        ValidationIssue.info("COVERAGE_NOT_CHECKED", String.format(
+                                "Type '%s' could not be checked for changes without a DataFix:"
+                                        + " its schemas declare no fields to compare", type.getId()))
+                                .at(String.format("v%d -> v%d", minVersion, maxVersion))));
 
         return resultBuilder.build();
     }

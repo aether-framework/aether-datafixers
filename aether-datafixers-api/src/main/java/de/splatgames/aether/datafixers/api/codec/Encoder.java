@@ -36,14 +36,14 @@ import org.jetbrains.annotations.NotNull;
  *
  * <h2>Usage Example</h2>
  * <pre>{@code
- * Encoder<Person> personEncoder = (person, ops, prefix) -> {
- *     T nameValue = ops.createString(person.name());
- *     T ageValue = ops.createInt(person.age());
- *     T result = ops.createMap(Stream.of(
- *         Pair.of(ops.createString("name"), nameValue),
- *         Pair.of(ops.createString("age"), ageValue)
- *     ));
- *     return DataResult.success(result);
+ * // The method has a type parameter, so a lambda expression is not possible
+ * Encoder<Person> personEncoder = new Encoder<>() {
+ *     public <T> DataResult<T> encode(Person person, DynamicOps<T> ops, T prefix) {
+ *         return DataResult.success(ops.createMap(Stream.of(
+ *             Pair.of(ops.createString("name"), ops.createString(person.name())),
+ *             Pair.of(ops.createString("age"), ops.createInt(person.age()))
+ *         )));
+ *     }
  * };
  *
  * // Encode to JSON

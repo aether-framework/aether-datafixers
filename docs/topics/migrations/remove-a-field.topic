@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="remove-a-field" title="Remove a field">
+    <link-summary id="summary">Delete one or several fields from stored data, keep a value you still need, and decide whether removing is worth a fix.</link-summary>
+    <web-summary rel="summary"/>
+    <p>The editor no longer uses <code>telemetryId</code>, but old files still contain it. <code>Rules.removeField</code>
+        deletes the field together with its value, whatever the value is.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/remove-field-before.json"/>
+        <code-block lang="json" src="samples/howto/remove-field-after.json"/>
+    </compare>
+    <p>The fix leads from version 1 to 2 and names the field once:</p>
+    <code-block lang="java" src="regions/howto-remove-field.java"/>
+    <p>A file without <code>telemetryId</code> comes back unchanged. A field of the same name inside another object stays
+        too, because the rule looks only at the top level.</p>
+    <chapter title="Decide whether you need the fix" id="decide">
+        <p>Nothing forces you to remove a field. If your program ignores fields it does not know, an old one does no harm
+            in the file. Three reasons speak for a fix:</p>
+        <list>
+            <li><p>The value must not stay on disk, such as an identifier of a person.</p></li>
+            <li><p>Your program rejects data with unknown fields.</p></li>
+            <li><p>You want to use the same name for something else later.</p></li>
+        </list>
+        <p>The migration changes the data in memory. The value leaves the disk only when your program saves the result, and
+            files that nobody opens keep it. A backup of an old file still contains it too.</p>
+        <p>There is no way back to a removed value. If it might matter,
+            <a href="back-up-and-go-back.topic">keep a backup</a>, unless the value must not stay on disk.</p>
+    </chapter>
+    <chapter title="Keep a value that is still needed" id="keep-a-value">
+        <p>Read the value before you delete the field, and do both in one fix. If <code>width</code> becomes
+            <code>window.width</code>, <a href="move-a-field.topic">move the field</a>. If <code>width</code> and
+            <code>height</code> become a <code>layout</code>,
+            <a href="compute-a-field-from-others.topic">compute the layout</a> first and remove the two afterwards.</p>
+    </chapter>
+    <chapter title="Remove several fields" id="remove-several-fields">
+        <p>List the names in <code>Rules.removeFields</code>. Names that a file does not have are skipped.</p>
+        <code-block lang="java" src="regions/howto-remove-fields.java"/>
+        <p>For a field inside another object, <code>removeFieldAt</code> takes a path such as
+            <code>window.maximized</code>.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>A fix does nothing until you <a href="register-schemas-and-fixes.topic">register it with its schemas</a>. Then
+            <a href="rename-a-field.topic" anchor="check-the-result">migrate a file and print the result</a>. Take a file
+            that has the field, and look for the name.</p>
+        <p>If <code>telemetryId</code> is still there, compare the spelling, including upper and lower case. A wrong name does not cause an error, because a missing field is
+            normal for this rule.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+            <a href="rename-many-fields.topic">Change many fields in one fix</a>
+        </category>
+        <category ref="reference">
+            <a href="rules-at-a-glance.topic">Rules at a glance</a>
+        </category>
+    </seealso>
+</topic>

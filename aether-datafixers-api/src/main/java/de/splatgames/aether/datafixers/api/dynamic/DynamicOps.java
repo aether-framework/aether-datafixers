@@ -52,8 +52,10 @@ import java.util.stream.Stream;
  *
  * <h2>Standard Implementations</h2>
  * <ul>
- *   <li>{@code GsonOps} - For Google Gson {@code JsonElement}</li>
- *   <li>{@code JacksonOps} - For Jackson {@code JsonNode}</li>
+ *   <li>{@code GsonOps} - For JSON as Google Gson {@code JsonElement}</li>
+ *   <li>{@code JacksonJsonOps}, {@code JacksonYamlOps}, {@code JacksonTomlOps}, {@code JacksonXmlOps} - For
+ *       JSON, YAML, TOML and XML as Jackson {@code JsonNode}</li>
+ *   <li>{@code SnakeYamlOps} - For YAML as the Java objects of SnakeYAML</li>
  * </ul>
  *
  * <h2>Usage Example</h2>
@@ -82,8 +84,16 @@ import java.util.stream.Stream;
  * <ul>
  *   <li>All creation methods return non-null values</li>
  *   <li>All reading methods return {@link DataResult} with appropriate errors</li>
- *   <li>Structure operations preserve immutability where appropriate</li>
+ *   <li>{@link #set}, {@link #remove}, {@link #mergeToMap(Object, Object, Object) mergeToMap} and
+ *       {@link #mergeToList} never change an argument, and return a value that shares no changeable
+ *       list or map with the value they insert</li>
  * </ul>
+ *
+ * <h2>Copies of Inserted Values</h2>
+ * <p>The implementations of this library copy the value that {@link #set}, {@code mergeToMap} and
+ * {@link #mergeToList} insert, so one default value can be used for many documents.
+ * {@link #createList(Stream)} and {@link #createMap(Stream)} do not copy: their result holds the given
+ * objects. They are the way to build large data.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>Implementations should be thread-safe, typically by being stateless.</p>
@@ -102,14 +112,16 @@ public interface DynamicOps<T> {
      * <p>The returned value is the canonical "null" representation for this format.
      * Implementations differ in how they represent null:</p>
      * <ul>
-     *   <li>Jackson-based (JSON, YAML, XML): {@code NullNode.getInstance()}</li>
-     *   <li>SnakeYAML: {@code YamlNull} sentinel object</li>
-     *   <li>TOML: Note that TOML has no null representation — null values may cause
-     *       serialization errors</li>
+     *   <li>Gson: {@code JsonNull.INSTANCE}</li>
+     *   <li>Jackson-based (JSON, YAML, TOML, XML): {@code NullNode.getInstance()}</li>
+     *   <li>SnakeYAML: the sentinel object {@code SnakeYamlOps.NULL}</li>
      * </ul>
      * <p>When converting between formats via {@link #convertTo}, null representations
      * are normalized through this method. Compare a value against the result of
      * {@code empty()} to check for null regardless of the underlying representation.</p>
+     *
+     * <p>TOML has no null. {@code JacksonTomlOps} returns this value, but leaves a field out that is set
+     * to it, and does not accept it in a list.</p>
      *
      * @return the canonical empty/null value for this format
      */
@@ -266,7 +278,7 @@ public interface DynamicOps<T> {
     @NotNull DataResult<Boolean> getBooleanValue(@NotNull final T input);
 
     /**
-     * Creates a list value from a stream of elements.
+     * Creates a list value from a stream of elements. The list holds the given elements, not copies.
      *
      * @param values the stream of elements
      * @return the created list value
@@ -282,7 +294,8 @@ public interface DynamicOps<T> {
     @NotNull DataResult<Stream<T>> getList(@NotNull final T input);
 
     /**
-     * Merges a value into a list. If the list is empty or null, creates a new list.
+     * Merges a copy of a value into a copy of a list. The value of {@link #empty()} counts as a list without
+     * elements.
      *
      * @param list  the list (or empty)
      * @param value the value to add
@@ -302,7 +315,9 @@ public interface DynamicOps<T> {
                     @NotNull final String key);
 
     /**
-     * Returns a new value where {@code key} is set to {@code newValue}.
+     * Returns a new value where {@code key} is set to a copy of {@code newValue}.
+     *
+     * <p>If {@code value} is no map, the result is a map with only this field.</p>
      *
      * @param value    a map/object node
      * @param key      the key
@@ -334,7 +349,7 @@ public interface DynamicOps<T> {
                 @NotNull final String key);
 
     /**
-     * Creates a map value from a stream of key-value pairs.
+     * Creates a map value from a stream of key-value pairs. The map holds the given values, not copies.
      *
      * @param entries the stream of key-value pairs
      * @return the created map value
@@ -342,7 +357,7 @@ public interface DynamicOps<T> {
     @NotNull T createMap(@NotNull final Stream<Pair<T, T>> entries);
 
     /**
-     * Creates a map value from a Java Map.
+     * Creates a map value from a Java Map. The result holds the given values, not copies.
      *
      * @param map the map
      * @return the created map value
@@ -362,7 +377,8 @@ public interface DynamicOps<T> {
     @NotNull DataResult<Stream<Pair<T, T>>> getMapEntries(@NotNull final T input);
 
     /**
-     * Merges a key-value pair into a map.
+     * Merges a key and a copy of a value into a copy of a map. The value of {@link #empty()} counts as a map
+     * without fields.
      *
      * @param map   the map
      * @param key   the key
@@ -374,7 +390,8 @@ public interface DynamicOps<T> {
                                       @NotNull final T value);
 
     /**
-     * Merges all entries from one map into another.
+     * Merges copies of all entries of one map into a copy of another. The value of {@link #empty()} counts as a
+     * map without fields.
      *
      * @param map   the target map
      * @param other the source map to merge from
@@ -386,22 +403,28 @@ public interface DynamicOps<T> {
     /**
      * Converts a value from another DynamicOps representation.
      *
-     * <p><b>Cross-format edge cases:</b> Converting between different format representations
-     * may lose information or fail for format-specific features:</p>
+     * <p>If both formats are the same, the result is a copy, and every value stays as it is. For two
+     * different formats, a value that is not null never becomes null without notice:</p>
      * <ul>
-     *   <li><b>Null values:</b> TOML has no null representation; nulls may be lost or cause errors</li>
-     *   <li><b>Array types:</b> TOML requires homogeneous arrays; heterogeneous arrays will fail</li>
-     *   <li><b>XML attributes:</b> Attribute/element distinction is lost through Dynamic round-trips</li>
-     *   <li><b>Numeric precision:</b> BigDecimal handling varies between implementations</li>
-     *   <li><b>Key types:</b> SnakeYAML uses raw strings, Jackson uses TextNode for map keys</li>
+     *   <li><b>Numbers:</b> Keep their value. A whole number stays whole, and digits that do not fit into a
+     *       {@code double} are kept</li>
+     *   <li><b>Null values:</b> Stay null. TOML has no null: a map entry with null is left out, and null in a
+     *       list is an error</li>
+     *   <li><b>Dates</b> of SnakeYAML: Become ISO 8601 text in UTC. A date with the time midnight becomes
+     *       {@code 2024-01-02}, any other {@code 2024-01-02T03:04:05Z}</li>
+     *   <li><b>Binary values</b> of SnakeYAML and Jackson: Become Base64 text</li>
+     *   <li><b>Sets</b> of SnakeYAML: Become lists</li>
+     *   <li><b>Any other value</b> that is no boolean, number, string, list or map: An
+     *       {@link IllegalArgumentException} names its Java class</li>
+     *   <li><b>XML attributes:</b> Are already fields like any other after reading, so the difference between
+     *       attribute and element is lost</li>
      * </ul>
-     * <p>For maximum compatibility, use data shapes that are valid across all target formats:
-     * string/number/boolean primitives, homogeneous arrays, and non-null values.</p>
      *
      * @param ops   the source ops
      * @param input the input value
      * @param <U>   the source value type
      * @return the converted value
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format
      */
     @NotNull <U> T convertTo(@NotNull final DynamicOps<U> ops,
                              @NotNull final U input);

@@ -7,11 +7,13 @@ We provide security updates for the following versions:
 | Version | Support Status    | End of Support |
 |--------|--------------------|----------------|
 | 1.0.x  | 🔜 Planned LTS     | TBD (1 year)   |
-| 0.5.x  | ✅ Active Support  | February 2026  |
+| 0.5.x  | 🔒 Security fixes  | February 2027  |
 | 0.4.x  | ❌ End of Life     | -              |
 | 0.3.x  | ❌ End of Life     | -              |
 | 0.2.x  | ❌ End of Life     | -              |
 | 0.1.x  | ❌ End of Life     | -              |
+
+0.5.x receives fixes for security vulnerabilities only, until the end of February 2027. Bug fixes and new features go into 1.0.x.
 
 If you are using an older version, we **strongly recommend upgrading** to the latest stable release.
 

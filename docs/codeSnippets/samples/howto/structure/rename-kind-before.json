@@ -1,0 +1,11 @@
+{
+  "panels": [
+    {
+      "kind": "terminal",
+      "rows": 12
+    },
+    {
+      "kind": "preview"
+    }
+  ]
+}

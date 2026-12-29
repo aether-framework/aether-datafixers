@@ -1,0 +1,13 @@
+case	expected check
+dot	site-dot
+csp	site-csp
+absolute-src	site-origin-html
+inline-script	site-origin-html
+link-host	site-links
+css-url	site-origin-css
+font	site-fonts
+config	site-config
+robots	site-robots
+search	site-search
+page	site-pages
+report	site-report

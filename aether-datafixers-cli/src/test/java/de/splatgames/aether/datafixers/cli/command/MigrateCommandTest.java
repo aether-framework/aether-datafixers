@@ -59,18 +59,18 @@ class MigrateCommandTest {
 
     @BeforeEach
     void setUp() {
-        originalOut = System.out;
-        originalErr = System.err;
-        outContent = new ByteArrayOutputStream();
-        errContent = new ByteArrayOutputStream();
-        System.setOut(new PrintStream(outContent));
-        System.setErr(new PrintStream(errContent));
+        this.originalOut = System.out;
+        this.originalErr = System.err;
+        this.outContent = new ByteArrayOutputStream();
+        this.errContent = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(this.outContent));
+        System.setErr(new PrintStream(this.errContent));
     }
 
     @AfterEach
     void tearDown() {
-        System.setOut(originalOut);
-        System.setErr(originalErr);
+        System.setOut(this.originalOut);
+        System.setErr(this.originalErr);
     }
 
     @Nested
@@ -241,7 +241,10 @@ class MigrateCommandTest {
                     "--backup=false");
 
             assertThat(exitCode).isEqualTo(0);
-            assertThat(Files.exists(file.resolveSibling("single.json.bak"))).isFalse();
+            try (var files = Files.list(file.getParent())) {
+                assertThat(files.map(p -> p.getFileName().toString()))
+                        .noneMatch(name -> name.startsWith("single.json.bak."));
+            }
         }
 
         @Test
@@ -696,11 +699,15 @@ class MigrateCommandTest {
             assertThat(output).contains("--to");
             assertThat(output).contains("--type");
             assertThat(output).contains("--bootstrap");
+            assertThat(output).contains("json-gson", "json-jackson", "yaml-snakeyaml", "yaml-jackson", "toml-jackson",
+                    "xml-jackson");
+            assertThat(output).contains("--[no-]backup", "--[no-]pretty");
         }
     }
 
-    private Path createTestFile(final String content, final String name) throws IOException {
-        final Path file = tempDir.resolve(name);
+    @NotNull
+    private Path createTestFile(@NotNull final String content, @NotNull final String name) throws IOException {
+        final Path file = this.tempDir.resolve(name);
         Files.writeString(file, content);
         return file;
     }

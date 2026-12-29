@@ -83,7 +83,7 @@
  *             Rules.transformField(ops, "gameMode", this::gameModeToString));
  *     }
  *
- *     private Dynamic<JsonElement> gameModeToString(Dynamic<JsonElement> value) {
+ *     private Dynamic<?> gameModeToString(Dynamic<?> value) {
  *         int mode = value.asInt().result().orElse(0);
  *         return value.createString(switch (mode) {
  *             case 0 -> "survival";
@@ -98,9 +98,10 @@
  * <h2>Sub-packages</h2>
  * <ul>
  *   <li>{@link de.splatgames.aether.datafixers.core.fix.noop} — No-op
- *       implementations for testing and for the default silent context used
- *       when {@link de.splatgames.aether.datafixers.api.fix.DataFixer#update(de.splatgames.aether.datafixers.api.TypeReference, de.splatgames.aether.datafixers.api.dynamic.Dynamic, de.splatgames.aether.datafixers.api.DataVersion, de.splatgames.aether.datafixers.api.DataVersion) DataFixer.update}
- *       is called without a context.</li>
+ *       implementations for testing and for migrations without any output. An
+ *       update without a context uses the default context of the fixer, which is
+ *       {@link de.splatgames.aether.datafixers.core.fix.SimpleSystemDataFixerContext}
+ *       unless the builder was given another one.</li>
  * </ul>
  *
  * @see de.splatgames.aether.datafixers.core.fix.SchemaDataFix

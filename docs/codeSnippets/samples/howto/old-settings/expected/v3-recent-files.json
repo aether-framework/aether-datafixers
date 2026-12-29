@@ -1,0 +1,19 @@
+{
+  "version": 4,
+  "theme": "light",
+  "autoSave": false,
+  "window": {
+    "width": 1280,
+    "height": 800
+  },
+  "recent": [
+    {
+      "kind": "file",
+      "path": "notes.md"
+    },
+    {
+      "kind": "project",
+      "path": "website"
+    }
+  ]
+}

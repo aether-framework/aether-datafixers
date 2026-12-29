@@ -25,6 +25,8 @@ package de.splatgames.aether.datafixers.spring.actuator;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.spring.autoconfigure.DataFixerRegistry;
+import de.splatgames.aether.datafixers.spring.testsupport.TestFixers;
+import de.splatgames.aether.datafixers.spring.testsupport.UnresponsiveDomainRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,8 +37,6 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Comprehensive unit tests for {@link DataFixerInfoContributor}.
@@ -106,8 +106,7 @@ class DataFixerInfoContributorTest {
 
         @BeforeEach
         void setupSingleDomain() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
         }
 
@@ -149,13 +148,10 @@ class DataFixerInfoContributorTest {
 
         @BeforeEach
         void setupMultipleDomains() {
-            AetherDataFixer gameFixer = mock(AetherDataFixer.class);
-            AetherDataFixer userFixer = mock(AetherDataFixer.class);
-            AetherDataFixer worldFixer = mock(AetherDataFixer.class);
+            AetherDataFixer gameFixer = TestFixers.fixer(200);
+            AetherDataFixer userFixer = TestFixers.fixer(150);
+            AetherDataFixer worldFixer = TestFixers.fixer(300);
 
-            when(gameFixer.currentVersion()).thenReturn(new DataVersion(200));
-            when(userFixer.currentVersion()).thenReturn(new DataVersion(150));
-            when(worldFixer.currentVersion()).thenReturn(new DataVersion(300));
 
             registry.register("game", gameFixer);
             registry.register("user", userFixer);
@@ -208,11 +204,11 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("handles fixer exception gracefully")
         void handlesFixerExceptionGracefully() {
-            AetherDataFixer failingFixer = mock(AetherDataFixer.class);
-            when(failingFixer.currentVersion()).thenThrow(new RuntimeException("Init failed"));
-            registry.register("failing", failingFixer);
+            // A real fixer always answers; the fake registry hands out an entry that cannot be read.
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry()
+                    .addFailing("failing", new IllegalStateException("Init failed"));
 
-            contributor.contribute(builder);
+            new DataFixerInfoContributor(broken).contribute(builder);
             Info info = builder.build();
 
             @SuppressWarnings("unchecked")
@@ -231,16 +227,11 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("handles mixed healthy and unhealthy fixers")
         void handlesMixedHealthyAndUnhealthyFixers() {
-            AetherDataFixer healthyFixer = mock(AetherDataFixer.class);
-            AetherDataFixer unhealthyFixer = mock(AetherDataFixer.class);
+            AetherDataFixer healthyFixer = TestFixers.fixer(200);
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry().addUnresponsive("unhealthy");
+            broken.register("healthy", healthyFixer);
 
-            when(healthyFixer.currentVersion()).thenReturn(new DataVersion(200));
-            when(unhealthyFixer.currentVersion()).thenThrow(new RuntimeException("Error"));
-
-            registry.register("healthy", healthyFixer);
-            registry.register("unhealthy", unhealthyFixer);
-
-            contributor.contribute(builder);
+            new DataFixerInfoContributor(broken).contribute(builder);
             Info info = builder.build();
 
             @SuppressWarnings("unchecked")
@@ -255,17 +246,18 @@ class DataFixerInfoContributorTest {
             Map<String, Object> unhealthyInfo = (Map<String, Object>) domainDetails.get("unhealthy");
 
             assertThat(healthyInfo.get("currentVersion")).isEqualTo(200);
-            assertThat(unhealthyInfo.get("error")).isNotNull();
+            assertThat(unhealthyInfo).doesNotContainKey("currentVersion");
+            assertThat(unhealthyInfo.get("error")).asString().contains("currentVersion()");
+            assertThat(details.get("domains")).isEqualTo(2);
         }
 
         @Test
         @DisplayName("handles null exception message")
         void handlesNullExceptionMessage() {
-            AetherDataFixer failingFixer = mock(AetherDataFixer.class);
-            when(failingFixer.currentVersion()).thenThrow(new RuntimeException());
-            registry.register("failing", failingFixer);
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry()
+                    .addFailing("failing", new IllegalStateException());
 
-            contributor.contribute(builder);
+            new DataFixerInfoContributor(broken).contribute(builder);
             Info info = builder.build();
 
             @SuppressWarnings("unchecked")
@@ -278,7 +270,8 @@ class DataFixerInfoContributorTest {
             Map<String, Object> failingInfo = (Map<String, Object>) domainDetails.get("failing");
 
             // Should handle null message gracefully
-            assertThat(failingInfo).containsKey("error");
+            assertThat(failingInfo).containsEntry("error", null);
+            assertThat(failingInfo).doesNotContainKey("currentVersion");
         }
     }
 
@@ -289,8 +282,7 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("handles version zero")
         void handlesVersionZero() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(0));
+            AetherDataFixer fixer = TestFixers.fixer(0);
             registry.register("zero", fixer);
 
             contributor.contribute(builder);
@@ -313,8 +305,7 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("handles very large version")
         void handlesVeryLargeVersion() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(Integer.MAX_VALUE));
+            AetherDataFixer fixer = TestFixers.fixer(Integer.MAX_VALUE);
             registry.register("large", fixer);
 
             contributor.contribute(builder);
@@ -335,8 +326,7 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("handles special characters in domain name")
         void handlesSpecialCharactersInDomainName() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(100));
+            AetherDataFixer fixer = TestFixers.fixer(100);
             registry.register("game-v2.1_test", fixer);
 
             contributor.contribute(builder);
@@ -359,8 +349,7 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("uses correct root key")
         void usesCorrectRootKey() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(100));
+            AetherDataFixer fixer = TestFixers.fixer(100);
             registry.register("game", fixer);
 
             contributor.contribute(builder);
@@ -372,8 +361,7 @@ class DataFixerInfoContributorTest {
         @Test
         @DisplayName("structure is correct for serialization")
         void structureIsCorrectForSerialization() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
 
             contributor.contribute(builder);

@@ -43,7 +43,8 @@ import java.util.ServiceLoader;
  *       receives the {@code --bootstrap} option with a fully qualified class name</li>
  *   <li><b>ServiceLoader discovery</b> via {@link #discover()} or {@link #loadFirst()} -
  *       Automatically discovers implementations registered in
- *       {@code META-INF/services/de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap}</li>
+ *       {@code META-INF/services/de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap}.
+ *       The commands of the CLI do not use it: their {@code --bootstrap} option is always required</li>
  * </ol>
  *
  * <h2>Thread Safety</h2>
@@ -134,7 +135,8 @@ public final class BootstrapLoader {
         } catch (final ClassNotFoundException e) {
             throw new BootstrapLoadException(
                     "Bootstrap class not found: " + className
-                            + ". Ensure the class is on the classpath.", e);
+                            + ". Put your jar on the class path: java -cp <cli jar>:<your jar>"
+                            + " de.splatgames.aether.datafixers.cli.AetherCli ...", e);
         } catch (final NoSuchMethodException e) {
             throw new BootstrapLoadException(
                     "Bootstrap class " + className
@@ -152,6 +154,9 @@ public final class BootstrapLoader {
      * <pre>
      * META-INF/services/de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap
      * </pre>
+     *
+     * <p>The commands of the CLI do not call this method. They load the class that
+     * {@code --bootstrap} names.</p>
      *
      * <p>The returned iterable is lazy - implementations are instantiated on demand
      * as the iterator is consumed. Each call to this method creates a fresh
@@ -182,6 +187,9 @@ public final class BootstrapLoader {
      * via {@link #discover()}. Useful when only one bootstrap is expected to
      * be registered in the application.</p>
      *
+     * <p>The commands of the CLI do not call this method. They load the class that
+     * {@code --bootstrap} names.</p>
+     *
      * <p>The order in which bootstraps are discovered is not guaranteed and
      * depends on the classpath order. If multiple bootstraps are registered,
      * consider using {@link #discover()} to iterate over all of them or
@@ -200,6 +208,6 @@ public final class BootstrapLoader {
         }
         throw new BootstrapLoadException(
                 "No DataFixerBootstrap found via ServiceLoader. "
-                        + "Add a META-INF/services file or use the --bootstrap option.");
+                        + "Add a META-INF/services file or load the class by its name.");
     }
 }

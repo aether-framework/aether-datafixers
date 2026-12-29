@@ -31,7 +31,7 @@
  * <ul>
  *   <li>{@link de.splatgames.aether.datafixers.core.codec.SimpleCodecRegistry} -
  *       A straightforward map-based registry that stores codecs by their
- *       associated type class. Suitable for most use cases.</li>
+ *       {@link de.splatgames.aether.datafixers.api.TypeReference}. Suitable for most use cases.</li>
  * </ul>
  *
  * <h2>Usage</h2>
@@ -40,12 +40,11 @@
  * CodecRegistry registry = new SimpleCodecRegistry();
  *
  * // Register codecs
- * registry.register(String.class, Codecs.STRING);
- * registry.register(Integer.class, Codecs.INT);
- * registry.register(Player.class, playerCodec);
+ * registry.register(new TypeReference("name"), Codecs.STRING);
+ * registry.register(new TypeReference("level"), Codecs.INT);
  *
  * // Lookup codecs
- * Codec<String> stringCodec = registry.get(String.class);
+ * Codec<?> nameCodec = registry.get(new TypeReference("name"));
  * }</pre>
  *
  * <h2>Integration with Type System</h2>

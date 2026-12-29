@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="compute-a-field-from-others" title="Compute a field from other fields">
+    <link-summary id="summary">Fill a field of old data from values that are already there, and leave files alone in which the source is missing or unusable.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Old settings have a font size but no line height. Compute it in a function and pass the function to
+        <code>Rules.ifFieldMissing</code>. The rule calls it only for files without <code>lineHeight</code>.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/compute-field-before.json"/>
+        <code-block lang="json" src="samples/howto/compute-field-after.json"/>
+    </compare>
+    <p>The line height is one and a half times the font size, rounded down: a font size of 15 gives 22. The function
+        receives the whole object as a <tooltip term="dynamic">dynamic</tooltip>:</p>
+    <code-block lang="java" src="regions/howto-compute-field.java"/>
+    <p>A file that already has a <code>lineHeight</code> keeps it, even if it does not match the formula. Like every fix,
+        this one needs <a href="register-schemas-and-fixes.topic">a registration and a schema for both versions</a>.</p>
+    <chapter title="Compute from two fields" id="compute-from-two-fields">
+        <p>With more than one source, read all of them before you set anything. If one is missing, return the settings
+            unchanged. Only <code>makeRule</code> and its functions differ from the first fix:</p>
+        <code-block lang="java" src="regions/howto-fields-compute-two.java"/>
+        <p>For a window that is wider than high, the layout is <code>wide</code>, for every other one <code>tall</code>:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/fields/layout-before.json"/>
+            <code-block lang="json" src="samples/howto/fields/layout-after.json"/>
+        </compare>
+        <p>The type parameter <code>T</code> of the two methods stands for the data format.
+            <a href="transform-a-value.topic" anchor="typed-helper">Change several fields with one function</a> explains why
+            it is needed.</p>
+        <p>A function with one or two sources fits well into a rule. If the calculation has to loop over several lists or
+            report a problem, <a href="write-a-fix-without-rules.topic">write a fix without rules</a>.</p>
+    </chapter>
+    <chapter title="Know what happens to incomplete files" id="incomplete-files">
+        <p>For the line height, these are the results for files that differ from the example.</p>
+        <table>
+            <tr><td>The old file has</td><td>Result</td></tr>
+            <tr><td>No <code>fontSize</code></td><td>Nothing changes, no line height appears.</td></tr>
+            <tr><td><code>"fontSize": "large"</code></td><td>Nothing changes.</td></tr>
+            <tr><td><code>"fontSize": 14.7</code></td><td>The line height is <code>21</code>, computed from 14.</td></tr>
+            <tr><td><code>"lineHeight": 30</code></td><td>Stays <code>30</code>.</td></tr>
+            <tr><td><code>"lineHeight": null</code></td><td>Stays <code>null</code>, the field exists.</td></tr>
+        </table>
+        <p>Your program therefore needs a fallback when it reads a file without a line height. If every file must have
+            the field, <a href="add-a-field.topic">add a fixed default</a> after it. Put both rules into
+            <code>Rules.seq</code>, the computing one first.</p>
+    </chapter>
+    <chapter title="Freeze the formula" id="freeze-the-formula">
+        <p>Write the calculation into the fix, as the example does. If the fix calls a method of your program, a later
+            change there also changes how <a href="rules-for-released-fixes.topic">old files are migrated</a>.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p><a href="rename-a-field.topic" anchor="check-the-result">Run the fix and print the settings</a> for a font size
+            of 14 and for one of 15. The line heights must be 21 and 22, and <code>fontSize</code> must still be there.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="split-and-merge-fields.topic">Split and merge fields</a>
+            <a href="apply-a-rule-conditionally.topic">Apply a rule only when a condition holds</a>
+            <a href="test-a-single-fix.topic">Test a single fix</a>
+        </category>
+    </seealso>
+</topic>

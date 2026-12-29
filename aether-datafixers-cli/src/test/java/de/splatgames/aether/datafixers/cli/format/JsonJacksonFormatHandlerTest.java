@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -30,6 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,7 +46,7 @@ class JsonJacksonFormatHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new JsonJacksonFormatHandler();
+        this.handler = new JsonJacksonFormatHandler();
     }
 
     @Nested
@@ -144,6 +148,13 @@ class JsonJacksonFormatHandlerTest {
 
             assertThatThrownBy(() -> handler.parse(malformed))
                     .isInstanceOf(FormatParseException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"a\":1}{\"b\":2}", "{\"a\":1} x", "{\"a\":1}}"})
+        @DisplayName("throws FormatParseException on content that would be lost")
+        void throwsOnMoreContent(@NotNull final String content) {
+            assertThatThrownBy(() -> handler.parse(content)).isInstanceOf(FormatParseException.class);
         }
 
         @Test
@@ -250,6 +261,36 @@ class JsonJacksonFormatHandlerTest {
             final JsonNode reparsed = handler.parse(serialized);
 
             assertThat(reparsed).isEqualTo(parsed);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.10", "0.12345678901234567890123", "100.0", "1.5E-10", "1.0E+5",
+                "1.0E+400", "-2.50", "7", "12345678901234567890",
+                "1E+5", "-0.0", "0.0", "-1E-400"})
+        @DisplayName("numbers keep all their digits")
+        void keepsDigits(@NotNull final String number) {
+            final JsonNode data = handler.parse("{\"d\":" + number + "}");
+
+            assertThat(handler.serialize(data)).isEqualTo("{\"d\":" + number + "}");
+            assertThat(handler.serializePretty(data)).contains(": " + number).doesNotContain("\"" + number);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"1.0e1,10.0", "5e0,5.0", "-12.5e1,-125.0", "0e0,0.0", "-0e5,-0.0", "-0.00,-0.0"})
+        @DisplayName("a decimal stays a decimal")
+        void decimalStaysADecimal(@NotNull final String number, @NotNull final String written) {
+            final JsonNode data = handler.parse("{\"d\":[" + number + "]}");
+
+            assertThat(handler.serialize(data)).isEqualTo("{\"d\":[" + written + "]}");
+            assertThat(handler.serializePretty(data)).contains(written);
+        }
+
+        @Test
+        @DisplayName("a number that Java cannot hold is a parse error")
+        void hugeExponentIsAParseError() {
+            assertThatThrownBy(() -> handler.parse("{\"n\":1e9999999999}"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("Failed to parse JSON");
         }
     }
 }

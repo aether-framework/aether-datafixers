@@ -53,9 +53,9 @@ import java.util.Optional;
  *     .analyzeCoverage();
  *
  * for (CoverageGap gap : coverage.gaps()) {
- *     System.err.println("Missing fix for " + gap.type().id()
- *         + " from v" + gap.sourceVersion().version()
- *         + " to v" + gap.targetVersion().version());
+ *     System.err.println("Missing fix for " + gap.type().getId()
+ *         + " from v" + gap.sourceVersion().getVersion()
+ *         + " to v" + gap.targetVersion().getVersion());
  *     System.err.println("  Reason: " + gap.reason());
  * }
  * }</pre>

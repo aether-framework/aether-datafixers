@@ -23,7 +23,6 @@
 package de.splatgames.aether.datafixers.spring.actuator;
 
 import de.splatgames.aether.datafixers.api.DataVersion;
-import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.diagnostic.FieldOperation;
 import de.splatgames.aether.datafixers.api.diagnostic.FixExecution;
 import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
@@ -31,6 +30,9 @@ import de.splatgames.aether.datafixers.api.diagnostic.RuleApplication;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.spring.autoconfigure.DataFixerRegistry;
 import de.splatgames.aether.datafixers.spring.service.DiagnosticReportStore;
+import de.splatgames.aether.datafixers.spring.testsupport.FixedMigrationReport;
+import de.splatgames.aether.datafixers.spring.testsupport.TestFixers;
+import de.splatgames.aether.datafixers.spring.testsupport.UnresponsiveDomainRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -39,13 +41,10 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Unit tests for {@link DataFixerEndpoint}.
@@ -90,10 +89,8 @@ class DataFixerEndpointTest {
         @Test
         @DisplayName("includes all registered domains")
         void includesAllRegisteredDomains() {
-            AetherDataFixer gameFixer = mock(AetherDataFixer.class);
-            AetherDataFixer userFixer = mock(AetherDataFixer.class);
-            when(gameFixer.currentVersion()).thenReturn(new DataVersion(200));
-            when(userFixer.currentVersion()).thenReturn(new DataVersion(150));
+            AetherDataFixer gameFixer = TestFixers.fixer(200);
+            AetherDataFixer userFixer = TestFixers.fixer(150);
             registry.register("game", gameFixer);
             registry.register("user", userFixer);
 
@@ -105,8 +102,7 @@ class DataFixerEndpointTest {
         @Test
         @DisplayName("includes current version for each domain")
         void includesCurrentVersionForEachDomain() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
 
             DataFixerEndpoint.DataFixersSummary summary = endpoint.summary();
@@ -117,8 +113,7 @@ class DataFixerEndpointTest {
         @Test
         @DisplayName("sets UP status for healthy fixers")
         void setsUpStatusForHealthyFixers() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
 
             DataFixerEndpoint.DataFixersSummary summary = endpoint.summary();
@@ -129,15 +124,17 @@ class DataFixerEndpointTest {
         @Test
         @DisplayName("sets DOWN status for unhealthy fixers")
         void setsDownStatusForUnhealthyFixers() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenThrow(new RuntimeException("Error"));
-            registry.register("game", fixer);
+            // A real fixer always answers; the fake registry lists "game" with a fixer that cannot.
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry().addUnresponsive("game");
+            broken.register("user", TestFixers.fixer(150));
 
-            DataFixerEndpoint.DataFixersSummary summary = endpoint.summary();
+            DataFixerEndpoint.DataFixersSummary summary = new DataFixerEndpoint(broken).summary();
 
             assertThat(summary.domains().get("game").status()).isEqualTo("DOWN");
-            assertThat(summary.domains().get("game").error()).isEqualTo("Error");
+            assertThat(summary.domains().get("game").error()).contains("currentVersion()");
             assertThat(summary.domains().get("game").currentVersion()).isEqualTo(-1);
+            assertThat(summary.domains().get("user"))
+                    .isEqualTo(new DataFixerEndpoint.DomainSummary(150, "UP", null));
         }
     }
 
@@ -156,8 +153,7 @@ class DataFixerEndpointTest {
         @Test
         @DisplayName("returns details for registered domain")
         void returnsDetailsForRegisteredDomain() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
 
             DataFixerEndpoint.DomainDetails details = endpoint.domainDetails("game");
@@ -169,19 +165,20 @@ class DataFixerEndpointTest {
         }
 
         @Test
-        @DisplayName("handles fixer errors gracefully")
+        @DisplayName("reports DOWN with the message when the details of the domain cannot be read")
         void handlesFixerErrorsGracefully() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenThrow(new RuntimeException("Init failed"));
-            registry.register("game", fixer);
+            DiagnosticReportStore store = new DiagnosticReportStore();
+            store.store("game", FixedMigrationReport.unreadable("Init failed"));
+            registry.register("game", TestFixers.fixer(200));
 
-            DataFixerEndpoint.DomainDetails details = endpoint.domainDetails("game");
+            DataFixerEndpoint.DomainDetails details = new DataFixerEndpoint(registry, store).domainDetails("game");
 
             assertThat(details).isNotNull();
             assertThat(details.domain()).isEqualTo("game");
             assertThat(details.currentVersion()).isEqualTo(-1);
             assertThat(details.status()).isEqualTo("DOWN");
             assertThat(details.error()).isEqualTo("Init failed");
+            assertThat(details.lastDiagnostics()).isNull();
         }
     }
 
@@ -234,8 +231,7 @@ class DataFixerEndpointTest {
             DataFixerRegistry reg = new DataFixerRegistry();
             DiagnosticReportStore store = new DiagnosticReportStore();
 
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             reg.register("game", fixer);
 
             // Build a real FixExecution record (records are final, so they cannot be mocked)
@@ -263,14 +259,8 @@ class DataFixerEndpointTest {
                     null
             );
 
-            // The MigrationReport interface is mockable; only the concrete records are not.
-            MigrationReport report = mock(MigrationReport.class);
-            when(report.fromVersion()).thenReturn(new DataVersion(100));
-            when(report.toVersion()).thenReturn(new DataVersion(200));
-            when(report.totalDuration()).thenReturn(Duration.ofMillis(42));
-            when(report.fixCount()).thenReturn(1);
-            when(report.totalFieldOperationCount()).thenReturn(2);
-            when(report.fixExecutions()).thenReturn(List.of(fix));
+            // The counts of the report are the interface's defaults, computed from the one fix.
+            MigrationReport report = FixedMigrationReport.of(100, 200, Duration.ofMillis(42), List.of(fix));
             store.store("game", report);
 
             DataFixerEndpoint ep = new DataFixerEndpoint(reg, store);
@@ -282,7 +272,12 @@ class DataFixerEndpointTest {
             assertThat(details.lastDiagnostics().toVersion()).isEqualTo(200);
             assertThat(details.lastDiagnostics().fixCount()).isEqualTo(1);
             assertThat(details.lastDiagnostics().fieldOperationCount()).isEqualTo(2);
+            assertThat(details.lastDiagnostics().durationMs()).isEqualTo(42);
             assertThat(details.lastDiagnostics().fieldOperations()).hasSize(2);
+            assertThat(details.lastDiagnostics().fieldOperations())
+                    .extracting(DataFixerEndpoint.FieldOperationSummary::type,
+                            DataFixerEndpoint.FieldOperationSummary::field)
+                    .containsExactly(tuple("RENAME", "oldName"), tuple("REMOVE", "deprecated"));
         }
 
         @Test
@@ -291,8 +286,7 @@ class DataFixerEndpointTest {
             DataFixerRegistry reg = new DataFixerRegistry();
             DiagnosticReportStore store = new DiagnosticReportStore();
 
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             reg.register("game", fixer);
 
             DataFixerEndpoint ep = new DataFixerEndpoint(reg, store);
@@ -306,8 +300,7 @@ class DataFixerEndpointTest {
         @DisplayName("domain details has null diagnostics when no store provided")
         void nullDiagnosticsWhenNoStore() {
             DataFixerRegistry reg = new DataFixerRegistry();
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             reg.register("game", fixer);
 
             DataFixerEndpoint ep = new DataFixerEndpoint(reg);

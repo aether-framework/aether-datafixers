@@ -23,8 +23,10 @@
 package de.splatgames.aether.datafixers.testkit.factory;
 
 import de.splatgames.aether.datafixers.api.DataVersion;
+import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.api.type.Type;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @DisplayName("MockSchemas")
 class MockSchemasTest {
+
+    private static final TypeReference PLAYER = new TypeReference("player");
 
     @Nested
     @DisplayName("minimal()")
@@ -159,6 +163,35 @@ class MockSchemasTest {
                     .build();
 
             assertThat(child.parent()).isSameAs(parent);
+        }
+
+        @Test
+        @DisplayName("a built schema does not change when the builder is used again")
+        void builtSchemaDoesNotChange() {
+            final MockSchemas.SchemaBuilder builder = MockSchemas.builder(100);
+            final Schema first = builder.build();
+            final Schema second = builder.withType(PLAYER, Type.STRING).build();
+
+            assertThat(first.types().has(PLAYER)).isFalse();
+            assertThat(second.types().has(PLAYER)).isTrue();
+        }
+
+        @Test
+        @DisplayName("types of the parent are inherited, and own types replace them")
+        void ownTypesReplaceInheritedTypes() {
+            final TypeReference world = new TypeReference("world");
+            final Schema parent = MockSchemas.builder(100)
+                    .withType(PLAYER, Type.STRING)
+                    .withType(world, Type.STRING)
+                    .build();
+            final Schema child = MockSchemas.builder(110)
+                    .withParent(parent)
+                    .withType(PLAYER, Type.INT)
+                    .build();
+
+            assertThat(child.require(PLAYER).declaredType()).isSameAs(Type.INT);
+            assertThat(child.require(world).declaredType()).isSameAs(Type.STRING);
+            assertThat(parent.require(PLAYER).declaredType()).isSameAs(Type.STRING);
         }
 
         @Test

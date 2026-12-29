@@ -22,6 +22,8 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.Serial;
@@ -41,6 +43,17 @@ public class FormatParseException extends RuntimeException {
     private static final long serialVersionUID = -7928320612175804665L;
 
     /**
+     * The longest message of a parser that {@link #describe(Throwable)} passes on: {@value} characters.
+     *
+     * <p>The message of a parser can quote a token or a line of the file, such as a number with a thousand digits.
+     * A longer message keeps its first and last half, so that the reason at the start and the position at the end
+     * stay.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_CAUSE_MESSAGE_LENGTH = 200;
+
+    /**
      * Constructs a new format parse exception with the specified message.
      *
      * @param message the detail message, may be {@code null}
@@ -57,5 +70,37 @@ public class FormatParseException extends RuntimeException {
      */
     public FormatParseException(@Nullable final String message, @Nullable final Throwable cause) {
         super(message, cause);
+    }
+
+    /**
+     * Returns the message of a parser or writer for a message of the command line, at most
+     * {@link #MAX_CAUSE_MESSAGE_LENGTH} characters long plus a note of what was left out.
+     *
+     * @param cause the exception of the parser, must not be {@code null}
+     * @return the message, shortened in the middle if it is longer, or the class name if there is none
+     */
+    @NotNull
+    public static String describe(@NotNull final Throwable cause) {
+        final String message = cause instanceof JsonProcessingException jackson
+                && jackson.getOriginalMessage() != null && jackson.getLocation() != null
+                ? jackson.getOriginalMessage() + " (line " + jackson.getLocation().getLineNr() + ", column "
+                + jackson.getLocation().getColumnNr() + ")"
+                : cause.getMessage();
+        if (message == null) {
+            return cause.getClass().getSimpleName();
+        }
+        if (message.length() <= MAX_CAUSE_MESSAGE_LENGTH) {
+            return message;
+        }
+        int head = MAX_CAUSE_MESSAGE_LENGTH / 2;
+        if (Character.isHighSurrogate(message.charAt(head - 1))) {
+            head--;
+        }
+        int tail = message.length() - MAX_CAUSE_MESSAGE_LENGTH / 2;
+        if (Character.isLowSurrogate(message.charAt(tail))) {
+            tail++;
+        }
+        return message.substring(0, head) + " ... (" + (tail - head) + " characters left out) ... "
+                + message.substring(tail);
     }
 }

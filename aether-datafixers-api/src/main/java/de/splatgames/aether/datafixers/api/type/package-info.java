@@ -66,11 +66,10 @@
  * Type<?> playerType = registry.require(TypeReferences.PLAYER);
  *
  * // Decode raw data using the type's codec
- * DataResult<Pair<?, JsonElement>> decoded =
- *     playerType.codec().decode(GsonOps.INSTANCE, json);
+ * DataResult<?> decoded = playerType.codec().parse(GsonOps.INSTANCE, json);
  *
  * // Wrap a value with its Type for rule-based transformations
- * Typed<JsonElement> typed = new Typed<>(playerType, json);
+ * Typed<String> typed = new Typed<>(Type.STRING, "Alice");
  * }</pre>
  *
  * <h2>Type Templates</h2>

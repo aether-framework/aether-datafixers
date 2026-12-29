@@ -1,0 +1,5 @@
+lastOpened = '2024-01-02'
+window.width = 1280
+window.height = 720
+recent = [{path = 'notes.md'}, {path = 'todo.md'}]
+theme = 'dark'

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="choose-your-path" title="Choose your path">
+    <link-summary id="summary">Short reading lists for Aether Datafixers: released files without a version, Spring Boot documents, YAML files, tests, and failures.</link-summary>
+    <web-summary rel="summary"/>
+    <section-starting-page>
+        <title>Choose your path</title>
+        <description>Pick the situation that is closest to yours and read its pages in order.</description>
+        <spotlight>
+            <a href="tutorial-rename-a-setting.topic" type="start"
+               summary="Five parts, one settings file, from the first fix to a test.">I want to learn it step by step</a>
+            <a href="migration-problems-and-fixes.topic" type="search"
+               summary="The data came back unchanged, or a fix failed.">Something went wrong</a>
+        </spotlight>
+        <primary>
+            <title>Start from your task</title>
+            <a href="rename-a-field.topic"
+               summary="A field has a new name.">I have one field to rename</a>
+            <a href="migrations.topic"
+               summary="Fields added, moved, split, or converted, also in lists.">I have another change</a>
+        </primary>
+        <misc>
+            <links narrow="true">
+                <group>
+                    <title>Files are already out there</title>
+                    <a href="start-with-existing-data.topic" summary="Give a version to data that has none."/>
+                    <a href="migrate-on-load.topic" summary="Migrate each file when it is opened."/>
+                    <a href="rules-for-released-fixes.topic" summary="What you can still change after a release."/>
+                </group>
+                <group>
+                    <title>Documents in a Spring Boot service</title>
+                    <a href="set-up-spring-boot.topic" summary="Get a fixer as a bean."/>
+                    <a href="migrate-documents-in-a-service.topic" summary="Migrate a stored document when it is read."/>
+                    <a href="roll-out-a-new-version.topic" summary="Old and new instances at the same time."/>
+                </group>
+                <group>
+                    <title>YAML, TOML, or XML</title>
+                    <a href="choose-a-data-format.topic" summary="Which library, and one set of fixes for two formats."/>
+                    <a href="format-adapters-compared.topic" summary="What each format keeps and loses."/>
+                    <a href="convert-between-formats.topic" summary="Leave an old format behind."/>
+                </group>
+                <group>
+                    <title>Proof before the release</title>
+                    <a href="what-to-test.topic" summary="Which tests find lost data."/>
+                    <a href="test-old-files.topic" summary="One old file per version."/>
+                    <a href="find-changes-without-a-fix.topic" summary="Changes that nobody wrote a fix for."/>
+                </group>
+            </links>
+        </misc>
+    </section-starting-page>
+</topic>

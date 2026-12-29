@@ -54,11 +54,9 @@
  * <ul>
  *   <li><strong>Top-Level Tables Only:</strong> TOML documents must have a table (object/map)
  *       at the root level. Primitive values or arrays cannot be at the top level.</li>
- *   <li><strong>No Null Values:</strong> TOML does not natively support null values.
- *       The implementation uses {@link com.fasterxml.jackson.databind.node.NullNode} internally,
- *       but null values cannot be serialized to valid TOML.</li>
- *   <li><strong>Homogeneous Arrays:</strong> Arrays in TOML should contain elements of the same type,
- *       though arrays of tables (inline tables) are supported.</li>
+ *   <li><strong>No Null Values:</strong> TOML has no null. A map entry with null is left out, and
+ *       null in a list is an error.</li>
+ *   <li><strong>Mixed Arrays:</strong> Arrays can contain values of different types since TOML 1.0.</li>
  *   <li><strong>Key Restrictions:</strong> Keys in TOML can be bare (alphanumeric and underscores),
  *       quoted, or dotted. Non-string keys are not supported.</li>
  * </ul>

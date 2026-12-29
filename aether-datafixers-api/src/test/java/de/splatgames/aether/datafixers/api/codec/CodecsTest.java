@@ -26,11 +26,20 @@ import de.splatgames.aether.datafixers.api.optic.TestOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collections;
 import java.util.List;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -397,14 +406,23 @@ class CodecsTest {
         }
 
         @Test
-        @DisplayName("decodes to empty on failure")
-        void decodesToEmptyOnFailure() {
+        @DisplayName("decodes the missing value to empty")
+        void decodesMissingValueToEmpty() {
+            final Codec<Optional<String>> optCodec = Codecs.optional(Codecs.STRING);
+
+            final DataResult<Optional<String>> result = optCodec.parse(ops, ops.empty());
+
+            assertThat(result.result()).contains(Optional.empty());
+        }
+
+        @Test
+        @DisplayName("returns the error of the base codec for a value of the wrong type")
+        void returnsErrorForWrongValue() {
             final Codec<Optional<String>> optCodec = Codecs.optional(Codecs.STRING);
 
             final DataResult<Optional<String>> result = optCodec.parse(ops, 42);
 
-            assertThat(result.isSuccess()).isTrue();
-            assertThat(result.result().orElseThrow()).isEmpty();
+            assertThat(result.error()).isEqualTo(Codecs.STRING.parse(ops, 42).error());
         }
     }
 
@@ -471,26 +489,26 @@ class CodecsTest {
     class PairCodec {
 
         @Test
-        @DisplayName("encodes pair")
+        @DisplayName("encodes and decodes a pair of fields")
         void encodesPair() {
-            final Codec<Pair<String, Integer>> pairCodec = Codecs.pair(Codecs.STRING, Codecs.INT);
+            final Codec<Pair<String, Integer>> pairCodec =
+                    Codecs.pair(Codecs.STRING.fieldOf("text").codec(), Codecs.INT.fieldOf("number").codec());
             final Pair<String, Integer> input = Pair.of("hello", 42);
 
             final DataResult<Object> result = pairCodec.encodeStart(ops, input);
 
-            assertThat(result.isSuccess()).isTrue();
+            assertThat(result.result()).contains(java.util.Map.of("text", "hello", "number", 42));
+            assertThat(result.flatMap(value -> pairCodec.parse(ops, value)).result()).contains(input);
         }
 
         @Test
-        @DisplayName("decodes pair from map")
-        void decodesPairFromMap() {
-            // Pair codec chains decode - it depends on how the first codec returns remaining input
+        @DisplayName("does not encode two primitives, one of them would be lost")
+        void rejectsPairOfPrimitives() {
             final Codec<Pair<String, String>> pairCodec = Codecs.pair(Codecs.STRING, Codecs.STRING);
 
-            // For a proper test we need a structure that supports sequential decoding
-            // TestOps may not fully support this, so we just test encoding works
             final DataResult<Object> encoded = pairCodec.encodeStart(ops, Pair.of("first", "second"));
-            assertThat(encoded.isSuccess()).isTrue();
+
+            assertThat(encoded.error().orElseThrow()).contains("first").contains("second");
         }
     }
 
@@ -736,6 +754,260 @@ class CodecsTest {
             final DataResult<List<String>> decoded = encoded.flatMap(e -> listCodec.parse(ops, e));
 
             assertThat(decoded.result().orElseThrow()).containsExactlyElementsOf(original);
+        }
+    }
+
+    @Nested
+    @DisplayName("integer codecs at the edges")
+    class IntegerEdges {
+
+        private final TestOps ops = TestOps.INSTANCE;
+
+        @NotNull
+        static Stream<Arguments> accepted() {
+            return Stream.of(
+                    Arguments.of("int max", Codecs.INT, Integer.MAX_VALUE, Integer.MAX_VALUE),
+                    Arguments.of("int min", Codecs.INT, Integer.MIN_VALUE, Integer.MIN_VALUE),
+                    Arguments.of("int from long max of int", Codecs.INT, (long) Integer.MAX_VALUE, Integer.MAX_VALUE),
+                    Arguments.of("int from whole double", Codecs.INT, 42.0, 42),
+                    Arguments.of("int from negative zero", Codecs.INT, -0.0, 0),
+                    Arguments.of("int from BigDecimal 1E+2", Codecs.INT, new BigDecimal("1E+2"), 100),
+                    Arguments.of("int from BigDecimal 7.000", Codecs.INT, new BigDecimal("7.000"), 7),
+                    Arguments.of("int from BigInteger", Codecs.INT, BigInteger.valueOf(-5), -5),
+                    Arguments.of("long max", Codecs.LONG, Long.MAX_VALUE, Long.MAX_VALUE),
+                    Arguments.of("long min", Codecs.LONG, Long.MIN_VALUE, Long.MIN_VALUE),
+                    Arguments.of("long from 2^53 + 1 as BigDecimal", Codecs.LONG,
+                            new BigDecimal("9007199254740993"), 9_007_199_254_740_993L),
+                    Arguments.of("long from -2^63 as double", Codecs.LONG, -9.223372036854775808E18, Long.MIN_VALUE),
+                    Arguments.of("byte max", Codecs.BYTE, 127, (byte) 127),
+                    Arguments.of("byte min", Codecs.BYTE, -128, (byte) -128),
+                    Arguments.of("short max", Codecs.SHORT, 32_767, (short) 32_767),
+                    Arguments.of("short min", Codecs.SHORT, -32_768, (short) -32_768)
+            );
+        }
+
+        @NotNull
+        static Stream<Arguments> rejected() {
+            return Stream.of(
+                    Arguments.of(Codecs.INT, 2_147_483_648L, "Number is out of range for int"),
+                    Arguments.of(Codecs.INT, -2_147_483_649L, "Number is out of range for int"),
+                    Arguments.of(Codecs.INT, 1.5, "Number has a fraction and is not a valid int"),
+                    Arguments.of(Codecs.INT, 1e-300, "Number has a fraction and is not a valid int"),
+                    Arguments.of(Codecs.INT, Double.NaN, "Number is not finite and not a valid int"),
+                    Arguments.of(Codecs.INT, Double.POSITIVE_INFINITY, "Number is not finite and not a valid int"),
+                    Arguments.of(Codecs.INT, Float.NEGATIVE_INFINITY, "Number is not finite and not a valid int"),
+                    Arguments.of(Codecs.INT, new BigDecimal("1e-999999999"),
+                            "Number has a fraction and is not a valid int"),
+                    Arguments.of(Codecs.INT, new BigDecimal("1e999999999"),
+                            "Number is out of range for int"),
+                    Arguments.of(Codecs.LONG, 9.223372036854775807E18,
+                            "Number is out of range for long"),
+                    Arguments.of(Codecs.LONG, new BigInteger("9223372036854775808"),
+                            "Number is out of range for long"),
+                    Arguments.of(Codecs.LONG, 1e308, "Number is out of range for long"),
+                    Arguments.of(Codecs.BYTE, 128, "Number is out of range for byte"),
+                    Arguments.of(Codecs.BYTE, -129, "Number is out of range for byte"),
+                    Arguments.of(Codecs.SHORT, 32_768, "Number is out of range for short"),
+                    Arguments.of(Codecs.SHORT, 0.25f, "Number has a fraction and is not a valid short")
+            );
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("accepted")
+        @DisplayName("accepts whole numbers in range, whatever Number class holds them")
+        void acceptsWholeNumbers(@NotNull final String name, @NotNull final Codec<?> codec, @NotNull final Number input,
+                                 @NotNull final Object expected) {
+            assertThat(codec.parse(this.ops, input).result().map(Object.class::cast)).contains(expected);
+        }
+
+        @ParameterizedTest(name = "{1} with {0}")
+        @MethodSource("rejected")
+        @DisplayName("rejects numbers out of range, with a fraction, NaN and the infinities with a clear message")
+        void rejectsOthers(@NotNull final Codec<?> codec, @NotNull final Number input, @NotNull final String message) {
+            assertThat(codec.parse(this.ops, input).error()).contains(message);
+        }
+
+        @Test
+        @DisplayName("a value read as an integer is written back as the same integer")
+        void roundTripsEdges() {
+            for (final long value : new long[]{Long.MIN_VALUE, Long.MAX_VALUE, 0L, -1L, 1L << 53, (1L << 53) + 1}) {
+                assertThat(Codecs.LONG.encodeStart(this.ops, value)
+                        .flatMap(e -> Codecs.LONG.parse(this.ops, e)).result()).contains(value);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("floating point codecs at the edges")
+    class FloatingEdges {
+
+        private final TestOps ops = TestOps.INSTANCE;
+
+        @Test
+        @DisplayName("FLOAT narrows a double with floatValue, as documented: too large becomes infinity")
+        void floatNarrows() {
+            assertThat(Codecs.FLOAT.parse(this.ops, 1e300).result()).contains(Float.POSITIVE_INFINITY);
+            assertThat(Codecs.FLOAT.parse(this.ops, 1e-300).result()).contains(0.0f);
+            assertThat(Codecs.FLOAT.parse(this.ops, 0.1).result()).contains(0.1f);
+        }
+
+        @Test
+        @DisplayName("FLOAT and DOUBLE keep negative zero, NaN, the infinities and the extreme values")
+        void keepSpecialValues() {
+            for (final double value : new double[]{-0.0, Double.NaN, Double.POSITIVE_INFINITY,
+                    Double.NEGATIVE_INFINITY, Double.MAX_VALUE, Double.MIN_VALUE, 1e308}) {
+                assertThat(Codecs.DOUBLE.encodeStart(this.ops, value)
+                        .flatMap(e -> Codecs.DOUBLE.parse(this.ops, e)).result())
+                        .as("%s", value).contains(value);
+            }
+            for (final float value : new float[]{-0.0f, Float.NaN, Float.MAX_VALUE, Float.MIN_VALUE}) {
+                assertThat(Codecs.FLOAT.encodeStart(this.ops, value)
+                        .flatMap(e -> Codecs.FLOAT.parse(this.ops, e)).result())
+                        .as("%s", value).contains(value);
+            }
+        }
+
+        @Test
+        @DisplayName("DOUBLE reads a BigDecimal with many digits as the nearest double")
+        void doubleFromBigDecimal() {
+            final BigDecimal many = new BigDecimal("0.1000000000000000055511151231257827021181583404541015625");
+            assertThat(Codecs.DOUBLE.parse(this.ops, many).result()).contains(0.1);
+        }
+    }
+
+    @Nested
+    @DisplayName("range codecs")
+    class Ranges {
+
+        private final TestOps ops = TestOps.INSTANCE;
+
+        @Test
+        @DisplayName("intRange accepts both bounds and rejects one past them, when reading and when writing")
+        void intRangeBounds() {
+            final Codec<Integer> codec = Codecs.intRange(-3, 7);
+            assertThat(codec.parse(this.ops, -3).result()).contains(-3);
+            assertThat(codec.parse(this.ops, 7).result()).contains(7);
+            assertThat(codec.parse(this.ops, 8).error()).contains("Value outside of range [-3, 7]");
+            assertThat(codec.parse(this.ops, -4).error()).contains("Value outside of range [-3, 7]");
+            assertThat(codec.encodeStart(this.ops, 8).error()).contains("Value outside of range [-3, 7]");
+            assertThat(Codecs.intRange(Integer.MIN_VALUE, Integer.MAX_VALUE).parse(this.ops, Integer.MIN_VALUE)
+                    .result()).contains(Integer.MIN_VALUE);
+        }
+
+        @Test
+        @DisplayName("floatRange and doubleRange reject NaN and accept both bounds")
+        void floatingRanges() {
+            assertThat(Codecs.doubleRange(0.0, 1.0).parse(this.ops, Double.NaN).error())
+                    .contains("Value outside of range [0.0, 1.0]");
+            assertThat(Codecs.floatRange(0.0f, 1.0f).parse(this.ops, Float.NaN).error())
+                    .contains("Value outside of range [0.0, 1.0]");
+            assertThat(Codecs.doubleRange(0.0, 1.0).encodeStart(this.ops, Double.NaN).isError()).isTrue();
+            assertThat(Codecs.doubleRange(0.0, 1.0).parse(this.ops, 1.0).result()).contains(1.0);
+            assertThat(Codecs.floatRange(-1.0f, 1.0f).parse(this.ops, -1.0f).result()).contains(-1.0f);
+            assertThat(Codecs.doubleRange(0.0, 1.0).parse(this.ops, Math.nextUp(1.0)).isError()).isTrue();
+        }
+
+        @Test
+        @DisplayName("nonEmptyString rejects the empty text both ways, and keeps a lone space or a BOM")
+        void nonEmptyString() {
+            assertThat(Codecs.nonEmptyString().parse(this.ops, "").error()).contains("String cannot be empty");
+            assertThat(Codecs.nonEmptyString().encodeStart(this.ops, "").error()).contains("String cannot be empty");
+            assertThat(Codecs.nonEmptyString().parse(this.ops, " ").result()).contains(" ");
+            assertThat(Codecs.nonEmptyString().parse(this.ops, "\uFEFF").result()).contains("\uFEFF");
+        }
+    }
+
+    @Nested
+    @DisplayName("messages of compound codecs")
+    class CompoundMessages {
+
+        private final TestOps ops = TestOps.INSTANCE;
+
+        @Test
+        @DisplayName("a list reports every bad element in order, and keeps the good ones as a partial result")
+        void listReportsAllErrors() {
+            final DataResult<List<Integer>> result = Codecs.list(Codecs.INT).parse(this.ops, List.of(1, "a", 2, true));
+
+            assertThat(result.error()).contains("Errors decoding list: Not a number: a, Not a number: true");
+            assertThat(result.partialResult()).contains(List.of(1, 2));
+        }
+
+        @Test
+        @DisplayName("a list stops writing at the first element that cannot be written")
+        void listEncodeStops() {
+            final DataResult<Object> result =
+                    Codecs.list(Codecs.intRange(0, 1)).encodeStart(this.ops, List.of(0, 5, 9));
+
+            assertThat(result.error()).contains("Value outside of range [0, 1]");
+        }
+
+        @Test
+        @DisplayName("either names the errors of both sides when neither matches")
+        void eitherNamesBothErrors() {
+            final DataResult<Either<Integer, Boolean>> result =
+                    Codecs.either(Codecs.INT, Codecs.BOOL).parse(this.ops, "x");
+
+            assertThat(result.error())
+                    .contains("Neither left nor right codec matched: Not a number: x / Not a boolean: x");
+        }
+
+        @Test
+        @DisplayName("either keeps at most MAX_NESTED_MESSAGE_LENGTH characters of the message of each side")
+        void eitherShortensLongMessages() {
+            final String text = "x".repeat(Codecs.MAX_NESTED_MESSAGE_LENGTH * 3);
+
+            final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(this.ops, text).error().orElseThrow();
+
+            assertThat(message).startsWith("Neither left nor right codec matched: Not a number: xxx")
+                    .contains(" characters left out) ... xxx")
+                    .contains("xxx / Not a boolean: xxx")
+                    .hasSizeLessThan(2 * Codecs.MAX_NESTED_MESSAGE_LENGTH + 200);
+        }
+
+        @Test
+        @DisplayName("a shortened message keeps its end, where the innermost cause stands")
+        void shortenedMessageKeepsTheEnd() {
+            final String text = "x".repeat(Codecs.MAX_NESTED_MESSAGE_LENGTH * 3) + "-the-end";
+
+            final String message = Codecs.either(Codecs.INT, Codecs.BOOL).parse(this.ops, text).error().orElseThrow();
+
+            assertThat(message).contains("-the-end / Not a boolean: xxx").endsWith("-the-end");
+        }
+
+        @Test
+        @DisplayName("a list keeps the errors of its elements up to MAX_NESTED_MESSAGE_LENGTH and counts the rest")
+        void listShortensManyErrors() {
+            final List<String> texts = Collections.nCopies(1000, "y".repeat(100));
+
+            final String message = Codecs.list(Codecs.INT).parse(this.ops, texts).error().orElseThrow();
+
+            assertThat(message).startsWith("Errors decoding list: Not a number: yyy").endsWith(" more errors")
+                    .hasSizeLessThan(Codecs.MAX_NESTED_MESSAGE_LENGTH + 300);
+        }
+
+        @Test
+        @DisplayName("either prefers the left side when both sides could read the data")
+        void eitherPrefersLeft() {
+            assertThat(Codecs.either(Codecs.INT, Codecs.LONG).parse(this.ops, 5).result())
+                    .contains(Either.left(5));
+        }
+
+        @Test
+        @DisplayName("withErrorContext puts the name in front of every error, reading and writing")
+        void withErrorContext() {
+            final Codec<Integer> codec = Codecs.intRange(0, 1).withErrorContext("level");
+            assertThat(codec.parse(this.ops, "x").error()).contains("level: Not a number: x");
+            assertThat(codec.encodeStart(this.ops, 3).error()).contains("level: Value outside of range [0, 1]");
+            assertThat(codec.parse(this.ops, 1).result()).contains(1);
+        }
+
+        @Test
+        @DisplayName("orElse tries the second codec only when the first fails, and reports the error of the second")
+        void orElse() {
+            final Codec<Integer> codec = Codecs.intRange(0, 1).orElse(Codecs.intRange(5, 6));
+            assertThat(codec.parse(this.ops, 0).result()).contains(0);
+            assertThat(codec.parse(this.ops, 5).result()).contains(5);
+            assertThat(codec.parse(this.ops, 3).error()).contains("Value outside of range [5, 6]");
         }
     }
 }

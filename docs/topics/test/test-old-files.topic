@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="test-old-files" title="Test the whole chain with old files">
+    <link-summary id="summary">Keep saved files of every released version in your tests, and load and save each one with the methods of your application.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Keep files that old releases of your application wrote. In a JUnit test, load and save each one with the methods of
+        your application, and compare the result. Version 4 of a text editor must turn this version 1 file into the
+        second one:</p>
+    <compare type="top-bottom" first-title="Saved by version 1" second-title="Expected in version 4">
+        <code-block lang="json" src="samples/howto/old-settings/saved/v1-dark.json"/>
+        <code-block lang="json" src="samples/howto/old-settings/expected/v1-dark.json"/>
+    </compare>
+    <chapter title="Collect the files" id="collect-the-files">
+        <p>Put the old files into one folder and the expected results into another, under the same names. The name starts
+            with the data version and says why the file is there.</p>
+        <code-block lang="plain text">src/test/resources/docs/howto/old-settings
+  saved
+    v1-dark.json
+    v1-first-start.json
+    v2-auto-save-by-hand.json
+    v3-recent-files.json
+    v4-recent-files.json
+  expected
+    the same five names</code-block>
+        <p>The folder can have any name. The test names it once, in <code>FILES</code>.</p>
+        <p>Start an old release, change some settings, close it, and take the file it wrote. Then add
+            <a href="what-to-test.topic" anchor="which-files">the unusual files</a>, such as one that somebody edited by hand.
+            Remove personal data before you commit them.</p>
+    </chapter>
+    <chapter title="Load and save every file" id="load-every-file">
+        <p>The first test runs once per file. <a href="settings-example.topic" anchor="settings-file"><code>SettingsFile</code></a>
+            stands for the class of your application that reads the stored version, runs the
+            <tooltip term="fixer">fixer</tooltip>, sets the new version, and saves. <code>SettingsMigrations</code> is your
+            <tooltip term="bootstrap">bootstrap</tooltip>.</p>
+        <code-block lang="java" src="regions/howto-old-files.java" collapsible="true" default-state="expanded"
+                    collapsed-title="OldSettingsFilesTest.java"/>
+        <p>Do not rebuild these steps in the test. A wrong default version or a mistyped type name sits in the load method.
+            Only a test that calls this method can find it.</p>
+        <p>The test works on a copy, because some load methods write to the file they read.</p>
+    </chapter>
+    <chapter title="Compare the saved file" id="saved-file">
+        <p>The test compares the file that your save method wrote, not the object in memory. So it also finds a field that
+            saving drops, the version included. Without <a href="where-the-version-lives.topic">the version</a>, the next start
+            runs old fixes on new data.</p>
+    </chapter>
+    <chapter title="Test a load method that returns a record" id="record">
+        <p>The test stays as it is, because it only hands the loaded object to the save method. The expected files have to
+            hold what that method writes:</p>
+        <list>
+            <li><p>A field that the record does not know is missing. If you cannot do without it, the failing test is
+                right.</p></li>
+            <li><p>A codec leaves out an optional field that holds its default.</p></li>
+            <li><p>Gson with <code>serializeNulls()</code> writes every empty field of a record as <code>null</code>.</p></li>
+        </list>
+        <p>Choose values for the old files that differ from your defaults. Suppose a fix loses the theme <code>light</code> and
+            <code>light</code> is also the default. The record then looks right, and the test passes.</p>
+        <p><a href="read-data-into-a-record.topic" anchor="rejected-files">A codec rejects values of the wrong type</a>, such as
+            the text <code>sometimes</code> for <code>autoSave</code>. The load method then throws an exception, and the test
+            fails. Correct such values in a fix, or expect the exception in a test of its own.</p>
+    </chapter>
+    <chapter title="Compare numbers as text where it matters" id="numbers">
+        <p>Two changes pass the comparison. Gson treats <code>14</code> and <code>14.0</code> as equal, and it can miss a changed
+            last digit in a whole number of more than 15 digits.</p>
+        <p>If your files hold long ids, or your code needs whole numbers, compare the text of these values too.
+            <code>getAsString()</code> returns it.</p>
+    </chapter>
+    <chapter title="Write the expected files" id="write-the-expected-files">
+        <p>For a new file, run the test, let it fail, and read the actual data in the message. Compare it with the old file
+            field by field. Save it as the expected file only after that.</p>
+        <p>Never let the test write the expected files itself. It would accept every mistake as the new truth.</p>
+        <p>Some results look incomplete and are right. After its first start, version 1 had stored nothing but the size of the
+            window:</p>
+        <compare type="top-bottom" first-title="Saved by version 1" second-title="Expected in version 4">
+            <code-block lang="json" src="samples/howto/old-settings/saved/v1-first-start.json"/>
+            <code-block lang="json" src="samples/howto/old-settings/expected/v1-first-start.json"/>
+        </compare>
+        <p>No fix adds a theme here, so the code that reads the settings must have a default for it. The expected file records
+            that decision. Whoever changes a fix later sees it in the failing test.</p>
+        <p>When you add a data version, change the expected files first: the version number and the new form of the data. The
+            test then fails until the fix is registered and the constant with the current version is raised. If you forget the
+            constant and leave the expected files alone, the new fix never runs and the test stays green.</p>
+        <p>If an expected file has to change without a new data version, somebody changed a released fix. Correct the fix and
+            not the file.</p>
+    </chapter>
+    <chapter title="Notice a version without a file" id="every-version">
+        <p>A new data version needs a new file in the folder. The test <code>everyVersionHasASavedFile</code> fails if any version
+            up to the current one has none. Start its loop at the oldest version you still support.</p>
+        <p>So each release adds the file that the next release has to load.</p>
+    </chapter>
+    <chapter title="Load the result a second time" id="second-load">
+        <p>A file is opened more than once, and the second load must change nothing. That is why the test loads and saves the
+            result again. If only the second comparison fails, a fix ran on data that is already new, or the load method
+            changes current data.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="see-what-a-migration-did.topic">See what a migration did</a>
+        </category>
+        <category ref="concepts">
+            <a href="rules-for-released-fixes.topic"/>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="what-to-test" title="What to test in a migration">
+    <link-summary id="summary">Which old files belong in your tests, which mistakes each kind of test finds, and why a green test of one fix is not enough.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Write one test first: <a href="test-old-files.topic">load a saved file of every released data version</a> with the load
+        method of your application. Saved files hold what nobody would invent. Version 4 of a text editor loads this one, which
+        somebody changed by hand:</p>
+    <compare type="top-bottom" first-title="Saved by version 2" second-title="Loaded by version 4">
+        <code-block lang="json" src="samples/howto/old-settings/saved/v2-auto-save-by-hand.json"/>
+        <code-block lang="json" src="samples/howto/old-settings/expected/v2-auto-save-by-hand.json"/>
+    </compare>
+    <p>The <tooltip term="fix">fix</tooltip> does what it was written for. It turns <code>on</code> and <code>off</code> into a
+        boolean and keeps every other text. The code of the editor expects a boolean and gets a text.</p>
+    <p>The result is still right, because a guess would delete what somebody wrote. The test tells you that the code behind the
+        migration has to cope with a text here. <a href="missing-and-unexpected-values.topic">Missing and unexpected
+        values</a> has the reasons.</p>
+    <p>Write the second kind of test next: <a href="test-a-single-fix.topic">test each fix that converts a value</a> with the
+        values that your files lack.</p>
+    <chapter title="Why a green test can hide a broken migration" id="why-green-is-not-enough">
+        <p>A fix that finds nothing to do hands the data on without an exception. A mistyped field name, a wrong version, and a
+            fix that nobody registered all look like success. A test that only calls <code>update</code> passes in all three
+            cases.</p>
+        <p>So compare the complete result with the data you expect. A check on the one field you changed misses the field
+            that got lost on the way.</p>
+        <p>Data that you write yourself has another weakness. It shows the old format as you remember it. Suppose the
+            field was called <code>colorScheme</code>, and you remember <code>colorscheme</code>. The fix and its test agree
+            with each other, and old files keep the old name.</p>
+    </chapter>
+    <chapter title="Which test finds which mistake" id="which-test">
+        <p>The two kinds of tests complement each other. This table shows the mistakes that destroy or hide old values, and
+            the test that notices them.</p>
+        <table>
+            <tr><td>Mistake</td><td>Test that finds it</td></tr>
+            <tr><td>The fix does not cover a value it should know</td><td>Single fix, many values</td></tr>
+            <tr><td>The fix fails on a missing field</td><td>Single fix, data without the field</td></tr>
+            <tr><td>The field had another name or place in old files</td><td>Saved file</td></tr>
+            <tr><td>The fix is not registered, or under another type name</td><td>Saved file, or single fix through your
+                <tooltip term="bootstrap">bootstrap</tooltip></td></tr>
+            <tr><td>A later fix undoes or breaks an earlier one</td><td>Saved file of the oldest version</td></tr>
+            <tr><td>A released fix was changed</td><td>Saved files of all versions</td></tr>
+            <tr><td>The load method does not set the new version</td><td>Saved file, if the expected data has the
+                version</td></tr>
+            <tr><td>Saving drops the version or another field</td><td>Saved file, loaded and saved again</td></tr>
+        </table>
+        <p>If you have time for one kind only, take the saved files. They run through the same code as every file in
+            production: reading the version, choosing the fixes, and writing the result.</p>
+    </chapter>
+    <chapter title="Which files to keep" id="which-files">
+        <p>Keep one file per released data version, and never delete one while you still support its version. A version 1 file
+            runs through all fixes, a version 3 file only through the last one. Both paths happen in practice, and
+            both must end with the same shape.</p>
+        <p>A typical file is the start. The files that break migrations are the unusual ones:</p>
+        <list>
+            <li><p>the file of a first start, with most fields missing</p></li>
+            <li><p>a file that somebody edited by hand</p></li>
+            <li><p>a file with fields that your code does not know, for example from an extension</p></li>
+            <li><p>a file from every bug report about lost settings</p></li>
+        </list>
+        <p>Remove personal data before you commit a file. Save the file of the current version on the day of its release. Later, you need an old installation to get
+            one.</p>
+    </chapter>
+    <chapter title="What a test of a single fix adds" id="single-fix">
+        <p>A saved file has one value per field. If <code>autoSave</code> could hold <code>on</code>, <code>off</code>,
+            <code>ON</code>, or nothing, you would need four files. A test of the single fix covers them in a few lines, and
+            it names the fix that is wrong.</p>
+        <p>Write it when you write the fix, for the values and gaps you can think of. A plain
+            rename needs two short tests, one with the field and one without it. Spend your time on the decisions you made:
+            which default, which conversion, and what stays as it was.</p>
+    </chapter>
+    <chapter title="What schema checks add" id="schema-checks">
+        <p>If your schemas describe the fields, the build can also
+            <a href="find-changes-without-a-fix.topic">report a changed type without a fix</a>. That catches the
+            change that nobody thought of. It compares declarations and never loads a file, so it comes in addition to both kinds
+            of tests.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="rules-for-released-fixes.topic"/>
+        </category>
+    </seealso>
+</topic>

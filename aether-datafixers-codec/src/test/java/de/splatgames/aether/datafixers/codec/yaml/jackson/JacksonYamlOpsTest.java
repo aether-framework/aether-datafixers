@@ -34,11 +34,20 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.yaml.snakeyaml.Yaml;
 
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -822,6 +831,68 @@ class JacksonYamlOpsTest {
             ));
 
             assertThat(map.get("key")).isEqualTo(NullNode.getInstance());
+        }
+    }
+
+    @Nested
+    @DisplayName("Infinity and NaN")
+    class InfinityAndNaN {
+
+        private final YAMLMapper mapper = JacksonYamlOps.INSTANCE.mapper();
+
+        @ParameterizedTest
+        @CsvSource({".inf,Infinity,.inf", "+.INF,Infinity,.inf", "-.Inf,-Infinity,-.inf", ".nan,NaN,.nan",
+                ".NaN,NaN,.nan", "!!float .inf,Infinity,.inf"})
+        @DisplayName("are read and written in the spelling of YAML")
+        void areReadAndWritten(final String text, final double value, final String written) throws Exception {
+            final String yaml = "---\nd: " + written + "\nl:\n- " + written + "\n";
+            final JsonNode data = this.mapper.readTree("d: " + text + "\nl: [" + text + "]");
+
+            assertThat(data.get("d").numberValue()).isEqualTo(value);
+            assertThat(data.get("l").get(0).numberValue()).isEqualTo(value);
+            assertThat(this.mapper.writeValueAsString(data)).isEqualToNormalizingNewlines(yaml);
+            assertThat(new String(this.mapper.writeValueAsBytes(data), StandardCharsets.UTF_8))
+                    .isEqualToNormalizingNewlines(yaml);
+            assertThat(this.mapper.copy().writeValueAsString(data)).isEqualToNormalizingNewlines(yaml);
+            assertThat(new Yaml().<Map<String, Object>>load(yaml).get("d")).isEqualTo(value);
+            for (final JsonNode read : List.of(this.mapper.readTree(yaml),
+                    this.mapper.readTree(yaml.getBytes(StandardCharsets.UTF_8)),
+                    this.mapper.readTree(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8))),
+                    this.mapper.readTree(new StringReader(yaml)), this.mapper.reader().readTree(yaml))) {
+                assertThat(read).isEqualTo(data);
+            }
+        }
+
+        @Test
+        @DisplayName("are written for float as well, other numbers and quoted text stay as they are")
+        void otherValuesStay() throws Exception {
+            final JsonNode data = ops.createList(Stream.of(ops.createFloat(Float.NEGATIVE_INFINITY),
+                    ops.createFloat(Float.NaN), ops.createFloat(1.5f), ops.createDouble(-0.0), ops.createString(".inf")));
+
+            assertThat(this.mapper.writeValueAsString(data))
+                    .isEqualToNormalizingNewlines("---\n- -.inf\n- .nan\n- 1.5\n- -0.0\n- \".inf\"\n");
+            assertThat(this.mapper.readTree("['.inf', \".nan\", .info, !!str .inf]"))
+                    .hasToString("[\".inf\",\".nan\",\".info\",\".inf\"]");
+            assertThat(this.mapper.readTree(".inf: 1")).hasToString("{\".inf\":1}");
+        }
+    }
+
+    @Nested
+    @DisplayName("Keys with a line break of YAML 1.1")
+    class LineBreaksInKeys {
+
+        private final YAMLMapper mapper = JacksonYamlOps.INSTANCE.mapper();
+
+        @ParameterizedTest
+        @ValueSource(strings = {"a\u0085b", "\u0085next", "end\u0085", "a\u2028b", "a\u2029b"})
+        @DisplayName("are written with escapes and read back unchanged")
+        void areReadBackUnchanged(@NotNull final String key) throws Exception {
+            final ObjectNode data = JsonNodeFactory.instance.objectNode().put(key, key);
+
+            final String yaml = this.mapper.writeValueAsString(data);
+
+            assertThat(this.mapper.readTree(yaml)).as(yaml).isEqualTo(data);
+            assertThat(this.mapper.copy().readTree(this.mapper.copy().writeValueAsString(data))).isEqualTo(data);
         }
     }
 }

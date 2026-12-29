@@ -48,6 +48,8 @@
  *       Imperative builder backing {@link de.splatgames.aether.datafixers.api.rewrite.Rules#batch(de.splatgames.aether.datafixers.api.dynamic.DynamicOps, java.util.function.Consumer)
  *       Rules.batch}; collects many field operations into a single pass over a
  *       {@link de.splatgames.aether.datafixers.api.dynamic.Dynamic}.</li>
+ *   <li>{@link de.splatgames.aether.datafixers.api.rewrite.RuleWarnings} —
+ *       Brings the warnings of rules to the context of the running migration.</li>
  * </ul>
  *
  * <h2>Rule Categories</h2>
@@ -58,8 +60,8 @@
  *   <li><b>Basic composition</b> — {@code seq}, {@code seqAll}, {@code choice},
  *       {@code checkOnce}, {@code tryOnce}.</li>
  *   <li><b>Traversal</b> — {@code all}, {@code one}, {@code everywhere},
- *       {@code bottomUp}, {@code topDown} (both {@code DynamicOps}- and
- *       {@code Type}-based overloads).</li>
+ *       {@code bottomUp}, {@code topDown}; they follow the
+ *       declared type of a value.</li>
  *   <li><b>Type filters and type-aware updates</b> — {@code ifType},
  *       {@code transformType}, {@code updateAt}.</li>
  *   <li><b>Top-level field operations</b> — {@code renameField},
@@ -115,10 +117,8 @@
  * }</pre>
  *
  * <h2>Composition</h2>
- * <p>Rules compose in several ways. Prefer {@code seq}/{@code seqAll}/{@code choice}
- * over manual chaining — they aggregate field-operation metadata for
- * diagnostics, while {@link de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule#andThen andThen}
- * is the raw two-argument building block used internally:</p>
+ * <p>Rules compose in several ways. Each of them aggregates the field-operation
+ * metadata of the rules inside for diagnostics:</p>
  * <ul>
  *   <li>{@code Rules.seq(rule1, rule2, ...)} — strict AND; all rules must
  *       succeed.</li>
@@ -126,11 +126,10 @@
  *       individual failures.</li>
  *   <li>{@code Rules.choice(rule1, rule2, ...)} — first successful rule wins
  *       (OR).</li>
- *   <li>{@code rule1.andThen(rule2)} — raw sequential composition of two rules
- *       without metadata aggregation; use {@code seq} when you want diagnostics.</li>
- *   <li>{@code Rules.all(rule)}, {@code Rules.one(rule)},
- *       {@code Rules.everywhere(rule)}, {@code Rules.topDown(rule)},
- *       {@code Rules.bottomUp(rule)} — apply a rule across a structure.</li>
+ *   <li>{@code rule1.andThen(rule2)} — strict AND of two rules, like {@code seq}.</li>
+ *   <li>{@code Rules.all(ops, rule)}, {@code Rules.one(ops, rule)},
+ *       {@code Rules.everywhere(ops, rule)}, {@code Rules.topDown(ops, rule)},
+ *       {@code Rules.bottomUp(ops, rule)} — apply a rule to the parts of a typed value.</li>
  * </ul>
  *
  * <h2>Field-Aware Diagnostics</h2>

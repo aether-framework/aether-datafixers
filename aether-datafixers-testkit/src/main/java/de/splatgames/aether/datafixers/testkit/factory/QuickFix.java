@@ -52,7 +52,7 @@ import java.util.function.Predicate;
  *
  * <h2>Add Field</h2>
  * <pre>{@code
- * DataFix<JsonElement> fix = QuickFix.addField(
+ * DataFix<JsonElement> fix = QuickFix.addIntField(
  *     GsonOps.INSTANCE,
  *     "add_score", 2, 3,
  *     "score", 0

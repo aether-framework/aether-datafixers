@@ -53,7 +53,7 @@ import java.util.Map;
  *   <li>Retrieves the DataFixer from the registry</li>
  *   <li>Attempts to read the current version (validates operational state)</li>
  *   <li>Reports individual domain status in the health details</li>
- *   <li>Fails fast on the first error, reporting the failing domain</li>
+ *   <li>Continues with the other domains if one fails, so the details list every domain</li>
  * </ol>
  *
  * <h2>Health Response Examples</h2>
@@ -78,6 +78,8 @@ import java.util.Map;
  *   "status": "DOWN",
  *   "details": {
  *     "totalDomains": 2,
+ *     "default.status": "UP",
+ *     "default.currentVersion": 200,
  *     "game.status": "DOWN",
  *     "game.error": "Schema not initialized"
  *   }
@@ -160,7 +162,7 @@ public class DataFixerHealthIndicator implements HealthIndicator {
      * <ul>
      *   <li>Returns {@code UNKNOWN} if no DataFixers are registered</li>
      *   <li>Returns {@code UP} with domain details if all DataFixers are healthy</li>
-     *   <li>Returns {@code DOWN} immediately upon first failure, including error details</li>
+     *   <li>Returns {@code DOWN} with the details of all domains if at least one DataFixer fails</li>
      * </ul>
      *
      * @return the health status with detailed domain information

@@ -115,11 +115,11 @@ class TraversalCombinatorTest {
         }
 
         @Test
-        @DisplayName("named type has target type as child")
-        void namedTypeHasTargetTypeAsChild() {
-            Type<Integer> namedType = Type.named("Age", Type.INT);
+        @DisplayName("named type has the children of its target")
+        void namedTypeHasTheChildrenOfItsTarget() {
+            assertThat(Type.named("Age", Type.INT).children()).isEmpty();
 
-            List<Type<?>> children = namedType.children();
+            List<Type<?>> children = Type.named("Ages", Type.list(Type.INT)).children();
 
             assertThat(children).hasSize(1);
             assertThat(children.get(0)).isEqualTo(Type.INT);

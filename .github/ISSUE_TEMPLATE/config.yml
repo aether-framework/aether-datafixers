@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/aether-framework/aether-datafixers/security/policy
     about: Please report serious vulnerabilities via the security policy / advisories.
   - name: 📖 Documentation
-    url: https://github.com/aether-framework/aether-datafixers
-    about: Check the README and docs first.
+    url: https://docs.splatgames.de/user/aether/datafixers/home.html
+    about: Guides, tutorial, and reference. Check here first.

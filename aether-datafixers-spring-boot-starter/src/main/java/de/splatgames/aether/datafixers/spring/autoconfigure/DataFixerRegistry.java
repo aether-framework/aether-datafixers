@@ -54,20 +54,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * <h3>Basic Injection and Usage</h3>
  * <pre>{@code
  * @Service
- * public class MigrationService {
+ * public class GameDataMigrator {
  *
  *     private final DataFixerRegistry registry;
  *
- *     @Autowired
- *     public MigrationService(DataFixerRegistry registry) {
+ *     public GameDataMigrator(DataFixerRegistry registry) {
  *         this.registry = registry;
  *     }
  *
- *     public TaggedDynamic<?> migrateGameData(TaggedDynamic<?> data) {
+ *     public TaggedDynamic migrateGameData(TaggedDynamic data, DataVersion savedVersion) {
  *         AetherDataFixer fixer = registry.require("game");
  *         return fixer.update(
- *             TypeReferences.GAME_SAVE,
  *             data,
+ *             savedVersion,
  *             fixer.currentVersion()
  *         );
  *     }
@@ -99,6 +98,11 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>After startup, the registry is effectively read-only</li>
  *   <li>Attempting to register a duplicate domain will throw an exception</li>
  * </ul>
+ *
+ * <h2>Registration</h2>
+ * <p>The fixer of a single bootstrap bean and fixers made with
+ * {@link DataFixerAutoConfiguration#createQualifiedFixer} are registered when their bean is created.
+ * Any other {@link AetherDataFixer} bean of the application must be added with {@link #register}.</p>
  *
  * <h2>Default Domain</h2>
  * <p>Single-bootstrap setups use the {@link #DEFAULT_DOMAIN} constant as the domain name.
@@ -277,9 +281,9 @@ public class DataFixerRegistry {
     /**
      * Checks whether the registry contains any registered DataFixer instances.
      *
-     * <p>An empty registry typically indicates that no {@code DataFixerBootstrap}
-     * beans were found during application startup, or that auto-configuration
-     * is disabled.</p>
+     * <p>An empty registry in a started application indicates that several {@code DataFixerBootstrap}
+     * beans exist without an {@code AetherDataFixer} bean, or that the application declares its own
+     * fixer without registering it.</p>
      *
      * @return {@code true} if no DataFixers are registered, {@code false} otherwise
      */

@@ -28,32 +28,21 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Exception thrown when a registry lookup fails.
+ * Exception for a failed lookup in a registry of your own.
  *
- * <p>{@code RegistryException} is thrown when a required type, schema, or codec
- * cannot be found in its respective registry. This can happen due to:</p>
- * <ul>
- *   <li>Missing type registration</li>
- *   <li>Missing schema for a specific version</li>
- *   <li>Missing codec registration</li>
- *   <li>Attempting to use an unregistered type reference</li>
- * </ul>
+ * <p>This library never throws {@code RegistryException}. For a missing entry, the {@code require} methods of
+ * {@link de.splatgames.aether.datafixers.api.type.TypeRegistry},
+ * {@link de.splatgames.aether.datafixers.api.schema.SchemaRegistry} and
+ * {@link de.splatgames.aether.datafixers.api.codec.CodecRegistry} throw an {@link IllegalStateException}.</p>
  *
- * <h2>Registry Types</h2>
- * <p>This exception can be thrown by:</p>
- * <ul>
- *   <li>{@link de.splatgames.aether.datafixers.api.type.TypeRegistry}</li>
- *   <li>{@link de.splatgames.aether.datafixers.api.schema.SchemaRegistry}</li>
- *   <li>{@link de.splatgames.aether.datafixers.api.codec.CodecRegistry}</li>
- * </ul>
+ * <p>Your own code can throw it to say which type or version is missing. It is a {@link DataFixerException}, so callers
+ * that handle those also handle this one.</p>
  *
  * <h2>Usage Example</h2>
  * <pre>{@code
- * try {
- *     Type<?> type = registry.require(typeRef);
- * } catch (RegistryException e) {
- *     log.error("Type '{}' not found in registry: {}",
- *         e.getMissingType(), e.getMessage());
+ * Type<?> type = registry.get(typeRef);
+ * if (type == null) {
+ *     throw new RegistryException("No type is registered for this file", typeRef);
  * }
  * }</pre>
  *

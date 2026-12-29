@@ -90,6 +90,14 @@ import java.util.function.Function;
  *   <li>{@link #orElse(Codec)} - Try alternative codec on failure</li>
  * </ul>
  *
+ * <h2>Shared Values</h2>
+ * <p>Encoded and decoded values may hold parts of their input instead of copies.
+ * A codec for {@link de.splatgames.aether.datafixers.api.dynamic.Dynamic}, for
+ * example, encodes the tree it holds as it is. Trees that pass through a codec
+ * are not meant to be changed afterwards; copy one with
+ * {@link de.splatgames.aether.datafixers.api.dynamic.DynamicOps#convertTo} of
+ * its own ops to change it in place.</p>
+ *
  * <h2>Thread Safety</h2>
  * <p>Codec implementations should be stateless and thread-safe. The standard
  * codecs in {@link Codecs} are all thread-safe.</p>
@@ -243,13 +251,15 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     /**
      * Creates a codec for a {@link Pair} type using two separate codecs.
      *
-     * <p>The resulting codec encodes/decodes both values as a two-element structure.</p>
+     * <p>Both codecs read from and write into the same object. Encoding is an error if they do not, for example with two
+     * primitive codecs.</p>
      *
      * <pre>{@code
      * Codec<Pair<String, Integer>> pairCodec = Codec.pair(
-     *     Codecs.STRING,
-     *     Codecs.INT
+     *     Codecs.STRING.fieldOf("name").codec(),
+     *     Codecs.INT.fieldOf("age").codec()
      * );
+     * // Pair.of("Alice", 30) <-> {"name": "Alice", "age": 30}
      * }</pre>
      *
      * @param first  the codec for the first value, must not be {@code null}
@@ -677,10 +687,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
     /**
      * Creates a codec that handles optional values using this codec.
      *
-     * <p>When decoding, if the input is null or absent, returns {@code Optional.empty()}.
+     * <p>When decoding, if the input is null or absent, returns {@code Optional.empty()}. Any other input has to fit
+     * this codec: a value of the wrong type is an error, not an empty optional.
      * When encoding, {@code Optional.empty()} produces a null/absent value.</p>
      *
      * @return a codec for {@code Optional<A>}, never {@code null}
+     * @see Codecs#optional(Codec)
      */
     @NotNull
     default Codec<Optional<A>> optionalOf() {
@@ -760,7 +772,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * Creates a {@link MapCodec} for an optional field with the given name.
      *
      * <p>When decoding, if the field is missing, returns {@code Optional.empty()}.
-     * When encoding {@code Optional.empty()}, the field is omitted entirely.</p>
+     * When encoding {@code Optional.empty()}, the field is omitted entirely: a field of that name that the target map
+     * already contains is removed.</p>
+     *
+     * <p>Only a field that is missing counts as absent. A field with a value that this codec cannot decode is an error,
+     * a null value included. The {@link MapCodec#codec() codec} of the field returns an error for data that is not an
+     * object.</p>
      *
      * <pre>{@code
      * MapCodec<Optional<String>> optionalNickname = Codecs.STRING.optionalFieldOf("nickname");
@@ -793,7 +810,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                 Preconditions.checkNotNull(map, "map must not be null");
                 return input.map(a -> self.encodeStart(ops, a)
                                 .flatMap(v -> ops.mergeToMap(map, ops.createString(name), v)))
-                        .orElseGet(() -> DataResult.success(map));
+                        .orElseGet(() -> DataResult.success(ops.has(map, name) ? ops.remove(map, name) : map));
             }
 
             /**
@@ -822,7 +839,8 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * Creates a {@link MapCodec} for an optional field with a default value.
      *
      * <p>When decoding, if the field is missing, returns the default value.
-     * When encoding, if the value equals the default, the field may be omitted.</p>
+     * When encoding, if the value equals the default, the field is omitted, as described for
+     * {@link #optionalFieldOf(String)}.</p>
      *
      * <pre>{@code
      * MapCodec<Integer> timeoutField = Codecs.INT.optionalFieldOf("timeout", 30);
@@ -911,6 +929,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * // Try parsing as ISO date, fall back to timestamp
      * Codec<LocalDate> dateCodec = isoDateCodec.orElse(timestampCodec);
      * }</pre>
+     *
+     * <p><b>Running time:</b> when this codec fails, the other one reads or writes the same value again. If both codecs
+     * are alternatives of a recursive type that both read a nested value, a value that neither matches is read twice
+     * per level, and the time doubles with every level of the data, as described for
+     * {@link Codecs#either(Codec, Codec)}. Let the first codec fail fast, for example by checking the kind of the
+     * value before it reads nested values.</p>
      *
      * @param other the fallback codec to try if this codec fails
      * @return a codec that tries this codec first, then the other, never {@code null}

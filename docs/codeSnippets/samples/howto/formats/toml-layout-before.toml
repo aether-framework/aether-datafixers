@@ -1,0 +1,13 @@
+# written by hand
+colorScheme = "dark"
+lastOpened = 2024-01-02
+
+[window]
+width = 1280
+height = 720
+
+[[recent]]
+path = "notes.md"
+
+[[recent]]
+path = "todo.md"

@@ -116,7 +116,8 @@ import java.util.function.Function;
  *
  * <h2>Relationship to Other Optics</h2>
  * <ul>
- *   <li>A prism extends an {@link Affine} (which combines lens and prism)</li>
+ *   <li>A prism is no {@link Affine} and does not compose with one. Convert it first:
+ *       {@code Affine.of(prism.id(), prism::getOption, prism::set)}</li>
  *   <li>An {@link Iso} is both a lens and a prism (1-to-1 reversible mapping)</li>
  *   <li>A prism provides more structure than a bare {@link Getter}</li>
  * </ul>
@@ -407,7 +408,7 @@ public interface Prism<S, T, A, B> extends Optic<S, T, A, B> {
                 if (next instanceof Prism<C, D, E, F> prism) {
                     return this.compose(prism);
                 }
-                throw new UnsupportedOperationException("Cannot compose Prism with " + next.getClass().getSimpleName());
+                throw OpticErrors.cannotCompose(this, next);
             }
         };
     }
@@ -447,6 +448,6 @@ public interface Prism<S, T, A, B> extends Optic<S, T, A, B> {
         if (other instanceof Prism<A, B, C, D> prism) {
             return compose(prism);
         }
-        throw new UnsupportedOperationException("Cannot compose Prism with " + other.getClass().getSimpleName());
+        throw OpticErrors.cannotCompose(this, other);
     }
 }

@@ -1,0 +1,35 @@
+# Acronym, optionally followed by its spelled-out form.
+API	application programming interface
+BOM	bill of materials
+CI	continuous integration
+CLI	command-line interface
+CSV	comma-separated values
+DSL	domain-specific language
+DTO	data transfer object
+HTML	Hypertext Markup Language
+HTTP	Hypertext Transfer Protocol
+I/O	input/output
+ID	identifier
+IDE	integrated development environment
+IDEA	the second word of the product name IntelliJ IDEA
+IO	input and output
+JAR	Java archive
+JAXB	Jakarta XML Binding
+JDK	Java Development Kit
+JMX	Java Management Extensions
+JSON	JavaScript Object Notation
+JVM	Java virtual machine
+MDC	mapped diagnostic context
+OK	the common word
+PR	pull request
+REST	representational state transfer
+SHA	Secure Hash Algorithm
+SPI	service provider interface
+SQL	Structured Query Language
+TOML	Tom's Obvious Minimal Language
+UI	user interface
+URI	uniform resource identifier
+URL	uniform resource locator
+UTF	Unicode Transformation Format
+XML	Extensible Markup Language
+YAML	YAML Ain't Markup Language

@@ -30,6 +30,10 @@
  * <ul>
  *   <li>{@link de.splatgames.aether.datafixers.cli.util.VersionExtractor}
  *       - Extracts data version from Dynamic values using field paths</li>
+ *   <li>{@link de.splatgames.aether.datafixers.cli.util.VersionWriter}
+ *       - Writes the data version into migrated data</li>
+ *   <li>{@link de.splatgames.aether.datafixers.cli.util.CliVersionProvider}
+ *       - Knows the version of the CLI itself</li>
  * </ul>
  *
  * @see de.splatgames.aether.datafixers.cli.util.VersionExtractor

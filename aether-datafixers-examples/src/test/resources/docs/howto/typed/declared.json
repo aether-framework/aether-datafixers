@@ -1,0 +1,9 @@
+{
+  "theme": "dark",
+  "window": {
+    "width": 1280,
+    "height": 800,
+    "title": "Notes"
+  },
+  "recent": ["notes.md", "todo.md"]
+}

@@ -1,0 +1,10 @@
+# Discouraged term, then the one word the site uses.
+discouraged	preferred
+patch	fix
+data fix	fix
+data fixer	fixer
+rewrite rule	rule
+migration step	fix
+migrator	fixer
+schema version	data version
+legacy data	old data

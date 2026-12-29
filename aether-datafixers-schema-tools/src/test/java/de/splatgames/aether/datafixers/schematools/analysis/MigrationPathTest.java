@@ -238,8 +238,8 @@ class MigrationPathTest {
         }
 
         @Test
-        @DisplayName("fixCount returns count of steps with fixes")
-        void fixCountReturnsCountOfStepsWithFixes() {
+        @DisplayName("fixCount is zero for steps without fixes")
+        void fixCountIsZeroForStepsWithoutFixes() {
             final MigrationStep stepWithFix = MigrationStep.withoutFix(V100, V200, null, Set.of(PLAYER));
             final MigrationStep stepNoFix = MigrationStep.builder(V200, V300).build();
 

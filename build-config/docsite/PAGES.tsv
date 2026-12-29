@@ -1,0 +1,112 @@
+id	section	group	order	file	kind	title	stage	state	commit	min_words	max_words	label	sources	depends
+GS-home	get-started	-	0	get-started/home.topic	hub	Aether Datafixers	A01	todo	-	0	150	-	-	-
+GS-what	get-started	-	10	get-started/what-datafixers-does.topic	concept	What Datafixers does	A01	todo	-	400	1400	-	-	-
+GS-when	get-started	-	20	get-started/when-to-use-datafixers.topic	concept	When to use Datafixers	A01	todo	-	400	1400	-	-	GS-what
+GS-install	get-started	-	30	get-started/install.topic	howto	Add Datafixers to a project	A01	todo	-	200	900	-	-	-
+GS-quickstart	get-started	-	40	get-started/load-your-first-old-file.topic	quickstart	Load your first old settings file	A01	todo	-	250	600	-	-	GS-install
+GS-tut-1	get-started	Tutorial	50	get-started/tutorial-rename-a-setting.topic	tutorial	Rename a setting	A01	todo	-	300	1300	-	-	GS-quickstart
+GS-tut-2	get-started	Tutorial	60	get-started/tutorial-store-the-version.topic	tutorial	Store the version in the file	A01	todo	-	300	1300	-	-	GS-tut-1
+GS-tut-3	get-started	Tutorial	70	get-started/tutorial-group-settings.topic	tutorial	Group settings into an object	A01	todo	-	300	1300	-	-	GS-tut-2
+GS-tut-4	get-started	Tutorial	80	get-started/tutorial-migrate-a-list.topic	tutorial	Migrate a list of entries	A01	todo	-	300	1300	-	-	GS-tut-3
+GS-tut-5	get-started	Tutorial	90	get-started/tutorial-test-old-files.topic	tutorial	Test against old files	A01	todo	-	300	1300	-	-	GS-tut-4
+GS-paths	get-started	-	100	get-started/choose-your-path.topic	hub	Choose your path	A01	todo	-	0	150	-	-	-
+MG-hub	migrations	-	0	migrations/migrations.topic	hub	Change your data	A02	todo	-	0	150	-	-	-
+MG-run	migrations	How migrations work	10	migrations/how-a-migration-runs.topic	concept	How a migration runs	A02	todo	-	400	1400	-	-	-
+MG-data	migrations	How migrations work	20	migrations/data-types-and-versions.topic	concept	Data, type names, and versions	A02	todo	-	400	1400	-	-	MG-run
+MG-versions	migrations	How migrations work	30	migrations/version-numbers.topic	concept	How to number data versions	A02	todo	-	400	1400	-	-	-
+MG-select	migrations	How migrations work	40	migrations/which-fixes-run.topic	concept	Which fixes run	A02	todo	-	400	1400	-	-	MG-run
+MG-values	migrations	How migrations work	50	migrations/missing-and-unexpected-values.topic	concept	Missing, unknown, and unexpected values	A02	todo	-	400	1400	-	-	MG-run
+MG-failures	migrations	How migrations work	60	migrations/when-a-fix-fails.topic	concept	What happens when a fix fails	A02	todo	-	400	1400	-	-	MG-run
+MG-schemas	migrations	How migrations work	70	migrations/when-you-need-a-schema.topic	concept	When you need a schema	A02	todo	-	400	1400	-	-	MG-run
+MG-register	migrations	How migrations work	80	migrations/register-schemas-and-fixes.topic	howto	Register schemas and fixes	A02	todo	-	200	900	-	-	-
+MG-add	migrations	Change fields	90	migrations/add-a-field.topic	howto	Add a field	A03	todo	-	200	900	-	-	-
+MG-rename	migrations	Change fields	100	migrations/rename-a-field.topic	howto	Rename a field	A03	todo	-	200	900	-	-	-
+MG-rename-many	migrations	Change fields	110	migrations/rename-many-fields.topic	howto	Change many fields in one fix	A03	todo	-	200	900	-	-	MG-rename
+MG-remove	migrations	Change fields	120	migrations/remove-a-field.topic	howto	Remove a field	A03	todo	-	200	900	-	-	-
+MG-type	migrations	Change fields	130	migrations/change-the-type-of-a-value.topic	howto	Change the type of a value	A03	todo	-	200	900	-	-	-
+MG-transform	migrations	Change fields	140	migrations/transform-a-value.topic	howto	Transform a value with your own function	A03	todo	-	200	900	-	-	-
+MG-compute	migrations	Change fields	150	migrations/compute-a-field-from-others.topic	howto	Compute a field from other fields	A03	todo	-	200	900	-	-	-
+MG-plain	migrations	Change fields	160	migrations/write-a-fix-without-rules.topic	howto	Write a fix without rules	A03	todo	-	200	900	-	-	-
+MG-rules	migrations	Change the structure	170	migrations/how-rules-work.topic	concept	How rules work	A04	todo	-	400	1400	-	-	MG-run
+MG-move	migrations	Change the structure	180	migrations/move-a-field.topic	howto	Move a field	A04	todo	-	200	900	-	-	-
+MG-group	migrations	Change the structure	190	migrations/group-and-flatten-fields.topic	howto	Group and flatten fields	A04	todo	-	200	900	-	-	-
+MG-split	migrations	Change the structure	200	migrations/split-and-merge-fields.topic	howto	Split and merge fields	A04	todo	-	200	900	-	-	-
+MG-nested	migrations	Change the structure	210	migrations/change-nested-data.topic	howto	Change nested data	A04	todo	-	200	900	-	-	-
+MG-lists	migrations	Change the structure	220	migrations/change-every-list-entry.topic	howto	Change every entry of a list	A04	todo	-	200	900	-	-	-
+MG-kinds	migrations	Change the structure	230	migrations/migrate-entries-by-kind.topic	howto	Migrate entries by kind	A04	todo	-	200	900	-	-	MG-lists
+MG-combine	migrations	Combine rules	240	migrations/combine-rules.topic	howto	Combine several rules	A04	todo	-	200	900	-	-	MG-rules
+MG-condition	migrations	Combine rules	250	migrations/apply-a-rule-conditionally.topic	howto	Apply a rule only when a condition holds	A04	todo	-	200	900	-	-	MG-rules
+MG-trouble	migrations	-	260	migrations/migration-problems-and-fixes.topic	troubleshooting	Migration problems and fixes	A11	todo	-	-	-	-	-	MG-select
+OP-hub	operate	-	0	operate/operate.topic	hub	Run it in your application	A05	todo	-	0	150	-	-	-
+OP-version	operate	Versions in your application	10	operate/where-the-version-lives.topic	concept	Where the version lives	A05	todo	-	400	1400	-	-	-
+OP-adopt	operate	Versions in your application	20	operate/start-with-existing-data.topic	howto	Start with data that has no version	A05	todo	-	200	900	-	-	OP-version
+OP-load	operate	Versions in your application	30	operate/migrate-on-load.topic	howto	Migrate data when it is loaded	A05	todo	-	200	900	-	-	OP-version
+OP-batch	operate	Versions in your application	40	operate/migrate-many-files.topic	howto	Migrate many files in one run	A05	todo	-	200	900	-	-	OP-version
+OP-released	operate	Release and maintain	50	operate/rules-for-released-fixes.topic	concept	Rules for released fixes	A05	todo	-	400	1400	-	-	-
+OP-backup	operate	Release and maintain	60	operate/back-up-and-go-back.topic	howto	Back up data and go back	A05	todo	-	200	900	-	-	-
+OP-rollout	operate	Release and maintain	70	operate/roll-out-a-new-version.topic	howto	Roll out a new data version of a service	A05	todo	-	200	900	-	-	-
+OP-retire	operate	Release and maintain	80	operate/retire-old-versions.topic	howto	Retire old data versions	A05	todo	-	200	900	-	-	-
+OP-performance	operate	Release and maintain	90	operate/time-and-memory.topic	concept	Time and memory of a migration	A05	todo	-	400	1400	-	-	-
+OP-threads	operate	Release and maintain	100	operate/share-a-fixer-between-threads.topic	concept	Share a fixer between threads	A05	todo	-	400	1400	-	-	-
+OP-untrusted	operate	Release and maintain	110	operate/migrate-untrusted-data.topic	howto	Migrate data you do not trust	A05	todo	-	200	900	-	-	-
+OP-formats	operate	Data formats	120	operate/choose-a-data-format.topic	concept	Choose a data format	A06	todo	-	400	1400	-	-	-
+OP-gson	operate	Data formats	130	operate/migrate-json-with-gson.topic	howto	Migrate JSON with Gson	A06	todo	-	200	900	-	-	OP-formats
+OP-jackson	operate	Data formats	140	operate/migrate-json-with-jackson.topic	howto	Migrate JSON with Jackson	A06	todo	-	200	900	-	-	OP-formats
+OP-snakeyaml	operate	Data formats	150	operate/migrate-yaml-with-snakeyaml.topic	howto	Migrate YAML with SnakeYAML	A06	todo	-	200	900	-	-	OP-formats
+OP-jackson-yaml	operate	Data formats	160	operate/migrate-yaml-with-jackson.topic	howto	Migrate YAML with Jackson	A06	todo	-	200	900	-	-	OP-formats
+OP-toml	operate	Data formats	170	operate/migrate-toml.topic	howto	Migrate TOML	A06	todo	-	200	900	-	-	OP-formats
+OP-xml	operate	Data formats	180	operate/migrate-xml.topic	howto	Migrate XML	A06	todo	-	200	900	-	-	OP-formats
+OP-convert	operate	Data formats	190	operate/convert-between-formats.topic	howto	Convert data between formats	A06	todo	-	200	900	-	-	OP-formats
+OP-spring	operate	Spring Boot	200	operate/set-up-spring-boot.topic	howto	Set up Datafixers in Spring Boot	A08	todo	-	200	900	-	-	-
+OP-spring-service	operate	Spring Boot	210	operate/migrate-documents-in-a-service.topic	howto	Migrate stored documents in a service	A08	todo	-	200	900	-	-	OP-spring
+OP-spring-domains	operate	Spring Boot	220	operate/use-several-domains.topic	howto	Use several data domains	A08	todo	-	200	900	-	-	OP-spring
+OP-spring-health	operate	Spring Boot	230	operate/check-migrations-with-actuator.topic	howto	Check migrations with Actuator	A08	todo	-	200	900	-	-	OP-spring
+OP-spring-metrics	operate	Spring Boot	240	operate/measure-migrations.topic	howto	Measure migrations with Micrometer	A08	todo	-	200	900	-	-	OP-spring
+OP-spring-trouble	operate	Spring Boot	250	operate/spring-boot-problems-and-fixes.topic	troubleshooting	Spring Boot problems and fixes	A08	todo	-	-	-	-	-	OP-spring
+OP-cli	operate	Command line	260	operate/set-up-the-command-line-tool.topic	howto	Set up the command-line tool	A09	todo	-	200	900	-	-	-
+OP-cli-migrate	operate	Command line	270	operate/migrate-files-from-the-command-line.topic	howto	Migrate files from the command line	A09	todo	-	200	900	-	-	OP-cli
+OP-cli-validate	operate	Command line	280	operate/find-files-with-old-data.topic	howto	Find files with old data	A09	todo	-	200	900	-	-	OP-cli
+OP-cli-ci	operate	Command line	290	operate/check-files-in-a-pipeline.topic	howto	Check data files in a build pipeline	A09	todo	-	200	900	-	-	OP-cli-validate
+OP-cli-trouble	operate	Command line	300	operate/command-line-problems-and-fixes.topic	troubleshooting	Command-line problems and fixes	A09	todo	-	-	-	-	-	OP-cli
+TS-hub	test	-	0	test/test.topic	hub	Test and check	A07	todo	-	0	150	-	-	-
+TS-what	test	Test migrations	10	test/what-to-test.topic	concept	What to test in a migration	A07	todo	-	400	1400	-	-	-
+TS-fix	test	Test migrations	20	test/test-a-single-fix.topic	howto	Test a single fix	A07	todo	-	200	900	-	-	-
+TS-chain	test	Test migrations	30	test/test-old-files.topic	howto	Test the whole chain with old files	A07	todo	-	200	900	-	-	TS-fix
+TS-data	test	Test migrations	40	test/build-test-data.topic	howto	Build test data	A07	todo	-	200	900	-	-	-
+TS-assert	test	Test migrations	50	test/testkit-assertions.topic	reference	Testkit assertions	A07	todo	-	-	-	-	-	-
+TS-report	test	Look inside a migration	60	test/see-what-a-migration-did.topic	howto	See what a migration did	A07	todo	-	200	900	-	-	-
+TS-log	test	Look inside a migration	70	test/log-a-migration.topic	howto	Log a migration	A07	todo	-	200	900	-	-	-
+TS-diff	test	Check schemas	80	test/compare-two-schemas.topic	howto	Compare two schemas	A07	todo	-	200	900	-	-	-
+TS-coverage	test	Check schemas	90	test/find-changes-without-a-fix.topic	howto	Find changes without a fix	A07	todo	-	200	900	-	-	TS-diff
+TS-validate	test	Check schemas	100	test/check-schemas-in-the-build.topic	howto	Check schemas in the build	A07	todo	-	200	900	-	-	TS-diff
+TS-trouble	test	-	110	test/test-problems-and-fixes.topic	troubleshooting	Test problems and fixes	A07	todo	-	-	-	-	-	TS-fix
+TY-hub	types	-	0	types/types.topic	hub	Types, codecs, and optics	A10	todo	-	0	150	-	-	-
+TY-schemas	types	Schemas	10	types/schemas-and-types.topic	concept	Schemas and types	A10	todo	-	400	1400	-	-	MG-schemas
+TY-dsl	types	Schemas	20	types/describe-a-type.topic	howto	Describe a type with the DSL	A10	todo	-	200	900	-	-	TY-schemas
+TY-inherit	types	Schemas	30	types/reuse-types-of-the-previous-version.topic	howto	Reuse types of the previous version	A10	todo	-	200	900	-	-	TY-schemas
+TY-codecs	types	Codecs	40	types/how-codecs-work.topic	concept	How codecs work	A10	todo	-	400	1400	-	-	-
+TY-records	types	Codecs	50	types/read-data-into-a-record.topic	howto	Read migrated data into a record	A10	todo	-	200	900	-	-	TY-codecs
+TY-codec-build	types	Codecs	60	types/write-a-codec.topic	howto	Write a codec for your own type	A10	todo	-	200	900	-	-	TY-codecs
+TY-result	types	Codecs	70	types/results-and-errors.topic	concept	Results and errors with DataResult	A10	todo	-	400	1400	-	-	-
+TY-finder	types	Optics and extensions	80	types/reach-nested-values.topic	howto	Reach nested values with a finder	A12	todo	-	200	900	-	-	-
+TY-optics	types	Optics and extensions	90	types/optics-in-short.topic	concept	Optics in short	A12	todo	-	400	1400	-	-	-
+TY-optics-table	types	Optics and extensions	100	types/optics-and-composition.topic	reference	Optics and how they compose	A12	todo	-	-	-	-	-	TY-optics
+TY-rule	types	Optics and extensions	110	types/write-your-own-rule.topic	howto	Write your own rule	A12	todo	-	200	900	-	-	MG-rules
+TY-ops	types	Optics and extensions	120	types/support-another-format.topic	howto	Support another data format	A12	todo	-	200	900	-	-	OP-formats
+RF-hub	reference	-	0	reference/reference.topic	hub	Reference	A11	todo	-	0	150	-	-	-
+RF-rules	reference	Library	10	reference/rules-at-a-glance.topic	reference	Rules at a glance	A11	todo	-	-	-	-	-	MG-rules
+RF-dynamic	reference	Library	20	reference/dynamic-operations.topic	reference	Dynamic operations	A12	todo	-	-	-	-	-	MG-data
+RF-codecs	reference	Library	30	reference/built-in-codecs.topic	reference	Built-in codecs	A12	todo	-	-	-	-	-	TY-codecs
+RF-formats	reference	Library	40	reference/format-adapters-compared.topic	reference	Format adapters compared	A06	todo	-	-	-	-	-	OP-formats
+RF-errors	reference	Library	50	reference/exceptions-and-messages.topic	reference	Exceptions and messages	A11	todo	-	-	-	-	-	MG-failures
+RF-limits	reference	Library	60	reference/limits-and-defaults.topic	reference	Limits and defaults	A11	todo	-	-	-	-	-	-
+RF-spring	reference	Tools	70	reference/spring-boot-properties.topic	reference	Spring Boot properties and beans	A08	todo	-	-	-	-	-	OP-spring
+RF-spring-output	reference	Tools	80	reference/actuator-and-metrics-output.topic	reference	Actuator and metrics output	A08	todo	-	-	-	-	-	OP-spring-health
+RF-cli	reference	Tools	90	reference/command-line-options.topic	reference	Command-line options	A09	todo	-	-	-	-	-	OP-cli
+RF-cli-exit	reference	Tools	100	reference/exit-codes-and-output.topic	reference	Exit codes and output	A09	todo	-	-	-	-	-	RF-cli
+RF-schema-tools	reference	Tools	110	reference/schema-check-codes.topic	reference	Schema check codes and settings	A07	todo	-	-	-	-	-	TS-validate
+RF-modules	reference	Project	120	reference/modules-and-versions.topic	reference	Modules and supported versions	A11	todo	-	-	-	-	-	GS-install
+RF-packages	reference	Project	125	reference/packages-for-imports.topic	reference	Packages for imports	A11	todo	-	-	-	-	-	GS-install
+RF-upgrade	reference	Project	130	reference/upgrade-from-0-5.topic	upgrade	Upgrade from 0.5 to 1.0	A11	todo	-	200	1400	-	-	-
+RF-example	reference	Project	140	reference/settings-example.topic	example	The settings example	A11	todo	-	400	1000	-	-	-
+RF-glossary	reference	Project	150	reference/glossary.topic	reference	Glossary	A00	generated	-	-	-	-	-	-

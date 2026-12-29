@@ -379,7 +379,7 @@ public interface MigrationReport {
          *
          * <p>This method records details about an individual
          * {@link de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule}
-         * application, including whether it matched and transformed the data. Multiple rule applications can be
+         * application, including whether it matched. Multiple rule applications can be
          * recorded for a single fix.</p>
          *
          * <h4>Recording Order</h4>

@@ -23,16 +23,33 @@
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
 import com.google.common.base.Preconditions;
+import com.google.common.collect.Maps;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.internal.Conversions;
+import de.splatgames.aether.datafixers.codec.internal.Repeats;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Collection;
+import java.util.Date;
+import java.util.Deque;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -59,22 +76,43 @@ import java.util.stream.Stream;
  *   <li>Native Java types require no library-specific configuration</li>
  * </ul>
  *
+ * <h2>Loaded Data</h2>
+ * <p>Pass everything that SnakeYAML loaded through {@link #wrap(Object)} before other code uses it. The copy that
+ * {@code wrap} makes replaces {@code null}, turns keys into strings and copies the lists and maps once, within the
+ * limit {@link #MAX_DEPTH}. A list or map behind several aliases is copied once, and the copy takes all places of
+ * the aliases. A conversion to another format applies the same limits to data that did not pass through
+ * {@code wrap}; codecs and error messages read such data as it is.</p>
+ *
+ * <h2>Lists and Maps in Several Places</h2>
+ * <p>{@link #wrap(Object)}, the copies that {@link #set}, {@link #mergeToList} and the {@code mergeToMap} methods
+ * make, and a conversion into this format copy each list, map or set of their input once, told apart by identity. A
+ * list or map that occurs several times in the input, through YAML aliases or because a fix or a tree built in Java
+ * put one object into many places, occurs as one object several times in the result, never as the object of the
+ * input. A change to it in place shows in all its places.</p>
+ * <p>{@link #unwrap(Object)}, which makes the plain objects for {@code Yaml.dump}, instead gives each place a copy of
+ * its own while the copies make at most {@link #MAX_REPEATED_VALUES} values again, or {@link #MAX_REPEAT_FACTOR}
+ * times the values that occur once, counted before anything is copied. {@code Yaml.dump} then writes the data in full
+ * at each place, and {@code Yaml.load} with its default options reads it again. Beyond these limits, as with nested
+ * aliases, {@code unwrap} keeps one copy for all places, and SnakeYAML writes it once with an anchor and then
+ * aliases. A writer for a format without aliases, such as JSON, writes it in full at each place. A conversion into
+ * Gson or Jackson makes a copy for each place, within the same limits, and refuses data beyond them.</p>
+ *
  * <h2>Usage Examples</h2>
  *
  * <h3>Basic Parsing and Wrapping</h3>
  * <pre>{@code
  * // Parse YAML using SnakeYAML
  * Yaml yaml = new Yaml();
- * Object data = yaml.load(yamlString);
+ * Object data = SnakeYamlOps.wrap(yaml.load(yamlString)); // null values and keys that are no strings
  *
- * // Wrap the parsed data for manipulation
+ * // Create a Dynamic for manipulation
  * Dynamic<Object> dynamic = new Dynamic<>(SnakeYamlOps.INSTANCE, data);
  *
- * // Access nested fields
- * Optional<String> name = dynamic.get("player").get("name").asString();
+ * // Access nested fields. getOrEmpty is safe if one is missing: get returns null then
+ * Optional<String> name = dynamic.getOrEmpty("player").getOrEmpty("name").asString().result();
  *
  * // Transform data
- * Dynamic<Object> updated = dynamic.set("version", SnakeYamlOps.INSTANCE.createInt(2));
+ * Dynamic<Object> updated = dynamic.set("version", dynamic.createInt(2));
  * }</pre>
  *
  * <h3>Encoding and Decoding with Codecs</h3>
@@ -83,12 +121,12 @@ import java.util.stream.Stream;
  * DataResult<Object> encoded = playerCodec.encodeStart(SnakeYamlOps.INSTANCE, player);
  *
  * // Decode YAML data to a typed value
- * DataResult<Player> decoded = playerCodec.decode(SnakeYamlOps.INSTANCE, yamlData);
+ * DataResult<Player> decoded = playerCodec.parse(SnakeYamlOps.INSTANCE, yamlData);
  *
  * // Serialize to YAML string
  * encoded.result().ifPresent(data -> {
  *     Yaml yaml = new Yaml();
- *     String yamlString = yaml.dump(data);
+ *     String yamlString = yaml.dump(SnakeYamlOps.unwrap(data));
  * });
  * }</pre>
  *
@@ -98,7 +136,7 @@ import java.util.stream.Stream;
  * Object yamlData = SnakeYamlOps.INSTANCE.convertTo(GsonOps.INSTANCE, jsonElement);
  *
  * // Convert from SnakeYAML to Jackson JSON
- * JsonNode jacksonNode = JacksonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
+ * JsonNode jacksonNode = JacksonJsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
  *
  * // Round-trip: YAML -> JSON -> YAML
  * JsonElement json = GsonOps.INSTANCE.convertTo(SnakeYamlOps.INSTANCE, yamlData);
@@ -127,8 +165,8 @@ import java.util.stream.Stream;
  * <p>Working with SnakeYAML's native types requires awareness of several characteristics:</p>
  * <ul>
  *   <li><strong>Mutable Collections:</strong> SnakeYAML produces mutable {@link ArrayList} and
- *       {@link LinkedHashMap} instances. This implementation creates defensive copies to ensure
- *       immutability guarantees.</li>
+ *       {@link LinkedHashMap} instances. This implementation copies the level it changes and
+ *       the value it inserts.</li>
  *   <li><strong>Null Representation:</strong> YAML's {@code null} and {@code ~} values are
  *       represented by the {@link #NULL} sentinel object. Use {@link #wrap(Object)} after parsing
  *       YAML with SnakeYAML to convert Java {@code null} to the sentinel, and {@link #unwrap(Object)}
@@ -136,26 +174,33 @@ import java.util.stream.Stream;
  *   <li><strong>Number Types:</strong> SnakeYAML preserves the specific numeric type from the
  *       YAML source (e.g., integers vs. floats), which is maintained in this implementation.</li>
  *   <li><strong>Key Types:</strong> While YAML supports complex keys, this implementation
- *       normalizes all map keys to {@link String} via {@link Object#toString()}.</li>
+ *       works with {@link String} keys. {@link #wrap(Object)} and every operation that returns a
+ *       changed map convert other keys, such as the number in {@code 1: one}.</li>
+ *   <li><strong>Dates, Binary Values and Sets:</strong> SnakeYAML creates {@link Date}, {@code byte[]}
+ *       and {@link Set} for them. They stay as they are in YAML data, can be read as ISO 8601 text,
+ *       Base64 text and list, and become that in another format.</li>
  *   <li><strong>Insertion Order:</strong> {@link LinkedHashMap} is used to preserve the order
  *       of fields as they appear in the original YAML document.</li>
  * </ul>
  *
  * <h2>Immutability Contract</h2>
- * <p>All modification operations in this class preserve immutability of input data through
- * deep copying:</p>
+ * <p>No operation changes the data it receives:</p>
  * <ul>
- *   <li>{@link #set(Object, String, Object)} creates a deep copy of the map before modification</li>
- *   <li>{@link #remove(Object, String)} creates a deep copy of the map before removal</li>
- *   <li>{@link #mergeToMap(Object, Object, Object)} creates a deep copy of the target map and
- *       the value being added</li>
- *   <li>{@link #mergeToMap(Object, Object)} creates a deep copy of both maps during merge</li>
- *   <li>{@link #mergeToList(Object, Object)} creates a deep copy of the list and the value</li>
+ *   <li>{@link #set(Object, String, Object)} and {@link #mergeToMap(Object, Object, Object)} copy the
+ *       outer level of the map and make a deep copy of the new value</li>
+ *   <li>{@link #mergeToMap(Object, Object)} copies the outer level of the first map and makes deep
+ *       copies of the values of the second one</li>
+ *   <li>{@link #mergeToList(Object, Object)} copies the outer level of the list and makes a deep copy
+ *       of the value</li>
+ *   <li>{@link #remove(Object, String)} copies the outer level of the map</li>
+ *   <li>The copied values count the list or map they are put into as one level: a value with
+ *       {@link #MAX_DEPTH} or more levels is an error, so that the result can be copied again</li>
+ *   <li>{@link #createMap(Stream)} and {@link #createList(Stream)} copy nothing: their result holds the
+ *       given objects</li>
  * </ul>
- * <p>Deep copying is essential because SnakeYAML's native types ({@link ArrayList},
- * {@link LinkedHashMap}) are mutable. Without deep copying, modifications would affect the
- * original data structures. The {@link #deepCopy(Object)} helper method recursively copies
- * all nested collections while leaving immutable primitives unchanged.</p>
+ * <p>The values that were already in a map or list are therefore the same objects in the result.
+ * SnakeYAML's native types ({@link ArrayList}, {@link LinkedHashMap}) can be changed, so treat both as
+ * read-only, or make an independent copy with {@link #wrap(Object)} first.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -164,8 +209,8 @@ import java.util.stream.Stream;
  *   <li>Successful operations return {@link DataResult#success(Object)}</li>
  *   <li>Callers should check {@link DataResult#isSuccess()} or use {@link DataResult#result()}</li>
  * </ul>
- * <p>Error messages include the actual value that caused the error for debugging purposes.
- * For example: {@code "Not a string: {key=value}"} or {@code "Not a map: [1, 2, 3]"}.</p>
+ * <p>Error messages name the kind of the value and not its content, which can be large or private.
+ * For example: {@code "Not a string: map"} or {@code "Not a map: list"}.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This class is fully thread-safe:</p>
@@ -173,7 +218,6 @@ import java.util.stream.Stream;
  *   <li>The singleton instance can be safely shared across threads</li>
  *   <li>All operations are stateless and side-effect free</li>
  *   <li>No internal mutable state exists</li>
- *   <li>Deep copying prevents shared mutable state between threads</li>
  * </ul>
  * <p>However, the data structures produced by this class ({@link ArrayList},
  * {@link LinkedHashMap}) are not thread-safe themselves. Callers must ensure proper
@@ -181,9 +225,8 @@ import java.util.stream.Stream;
  *
  * <h2>Performance Considerations</h2>
  * <ul>
- *   <li><strong>Deep Copy Overhead:</strong> Deep copy operations have O(n) time and space
- *       complexity where n is the total number of elements in the structure. For large
- *       data structures, consider batching modifications.</li>
+ *   <li><strong>Copy Overhead:</strong> Every change copies the outer level of the map or list and
+ *       the whole inserted value. For large data structures, consider batching modifications.</li>
  *   <li><strong>No Node Wrapper:</strong> Unlike Gson/Jackson, SnakeYAML's native types
  *       have no wrapper overhead, resulting in slightly better memory efficiency for
  *       large datasets.</li>
@@ -205,6 +248,65 @@ import java.util.stream.Stream;
 public final class SnakeYamlOps implements DynamicOps<Object> {
 
     /**
+     * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} and the copies of this class
+     * follow: {@value}. A deeper value is an {@link IllegalArgumentException} and not a {@link StackOverflowError}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_DEPTH = Conversions.MAX_DEPTH;
+
+    /**
+     * The values that a conversion of data of this format into Gson or Jackson may always copy again for lists, maps
+     * and sets that occur more than once in its input: {@value}.
+     *
+     * <p>SnakeYAML loads an alias as a second reference to the same collection, and a tree built in Java or a fix can
+     * put one collection in several places as well. Gson and Jackson get a copy of such a collection for each place,
+     * because their trees are changed in place by the programs that use them. Nested aliases multiply, so that a short
+     * text can stand for far more values than it has. The conversion makes at most this number of values again, or
+     * {@link #MAX_REPEAT_FACTOR} times as many as occur once in the input if that is more; otherwise it stops with an
+     * {@link IllegalArgumentException} whose message names the limit. Each element of a list counts as a value, an
+     * empty list or map included, and so does each entry of a map, with its key. The values are counted
+     * before the conversion builds anything, so that such an input is refused before the tree grows. A default map in
+     * each of many entries, such as one of 10 fields in 200,000 entries, passes.</p>
+     *
+     * <p>{@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a conversion into this format
+     * no longer count against this number: they copy each collection once and put the copy into all its places. A
+     * collection that contains itself is an {@link IllegalArgumentException} in all of them.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEATED_VALUES = Conversions.MAX_REPEATED_VALUES;
+
+    /**
+     * How many times as many values as occur once in its input a conversion of data of this format into Gson or
+     * Jackson may copy again for lists, maps and sets that occur more than once, when that is more than
+     * {@link #MAX_REPEATED_VALUES}: {@value}.
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_REPEAT_FACTOR = Conversions.MAX_REPEAT_FACTOR;
+
+    /**
+     * The most characters of text that {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a
+     * conversion to another format make for the keys of maps that are lists, maps or sets: {@value}.
+     *
+     * <p>Such a key becomes the text of its copy, as {@link java.util.AbstractMap#toString()} writes it. A key that
+     * is a list of aliases has a short YAML text and a long text as key, and the text is made at every place of the
+     * key. All such texts of one copy or conversion count, and so do the texts of keys of an unknown class, such as
+     * an object of a custom constructor. An input whose key texts would be longer is an
+     * {@link IllegalArgumentException}.</p>
+     *
+     * <p>Other values that occur more than once, such as aliases to a text, a number, a binary value or a date, are
+     * not limited: the copy or conversion makes them once, and all their places share the result. They stay shared in
+     * memory, also in Gson or Jackson data that {@code convertTo} makes from them. Only a writer for a format without
+     * aliases, such as JSON, writes such a value in full at each place: a short YAML text with many aliases to a long
+     * text can then become a very long file. Write such data as YAML with anchors, or limit what you write.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_KEY_TEXT = Conversions.MAX_KEY_TEXT;
+
+    /**
      * The singleton instance of {@code SnakeYamlOps}.
      *
      * <p>This instance should be used for all SnakeYAML operations throughout the application.
@@ -224,7 +326,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * // With SnakeYAML parser
      * Yaml yaml = new Yaml();
-     * Object parsed = yaml.load(inputStream);
+     * Object parsed = SnakeYamlOps.wrap(yaml.load(inputStream));
      * Dynamic<Object> wrapped = new Dynamic<>(SnakeYamlOps.INSTANCE, parsed);
      * }</pre>
      */
@@ -264,6 +366,16 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @see #unwrap(Object)
      */
     public static final Object NULL = YamlNull.INSTANCE;
+
+    /**
+     * The length of a day in milliseconds.
+     */
+    private static final long MILLIS_PER_DAY = 86_400_000L;
+
+    /**
+     * The length of a second in milliseconds.
+     */
+    private static final long MILLIS_PER_SECOND = 1_000L;
 
     /**
      * Private constructor to enforce singleton pattern.
@@ -327,6 +439,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * native representation, lists are stored as {@link List} instances (typically
      * {@link ArrayList}).</p>
      *
+     * <p>A {@link Set}, which SnakeYAML creates for {@code !!set}, counts as a list of its elements.</p>
+     *
      * @param value the value to check; must not be {@code null}
      * @return {@code true} if the value is a {@link List} instance, {@code false} otherwise
      *         (including for {@link Map}, primitives, and {@code null})
@@ -334,7 +448,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public boolean isList(@NotNull final Object value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value instanceof List;
+        return value instanceof List || value instanceof Set;
     }
 
     /**
@@ -343,6 +457,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p>Determines whether the given value represents a string. In SnakeYAML's native
      * representation, strings are stored as standard Java {@link String} instances.</p>
      *
+     * <p>A {@link Date} and a {@code byte[]}, which SnakeYAML creates for a date without quotes and
+     * for {@code !!binary}, count as strings, because {@link #getStringValue(Object)} can read them
+     * as text.</p>
+     *
      * @param value the value to check; must not be {@code null}
      * @return {@code true} if the value is a {@link String} instance, {@code false} otherwise
      *         (including for numeric and boolean values)
@@ -350,7 +468,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public boolean isString(@NotNull final Object value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value instanceof String;
+        return value instanceof String || value instanceof Date || value instanceof byte[];
     }
 
     /**
@@ -536,10 +654,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     /**
      * {@inheritDoc}
      *
-     * <p>Creates a numeric value for the SnakeYAML format from any {@link Number} subclass.
-     * The number is stored directly, preserving its exact type. This is the most flexible
-     * numeric creation method and maintains type fidelity for {@link java.math.BigInteger},
-     * {@link java.math.BigDecimal}, and other Number subclasses.</p>
+     * <p>Creates a numeric value for the SnakeYAML format from any {@link Number} subclass. The
+     * standard classes of Java, {@link java.math.BigInteger} and {@link java.math.BigDecimal}
+     * included, are stored directly. A number of any other class, such as the one that Gson uses for
+     * parsed JSON, becomes the standard class that keeps its value, because SnakeYAML writes a
+     * {@code !!float} tag for a class it does not know.</p>
      *
      * @param value the number value to create; must not be {@code null}
      * @return the number value; never {@code null}
@@ -548,7 +667,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public Object createNumeric(@NotNull final Number value) {
         Preconditions.checkNotNull(value, "value must not be null");
-        return value;
+        return Conversions.standardNumber(value);
     }
 
     /**
@@ -559,12 +678,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
-     *   <li>Input is a {@link String} instance</li>
+     *   <li>Input is a {@link String}, {@link Date} or {@code byte[]} instance</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
      * <ul>
      *   <li>Input is not a {@link String} (e.g., Map, List, Number, Boolean, null)</li>
+     * </ul>
+     *
+     * <p><b>Dates and Binary Values</b></p>
+     * <ul>
+     *   <li>A {@link Date} is read as ISO 8601 text in UTC: {@code 2024-01-02} if the time is
+     *       midnight, otherwise with the time, such as {@code 2024-01-02T03:04:05Z}</li>
+     *   <li>A {@code byte[]} is read as Base64 text</li>
      * </ul>
      *
      * @param input the value to extract the string from; must not be {@code null}
@@ -575,10 +701,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @Override
     public DataResult<String> getStringValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!(input instanceof String)) {
-            return DataResult.error("Not a string: " + input);
+        if (!isString(input)) {
+            return DataResult.error("Not a string: " + kindOf(input));
         }
-        return DataResult.success((String) input);
+        return DataResult.success(textOf(input));
     }
 
     /**
@@ -611,7 +737,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Number> getNumberValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Number)) {
-            return DataResult.error("Not a number: " + input);
+            return DataResult.error("Not a number: " + kindOf(input));
         }
         return DataResult.success((Number) input);
     }
@@ -641,7 +767,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     public DataResult<Boolean> getBooleanValue(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Boolean)) {
-            return DataResult.error("Not a boolean: " + input);
+            return DataResult.error("Not a boolean: " + kindOf(input));
         }
         return DataResult.success((Boolean) input);
     }
@@ -695,7 +821,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
-     *   <li>Input is a {@link List} instance (including empty lists)</li>
+     *   <li>Input is a {@link List} or {@link Set} instance (including empty ones)</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
@@ -715,10 +841,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     @SuppressWarnings("unchecked")
     public DataResult<Stream<Object>> getList(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
-        if (!(input instanceof List)) {
-            return DataResult.error("Not a list: " + input);
+        if (!isList(input)) {
+            return DataResult.error("Not a list: " + kindOf(input));
         }
-        return DataResult.success(((List<Object>) input).stream());
+        return DataResult.success(((Collection<Object>) input).stream());
     }
 
     /**
@@ -729,7 +855,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Success Conditions</b></p>
      * <ul>
-     *   <li>Input list is a {@link List} instance</li>
+     *   <li>Input list is a {@link List} or {@link Set} instance</li>
+     *   <li>Input list is the {@link #NULL} sentinel (treated as empty list)</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
@@ -753,11 +880,15 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                                           @NotNull final Object value) {
         Preconditions.checkNotNull(list, "list must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
-        if (!(list instanceof List)) {
-            return DataResult.error("Not a list: " + list);
+        if (!isList(list) && !isNull(list)) {
+            return DataResult.error("Not a list: " + kindOf(list));
         }
-        final List<Object> result = new ArrayList<>((List<Object>) list);
-        result.add(deepCopy(value));
+        final List<Object> result = isNull(list) ? new ArrayList<>() : new ArrayList<>((Collection<Object>) list);
+        try {
+            result.add(copyAsChild(value));
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
         return DataResult.success(result);
     }
 
@@ -815,7 +946,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             if (keyObj == null) {
                 return; // Skip entries with null keys
             }
-            final String key = keyObj.toString();
+            final String key = keyText(keyObj);
             map.put(key, valueObj == null ? YamlNull.INSTANCE : valueObj);
         });
         return map;
@@ -839,7 +970,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p>Each entry in the returned stream has:</p>
      * <ul>
-     *   <li>Key: the original {@link String} key from the map</li>
+     *   <li>Key: the key as {@link String}, converted as in {@link #wrap(Object)}</li>
      *   <li>Value: the entry's value (may be any type including {@code null})</li>
      * </ul>
      *
@@ -849,13 +980,20 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public DataResult<Stream<Pair<Object, Object>>> getMapEntries(@NotNull final Object input) {
         Preconditions.checkNotNull(input, "input must not be null");
         if (!(input instanceof Map)) {
-            return DataResult.error("Not a map: " + input);
+            return DataResult.error("Not a map: " + kindOf(input));
         }
-        final Map<String, Object> map = (Map<String, Object>) input;
+        final Map<String, Object> map;
+        try {
+            map = withStringKeys((Map<?, ?>) input);
+        } catch (final IllegalArgumentException e) {
+            if (Repeats.current() != null) {
+                throw e; // A conversion that reads the map stops with the reason
+            }
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
         return DataResult.success(
                 map.entrySet().stream()
                         .map(entry -> Pair.of(entry.getKey(), entry.getValue()))
@@ -872,6 +1010,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Success Conditions</b></p>
      * <ul>
      *   <li>Input map is a {@link Map} instance</li>
+     *   <li>Input map is the {@link #NULL} sentinel (treated as empty map)</li>
      *   <li>Key is a {@link String}</li>
      * </ul>
      *
@@ -879,6 +1018,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <ul>
      *   <li>Input map is not a {@link Map} instance (e.g., List, primitive)</li>
      *   <li>Key is not a {@link String}</li>
+     *   <li>Two keys of a map become the same string, see {@link #wrap(Object)}</li>
      * </ul>
      *
      * <p><strong>Immutability:</strong> The original map is never modified. A new
@@ -893,22 +1033,25 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public DataResult<Object> mergeToMap(@NotNull final Object map,
                                          @NotNull final Object key,
                                          @NotNull final Object value) {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(key, "key must not be null");
         Preconditions.checkNotNull(value, "value must not be null");
-        if (!(map instanceof Map)) {
-            return DataResult.error("Not a map: " + map);
+        if (!(map instanceof Map) && !isNull(map)) {
+            return DataResult.error("Not a map: " + kindOf(map));
         }
         if (!(key instanceof String)) {
-            return DataResult.error("Key is not a string: " + key);
+            return DataResult.error("Key is not a string: " + kindOf(key));
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
-        result.put((String) key, deepCopy(value));
-        return DataResult.success(result);
+        try {
+            final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
+            result.put((String) key, copyAsChild(value));
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
+        }
     }
 
     /**
@@ -920,12 +1063,14 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Success Conditions</b></p>
      * <ul>
      *   <li>Both inputs are {@link Map} instances</li>
+     *   <li>Either input may be the {@link #NULL} sentinel (treated as empty map)</li>
      * </ul>
      *
      * <p><b>Failure Conditions</b></p>
      * <ul>
      *   <li>First input is not a {@link Map} instance</li>
      *   <li>Second input is not a {@link Map} instance</li>
+     *   <li>Two keys of a map become the same string, see {@link #wrap(Object)}</li>
      * </ul>
      *
      * <p><b>Merge Behavior</b></p>
@@ -946,22 +1091,27 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public DataResult<Object> mergeToMap(@NotNull final Object map,
                                          @NotNull final Object other) {
         Preconditions.checkNotNull(map, "map must not be null");
         Preconditions.checkNotNull(other, "other must not be null");
-        if (!(map instanceof Map)) {
-            return DataResult.error("First argument is not a map: " + map);
+        if (!(map instanceof Map) && !isNull(map)) {
+            return DataResult.error("First argument is not a map: " + kindOf(map));
         }
-        if (!(other instanceof Map)) {
-            return DataResult.error("Second argument is not a map: " + other);
+        if (!(other instanceof Map) && !isNull(other)) {
+            return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
-        for (final Map.Entry<String, Object> entry : ((Map<String, Object>) other).entrySet()) {
-            result.put(entry.getKey(), deepCopy(entry.getValue()));
+        try {
+            final Map<String, Object> result = isNull(map) ? new LinkedHashMap<>() : copyOf((Map<?, ?>) map);
+            if (!isNull(other)) {
+                @SuppressWarnings("unchecked")
+                final Map<String, Object> copy = (Map<String, Object>) Objects.requireNonNull(deepCopy(other));
+                result.putAll(copy);
+            }
+            return DataResult.success(result);
+        } catch (final IllegalArgumentException e) {
+            return DataResult.error(String.valueOf(e.getMessage()));
         }
-        return DataResult.success(result);
     }
 
     /**
@@ -981,6 +1131,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><strong>Note:</strong> This method does not distinguish between a missing key
      * and a key mapped to {@code null}. Use {@link #has(Object, String)} to check for
      * key existence when this distinction matters.</p>
+     *
+     * <p>Data that did not go through {@link #wrap(Object)} can have keys that are no strings, such as
+     * the number in {@code 1: one}. This method does not find them.</p>
      *
      * @param input the value to retrieve the field from; must not be {@code null}
      * @param key   the field name to retrieve; must not be {@code null}
@@ -1022,10 +1175,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param key      the field name to set; must not be {@code null}
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, see
+     *                                  {@link #wrap(Object)}, or if the value has {@link #MAX_DEPTH} or more levels
+     *                                  of lists and maps, so that the result would be deeper than {@link #MAX_DEPTH}
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public Object set(@NotNull final Object input,
                       @NotNull final String key,
                       @NotNull final Object newValue) {
@@ -1034,11 +1189,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         final Map<String, Object> result;
         if (input instanceof Map) {
-            result = new LinkedHashMap<>((Map<String, Object>) input);
+            result = copyOf((Map<?, ?>) input);
         } else {
             result = new LinkedHashMap<>();
         }
-        result.put(key, deepCopy(newValue));
+        result.put(key, copyAsChild(newValue));
         return result;
     }
 
@@ -1063,10 +1218,11 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param key   the field name to remove; must not be {@code null}
      * @return a new value with the field removed (or unchanged if not applicable);
      *         never {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, see
+     *                                  {@link #wrap(Object)}
      */
     @NotNull
     @Override
-    @SuppressWarnings("unchecked")
     public Object remove(@NotNull final Object input,
                          @NotNull final String key) {
         Preconditions.checkNotNull(input, "input must not be null");
@@ -1074,7 +1230,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (!(input instanceof Map)) {
             return input;
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) input);
+        final Map<String, Object> result = copyOf((Map<?, ?>) input);
         result.remove(key);
         return result;
     }
@@ -1119,20 +1275,28 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * types. This method recursively converts all nested structures, handling primitives,
      * lists, and maps appropriately.</p>
      *
+     * <p>If the source has the same format, the result is the copy that {@link #wrap(Object)} makes:
+     * every value stays as it is, dates, binary values and sets included.</p>
+     *
+     * <p>A value that is not null never becomes null: if it has no counterpart, the conversion
+     * fails.</p>
+     *
      * <p><b>Conversion Process</b></p>
      * <p>The conversion attempts to identify the input type in the following order:</p>
      * <ol>
      *   <li><strong>Boolean:</strong> If {@link DynamicOps#getBooleanValue} succeeds,
      *       returns a {@link Boolean}</li>
      *   <li><strong>Number:</strong> If {@link DynamicOps#getNumberValue} succeeds,
-     *       returns the {@link Number} directly</li>
+     *       creates the number via {@link #createNumeric(Number)}</li>
      *   <li><strong>String:</strong> If {@link DynamicOps#getStringValue} succeeds,
      *       returns the {@link String}</li>
      *   <li><strong>List:</strong> If {@link DynamicOps#getList} succeeds,
      *       creates an {@link ArrayList} with recursively converted elements</li>
      *   <li><strong>Map:</strong> If {@link DynamicOps#getMapEntries} succeeds,
      *       creates a {@link LinkedHashMap} with recursively converted entries</li>
-     *   <li><strong>Fallback:</strong> Returns the {@link #NULL} sentinel if no type matches</li>
+     *   <li><strong>Null:</strong> The null of the source format becomes the {@link #NULL} sentinel</li>
+     *   <li><strong>Anything else:</strong> Throws an {@link IllegalArgumentException} that names
+     *       the class of the value</li>
      * </ol>
      *
      * <p><b>Edge Cases</b></p>
@@ -1149,12 +1313,24 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *   <li>Numeric types are preserved where the source format supports them</li>
      * </ul>
      *
+     * <p><b>Limits</b></p>
+     * <p>The conversion follows at most {@link #MAX_DEPTH} levels of lists and maps, without recursion, so it needs no
+     * deep stack. A list or map that occurs more than once in the input, which is no tree of Gson or Jackson, is
+     * converted once, and the result takes all its places. A list or map that contains itself is refused. A long text,
+     * number or
+     * binary value that occurs more than once is converted once, and all its places share the result. The texts of
+     * keys that are lists, maps or sets may have at most {@link #MAX_KEY_TEXT} characters in all.</p>
+     *
      * @param sourceOps the {@link DynamicOps} instance for the source format; must not be
      *                  {@code null}
      * @param input     the value to convert from the source format; must not be {@code null}
      * @param <U>       the type parameter of the source format
      * @return the converted value as a SnakeYAML native type; returns the {@link #NULL}
-     *         sentinel for empty/null source values; never {@code null}
+     *         sentinel for the null of the source format; never {@code null}
+     * @throws IllegalArgumentException if the input or a value in it has no counterpart in this format, or if lists and
+     *                                  maps in it are nested deeper than {@link #MAX_DEPTH}, or if a limit for the
+     *                                  texts of keys is reached, or
+     *                                  if two keys of a map become the same string
      */
     @NotNull
     @Override
@@ -1162,50 +1338,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                                 @NotNull final U input) {
         Preconditions.checkNotNull(sourceOps, "sourceOps must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        // Check primitives via the source ops
-        // Boolean first to avoid integer 0/1 being interpreted as boolean
-        final DataResult<Boolean> boolResult = sourceOps.getBooleanValue(input);
-        if (boolResult.isSuccess()) {
-            return createBoolean(boolResult.result().orElseThrow());
+        if (sourceOps instanceof SnakeYamlOps) {
+            return wrap(input); // Same format: keep every value as it is
         }
-
-        final DataResult<Number> numberResult = sourceOps.getNumberValue(input);
-        if (numberResult.isSuccess()) {
-            return createNumeric(numberResult.result().orElseThrow());
-        }
-
-        final DataResult<String> stringResult = sourceOps.getStringValue(input);
-        if (stringResult.isSuccess()) {
-            return createString(stringResult.result().orElseThrow());
-        }
-
-        // Check list (recursive conversion)
-        final DataResult<Stream<U>> listResult = sourceOps.getList(input);
-        if (listResult.isSuccess()) {
-            return createList(
-                    listResult.result().orElseThrow()
-                            .map(element -> convertTo(sourceOps, element))
-            );
-        }
-
-        // Check map (recursive conversion)
-        final DataResult<Stream<Pair<U, U>>> mapResult = sourceOps.getMapEntries(input);
-        if (mapResult.isSuccess()) {
-            return createMap(
-                    mapResult.result().orElseThrow()
-                            .filter(entry -> entry.first() != null) // Skip entries with null keys
-                            .map(entry -> {
-                                final U second = entry.second();
-                                return Pair.of(
-                                        convertTo(sourceOps, entry.first()),
-                                        second != null ? convertTo(sourceOps, second) : empty()
-                                );
-                            })
-            );
-        }
-
-        // Fallback: return the NULL sentinel for unknown/empty types
-        return empty();
+        return Conversions.convert(sourceOps, input, this);
     }
 
     /**
@@ -1221,11 +1357,15 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *   <li><strong>null:</strong> Returns {@code null}</li>
      *   <li><strong>YamlNull sentinel:</strong> Returns the sentinel as-is (it's a singleton)</li>
      *   <li><strong>Map:</strong> Creates a new {@link LinkedHashMap} with recursively
-     *       deep-copied values (keys are assumed to be immutable strings)</li>
+     *       deep-copied values and with string keys, see {@link #wrap(Object)}</li>
      *   <li><strong>List:</strong> Creates a new {@link ArrayList} with recursively
      *       deep-copied elements</li>
+     *   <li><strong>Set:</strong> Creates a new {@link LinkedHashSet} with recursively
+     *       deep-copied elements</li>
+     *   <li><strong>Date and byte[]:</strong> Returns a copy, because both can be changed</li>
      *   <li><strong>Primitives:</strong> Returns the value as-is (String, Number, Boolean
      *       are immutable in Java)</li>
+     *   <li><strong>A list, map or set in several places:</strong> Copied once; the copy takes all its places</li>
      * </ul>
      *
      * <p><b>Performance Note:</b> Unlike Jackson-based implementations which delegate to
@@ -1235,11 +1375,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * ({@link de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps}) for
      * performance-sensitive use cases.</p>
      *
-     * <ul>
-     * </ul>
-     *
      * <p><b>Performance Note</b></p>
-     * <p>Deep copying has O(n) time and space complexity where n is the total number of
+     * <p>Deep copying has O(n) time and space complexity where n is the number of distinct
      * elements in the structure. For large data structures, this can be significant.
      * Consider using batch operations ({@link #createMap(Stream)}, {@link #createList(Stream)})
      * to minimize the number of copy operations.</p>
@@ -1247,46 +1384,248 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to copy; may be {@code null} or the {@link #NULL} sentinel
      * @return a deep copy of the value, or the value itself if it is immutable;
      *         {@code null} if the input is {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, if lists and maps are nested
+     *                                  deeper than {@link #MAX_DEPTH}, if a collection contains itself, or if the
+     *                                  texts of keys that are collections would be longer than {@link #MAX_KEY_TEXT}
      */
-    private static final int MAX_DEEP_COPY_DEPTH = 512;
-
     @Nullable
-    @SuppressWarnings("unchecked")
-    private Object deepCopy(@Nullable final Object value) {
-        return deepCopy(value, 0);
+    private static Object deepCopy(@Nullable final Object value) {
+        return new Copier(UnaryOperator.identity()).copy(value, 0);
     }
 
+    /**
+     * Copies a value that becomes an element of a list or the value of a map, with the limits of
+     * {@link #deepCopy(Object)}. The copy counts the new list or map around it as one level, so that the result is
+     * at most {@link #MAX_DEPTH} levels deep, as deep as {@link #convertTo(DynamicOps, Object)} copies.
+     *
+     * @param value the value to copy; may be {@code null}
+     * @return the copy
+     * @throws IllegalArgumentException if the result would be deeper than {@link #MAX_DEPTH}, or if
+     *                                  {@link #deepCopy(Object)} refuses the value for another reason
+     */
     @Nullable
+    private static Object copyAsChild(@Nullable final Object value) {
+        return new Copier(UnaryOperator.identity()).copy(value, 1);
+    }
+
+    /**
+     * Copies a map, turns its keys into strings and applies a function to its values.
+     *
+     * <p>A key that is a list, map or set passes through the function as well before it becomes text, so that a
+     * {@link Copier} applies its limits to keys as to values.</p>
+     *
+     * @param map      the map to copy
+     * @param function the function for the values, and for keys that are lists, maps or sets
+     * @return a new map in the same order
+     * @throws IllegalArgumentException if two keys become the same string, or if a key is a collection that
+     *                                  {@link #keyText(Object)} refuses
+     */
+    @NotNull
+    private static Map<String, Object> convertKeys(@NotNull final Map<?, ?> map,
+                                                   @NotNull final UnaryOperator<Object> function) {
+        final Map<String, Object> copy = Maps.newLinkedHashMapWithExpectedSize(map.size());
+        for (final Map.Entry<?, ?> entry : map.entrySet()) {
+            final Object rawKey = entry.getKey();
+            final String key = keyText(isCollection(rawKey) ? function.apply(rawKey) : rawKey, Repeats.current());
+            final int size = copy.size();
+            copy.put(key, function.apply(entry.getValue()));
+            if (copy.size() == size) { // The result of put does not tell it if the first value was null
+                throw sameKeys(copy, key);
+            }
+        }
+        return copy;
+    }
+
+    /**
+     * Creates the exception for two keys of a map that become the same string, such as {@code 1} and {@code "1"}.
+     *
+     * <p>The message names the positions of the two entries and the length of the key, not the key: keys come from
+     * the data, and a message can reach a log.</p>
+     *
+     * @param copy the map with string keys, after the second key was put
+     * @param key  the string of both keys
+     * @return the exception, never {@code null}
+     */
+    @NotNull
+    private static IllegalArgumentException sameKeys(@NotNull final Map<String, ?> copy, @NotNull final String key) {
+        int first = 1;
+        for (final String other : copy.keySet()) {
+            if (other.equals(key)) {
+                break;
+            }
+            first++;
+        }
+        return new IllegalArgumentException("Two keys of a YAML map become the same string, a text of "
+                + key.length() + " characters: the keys of entries " + first + " and " + (copy.size() + 1));
+    }
+
+    /**
+     * Copies a map with its keys as strings. The values are not copied.
+     *
+     * @param map the map to copy
+     * @return a new map in the same order
+     * @throws IllegalArgumentException if two keys become the same string
+     */
+    @NotNull
+    private static Map<String, Object> copyOf(@NotNull final Map<?, ?> map) {
+        return convertKeys(map, UnaryOperator.identity());
+    }
+
+    /**
+     * Returns a map with string keys: the given one if it has no other keys, otherwise a copy.
+     *
+     * @param map the map
+     * @return a map with the same entries and string keys
+     * @throws IllegalArgumentException if two keys become the same string
+     */
+    @NotNull
     @SuppressWarnings("unchecked")
-    private Object deepCopy(@Nullable final Object value, final int depth) {
-        if (depth > MAX_DEEP_COPY_DEPTH) {
-            throw new IllegalStateException(
-                    "YAML structure too deeply nested (depth > " + MAX_DEEP_COPY_DEPTH + ")");
-        }
-        if (value == null) {
-            return null;
-        }
-        if (value == YamlNull.INSTANCE) {
-            return YamlNull.INSTANCE;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> copy = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                copy.put(entry.getKey(), deepCopy(entry.getValue(), depth + 1));
+    private static Map<String, Object> withStringKeys(@NotNull final Map<?, ?> map) {
+        for (final Object key : map.keySet()) {
+            if (!(key instanceof String)) {
+                return copyOf(map);
             }
-            return copy;
         }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> copy = new ArrayList<>();
-            for (final Object element : original) {
-                copy.add(deepCopy(element, depth + 1));
-            }
-            return copy;
+        return (Map<String, Object>) map;
+    }
+
+    /**
+     * Returns the string for the key of a map.
+     *
+     * <p>A key that is a list, map or set is copied with the limits of {@link #deepCopy(Object)} before its text is
+     * made. Its text then has as many values as the copy, and a key that contains itself is refused instead of
+     * printed without end.</p>
+     *
+     * <p>Inside a walk, such as a conversion that reads this map, the text of a key that is a collection or of an
+     * unknown class counts against {@link #MAX_KEY_TEXT}, and the text of a long key that occurs again, such as an
+     * alias to a long number, is made once and shared.</p>
+     *
+     * @param key     the key; may be {@code null}
+     * @param repeats the walk that runs on this thread, or {@code null}
+     * @return {@code "null"} for {@code null}, the text of {@link #getStringValue(Object)} for a date
+     *         or binary value, otherwise {@link Object#toString()}
+     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses, or if a
+     *                                  limit is reached
+     */
+    @NotNull
+    private static String keyText(@Nullable final Object key, @Nullable final Repeats repeats) {
+        if (repeats == null) {
+            return keyText(key);
         }
-        // Primitives (String, Number, Boolean) are immutable, return as-is
-        return value;
+        if (isCollection(key)) {
+            return collectionText(Objects.requireNonNull(deepCopy(key)), repeats);
+        }
+        return Copier.leafKeyText(key, repeats);
+    }
+
+    /**
+     * Returns the string for the key of a map, outside of a walk.
+     *
+     * @param key the key; may be {@code null}
+     * @return the text, see {@link #keyText(Object, Repeats)}
+     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses, or whose
+     *                                  text is longer than {@link #MAX_KEY_TEXT}
+     */
+    @NotNull
+    private static String keyText(@Nullable final Object key) {
+        if (key == null) {
+            return "null";
+        }
+        return isCollection(key) ? collectionText(Objects.requireNonNull(deepCopy(key)), null) : textOf(key);
+    }
+
+    /**
+     * Returns whether a value is a map, list or set, the values that a {@link Copier} counts. An array of objects,
+     * which SnakeYAML makes of the pairs of {@code !!pairs}, counts as a list.
+     *
+     * @param value the value; may be {@code null}
+     * @return {@code true} for a {@link Map}, {@link List}, {@link Set} or {@code Object[]}
+     */
+    private static boolean isCollection(@Nullable final Object value) {
+        return value instanceof Map<?, ?> || value instanceof List<?> || value instanceof Set<?>
+                || value instanceof Object[];
+    }
+
+    /**
+     * Returns the text of a value.
+     *
+     * @param value the value
+     * @return ISO 8601 text in UTC for a {@link Date}, Base64 text for a {@code byte[]}, otherwise
+     *         {@link Object#toString()}
+     */
+    @NotNull
+    private static String textOf(@NotNull final Object value) {
+        if (value instanceof Date date) {
+            return dateText(date);
+        }
+        if (value instanceof byte[] bytes) {
+            return Base64.getEncoder().encodeToString(bytes);
+        }
+        return value.toString();
+    }
+
+    /**
+     * Returns a date as ISO 8601 text in UTC.
+     *
+     * <p>{@link SimpleDateFormat} uses the same calendar as SnakeYAML, so that a date before 1582 keeps
+     * its day.</p>
+     *
+     * @param date the date
+     * @return the day if the time is midnight, otherwise day and time, with milliseconds if there are any
+     */
+    @NotNull
+    private static String dateText(@NotNull final Date date) {
+        final long time = Math.floorMod(date.getTime(), MILLIS_PER_DAY);
+        final String pattern;
+        if (time == 0) {
+            pattern = "yyyy-MM-dd";
+        } else if (time % MILLIS_PER_SECOND == 0) {
+            pattern = "yyyy-MM-dd'T'HH:mm:ss'Z'";
+        } else {
+            pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'";
+        }
+        final SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ROOT);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format.format(date);
+    }
+
+    /**
+     * Names the kind of a value for an error message.
+     *
+     * <p>Messages name the kind and not the content: text for a large map or list would cost time and memory in
+     * proportion to its size for every failed check, and the content can be private.</p>
+     *
+     * @param value the value
+     * @return {@code "null"}, {@code "map"}, {@code "list"}, {@code "set"}, {@code "string"}, {@code "number"},
+     *         {@code "boolean"}, {@code "date"}, {@code "binary"}, or the name of the class of any other value
+     */
+    @NotNull
+    private static String kindOf(@NotNull final Object value) {
+        if (isNull(value)) {
+            return "null";
+        }
+        if (value instanceof Map<?, ?>) {
+            return "map";
+        }
+        if (value instanceof List<?>) {
+            return "list";
+        }
+        if (value instanceof Set<?>) {
+            return "set";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        if (value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        if (value instanceof Date) {
+            return "date";
+        }
+        return value instanceof byte[] ? "binary" : value.getClass().getName();
     }
 
     /**
@@ -1327,9 +1666,17 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Conversion Behavior</b></p>
      * <ul>
      *   <li>{@link #NULL} sentinel is converted to Java {@code null}</li>
-     *   <li>{@link Map} instances are recursively processed (values only, keys are preserved)</li>
-     *   <li>{@link List} instances are recursively processed</li>
-     *   <li>All other values are returned unchanged</li>
+     *   <li>{@link Map} instances are recursively copied, and their keys become strings: {@code null}
+     *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
+     *       and every other key the text of {@link Object#toString()}</li>
+     *   <li>{@link List} and {@link Set} instances are recursively copied</li>
+     *   <li>A list, map or set that occurs in several places, such as through a YAML alias or a default map that a
+     *       fix put into many entries, is copied for each place, so that {@code Yaml.dump} writes it in full at each
+     *       place without anchors and aliases. This holds while the copies make at most {@link #MAX_REPEATED_VALUES}
+     *       values again, or {@link #MAX_REPEAT_FACTOR} times the values that occur once, counted before anything is
+     *       copied. Beyond that, as with nested aliases, it is copied once and the copy takes all its places, so
+     *       that {@code Yaml.dump} writes it once with an anchor and then aliases.</li>
+     *   <li>All other values keep their type and content</li>
      * </ul>
      *
      * <p><b>Example</b></p>
@@ -1349,30 +1696,17 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * @param value the value to unwrap; may be {@code null}
      * @return the value with all sentinel instances replaced by Java {@code null}
+     * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
+     *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
+     *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
+     *                                  itself, such as the list of {@code a: &a [*a]}; or if the texts of keys that
+     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}
      */
     @Nullable
-    @SuppressWarnings("unchecked")
     public static Object unwrap(@Nullable final Object value) {
-        if (value == null || value == YamlNull.INSTANCE) {
-            return null;
-        }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> result = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                result.put(entry.getKey(), unwrap(entry.getValue()));
-            }
-            return result;
-        }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> result = new ArrayList<>();
-            for (final Object element : original) {
-                result.add(unwrap(element));
-            }
-            return result;
-        }
-        return value;
+        // The plain objects go to Yaml.dump: each place gets its own copy, unless that would make far more values
+        return new Copier(child -> isNull(child) ? null : child, Conversions.repeatsWithinLimits(value))
+                .copy(value, 0);
     }
 
     /**
@@ -1385,9 +1719,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p><b>Conversion Behavior</b></p>
      * <ul>
      *   <li>Java {@code null} is converted to {@link #NULL} sentinel</li>
-     *   <li>{@link Map} instances are recursively processed (values only, keys are preserved)</li>
-     *   <li>{@link List} instances are recursively processed</li>
-     *   <li>All other values are returned unchanged</li>
+     *   <li>{@link Map} instances are recursively copied, and their keys become strings: {@code null}
+     *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
+     *       and every other key the text of {@link Object#toString()}</li>
+     *   <li>{@link List} and {@link Set} instances are recursively copied</li>
+     *   <li>A list, map or set that occurs in several places is copied once, and the copy takes all its places</li>
+     *   <li>All other values keep their type and content</li>
      * </ul>
      *
      * <p><b>Example</b></p>
@@ -1406,30 +1743,399 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param value the value to wrap; may be {@code null}
      * @return the value with all Java {@code null} instances replaced by the sentinel;
      *         never {@code null} (returns {@link #NULL} if input is {@code null})
+     * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
+     *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
+     *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
+     *                                  itself, such as the list of {@code a: &a [*a]}; or if the texts of keys that
+     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}
      */
     @NotNull
-    @SuppressWarnings("unchecked")
     public static Object wrap(@Nullable final Object value) {
-        if (value == null) {
-            return YamlNull.INSTANCE;
+        final Object wrapped = new Copier(child -> child != null ? child : YamlNull.INSTANCE).copy(value, 0);
+        return wrapped != null ? wrapped : YamlNull.INSTANCE;
+    }
+
+    /**
+     * Copies a tree of Java collections once, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
+     * {@link #deepCopy(Object)} need it.
+     *
+     * <p>The copy keeps the collections that are being copied on a stack of its own instead of the Java stack, so
+     * that it needs the same small part of the Java stack for every depth. Maps become maps with string keys, lists
+     * and sets are copied in their order, and every other value passes through the function for null. Keys of maps
+     * that are collections are copied like values before they become text. Each collection of the input is copied
+     * once: {@link Repeats} remembers its copy by identity, never by {@code equals} or {@code hashCode}, and a further
+     * place of the collection takes the same copy, so that time and memory grow with the distinct collections. The
+     * copy stops with an {@link IllegalArgumentException}:</p>
+     * <ul>
+     *   <li>below {@link #MAX_DEPTH} levels of collections, also where a copy that is taken again would reach
+     *       deeper</li>
+     *   <li>at a collection that contains itself, when the copy reaches it again inside itself</li>
+     *   <li>when the texts of keys that are collections or of an unknown class would have more than
+     *       {@link #MAX_KEY_TEXT} characters</li>
+     * </ul>
+     *
+     * <p>A binary value of at least {@link Conversions#MIN_SHARED_TEXT} characters of Base64 that occurs more than
+     * once, such as through an alias, is copied once, and the copy takes each of its places, as the value did in the
+     * input. A shorter binary value and a date are copied at each place. Texts,
+     * numbers and the other values of SnakeYAML are not changed by anyone and are not copied, so all their places
+     * share them and they are not counted. The text of a long key that occurs again is made once. The text of a key
+     * that is a collection counts in full against {@link #MAX_KEY_TEXT}. An object of another class, such as one of
+     * a custom constructor, is passed on unchanged and not counted: the conversions refuse it, and only its own
+     * representer writes it. An array of objects, as {@code !!pairs} makes them, is copied into a list.</p>
+     */
+    private static final class Copier {
+
+        /**
+         * Stands for a collection that was opened and whose copy is not finished.
+         */
+        private static final Object OPENED = new Object();
+
+        /**
+         * The function that the copy of every value that is no collection passes through.
+         */
+        private final UnaryOperator<Object> nulls;
+
+        /**
+         * Whether a list or map that occurs in several places gets a copy for each place.
+         */
+        private final boolean eachPlace;
+
+        /**
+         * Creates a copier.
+         *
+         * @param nulls the function for every value that is no collection, such as one that replaces {@code null}
+         */
+        Copier(@NotNull final UnaryOperator<Object> nulls) {
+            this(nulls, false);
         }
-        if (value instanceof Map) {
-            final Map<String, Object> original = (Map<String, Object>) value;
-            final Map<String, Object> result = new LinkedHashMap<>();
-            for (final Map.Entry<String, Object> entry : original.entrySet()) {
-                result.put(entry.getKey(), wrap(entry.getValue()));
+
+        /**
+         * Creates a copier that copies a list or map once for all its places, or once for each place.
+         *
+         * @param nulls     the function for every value that is no collection, such as one that replaces
+         *                  {@code null}
+         * @param eachPlace whether a list or map that occurs in several places gets a copy for each place; only after
+         *                  {@link Conversions#repeatsWithinLimits(Object)} said yes for the value
+         */
+        Copier(@NotNull final UnaryOperator<Object> nulls, final boolean eachPlace) {
+            this.nulls = nulls;
+            this.eachPlace = eachPlace;
+        }
+
+        /**
+         * Copies a value that lies below a known number of collections.
+         *
+         * @param value the value; may be {@code null}
+         * @param depth the number of collections around the value
+         * @return the copy
+         * @throws IllegalArgumentException if two keys of a map become the same string, or if a limit is reached
+         */
+        @Nullable
+        Object copy(@Nullable final Object value, final int depth) {
+            if (value == null || !isCollection(value)) {
+                return leaf(value, null);
             }
-            return result;
+            return this.eachPlace ? Repeats.runEachPlace(repeats -> walk(value, depth, repeats))
+                    : Repeats.run(repeats -> walk(value, depth, repeats));
         }
-        if (value instanceof List) {
-            final List<Object> original = (List<Object>) value;
-            final List<Object> result = new ArrayList<>();
-            for (final Object element : original) {
-                result.add(wrap(element));
+
+        /**
+         * Copies a collection in one walk with the given limits.
+         */
+        @Nullable
+        private Object walk(@NotNull final Object value, final int depth, @NotNull final Repeats repeats) {
+            final Deque<Level> open = new ArrayDeque<>();
+            start(value, depth, repeats, open);
+            Object done = OPENED;
+            int doneLevels = 0;
+            while (true) {
+                final Level level = Objects.requireNonNull(open.peek());
+                if (done != OPENED) {
+                    level.levels = Math.max(level.levels, doneLevels);
+                    level.accept(level.phase == Level.KEY ? collectionText(Objects.requireNonNull(done), repeats)
+                            : done);
+                    done = OPENED;
+                    doneLevels = 0;
+                }
+                final Object next;
+                if (level.phase == Level.VALUE_NEXT) {
+                    level.phase = Level.VALUE;
+                    next = level.value;
+                } else if (level.phase == Level.NO_ENTRY && level.children.hasNext()) {
+                    final Object child = level.children.next();
+                    if (level.map != null) {
+                        final Map.Entry<?, ?> entry = (Map.Entry<?, ?>) child;
+                        level.value = entry.getValue();
+                        final Object rawKey = entry.getKey();
+                        if (!isCollection(rawKey)) {
+                            level.key = leafKeyText(rawKey, repeats);
+                            level.phase = Level.VALUE_NEXT;
+                            continue;
+                        }
+                        level.phase = Level.KEY;
+                        next = rawKey;
+                    } else {
+                        next = child;
+                    }
+                } else {
+                    open.pop();
+                    repeats.leave();
+                    final Object copy = level.copy();
+                    repeats.finish(level.made, copy, level.levels + 1, 0);
+                    if (open.isEmpty()) {
+                        return copy;
+                    }
+                    done = copy;
+                    doneLevels = level.levels + 1;
+                    continue;
+                }
+                if (next != null && isCollection(next)) {
+                    if (repeats.earlier(next, depth + open.size()) instanceof Repeats.Made made) {
+                        done = made.result(); // A further place of a collection takes its one copy
+                        doneLevels = made.levels();
+                    } else {
+                        start(next, depth + open.size(), repeats, open);
+                    }
+                } else {
+                    done = leaf(next, repeats);
+                }
             }
-            return result;
         }
-        return value;
+
+        /**
+         * Opens a collection on top of the stack.
+         */
+        private static void start(@NotNull final Object collection,
+                                  final int depth,
+                                  @NotNull final Repeats repeats,
+                                  @NotNull final Deque<Level> open) {
+            repeats.checkDepth(depth);
+            open.push(new Level(collection, repeats.enter(collection)));
+        }
+
+        /**
+         * Copies a value that is no collection and passes it through the function for null.
+         *
+         * @param value   the value; may be {@code null}
+         * @param repeats the limits of the walk, or {@code null} for a value outside of any collection
+         */
+        @Nullable
+        private Object leaf(@Nullable final Object value, @Nullable final Repeats repeats) {
+            if (!(value instanceof byte[]) && !(value instanceof Date)) {
+                return this.nulls.apply(value);
+            }
+            final Repeats sharing = repeats != null && Repeats.textLength(value) >= Conversions.MIN_SHARED_TEXT
+                    ? repeats : null;
+            final Object earlier = sharing != null ? sharing.earlier(value, 0) : null;
+            if (earlier != null) {
+                return earlier;
+            }
+            final Object copy = value instanceof byte[] bytes ? bytes.clone() : ((Date) value).clone();
+            if (sharing != null) {
+                sharing.remember(value, copy);
+            }
+            return copy;
+        }
+
+        /**
+         * Returns the text of a key that is no collection. The text of a key with a long text, such as a long number
+         * or a binary value, is made once and shared by its later places; the text of a key of an unknown class
+         * counts against {@link #MAX_KEY_TEXT} at every place.
+         */
+        @NotNull
+        private static String leafKeyText(@Nullable final Object key, @NotNull final Repeats repeats) {
+            final int length = Repeats.textLength(key);
+            if (key == null || (length >= 0 && length < Conversions.MIN_SHARED_TEXT)) {
+                return keyText(key);
+            }
+            if (length < 0) {
+                final String text = keyText(key);
+                repeats.countText(text.length());
+                return text;
+            }
+            final String earlier = repeats.earlierKey(key);
+            if (earlier != null) {
+                return earlier;
+            }
+            final String text = textOf(key);
+            repeats.rememberKey(key, text);
+            return text;
+        }
+
+        /**
+         * A collection whose children are being copied.
+         */
+        private static final class Level {
+
+            /** No entry of a map is being copied. */
+            static final int NO_ENTRY = 0;
+
+            /** The key of the current entry is a collection that is being copied. */
+            static final int KEY = 1;
+
+            /** The key of the current entry is done, its value is next. */
+            static final int VALUE_NEXT = 2;
+
+            /** The value of the current entry is being copied. */
+            static final int VALUE = 3;
+
+            /** The record of its copy, see {@link Repeats#enter(Object)}. */
+            @Nullable
+            final Repeats.Made made;
+
+            /** The most levels of collections of a copied child. */
+            int levels;
+
+            /** The children that are left: entries of a map, or elements. */
+            @NotNull
+            final Iterator<?> children;
+
+            /** The copy of a map, or {@code null}. */
+            @Nullable
+            final Map<String, Object> map;
+
+            /** The copy of a list or set, or {@code null}. */
+            @Nullable
+            final Collection<Object> elements;
+
+            /** The state of the current entry of a map. */
+            int phase = NO_ENTRY;
+
+            /** The text of the key of the current entry. */
+            @Nullable
+            String key;
+
+            /** The value of the current entry. */
+            @Nullable
+            Object value;
+
+            Level(@NotNull final Object source, @Nullable final Repeats.Made made) {
+                this.made = made;
+                if (source instanceof Map<?, ?> input) {
+                    this.map = Maps.newLinkedHashMapWithExpectedSize(input.size());
+                    this.elements = null;
+                    this.children = input.entrySet().iterator();
+                } else if (source instanceof List<?> input) {
+                    this.map = null;
+                    this.elements = new ArrayList<>(input.size());
+                    this.children = input.iterator();
+                } else if (source instanceof Object[] input) {
+                    this.map = null;
+                    this.elements = new ArrayList<>(input.length);
+                    this.children = Arrays.asList(input).iterator();
+                } else {
+                    this.map = null;
+                    this.elements = new LinkedHashSet<>();
+                    this.children = ((Set<?>) source).iterator();
+                }
+            }
+
+            /**
+             * Takes the copy of a child, or the text of a key that is a collection.
+             *
+             * @throws IllegalArgumentException if two keys of a map become the same string
+             */
+            void accept(@Nullable final Object copy) {
+                if (this.map == null) {
+                    Objects.requireNonNull(this.elements).add(copy);
+                } else if (this.phase == KEY) {
+                    this.key = (String) copy;
+                    this.phase = VALUE_NEXT;
+                } else {
+                    final String name = Objects.requireNonNull(this.key);
+                    final int size = this.map.size();
+                    this.map.put(name, copy);
+                    if (this.map.size() == size) { // The result of put does not tell it if the first value was null
+                        throw sameKeys(this.map, name);
+                    }
+                    this.phase = NO_ENTRY;
+                    this.key = null;
+                    this.value = null;
+                }
+            }
+
+            /**
+             * Returns the finished copy.
+             */
+            @NotNull
+            Object copy() {
+                return this.map != null ? this.map : Objects.requireNonNull(this.elements);
+            }
+        }
+    }
+
+    /**
+     * Returns the text of a copied collection in the form of {@link java.util.AbstractMap#toString()} and
+     * {@link java.util.AbstractCollection#toString()}, without recursion.
+     *
+     * <p>The characters of the text count against {@link #MAX_KEY_TEXT}, within the walk that made the copy or on
+     * their own without one: a key that is a list of aliases has a short YAML text and a long text
+     * as key. The text stops as soon as it is over the limit.</p>
+     *
+     * @param copy    a collection made by a {@link Copier}, which has string keys and contains no collection twice
+     *                on one path
+     * @param repeats the limits of the walk that made the copy, or {@code null}
+     * @return the text
+     * @throws IllegalArgumentException if the text is longer than the limit
+     */
+    @NotNull
+    private static String collectionText(@NotNull final Object copy, @Nullable final Repeats repeats) {
+        final long limit = repeats != null ? repeats.remainingText() : MAX_KEY_TEXT;
+        final StringBuilder out = new StringBuilder();
+        final Deque<Iterator<?>> open = new ArrayDeque<>();
+        final Deque<Character> closers = new ArrayDeque<>();
+        final Deque<Boolean> first = new ArrayDeque<>();
+        Object next = copy;
+        while (true) {
+            if (next instanceof Map<?, ?> map) {
+                out.append('{');
+                open.push(map.entrySet().iterator());
+                closers.push('}');
+                first.push(Boolean.TRUE);
+            } else if (next instanceof Collection<?> collection) {
+                out.append('[');
+                open.push(collection.iterator());
+                closers.push(']');
+                first.push(Boolean.TRUE);
+            } else {
+                // A date or binary value as the text it has as a key of its own, not as its class and identity
+                out.append(textOf(next));
+            }
+            next = null;
+            while (next == null && !open.isEmpty()) {
+                final Iterator<?> iterator = open.peek();
+                if (!iterator.hasNext()) {
+                    open.pop();
+                    first.pop();
+                    out.append(closers.pop());
+                    continue;
+                }
+                if (!first.pop()) {
+                    out.append(", ");
+                }
+                first.push(Boolean.FALSE);
+                final Object child = iterator.next();
+                if (child instanceof Map.Entry<?, ?> entry) {
+                    out.append(entry.getKey() == null ? "null" : textOf(entry.getKey())).append('=');
+                    next = entry.getValue();
+                } else {
+                    next = child;
+                }
+                if (next == null) {
+                    out.append("null");
+                }
+            }
+            if (out.length() > limit || next == null) {
+                if (repeats != null) {
+                    repeats.countText(out.length());
+                } else if (out.length() > limit) {
+                    throw Conversions.keyTextTooLong();
+                }
+                if (next == null) {
+                    return out.toString();
+                }
+            }
+        }
     }
 
     /**

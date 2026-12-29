@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="time-and-memory" title="Time and memory of a migration">
+    <link-summary id="summary">What makes a migration slow, how much memory a document needs, and how to measure your own fixes before a large run.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <tooltip term="migration">migration</tooltip> costs time in proportion to the size of the document and the
+        number of changes that your fixes make to it. You pay once per document if you store the result, and nothing for
+        documents that are already current.</p>
+    <chapter title="What costs time" id="what-costs-time">
+        <p>The fixer itself does little: it picks the fixes and calls them in order. The work lies in the
+            following places.</p>
+        <table>
+            <tr><td>Work</td><td>How often</td><td>How to lower it</td></tr>
+            <tr><td>Read the text</td><td>On every load</td>
+                <td>Load a document only when you need it.</td></tr>
+            <tr><td>Run the fixes and write the text</td><td>Once per document, if you save it</td>
+                <td>Save the result.</td></tr>
+            <tr><td>Set or remove a field</td><td>One copy of the object for each change</td>
+                <td>Change few fields, or build the object once.</td></tr>
+            <tr><td>Run a rule</td><td>Once per rule and document</td>
+                <td>Combine field changes with <code>Rules.batch</code>.</td></tr>
+            <tr><td>Record diagnostics, if you ask for it</td><td>Twice for each fix</td>
+                <td>Use <code>DiagnosticOptions.minimal()</code>.</td></tr>
+            <tr><td>Create the fixer</td><td>Once per application</td>
+                <td>Keep it in a constant or a bean.</td></tr>
+        </table>
+        <p>Changing fields explains most surprises. Data is not changed in place, so a changed field needs a new object
+            around it. One renamed field in a small file does not matter. A loop that sets a thousand
+            fields one by one copies the growing object a thousand times.</p>
+        <p>For such data, collect the entries first and create the object or list in one call, as in
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>. <code>Rules.batch</code> saves the
+            work around each rule, but not the copy for each change.</p>
+    </chapter>
+    <chapter title="Migrated once or on every load" id="once-or-every-load">
+        <p>For a document at the current version, <code>update</code> returns its input at once. The number of old fixes
+            in your application makes no difference to it.</p>
+        <p>An old document that you load but never save goes through all of its fixes on every load. If the same
+            documents are read often, save the result, or
+            <a href="migrate-many-files.topic">migrate them in one run</a>.</p>
+        <p>A chain of ten small fixes costs more than one large one, but only for the oldest documents and only once. Do
+            not merge released fixes for that reason.</p>
+    </chapter>
+    <chapter title="What a document needs in memory" id="memory">
+        <p>The whole document is in memory as a tree of objects, which usually takes more space than its text. While a
+            fix changes it, the original and several copies exist at the same time. The library has no way
+            to migrate a document in pieces.</p>
+        <p>What helps depends on the shape of your data:</p>
+        <table>
+            <tr><td>Data</td><td>What to do</td></tr>
+            <tr><td>Many small files or rows</td><td>Migrate and save one after the other.</td></tr>
+            <tr><td>A large file of independent records</td>
+                <td>Read it record by record and migrate each one alone.</td></tr>
+            <tr><td>One large connected document</td>
+                <td>Allow for several times the size of the tree.</td></tr>
+        </table>
+        <p>Try the last case with your largest document before you decide on the memory of the program.</p>
+        <p>For independent records, register the fixes for the type of the record, not for the file. Text formats
+            with one record per line make this simple to read.</p>
+        <p>With several threads, the memory for one document is needed once per thread.</p>
+    </chapter>
+    <chapter title="Measure your own fixes" id="measure">
+        <p>Numbers from other data say little about yours. The report of a migration holds the time of each fix.
+            This method prints it, without the snapshots that would falsify the result:</p>
+        <code-block lang="java" src="regions/operate-fix-durations.java"/>
+        <p>Use a document of realistic size, preferably your largest one. Repeat the call many times in the same program and
+            ignore the first rounds, because Java first has to load and compile the classes.</p>
+        <p>Then multiply by the number of documents, and add the time to read and write them. In many cases, the disk or
+            the database takes longer than the fixes. A trial run on a copy of the real data shows it.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="see-what-a-migration-did.topic">See what a migration did</a>
+            <a href="measure-migrations.topic">Measure migrations in Spring Boot</a>
+        </category>
+        <category ref="concepts">
+            <a href="share-a-fixer-between-threads.topic">Share a fixer between threads</a>
+        </category>
+    </seealso>
+</topic>

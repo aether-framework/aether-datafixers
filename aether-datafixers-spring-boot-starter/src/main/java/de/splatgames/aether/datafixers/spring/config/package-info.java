@@ -21,17 +21,15 @@
  */
 
 /**
- * Configuration properties and enums for the Aether Datafixers Spring Boot integration.
+ * Configuration properties for the Aether Datafixers Spring Boot integration.
  *
- * <p>This package contains supporting configuration classes and enums used by the
- * Spring Boot auto-configuration to customize the behavior of Aether Datafixers.
+ * <p>This package contains the supporting configuration classes that the Spring Boot
+ * auto-configuration uses to customize the behavior of Aether Datafixers.
  * These classes are bound to configuration properties via Spring's property binding
  * mechanism.</p>
  *
  * <h2>Package Contents</h2>
  * <ul>
- *   <li>{@link de.splatgames.aether.datafixers.spring.config.DynamicOpsFormat}
- *       - Enum defining supported serialization formats (GSON, JACKSON)</li>
  *   <li>{@link de.splatgames.aether.datafixers.spring.config.DataFixerDomainProperties}
  *       - Per-domain configuration for multi-domain setups</li>
  * </ul>
@@ -41,15 +39,11 @@
  * # application.yml
  * aether:
  *   datafixers:
- *     default-format: gson              # Uses DynamicOpsFormat enum
  *     domains:
  *       game:                           # Uses DataFixerDomainProperties
  *         current-version: 200
- *         primary: true
- *         description: "Game save migrations"
  *       user:
  *         current-version: 150
- *         description: "User profile migrations"
  * }</pre>
  *
  * <h2>Multi-Domain Configuration</h2>
@@ -71,7 +65,6 @@
  *
  * @author Erik Pförtner
  * @see de.splatgames.aether.datafixers.spring.AetherDataFixersProperties
- * @see de.splatgames.aether.datafixers.spring.config.DynamicOpsFormat
  * @see de.splatgames.aether.datafixers.spring.config.DataFixerDomainProperties
  * @since 0.4.0
  */

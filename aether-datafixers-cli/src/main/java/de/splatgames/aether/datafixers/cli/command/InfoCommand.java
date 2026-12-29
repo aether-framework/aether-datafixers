@@ -26,6 +26,7 @@ import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
+import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 import org.jetbrains.annotations.NotNull;
@@ -57,7 +58,7 @@ import java.util.concurrent.Callable;
  * <h2>Exit Codes</h2>
  * <ul>
  *   <li>{@code 0} - Information displayed successfully</li>
- *   <li>{@code 1} - Error loading bootstrap or missing required option</li>
+ *   <li>{@code 1} - Error loading bootstrap, missing required option, or a wrong command line</li>
  * </ul>
  *
  * @author Erik Pförtner
@@ -68,7 +69,14 @@ import java.util.concurrent.Callable;
 @Command(
         name = "info",
         description = "Display version and configuration information.",
-        mixinStandardHelpOptions = true
+        mixinStandardHelpOptions = true,
+        versionProvider = CliVersionProvider.class,
+        exitCodeOnInvalidInput = 1,
+        exitCodeListHeading = "%nExit codes:%n",
+        exitCodeList = {
+                "0:Success",
+                "1:An error, or a wrong command line"
+        }
 )
 public class InfoCommand implements Callable<Integer> {
 
@@ -155,7 +163,7 @@ public class InfoCommand implements Callable<Integer> {
      *
      * <p>Output format:</p>
      * <pre>
-     * Aether Datafixers CLI v0.3.0
+     * Aether Datafixers CLI v1.0.0
      * ============================
      *
      * Available Formats:
@@ -177,8 +185,9 @@ public class InfoCommand implements Callable<Integer> {
     @Override
     @NotNull
     public Integer call() {
-        System.out.println("Aether Datafixers CLI v0.3.0");
-        System.out.println("============================");
+        final String title = "Aether Datafixers CLI v" + CliVersionProvider.version();
+        System.out.println(title);
+        System.out.println("=".repeat(title.length()));
         System.out.println();
 
         if (this.listFormats || this.bootstrapClass == null) {

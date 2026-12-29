@@ -38,7 +38,7 @@ class RecordingContextTest {
 
     @BeforeEach
     void setUp() {
-        context = new RecordingContext();
+        this.context = new RecordingContext();
     }
 
     @Nested
@@ -302,6 +302,36 @@ class RecordingContextTest {
 
             assertThatThrownBy(() -> context.allLogs().clear())
                     .isInstanceOf(UnsupportedOperationException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Placeholders")
+    class Placeholders {
+
+        @Test
+        @DisplayName("a placeholder inside an argument is not filled by the next argument")
+        void placeholderInsideArgumentStays() {
+            final RecordingContext context = new RecordingContext();
+
+            context.warn("Field {} renamed to {}", "{}", "theme");
+
+            assertThat(context.warnLogs().get(0).formattedMessage()).isEqualTo("Field {} renamed to theme");
+            assertThat(context.hasWarn("renamed to theme")).isTrue();
+        }
+
+        @Test
+        @DisplayName("placeholders without an argument stay, and arguments without a placeholder are ignored")
+        void unmatchedPlaceholdersAndArguments() {
+            final RecordingContext context = new RecordingContext();
+
+            context.info("{} and {}", "one");
+            context.info("only {}", "a", "b");
+            context.info("none", "x");
+            context.info("null {}", (Object) null);
+
+            assertThat(context.infoLogs()).extracting(RecordingContext.LogEntry::formattedMessage)
+                    .containsExactly("one and {}", "only a", "none", "null null");
         }
     }
 }

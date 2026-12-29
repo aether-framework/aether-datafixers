@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.report;
 
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("TextReportFormatter")
 class TextReportFormatterTest {
@@ -38,7 +40,7 @@ class TextReportFormatterTest {
 
     @BeforeEach
     void setUp() {
-        formatter = new TextReportFormatter();
+        this.formatter = new TextReportFormatter();
     }
 
     @Nested
@@ -112,5 +114,15 @@ class TextReportFormatterTest {
 
             assertThat(result).contains("0ms");
         }
+    }
+
+    @Test
+    @DisplayName("forFormat() accepts the listed names and rejects others")
+    void rejectsUnknownFormat() {
+        assertThat(ReportFormatter.availableFormats()).containsExactly("text", "json")
+                .allSatisfy(name -> assertThat(ReportFormatter.forFormat(name)).isNotNull());
+        assertThatThrownBy(() -> ReportFormatter.forFormat("yaml"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Unknown report format: yaml");
     }
 }

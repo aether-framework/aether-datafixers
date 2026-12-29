@@ -1,0 +1,2 @@
+keymap, version 1 to 2: Type was added without initialization fix
+settings, version 1 to 2: Type structure changed without transformation fix

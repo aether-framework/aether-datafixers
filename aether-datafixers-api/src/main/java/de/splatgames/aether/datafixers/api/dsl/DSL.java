@@ -29,7 +29,9 @@ import de.splatgames.aether.datafixers.api.type.template.TypeFamily;
 import de.splatgames.aether.datafixers.api.type.template.TypeTemplate;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Collections;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -465,6 +467,9 @@ public final class DSL {
         if (elements.length < 2) {
             throw new IllegalArgumentException("Product requires at least 2 elements");
         }
+        for (int i = 0; i < elements.length; i++) {
+            Preconditions.checkNotNull(elements[i], "elements[%s] must not be null", i);
+        }
         TypeTemplate result = elements[elements.length - 1];
         for (int i = elements.length - 2; i >= 0; i--) {
             result = new ProductTemplate(elements[i], result);
@@ -493,6 +498,11 @@ public final class DSL {
      *
      * <p><b>Note:</b> For polymorphic data with a type discriminator field,
      * prefer {@link #taggedChoice(String, Map)} instead.</p>
+     *
+     * <p><b>Running time:</b> reading tries the first alternative, then the second one, on the same data. If both
+     * alternatives of a recursive type read the nested value, data that neither matches is read twice per level, and
+     * the time grows with 2 to the power of its depth. Let only one alternative read the nested value, or use
+     * {@link #taggedChoice(String, Map)}.</p>
      *
      * @param first  the first alternative type template, must not be {@code null}
      * @param second the second alternative type template, must not be {@code null}
@@ -546,6 +556,9 @@ public final class DSL {
         if (alternatives.length < 2) {
             throw new IllegalArgumentException("Sum requires at least 2 alternatives");
         }
+        for (int i = 0; i < alternatives.length; i++) {
+            Preconditions.checkNotNull(alternatives[i], "alternatives[%s] must not be null", i);
+        }
         TypeTemplate result = alternatives[alternatives.length - 1];
         for (int i = alternatives.length - 2; i >= 0; i--) {
             result = new SumTemplate(alternatives[i], result);
@@ -558,7 +571,9 @@ public final class DSL {
      *
      * <p>Optional templates wrap another type to indicate that the value may be
      * absent. In JSON, this typically means the value can be {@code null} or missing entirely. When reading, absent
-     * values result in {@code Optional.empty()}.</p>
+     * values result in {@code Optional.empty()}. A value that is there has to fit the element: a value of the wrong
+     * type is an error, not an absent value. An optional group of fields is absent while none of its fields is there;
+     * see {@link Type#optional(Type)}.</p>
      *
      * <p><b>Note:</b> For optional fields in a record, prefer {@link #optionalField(String, TypeTemplate)}
      * which handles field absence directly. Use this method for optional values within lists or other contexts.</p>
@@ -567,13 +582,14 @@ public final class DSL {
      * <pre>{@code
      * // A list where elements may be null
      * TypeTemplate sparseList = DSL.list(DSL.optional(DSL.intType()));
-     * // JSON: [1, null, 3, null, 5]
+     * // JSON: [1, null, 3, null, 5]; [1, "x"] is an error
      *
      * // Optional nested structure
      * TypeTemplate optionalAddress = DSL.optional(DSL.and(
      *     DSL.field("street", DSL.string()),
      *     DSL.field("city", DSL.string())
      * ));
+     * // null and {} are absent; {"street": "s"} is an error, because "city" is missing
      *
      * // Compare with optionalField for record fields
      * TypeTemplate person = DSL.and(
@@ -741,8 +757,8 @@ public final class DSL {
      * defined in the schema. This is essential for forward compatibility - it allows schemas to preserve unknown fields
      * during migrations rather than discarding them.</p>
      *
-     * <p>The remainder is typically placed at the end of a product (AND) type to
-     * capture any extra fields present in the data.</p>
+     * <p>The remainder is typically placed at the end of a product (AND) type. It holds the whole object, the declared
+     * fields included. When the product is written, the declared fields win over their copies in the remainder.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -787,8 +803,8 @@ public final class DSL {
      * in serialized data.</p>
      *
      * <p>When reading, the codec extracts the tag field value, looks up the
-     * corresponding type from the choices map, and parses the data using that type. When writing, the tag value is
-     * included alongside the serialized content.</p>
+     * corresponding type from the choices map, and returns the tag together with the whole object. The content is not
+     * checked against the type of the choice. When writing, the tag of the pair replaces the tag in the data.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -921,7 +937,8 @@ public final class DSL {
      *
      * <p>Recursive templates enable defining self-referential data structures
      * like linked lists, trees, or nested configurations. The definition function receives a template that represents
-     * "self" - a reference to the type being defined.</p>
+     * "self" - a reference to the type being defined. Each self reference has to stand below a field or a list, as in the
+     * examples, so that it reads a smaller part of the data.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -1622,7 +1639,8 @@ public final class DSL {
         TaggedChoiceTemplate(@NotNull final String tagField,
                              @NotNull final Map<String, TypeTemplate> choices) {
             this.tagField = tagField;
-            this.choices = Map.copyOf(choices);
+            // Sorted by tag: Map.copyOf rejects nulls, but its order changes from run to run
+            this.choices = Collections.unmodifiableMap(new TreeMap<>(Map.copyOf(choices)));
         }
 
         /**
@@ -1708,7 +1726,7 @@ public final class DSL {
         public Type<?> apply(@NotNull final TypeFamily family) {
             Preconditions.checkNotNull(family, "family must not be null");
             // Create a self-referential type using TypeFamily.recursive
-            final TypeFamily recursiveFamily = TypeFamily.recursive(self -> {
+            final TypeFamily recursiveFamily = TypeFamily.recursive(this.name, self -> {
                 // Create a template that references the recursive type
                 final TypeTemplate selfRef = new TypeTemplate() {
                     /**

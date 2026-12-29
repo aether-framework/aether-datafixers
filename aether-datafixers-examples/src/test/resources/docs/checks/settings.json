@@ -1,0 +1,13 @@
+{
+  "theme": "dark",
+  "fontSize": 14,
+  "zoom": 1.25,
+  "autoSave": true,
+  "window": {
+    "width": 1280,
+    "size": {
+      "height": 800
+    }
+  },
+  "recent": ["notes.md", "todo.md"]
+}

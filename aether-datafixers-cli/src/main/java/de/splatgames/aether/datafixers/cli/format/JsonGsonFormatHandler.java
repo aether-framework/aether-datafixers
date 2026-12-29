@@ -67,17 +67,21 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
     /**
      * Gson instance for compact JSON serialization.
      *
-     * <p>Uses default Gson configuration without pretty printing.</p>
+     * <p>Keeps fields with the value {@code null} and writes characters such as {@code <}
+     * as they are, because the data must come out as it went in.</p>
      */
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = new GsonBuilder()
+            .serializeNulls().disableHtmlEscaping().create();
 
     /**
      * Gson instance for pretty-printed JSON serialization.
      *
      * <p>Configured with {@link GsonBuilder#setPrettyPrinting()} to produce
-     * human-readable output with indentation.</p>
+     * human-readable output with indentation. Keeps {@code null} fields and characters
+     * like the compact form.</p>
      */
-    private static final Gson GSON_PRETTY = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON_PRETTY = new GsonBuilder()
+            .serializeNulls().disableHtmlEscaping().setPrettyPrinting().create();
 
     /**
      * {@inheritDoc}
@@ -153,7 +157,7 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
             }
             return result;
         } catch (final JsonSyntaxException e) {
-            throw new FormatParseException("Failed to parse JSON: " + e.getMessage(), e);
+            throw new FormatParseException("Failed to parse JSON: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -178,7 +182,8 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
      * Serializes a {@link JsonElement} to a pretty-printed JSON string.
      *
      * <p>The output is formatted with indentation and line breaks for
-     * human readability.</p>
+     * human readability. Data nested deeper than {@link #MAX_INDENTED_DEPTH} levels is
+     * written in the compact form.</p>
      *
      * @param data the JSON element to serialize, must not be {@code null}
      * @return the formatted JSON string representation
@@ -188,6 +193,9 @@ public class JsonGsonFormatHandler implements FormatHandler<JsonElement> {
     public String serializePretty(@NotNull final JsonElement data) {
         Preconditions.checkNotNull(data, "data must not be null");
 
+        if (Nesting.deeperThan(data, MAX_INDENTED_DEPTH)) {
+            return GSON.toJson(data);
+        }
         return GSON_PRETTY.toJson(data);
     }
 }

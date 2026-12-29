@@ -1,0 +1,17 @@
+# Patterns that announce or point around a page.
+This page
+This topic
+This guide
+This section
+This chapter
+This tutorial
+In this page
+In this topic
+In this guide
+In this section
+In this chapter
+In this tutorial
+as mentioned
+as described above
+see above
+see below

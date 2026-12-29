@@ -24,11 +24,13 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -105,6 +107,19 @@ import java.util.Optional;
 public final class Codecs {
 
     /**
+     * The most characters of a nested error message that the message of {@link #either(Codec, Codec)} keeps for each
+     * side, and the most characters of the element errors that the message of {@link #list(Codec)} keeps: {@value}.
+     *
+     * <p>A longer message keeps its first and last {@value} / 2 characters, so that the innermost cause at its end
+     * stays, with the number of characters left out between them; a list names the number of element errors left
+     * out. Without the limit, the message of two recursive alternatives that both fail would double with
+     * every level of the data.</p>
+     *
+     * @since 1.0.0
+     */
+    public static final int MAX_NESTED_MESSAGE_LENGTH = 1_000;
+
+    /**
      * Codec for {@link Boolean} values.
      *
      * <p>Encodes boolean values using {@link DynamicOps#createBoolean(boolean)}
@@ -117,7 +132,7 @@ public final class Codecs {
      * // Result: JsonPrimitive(true)
      *
      * // Decode a boolean
-     * DataResult<Boolean> value = Codecs.BOOL.parse(GsonOps.INSTANCE, JsonPrimitive(false));
+     * DataResult<Boolean> value = Codecs.BOOL.parse(GsonOps.INSTANCE, new JsonPrimitive(false));
      * // Result: false
      * }</pre>
      *
@@ -166,8 +181,8 @@ public final class Codecs {
      * Codec for {@link Integer} values (32-bit signed integers).
      *
      * <p>Encodes integer values using {@link DynamicOps#createInt(int)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to an int with
-     * {@link Number#intValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to an int. A number that
+     * is out of the range of {@code int} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -216,15 +231,17 @@ public final class Codecs {
                                                        @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.intValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Integer.MIN_VALUE, Integer.MAX_VALUE, "int"))
+                    .map(n -> Pair.of(n.intValue(), ops.empty()));
         }
     };
     /**
      * Codec for {@link Long} values (64-bit signed integers).
      *
      * <p>Encodes long values using {@link DynamicOps#createLong(long)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a long with
-     * {@link Number#longValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a long. A number that
+     * is out of the range of {@code long} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -272,7 +289,9 @@ public final class Codecs {
                                                     @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.longValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Long.MIN_VALUE, Long.MAX_VALUE, "long"))
+                    .map(n -> Pair.of(n, ops.empty()));
         }
     };
     /**
@@ -393,8 +412,8 @@ public final class Codecs {
      * Codec for {@link Byte} values (8-bit signed integers).
      *
      * <p>Encodes byte values using {@link DynamicOps#createByte(byte)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a byte with
-     * {@link Number#byteValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a byte. A number that
+     * is out of the range of {@code byte} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -442,15 +461,17 @@ public final class Codecs {
                                                     @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.byteValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Byte.MIN_VALUE, Byte.MAX_VALUE, "byte"))
+                    .map(n -> Pair.of(n.byteValue(), ops.empty()));
         }
     };
     /**
      * Codec for {@link Short} values (16-bit signed integers).
      *
      * <p>Encodes short values using {@link DynamicOps#createShort(short)}
-     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a short with
-     * {@link Number#shortValue()}.</p>
+     * and decodes using {@link DynamicOps#getNumberValue(Object)}, converting the result to a short. A number that
+     * is out of the range of {@code short} or has a fraction is an error; {@code 3.0} is accepted as {@code 3}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -498,7 +519,9 @@ public final class Codecs {
                                                      @NotNull final T input) {
             Preconditions.checkNotNull(ops, "ops must not be null");
             Preconditions.checkNotNull(input, "input must not be null");
-            return ops.getNumberValue(input).map(n -> Pair.of(n.shortValue(), ops.empty()));
+            return ops.getNumberValue(input)
+                    .flatMap(n -> toInteger(n, Short.MIN_VALUE, Short.MAX_VALUE, "short"))
+                    .map(n -> Pair.of(n.shortValue(), ops.empty()));
         }
     };
     /**
@@ -568,6 +591,45 @@ public final class Codecs {
     }
 
     /**
+     * Converts a number to an integer without changing its value.
+     *
+     * @param number the decoded number, must not be {@code null}
+     * @param min    the smallest value of the target type
+     * @param max    the largest value of the target type
+     * @param type   the name of the target type for the error message, must not be {@code null}
+     * @return the value, or an error if the number is out of range or has a fraction, never {@code null}
+     */
+    @NotNull
+    private static DataResult<Long> toInteger(@NotNull final Number number,
+                                              final long min,
+                                              final long max,
+                                              @NotNull final String type) {
+        final BigDecimal value;
+        try {
+            if (number instanceof BigDecimal decimal) {
+                value = decimal;
+            } else if (number instanceof Double || number instanceof Float) {
+                // The exact value: the text of a large double is rounded
+                value = new BigDecimal(number.doubleValue());
+            } else {
+                value = new BigDecimal(number.toString());
+            }
+        } catch (final NumberFormatException e) {
+            // NaN and the infinities
+            return DataResult.error("Number is not finite and not a valid " + type);
+        }
+        if (value.compareTo(BigDecimal.valueOf(min)) < 0 || value.compareTo(BigDecimal.valueOf(max)) > 0) {
+            return DataResult.error("Number is out of range for " + type);
+        }
+        // Compare the magnitude first: expanding a number such as 1e-999999999 would need too much memory
+        final boolean belowOne = value.signum() != 0 && (long) value.precision() - value.scale() <= 0;
+        if (belowOne || value.compareTo(BigDecimal.valueOf(value.longValue())) != 0) {
+            return DataResult.error("Number has a fraction and is not a valid " + type);
+        }
+        return DataResult.success(value.longValue());
+    }
+
+    /**
      * Creates a codec for {@link List} values from an element codec.
      *
      * <p>The resulting codec encodes lists as arrays in the target format and
@@ -585,7 +647,8 @@ public final class Codecs {
      * <ul>
      *   <li>Each element in the input list is decoded individually</li>
      *   <li>Partial success is supported: successfully decoded elements are preserved</li>
-     *   <li>Error messages for failed elements are aggregated</li>
+     *   <li>Error messages for failed elements are aggregated, up to {@link #MAX_NESTED_MESSAGE_LENGTH}
+     *       characters; the message names the number of errors left out</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -666,8 +729,7 @@ public final class Codecs {
                     });
 
                     if (!errors.isEmpty()) {
-                        final String errorMessage = "Errors decoding list: " + String.join(", ", errors);
-                        return DataResult.error(errorMessage, Pair.of(result, ops.empty()));
+                        return DataResult.error(listErrors(errors), Pair.of(result, ops.empty()));
                     }
                     return DataResult.success(Pair.of(result, ops.empty()));
                 });
@@ -680,11 +742,19 @@ public final class Codecs {
      *
      * <p>The resulting codec handles both present and absent values:</p>
      * <ul>
-     *   <li><b>Encoding:</b> An empty Optional encodes to {@link DynamicOps#empty()};
+     *   <li><b>Encoding:</b> An empty Optional writes nothing and returns the prefix unchanged, which is
+     *       {@link DynamicOps#empty()} for {@link Codec#encodeStart(DynamicOps, Object)};
      *       a present Optional encodes its contained value using the base codec</li>
-     *   <li><b>Decoding:</b> If the base codec succeeds, wraps the result in
-     *       {@code Optional.of()}; if it fails, returns {@code Optional.empty()}</li>
+     *   <li><b>Decoding:</b> The missing value, {@link DynamicOps#empty()} ({@code null} in most formats), is
+     *       {@code Optional.empty()}. Any other value is decoded with the base codec and wrapped in
+     *       {@code Optional.of()}; if the base codec fails, the result is its error, with its partial result wrapped
+     *       in {@code Optional.of()}</li>
      * </ul>
+     *
+     * <p>A value that is there but does not fit is therefore an error, as for {@link Codec#optionalFieldOf(String)},
+     * and not an absent value: reading and writing data once never drops a value of the wrong type. The base codec
+     * never sees the missing value, so an {@code Optional.of(value)} whose value encodes to
+     * {@link DynamicOps#empty()} reads back as {@code Optional.empty()}.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -701,15 +771,17 @@ public final class Codecs {
      *     GsonOps.INSTANCE, Optional.empty());
      * // Result: JsonNull
      *
-     * // Decode - returns Optional.empty() if base codec fails
-     * DataResult<Optional<String>> decoded = optionalStringCodec.parse(
-     *     GsonOps.INSTANCE, jsonElement);
+     * // Decode: null is Optional.empty(), a text is Optional.of(text)
+     * optionalStringCodec.parse(GsonOps.INSTANCE, JsonNull.INSTANCE);         // Success[Optional.empty]
+     * optionalStringCodec.parse(GsonOps.INSTANCE, new JsonPrimitive("hi"));   // Success[Optional[hi]]
+     *
+     * // A value of the wrong type is an error, not an absent value
+     * optionalStringCodec.parse(GsonOps.INSTANCE, new JsonPrimitive(42));     // Error
      * }</pre>
      *
      * <p><b>Null handling:</b> The inner codec must never decode to {@code null}.
      * If the inner codec successfully decodes but produces a null value, this codec
-     * returns a {@link DataResult} error. To handle absent values, the inner codec
-     * should fail (returning an error), which this codec maps to {@code Optional.empty()}.</p>
+     * returns a {@link DataResult} error.</p>
      *
      * @param codec the base codec for the optional value, must not be {@code null}
      * @param <A>   the type of the optional value
@@ -739,7 +811,7 @@ public final class Codecs {
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
                 return input
                         .<DataResult<T>>map(a -> codec.encode(a, ops, prefix))
-                        .orElseGet(() -> DataResult.success(ops.empty()));
+                        .orElseGet(() -> DataResult.success(prefix));
             }
 
             /**
@@ -755,17 +827,17 @@ public final class Codecs {
                                                                @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<A, T>> result = codec.decode(ops, input);
-                if (result.isSuccess()) {
-                    return result.flatMap(p -> {
-                        final A value = p.first();
-                        if (value == null) {
-                            return DataResult.error(() -> "Decoded value is null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Optional.of(value), p.second()));
-                    });
+                // Only the missing value is empty; any other value has to fit, so that nothing is lost on writing
+                if (input.equals(ops.empty())) {
+                    return DataResult.success(Pair.of(Optional.empty(), input));
                 }
-                return DataResult.success(Pair.of(Optional.empty(), input));
+                return codec.decode(ops, input).flatMap(p -> {
+                    final A value = p.first();
+                    if (value == null) {
+                        return DataResult.error(() -> "Decoded value is null (expected non-null).");
+                    }
+                    return DataResult.success(Pair.of(Optional.of(value), p.second()));
+                });
             }
         };
     }
@@ -779,8 +851,14 @@ public final class Codecs {
      *   <li><b>Encoding:</b> Uses the left codec for {@link Either#left(Object)} values,
      *       the right codec for {@link Either#right(Object)} values</li>
      *   <li><b>Decoding:</b> Attempts the left codec first; if it fails, attempts
-     *       the right codec; if both fail, returns an error with both messages</li>
+     *       the right codec; if both fail, returns an error with both messages, each one cut after
+     *       {@link #MAX_NESTED_MESSAGE_LENGTH} characters</li>
      * </ul>
+     *
+     * <p><b>Running time:</b> both codecs read the same input. If both of them contain this codec again, such as two
+     * alternatives of a recursive type that both read a nested value, a value that neither matches is read twice per
+     * level, and the time grows with 2 to the power of its depth. Let only one alternative read the nested value, or
+     * use a tag that decides the alternative, such as {@code DSL.taggedChoice}.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
@@ -875,8 +953,8 @@ public final class Codecs {
                     });
                 }
 
-                return DataResult.error("Neither left nor right codec matched: " +
-                        leftResult.error().orElse("?") + " / " + rightResult.error().orElse("?"));
+                return DataResult.error("Neither left nor right codec matched: "
+                        + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
             }
         };
     }
@@ -885,26 +963,35 @@ public final class Codecs {
      * Creates a codec for {@link Pair} values from two component codecs.
      *
      * <p>The resulting codec sequences two codecs, where the second codec
-     * operates on the remaining input from the first codec. This is useful for parsing sequential data where two values
-     * appear one after another.</p>
+     * operates on the remaining input from the first codec. Both codecs have to work on the same object, for example two
+     * codecs created with {@link Codec#fieldOf(String)} and {@link MapCodec#codec()}. Two primitive codecs have no place
+     * for a second value: encoding with them is an error.</p>
      *
      * <h4>Behavior</h4>
      * <ul>
      *   <li><b>Encoding:</b> Encodes the first value, then encodes the second
-     *       value into the result of the first encoding</li>
+     *       value into the result of the first encoding. If that would replace the first value, because one of the
+     *       results is not an object, the encoding fails</li>
      *   <li><b>Decoding:</b> Decodes the first value, then decodes the second
      *       value from the remaining input of the first decode</li>
      * </ul>
+     *
+     * <p>The two codecs must not use the same field names: if both write the same field, the value of the second codec
+     * replaces the one of the first without an error.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
      * // Create a pair codec for (String, Integer)
      * Codec<Pair<String, Integer>> nameAgePair =
-     *     Codecs.pair(Codecs.STRING, Codecs.INT);
+     *     Codecs.pair(
+     *         Codecs.STRING.fieldOf("name").codec(),
+     *         Codecs.INT.fieldOf("age").codec()
+     *     );
      *
      * // Encode a pair
      * Pair<String, Integer> data = Pair.of("Alice", 30);
      * DataResult<JsonElement> json = nameAgePair.encodeStart(GsonOps.INSTANCE, data);
+     * // Result: {"name": "Alice", "age": 30}
      *
      * // Decode a pair
      * DataResult<Pair<String, Integer>> decoded = nameAgePair.parse(
@@ -943,7 +1030,8 @@ public final class Codecs {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(prefix, "prefix must not be null");
                 return first.encode(Preconditions.checkNotNull(input.first(), "pair first must not be null"), ops, prefix)
-                        .flatMap(t -> second.encode(Preconditions.checkNotNull(input.second(), "pair second must not be null"), ops, t));
+                        .flatMap(t -> second.encode(Preconditions.checkNotNull(input.second(), "pair second must not be null"), ops, t)
+                                .flatMap(result -> requireNothingDropped(ops, t, result)));
             }
 
             /**
@@ -975,6 +1063,83 @@ public final class Codecs {
     }
 
     /**
+     * Returns the message for the elements of a list that could not be read.
+     *
+     * <p>The errors are joined until {@link #MAX_NESTED_MESSAGE_LENGTH} characters are reached; each one is shortened
+     * with {@link #shorten(String)}, and the number of errors left out ends the message.</p>
+     *
+     * @param errors the messages of the elements, at least one
+     * @return the message, never {@code null}
+     */
+    @NotNull
+    private static String listErrors(@NotNull final List<String> errors) {
+        final String prefix = "Errors decoding list: ";
+        final StringBuilder message = new StringBuilder(prefix);
+        int shown = 0;
+        for (final String error : errors) {
+            if (shown > 0) {
+                if (message.length() - prefix.length() >= MAX_NESTED_MESSAGE_LENGTH) {
+                    break;
+                }
+                message.append(", ");
+            }
+            message.append(shorten(error));
+            shown++;
+        }
+        if (shown < errors.size()) {
+            message.append(", and ").append(errors.size() - shown).append(" more errors");
+        }
+        return message.toString();
+    }
+
+    /**
+     * Shortens a nested error message to its first and last {@link #MAX_NESTED_MESSAGE_LENGTH} / 2 characters.
+     *
+     * <p>The beginning names the outer value and the end names the innermost cause, such as a limit that was reached,
+     * so both are kept, and the number of characters left out stands between them. A character outside the Basic
+     * Multilingual Plane is never split.</p>
+     *
+     * @param message the message
+     * @return the message, or its beginning and end
+     */
+    @NotNull
+    private static String shorten(@NotNull final String message) {
+        if (message.length() <= MAX_NESTED_MESSAGE_LENGTH) {
+            return message;
+        }
+        int head = MAX_NESTED_MESSAGE_LENGTH / 2;
+        if (Character.isHighSurrogate(message.charAt(head - 1))) {
+            head--; // Do not split a character outside the Basic Multilingual Plane
+        }
+        int tail = message.length() - MAX_NESTED_MESSAGE_LENGTH / 2;
+        if (Character.isLowSurrogate(message.charAt(tail))) {
+            tail++;
+        }
+        return message.substring(0, head) + " ... (" + (tail - head) + " characters left out) ... "
+                + message.substring(tail);
+    }
+
+    /**
+     * Checks that the second codec of a pair did not replace what the first one wrote.
+     *
+     * @param ops    the dynamic operations of both values, must not be {@code null}
+     * @param first  the result of the first codec, must not be {@code null}
+     * @param result the result of the second codec with {@code first} as prefix, must not be {@code null}
+     * @param <T>    the type of the dynamic representation
+     * @return {@code result}, or an error if the first value is not part of it, never {@code null}
+     */
+    @NotNull
+    private static <T> DataResult<T> requireNothingDropped(@NotNull final DynamicOps<T> ops,
+                                                           @NotNull final T first,
+                                                           @NotNull final T result) {
+        if (result == first || first.equals(ops.empty()) || (ops.isMap(first) && ops.isMap(result))) {
+            return DataResult.success(result);
+        }
+        return DataResult.error("Both elements of a pair must be written into the same object, but the first is "
+                + ValueText.kindOf(ops, first) + " and the second is " + ValueText.kindOf(ops, result));
+    }
+
+    /**
      * Creates an integer codec with bounds checking.
      *
      * <p>The resulting codec validates that integer values fall within the
@@ -992,7 +1157,7 @@ public final class Codecs {
      *
      * // Invalid value
      * DataResult<JsonElement> invalid = ageCodec.encodeStart(GsonOps.INSTANCE, -5);
-     * // Result: error("Value -5 outside of range [0, 150]")
+     * // Result: error("Value outside of range [0, 150]")
      * }</pre>
      *
      * @param min the minimum allowed value (inclusive)
@@ -1006,13 +1171,13 @@ public final class Codecs {
         return INT.flatXmap(
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
                     if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
@@ -1023,8 +1188,8 @@ public final class Codecs {
      * Creates a float codec with bounds checking.
      *
      * <p>The resulting codec validates that float values fall within the
-     * specified range (inclusive on both ends). Values outside the range cause encoding and decoding to fail with an
-     * error message.</p>
+     * specified range (inclusive on both ends). Values outside the range and {@code NaN} cause encoding and decoding to
+     * fail with an error message.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
@@ -1036,7 +1201,7 @@ public final class Codecs {
      *
      * // Invalid value
      * DataResult<JsonElement> invalid = percentageCodec.encodeStart(GsonOps.INSTANCE, 1.5f);
-     * // Result: error("Value 1.5 outside of range [0.0, 1.0]")
+     * // Result: error("Value outside of range [0.0, 1.0]")
      * }</pre>
      *
      * @param min the minimum allowed value (inclusive)
@@ -1049,14 +1214,14 @@ public final class Codecs {
                                           final float max) {
         return FLOAT.flatXmap(
                 value -> {
-                    if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                    if (!(value >= min && value <= max)) {
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
-                    if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                    if (!(value >= min && value <= max)) {
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }
@@ -1067,8 +1232,8 @@ public final class Codecs {
      * Creates a double codec with bounds checking.
      *
      * <p>The resulting codec validates that double values fall within the
-     * specified range (inclusive on both ends). Values outside the range cause encoding and decoding to fail with an
-     * error message.</p>
+     * specified range (inclusive on both ends). Values outside the range and {@code NaN} cause encoding and decoding to
+     * fail with an error message.</p>
      *
      * <h4>Usage Example</h4>
      * <pre>{@code
@@ -1080,7 +1245,7 @@ public final class Codecs {
      *
      * // Invalid value
      * DataResult<JsonElement> invalid = latitudeCodec.encodeStart(GsonOps.INSTANCE, 100.0);
-     * // Result: error("Value 100.0 outside of range [-90.0, 90.0]")
+     * // Result: error("Value outside of range [-90.0, 90.0]")
      * }</pre>
      *
      * @param min the minimum allowed value (inclusive)
@@ -1093,14 +1258,14 @@ public final class Codecs {
                                             final double max) {
         return DOUBLE.flatXmap(
                 value -> {
-                    if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                    if (!(value >= min && value <= max)) {
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 },
                 value -> {
-                    if (value < min || value > max) {
-                        return DataResult.error("Value " + value + " outside of range [" + min + ", " + max + "]");
+                    if (!(value >= min && value <= max)) {
+                        return DataResult.error("Value outside of range [" + min + ", " + max + "]");
                     }
                     return DataResult.success(value);
                 }

@@ -22,13 +22,17 @@
 
 package de.splatgames.aether.datafixers.spring;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import de.splatgames.aether.datafixers.spring.config.DataFixerDomainProperties;
-import de.splatgames.aether.datafixers.spring.config.DynamicOpsFormat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Field;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,12 +61,6 @@ class AetherDataFixersPropertiesTest {
         }
 
         @Test
-        @DisplayName("defaultFormat defaults to GSON")
-        void defaultFormatDefaultsToGson() {
-            assertThat(properties.getDefaultFormat()).isEqualTo(DynamicOpsFormat.GSON);
-        }
-
-        @Test
         @DisplayName("defaultCurrentVersion defaults to null")
         void defaultCurrentVersionDefaultsToNull() {
             assertThat(properties.getDefaultCurrentVersion()).isNull();
@@ -72,23 +70,6 @@ class AetherDataFixersPropertiesTest {
         @DisplayName("domains defaults to empty map")
         void domainsDefaultsToEmptyMap() {
             assertThat(properties.getDomains()).isEmpty();
-        }
-
-        @Test
-        @DisplayName("actuator defaults are set")
-        void actuatorDefaultsAreSet() {
-            assertThat(properties.getActuator()).isNotNull();
-            assertThat(properties.getActuator().isIncludeSchemaDetails()).isTrue();
-            assertThat(properties.getActuator().isIncludeFixDetails()).isTrue();
-        }
-
-        @Test
-        @DisplayName("metrics defaults are set")
-        void metricsDefaultsAreSet() {
-            assertThat(properties.getMetrics()).isNotNull();
-            assertThat(properties.getMetrics().isTiming()).isTrue();
-            assertThat(properties.getMetrics().isCounting()).isTrue();
-            assertThat(properties.getMetrics().getDomainTag()).isEqualTo("domain");
         }
     }
 
@@ -102,14 +83,6 @@ class AetherDataFixersPropertiesTest {
             properties.setEnabled(false);
 
             assertThat(properties.isEnabled()).isFalse();
-        }
-
-        @Test
-        @DisplayName("setDefaultFormat works correctly")
-        void setDefaultFormatWorksCorrectly() {
-            properties.setDefaultFormat(DynamicOpsFormat.JACKSON);
-
-            assertThat(properties.getDefaultFormat()).isEqualTo(DynamicOpsFormat.JACKSON);
         }
 
         @Test
@@ -133,83 +106,21 @@ class AetherDataFixersPropertiesTest {
         }
     }
 
-    @Nested
-    @DisplayName("ActuatorProperties")
-    class ActuatorPropertiesTests {
+    @Test
+    @DisplayName("the generated metadata lists exactly the documented properties")
+    void metadataListsTheProperties() throws IOException {
+        final File classes = new File(
+                AetherDataFixersProperties.class.getProtectionDomain().getCodeSource().getLocation().getPath());
+        final JsonNode metadata = new ObjectMapper()
+                .readTree(new File(classes, "META-INF/spring-configuration-metadata.json"));
 
-        @Test
-        @DisplayName("setIncludeSchemaDetails works correctly")
-        void setIncludeSchemaDetailsWorksCorrectly() {
-            properties.getActuator().setIncludeSchemaDetails(false);
-
-            assertThat(properties.getActuator().isIncludeSchemaDetails()).isFalse();
-        }
-
-        @Test
-        @DisplayName("setIncludeFixDetails works correctly")
-        void setIncludeFixDetailsWorksCorrectly() {
-            properties.getActuator().setIncludeFixDetails(false);
-
-            assertThat(properties.getActuator().isIncludeFixDetails()).isFalse();
-        }
-
-        @Test
-        @DisplayName("can replace entire actuator properties")
-        void canReplaceEntireActuatorProperties() {
-            AetherDataFixersProperties.ActuatorProperties newActuator =
-                    new AetherDataFixersProperties.ActuatorProperties();
-            newActuator.setIncludeSchemaDetails(false);
-            newActuator.setIncludeFixDetails(false);
-
-            properties.setActuator(newActuator);
-
-            assertThat(properties.getActuator().isIncludeSchemaDetails()).isFalse();
-            assertThat(properties.getActuator().isIncludeFixDetails()).isFalse();
-        }
-    }
-
-    @Nested
-    @DisplayName("MetricsProperties")
-    class MetricsPropertiesTests {
-
-        @Test
-        @DisplayName("setTiming works correctly")
-        void setTimingWorksCorrectly() {
-            properties.getMetrics().setTiming(false);
-
-            assertThat(properties.getMetrics().isTiming()).isFalse();
-        }
-
-        @Test
-        @DisplayName("setCounting works correctly")
-        void setCountingWorksCorrectly() {
-            properties.getMetrics().setCounting(false);
-
-            assertThat(properties.getMetrics().isCounting()).isFalse();
-        }
-
-        @Test
-        @DisplayName("setDomainTag works correctly")
-        void setDomainTagWorksCorrectly() {
-            properties.getMetrics().setDomainTag("custom-domain");
-
-            assertThat(properties.getMetrics().getDomainTag()).isEqualTo("custom-domain");
-        }
-
-        @Test
-        @DisplayName("can replace entire metrics properties")
-        void canReplaceEntireMetricsProperties() {
-            AetherDataFixersProperties.MetricsProperties newMetrics =
-                    new AetherDataFixersProperties.MetricsProperties();
-            newMetrics.setTiming(false);
-            newMetrics.setCounting(false);
-            newMetrics.setDomainTag("custom");
-
-            properties.setMetrics(newMetrics);
-
-            assertThat(properties.getMetrics().isTiming()).isFalse();
-            assertThat(properties.getMetrics().isCounting()).isFalse();
-            assertThat(properties.getMetrics().getDomainTag()).isEqualTo("custom");
-        }
+        assertThat(metadata.get("properties").findValuesAsText("name"))
+                .filteredOn(name -> name.startsWith("aether.")).containsExactlyInAnyOrder(
+                "aether.datafixers.enabled",
+                "aether.datafixers.default-current-version",
+                "aether.datafixers.domains");
+        assertThat(DataFixerDomainProperties.class.getDeclaredFields())
+                .filteredOn(field -> !field.isSynthetic())
+                .extracting(Field::getName).containsExactly("currentVersion");
     }
 }

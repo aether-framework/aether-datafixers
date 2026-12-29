@@ -51,8 +51,8 @@ import org.jetbrains.annotations.NotNull;
  *
  * @param captureSnapshots     whether to capture before/after data snapshots
  * @param captureRuleDetails   whether to capture individual rule application details
- * @param maxSnapshotLength    maximum length for snapshot strings (0 for unlimited)
- * @param prettyPrintSnapshots whether to format snapshots for readability
+ * @param maxSnapshotLength    maximum length for snapshot strings (0 for the largest length, 1,048,576 characters)
+ * @param prettyPrintSnapshots whether to print snapshots over several lines with indentation
  * @param captureFieldDetails  whether to capture field-level operation metadata from
  *                             {@link de.splatgames.aether.datafixers.api.rewrite.FieldAwareRule}
  *                             implementations; requires {@code captureRuleDetails} to be
@@ -136,7 +136,7 @@ public record DiagnosticOptions(boolean captureSnapshots,
          */
         private boolean captureRuleDetails = true;
         /**
-         * Maximum length for snapshot strings (0 for unlimited).
+         * Maximum length for snapshot strings (0 for the largest length, 1,048,576 characters).
          */
         private int maxSnapshotLength = DEFAULT_MAX_SNAPSHOT_LENGTH;
         /**
@@ -193,9 +193,11 @@ public record DiagnosticOptions(boolean captureSnapshots,
          * Sets the maximum length for snapshot strings.
          *
          * <p>Snapshots exceeding this length will be truncated with a
-         * {@code "... (truncated)"} suffix. Set to 0 for unlimited length.</p>
+         * {@code "... (truncated)"} suffix. Set to 0 for the largest length, 1,048,576 characters: the same
+         * list, map or text can occur in many places of the data, for example through YAML aliases, so that its
+         * text could be far longer than the data in memory.</p>
          *
-         * @param maxSnapshotLength maximum length in characters (0 for unlimited)
+         * @param maxSnapshotLength maximum length in characters (0 for the largest length, 1,048,576 characters)
          * @return this builder
          * @throws IllegalArgumentException if maxSnapshotLength is negative
          */
@@ -211,8 +213,9 @@ public record DiagnosticOptions(boolean captureSnapshots,
         /**
          * Sets whether to format snapshots for readability.
          *
-         * <p>When enabled, JSON snapshots will be pretty-printed with indentation.
-         * When disabled, snapshots will be compact single-line JSON.</p>
+         * <p>When enabled, objects and lists are printed over several lines with indentation, in the
+         * form of JSON whatever format the data has. When disabled, a snapshot is the text that the
+         * value of the format itself returns from {@code toString()}.</p>
          *
          * @param prettyPrintSnapshots {@code true} to pretty-print snapshots
          * @return this builder

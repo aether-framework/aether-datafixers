@@ -50,7 +50,8 @@
  *
  * System.out.println("Steps: " + path.stepCount());
  * for (MigrationStep step : path.steps()) {
- *     System.out.println(step.fix().name() + " affects " + step.affectedTypes());
+ *     step.fixes().forEach(fix -> System.out.println("Fix: " + fix.name()));
+ *     System.out.println("Affected types: " + step.affectedTypes());
  * }
  *
  * // Check fix coverage

@@ -1,0 +1,7 @@
+# Latin abbreviations and substitutes not used in prose.
+e.g.
+i.e.
+etc.
+via
+vs.
+vs

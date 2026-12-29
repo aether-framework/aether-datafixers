@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="schemas-and-types" title="Schemas and types">
+    <link-summary id="summary">What a schema says about your data, what it does not check, and which schema a fix, a decode, or an encode uses.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A <tooltip term="schema">schema</tooltip> lists the kinds of data that exist at one data version, each with a name and
+        a type. Fixes with rules look up the name, and <code>decode</code> uses the type to make a Java object. The data
+        itself is not checked during a migration.</p>
+    <chapter title="Three ways to describe a type" id="three-ways">
+        <p>The same settings can be described in three ways. With each of them, the fixes run.</p>
+        <table>
+            <tr><td>Type</td><td>Use it to</td></tr>
+            <tr><td><code>DSL.remainder()</code></td><td>Run fixes on the data as it is.</td></tr>
+            <tr><td>Fields with <code>DSL.field</code></td><td>Compare versions and find missing fixes.</td></tr>
+            <tr><td>A codec of a record</td><td>Get a Java object from the fixer.</td></tr>
+        </table>
+        <p>Start with the first one. Move to another only when you want what it offers, and only for the types that need
+            it. A type has one description per schema. With the codec of a record, the tools for comparing versions do
+            not see its fields.</p>
+    </chapter>
+    <chapter title="What a type does not check" id="no-check">
+        <p>Suppose the schema of version 1 declares two fields, a text and a whole number:</p>
+        <code-block lang="java" src="regions/howto-schema-fields.java"/>
+        <p>A fix with rules looks up the name <code>settings</code> in this schema. If the name is there, the data goes to
+            the rules as it is. A fix that renames <code>colorScheme</code> to <code>theme</code> has these results:</p>
+        <table>
+            <tr><td>In the data</td><td>After the fix</td></tr>
+            <tr><td><code>"colorScheme": 3</code></td><td><code>"theme": 3</code></td></tr>
+            <tr><td><code>"fontSize": "14"</code></td><td>Unchanged, still a text</td></tr>
+            <tr><td>A field that is not declared</td><td>Unchanged</td></tr>
+        </table>
+        <p>The result is not checked either. To find a wrong value, read the data with
+            <a href="how-codecs-work.topic">a codec</a> after the migration.</p>
+        <p>What a schema does check is the name. If the type name of the data is not in the schema, a fix with rules ends
+            with a <code>FixException</code>.</p>
+    </chapter>
+    <chapter title="Which schema is used" id="which-schema">
+        <p>Each operation takes the schema of the version it works with:</p>
+        <table>
+            <tr><td>Operation</td><td>Type comes from</td></tr>
+            <tr><td>Fix with rules from 1 to 2</td><td>Schema 1</td></tr>
+            <tr><td><code>decode(version, data)</code></td><td>Schema of that version</td></tr>
+            <tr><td><code>encode(version, ...)</code></td><td>Schema of that version</td></tr>
+            <tr><td><code>DataFix</code> without rules</td><td>No schema</td></tr>
+        </table>
+        <p>A fix with rules also asks for the schema of the version it leads to. Therefore,
+            <a href="register-schemas-and-fixes.topic">register one schema for every data version</a>, even if no type
+            changed. One class can serve several versions.</p>
+        <p>With schemas from version 2 on, a fix with rules that starts at version 1 ends with a
+            <code>FixException</code>. Its cause has this message:</p>
+        <code-block lang="plain text">No schema found for version: DataVersion{version=1}</code-block>
+    </chapter>
+    <chapter title="A record in the schema" id="record-in-the-schema">
+        <p>If the schema holds the codec of a record, the fixer can return the record itself with <code>decode</code> and
+            write it with <code>encode</code>. <code>SimpleType</code> connects the name with the codec. This is the schema
+            of version 2, the current one:</p>
+        <code-block lang="java" src="regions/howto-schema-with-record.java"/>
+        <p>The following method takes settings of version 1. In your application, pass the version stored with the data
+            instead. A <code>TaggedDynamic</code> is data together with its type reference, here <code>SETTINGS</code>.
+            Through that reference, <code>decode</code> finds the codec in the schema of <code>CURRENT</code>, version 2.</p>
+        <code-block lang="java" src="regions/howto-decode.java"/>
+        <p>Old settings come back as a record of the current version:</p>
+        <compare type="top-bottom" first-title="Data, version 1" second-title="Record">
+            <code-block lang="json" src="samples/types/decode-before.json"/>
+            <code-block lang="plain text" src="samples/types/decode-output.txt"/>
+        </compare>
+        <p>As with every codec, fields that the record does not name are not in the Java object. If you encode it and
+            overwrite the file, they are gone.</p>
+        <p>If the data does not fit the record, <code>decode</code> throws a <code>DecodeException</code> that names the
+            type. For a single type,
+            <a href="read-data-into-a-record.topic">calling the codec yourself</a> is shorter. The schema pays off when
+            the same code loads several types.</p>
+    </chapter>
+    <chapter title="Which version gets the record" id="move-the-record">
+        <p>Put the record only into the schema of the current version. The class changes with your program, so it cannot
+            describe old data for long. When version 3 arrives, move the record there and describe version 2 with
+            <code>DSL.remainder()</code>.</p>
+        <p>From then on, call <code>decode</code> and <code>encode</code> only with the current version. For a type
+            described with <code>DSL.remainder()</code>, <code>decode</code> returns a <code>Dynamic</code>. The compiler
+            does not notice, and the assignment to your record fails with a <code>ClassCastException</code>.</p>
+    </chapter>
+    <chapter title="When a mistake shows" id="when-a-mistake-shows">
+        <p>A subclass of <a href="%api%/de/splatgames/aether/datafixers/api/schema/Schema.html"><code>Schema</code></a> builds its types on first use, not when it is registered. A mistake in
+            <code>registerTypes</code> or a forgotten type therefore appears with the first old file, which can be long after
+            the start. Let a test look at every schema, as in
+            <a href="check-schemas-in-the-build.topic">Check schemas in the build</a>.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="when-you-need-a-schema.topic">When you need a schema</a>
+        </category>
+        <category ref="tasks">
+            <a href="describe-a-type.topic">Describe a type with the DSL</a>
+            <a href="reuse-types-of-the-previous-version.topic">Reuse types of the previous version</a>
+        </category>
+    </seealso>
+</topic>

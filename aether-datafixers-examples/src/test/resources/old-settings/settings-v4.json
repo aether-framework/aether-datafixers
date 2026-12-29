@@ -1,0 +1,24 @@
+{
+  "fontSize": 14,
+  "autoSave": true,
+  "theme": "dark",
+  "version": 4,
+  "window": {
+    "width": 1280,
+    "height": 800
+  },
+  "recent": [
+    {
+      "kind": "file",
+      "path": "notes.md"
+    },
+    {
+      "kind": "project",
+      "path": "website"
+    },
+    {
+      "kind": "link",
+      "address": "https://example.com"
+    }
+  ]
+}

@@ -266,7 +266,7 @@ public final class Typed<A> {
      * // Prefer encode() for safer error handling
      * typedName.encode(GsonOps.INSTANCE)
      *     .ifSuccess(d -> process(d))
-     *     .ifError(e -> log.error("Encoding failed: " + e.message()));
+     *     .ifError(message -> log.error("Encoding failed: " + message));
      * }</pre>
      *
      * @param ops the dynamic operations defining the target format, must not be {@code null}
@@ -378,7 +378,7 @@ public final class Typed<A> {
      * Typed<Player> typed = new Typed<>(playerType, player);
      *
      * // Find the "inventory" field
-     * Finder<List<Item>> inventoryFinder = Finder.index("inventory");
+     * Finder<?> inventoryFinder = Finder.field("inventory");
      * DataResult<Dynamic<JsonElement>> inventory = typed.getAt(
      *     GsonOps.INSTANCE,
      *     inventoryFinder
@@ -405,7 +405,7 @@ public final class Typed<A> {
         return encode(ops).flatMap(dynamic -> {
             final Dynamic<?> found = finder.get(dynamic);
             if (found == null) {
-                return DataResult.error("Path not found: " + finder);
+                return DataResult.error("Path not found: " + finder.id());
             }
             return DataResult.success(found.convert(ops));
         });
@@ -424,24 +424,19 @@ public final class Typed<A> {
      * Typed<Player> typed = new Typed<>(playerType, player);
      *
      * // Update the "name" field to uppercase
-     * Finder<String> nameFinder = Finder.index("name");
+     * Finder<?> nameFinder = Finder.field("name");
      * DataResult<Typed<Player>> updated = typed.updateAt(
      *     GsonOps.INSTANCE,
      *     nameFinder,
-     *     dynamic -> dynamic.createString(dynamic.asString("").toUpperCase())
+     *     dynamic -> dynamic.createString(dynamic.asString().orElse("").toUpperCase())
      * );
      *
-     * // Double all values in the "scores" list
-     * Finder<List<Integer>> scoresFinder = Finder.index("scores");
-     * DataResult<Typed<Player>> doubledScores = typed.updateAt(
+     * // Double the first value in the "scores" list
+     * Finder<?> firstScoreFinder = Finder.field("scores").then(Finder.index(0));
+     * DataResult<Typed<Player>> doubledScore = typed.updateAt(
      *     GsonOps.INSTANCE,
-     *     scoresFinder,
-     *     dynamic -> {
-     *         List<Dynamic<?>> doubled = dynamic.asStream()
-     *             .map(d -> d.createInt(d.asInt(0) * 2))
-     *             .toList();
-     *         return dynamic.createList(doubled.stream());
-     *     }
+     *     firstScoreFinder,
+     *     dynamic -> dynamic.createInt(dynamic.asInt().orElse(0) * 2)
      * );
      * }</pre>
      *
@@ -481,8 +476,13 @@ public final class Typed<A> {
      *   <li><b>Optional Types:</b> The contained value if present</li>
      *   <li><b>Product Types:</b> First and second components</li>
      *   <li><b>Sum Types:</b> The left or right value (whichever is present)</li>
-     *   <li><b>Field Types:</b> The field value as a child</li>
+     *   <li><b>Field Types:</b> The whole field value as one child, also if it is a list, an optional or a pair</li>
+     *   <li><b>Optional Field Types:</b> The value of the field if present</li>
+     *   <li><b>Tagged Choice Types:</b> No children, because the value holds its content as a {@link Dynamic}</li>
      * </ul>
+     *
+     * <p>A type that only gives another type a different name, such as {@link Type#named(String, Type)}, has the
+     * children of that type.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -495,8 +495,8 @@ public final class Typed<A> {
      * // Product type - children are components
      * Type<Pair<String, Integer>> pairType = Type.product(Type.STRING, Type.INT);
      * Typed<Pair<String, Integer>> typedPair = new Typed<>(pairType, Pair.of("Alice", 30));
-     * DataResult<List<Typed<?>>> children = typedPair.children(GsonOps.INSTANCE);
-     * // children contains: [Typed(STRING, "Alice"), Typed(INT, 30)]
+     * DataResult<List<Typed<?>>> components = typedPair.children(GsonOps.INSTANCE);
+     * // components contains: [Typed(STRING, "Alice"), Typed(INT, 30)]
      * }</pre>
      *
      * @param ops the dynamic operations for encoding, must not be {@code null}
@@ -514,6 +514,18 @@ public final class Typed<A> {
         final List<Type<?>> childTypes = this.type.children();
         if (childTypes.isEmpty()) {
             return DataResult.success(List.of());
+        }
+
+        final Type<?> declaredType = this.type.declaredType();
+
+        // The content of a tagged choice is raw data and no value of one of the choice types
+        if (declaredType instanceof Type.TaggedChoiceType) {
+            return DataResult.success(List.of());
+        }
+
+        // The type decides for a field, because its value can be a list, an optional or a pair of its own
+        if (declaredType instanceof Type.FieldType<?>) {
+            return DataResult.success(List.of(new Typed<>((Type<Object>) childTypes.get(0), this.value)));
         }
 
         // Handle List type specially - each element is a child
@@ -572,7 +584,7 @@ public final class Typed<A> {
             }
         }
 
-        // For other composite types (field, named, etc.), the value itself corresponds to the child
+        // For other types with one child, the value itself corresponds to the child
         if (childTypes.size() == 1) {
             final Type<?> childType = childTypes.get(0);
             return DataResult.success(List.of(new Typed<>((Type<Object>) childType, this.value)));
@@ -602,9 +614,10 @@ public final class Typed<A> {
      *
      * // Double each element
      * DataResult<List<Typed<?>>> children = typedList.children(GsonOps.INSTANCE);
-     * List<Typed<?>> doubledChildren = children.result().orElseThrow().stream()
-     *     .map(child -> child.update(v -> ((Integer) v) * 2))
-     *     .toList();
+     * List<Typed<?>> doubledChildren = new ArrayList<>();
+     * for (Typed<?> child : children.result().orElseThrow()) {
+     *     doubledChildren.add(new Typed<>(Type.INT, (Integer) child.value() * 2));
+     * }
      *
      * DataResult<Typed<List<Integer>>> doubled = typedList.withChildren(
      *     GsonOps.INSTANCE, doubledChildren
@@ -633,6 +646,20 @@ public final class Typed<A> {
                 return DataResult.success(this);
             }
             return DataResult.error("Cannot apply children to primitive type: " + this.type.describe());
+        }
+
+        final Type<?> declaredType = this.type.declaredType();
+
+        if (declaredType instanceof Type.TaggedChoiceType) {
+            return newChildren.isEmpty()
+                    ? DataResult.success(this)
+                    : DataResult.error("Tagged choice type expects no children, got: " + newChildren.size());
+        }
+
+        if (declaredType instanceof Type.FieldType<?>) {
+            return newChildren.size() == 1
+                    ? DataResult.success(new Typed<>(this.type, (A) newChildren.get(0).value()))
+                    : DataResult.error("Field type expects 1 child, got: " + newChildren.size());
         }
 
         // Handle List type - reconstruct list from children
@@ -676,7 +703,7 @@ public final class Typed<A> {
             return DataResult.success(new Typed<>(this.type, (A) newEither));
         }
 
-        // For other composite types (field, named, etc.), the child value becomes the new value
+        // For other types with one child, the child value becomes the new value
         if (childTypes.size() == 1 && newChildren.size() == 1) {
             return DataResult.success(new Typed<>(this.type, (A) newChildren.get(0).value()));
         }

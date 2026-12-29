@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="change-every-list-entry" title="Change every entry of a list">
+    <link-summary id="summary">Apply the same change to each entry of a stored list, skip entries that do not fit, and turn plain texts into objects.</link-summary>
+    <web-summary rel="summary"/>
+    <p>A rule passes a list on as one value. So give <code>Rules.transformField</code> a method that changes every entry
+        and returns a new list. The following fix renames <code>mail</code> to <code>email</code> in every account.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/list-entries-before.json"/>
+        <code-block lang="json" src="samples/howto/list-entries-after.json"/>
+    </compare>
+    <p>The guest has no address. This entry stays as it is and keeps its place.</p>
+    <chapter title="Write the fix" id="write-the-fix">
+        <p>One method handles the list, another one a single entry. Both receive a
+            <tooltip term="dynamic">dynamic</tooltip>, a piece of the data with methods to read and change it.
+            <code>GsonOps</code> stands for JSON that was read with Gson.</p>
+        <code-block lang="java" src="regions/howto-list-entries.java"/>
+        <p><code>asListStream</code> returns the entries only if the value is a list. <code>createList</code> builds
+            the new list in the order of the stream. To change something else, replace only the method for the single
+            entry.</p>
+        <p>To use it, <a href="register-schemas-and-fixes.topic">register the fix and its two schemas</a>. Then
+            <a href="rename-a-field.topic" anchor="check-the-result">run it on an old file</a>.</p>
+    </chapter>
+    <chapter title="Turn plain values into objects" id="texts-to-objects">
+        <p>A list of texts often becomes a list of objects when each entry needs a second field. Create an empty
+            object and put the old entry into it. This is the body of the class <code>RecentToObjects</code>, which
+            extends <code>SchemaDataFix</code>:</p>
+        <code-block lang="java" src="regions/howto-structure-list-to-objects.java"/>
+        <p>Every file name becomes the <code>path</code> of its entry:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/list-to-objects-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/list-to-objects-after.json"/>
+        </compare>
+        <p>An entry that already is an object stays as it is. A list with old and new entries therefore ends in one
+            form.</p>
+    </chapter>
+    <chapter title="Leave entries out" id="leave-entries-out">
+        <p>Filter the stream to drop entries. <code>filter</code> keeps the entries for which its test is true. So
+            write a method that recognizes the entries you want to lose, and negate it.</p>
+        <warning>
+            <p>A dropped entry is gone after the next save. Name the entries to remove, and never keep only a list of
+                known ones: that also deletes entries your fix has never seen.</p>
+        </warning>
+        <p>The following fix removes unsaved files from the list:</p>
+        <code-block lang="java" src="regions/howto-structure-list-filter.java"/>
+        <p>Only the entry <code>untitled</code> is gone:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/structure/list-filter-before.json"/>
+            <code-block lang="json" src="samples/howto/structure/list-filter-after.json"/>
+        </compare>
+    </chapter>
+    <chapter title="Know what happens to other files" id="other-files">
+        <p>The fix checks the form of each value first, so an unexpected one does not stop the migration. For the
+            renamed address, that means:</p>
+        <table>
+            <tr><td>The old file has</td>
+                <td>Result</td></tr>
+            <tr><td>No <code>accounts</code></td>
+                <td>Nothing changes, and no list appears.</td></tr>
+            <tr><td>An empty list</td>
+                <td>The list stays empty.</td></tr>
+            <tr><td><code>"accounts": "none"</code></td>
+                <td>Nothing changes, it is no list.</td></tr>
+            <tr><td>An entry that is a text or <code>null</code></td>
+                <td>This entry stays, the others change.</td></tr>
+            <tr><td>An entry with <code>mail</code> and <code>email</code></td>
+                <td><code>mail</code> wins, the old <code>email</code> is lost.</td></tr>
+            <tr><td>An object with one account per key</td>
+                <td>Nothing changes, it is no list.</td></tr>
+        </table>
+        <p>If entries with both names exist and <code>email</code> must win, return the account unchanged when
+            <code>account.has("email")</code> is true.</p>
+        <p>To change every value of an object with one account per key, read its pairs with <code>asMapStream</code>
+            and set each changed value under its key.</p>
+        <p>For a list inside another object, use <code>Rules.transformFieldAt</code> with
+            <a href="change-nested-data.topic">a path</a>. The methods stay the same.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Compare the number of entries before and after, then look at the first and the last one. A test file needs
+            at least one entry that does not fit, such as the guest. Without it, the test does not notice a fix that
+            loses such entries.</p>
+        <p><a href="testkit-assertions.topic">The assertions of the testkit</a> can check the size of a list and
+            single entries.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-entries-by-kind.topic">Migrate entries by kind</a>
+            <a href="transform-a-value.topic">Transform a value with your own function</a>
+        </category>
+        <category ref="reference">
+            <a href="dynamic-operations.topic">Dynamic operations</a>
+        </category>
+    </seealso>
+</topic>

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="retire-old-versions" title="Retire old data versions">
+    <link-summary id="summary">Delete fixes for data versions that nobody stores anymore, and refuse older data with a message instead of keeping its old fields.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Delete a <tooltip term="fix">fix</tooltip> only when no stored data, backup, or import can still have its start
+        version or a lower one. Refuse older data from then on. Otherwise a forgotten version 1 file ends up like this:</p>
+    <compare type="top-bottom" first-title="Before" second-title="After, with the fix from 1 to 2 deleted">
+        <code-block lang="json" src="samples/howto/operate/retired-before.json"/>
+        <code-block lang="json" src="samples/howto/operate/retired-after.json"/>
+    </compare>
+    <p>The remaining fixes grouped the window, but the theme kept its old name. The file says version 4, and the
+        application does not find the theme.</p>
+    <chapter title="Find the oldest version in use" id="find-the-oldest">
+        <p>Where you can reach the data, count it. For files,
+            <a href="migrate-many-files.topic" anchor="check-the-result">count the versions of a folder</a>. For a
+            database, group the rows by their version. Look at backups, archives, and
+            imports too: a copy such as <path>settings.json.v1</path> can come back years later.</p>
+        <p>A lower version counts as well: data at version 1 also needs the fix from 2 to 3. If
+            old data is left, migrate it with the release that still has all fixes. Delete the fixes in a later release,
+            never in the same one.</p>
+        <p>You cannot count files on the computers of other people. Decide instead from which release an update is still
+            possible, and announce it. Old fixes do not slow down current data, so there is no hurry.</p>
+    </chapter>
+    <chapter title="Refuse older data" id="refuse-older-data">
+        <p>Name the oldest version that your fixes accept, and check it right after you read the stored version. For
+            settings whose version 1 is retired, the check looks like this:</p>
+        <code-block lang="java" src="regions/operate-refuse-retired.java"/>
+        <p>The message says what helps: an older release that can still read the file. Keep that release available.</p>
+        <warning><p>Add the check in the same release that deletes the fix. A file that was migrated without it carries the
+            current version, so no later fix repairs it on its own.</p></warning>
+    </chapter>
+    <chapter title="Delete the fix and its schema" id="delete-the-fix">
+        <p>Remove the fix from 1 to 2 and the <tooltip term="schema">schema</tooltip> of version 1. The schema of version 2
+            is the first one, so it has no parent:</p>
+        <code-block lang="java" src="regions/operate-retired-migrations.java"/>
+        <p>If your schemas build on each other, move the types that version 1 declared into the schema of version 2. The
+            current version and all other numbers stay as they are. Never start to count again at 1, because stored data
+            carries the old numbers.</p>
+        <p>Also remove the test files of version 1, and add one test that expects the refusal.</p>
+    </chapter>
+    <chapter title="Do not merge old fixes into one" id="do-not-merge">
+        <p>One fix from 1 to 4 looks tidier than three small ones. But it runs only for data at version 1. Data at version
+            2 or 3 still needs the small fixes, and with those in place, data at version 1 passes through both. Keep the
+            small steps until you delete them.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Load one file of the oldest accepted version and compare it with the result of the previous release. Both must
+            be equal. Then load a version 1 file: you see your message, and the file has not changed.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="rules-for-released-fixes.topic">Rules for released fixes</a>
+            <a href="which-fixes-run.topic">Which fixes run</a>
+        </category>
+    </seealso>
+</topic>

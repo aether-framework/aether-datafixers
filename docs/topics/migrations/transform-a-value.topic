@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="transform-a-value" title="Transform a value with your own function">
+    <link-summary id="summary">Convert a stored value with your own Java function, keep values the function cannot handle, and turn one value into two fields.</link-summary>
+    <web-summary rel="summary"/>
+    <p><code>Rules.transformField</code> calls your Java function with the old value and stores what it returns. In the
+        following settings, the zoom changes from percent to a factor: 125 becomes 1.25.</p>
+    <compare type="top-bottom" first-title="Before" second-title="After">
+        <code-block lang="json" src="samples/howto/transform-value-before.json"/>
+        <code-block lang="json" src="samples/howto/transform-value-after.json"/>
+    </compare>
+    <p>The field keeps its name and its place in the object. The fix consists of the rule and the function:</p>
+    <code-block lang="java" src="regions/howto-transform-value.java"/>
+    <p>If a file has no <code>zoom</code>, the function is not called and nothing changes.</p>
+    <chapter title="Keep a value you cannot convert" id="keep-unexpected-values">
+        <p>The function receives a <code>Dynamic&lt;?&gt;</code>: a value together with the adapter for its format. The
+            question mark means that the compiler does not know which format it is.</p>
+        <p>The value can be anything, so <code>asDouble</code> returns a number or an error. <code>result()</code> turns
+            that into an <code>Optional</code>, which is empty for an error. An editor might have stored
+            <code>"fit"</code> for a page that fills the window. The fix leaves such a value alone:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/transform-value-unexpected-before.json"/>
+            <code-block lang="json" src="samples/howto/transform-value-unexpected-after.json"/>
+        </compare>
+        <p>It is tempting to write <code>zoom.asDouble().result().orElse(100.0)</code> instead. The code gets shorter, but
+            <code>"fit"</code> then becomes 1.0. The migration reports no problem, and the original value is gone.</p>
+        <p>Use a default only if it is right for every value that is not a number.</p>
+    </chapter>
+    <chapter title="Change several fields with one function" id="typed-helper">
+        <p>Old settings store <code>dark-contrast</code> as the theme, new ones store <code>dark</code> and a separate
+            <code>highContrast</code>. For that, the function needs the whole object:</p>
+        <compare type="top-bottom" first-title="Before" second-title="After">
+            <code-block lang="json" src="samples/howto/fields/contrast-before.json"/>
+            <code-block lang="json" src="samples/howto/fields/contrast-after.json"/>
+        </compare>
+        <p><code>Rules.dynamicTransform</code> passes the whole object. Its first argument is a name for the rule. Only
+            <code>makeRule</code> and its function differ from the first fix:</p>
+        <code-block lang="java" src="regions/howto-fields-typed-helper.java"/>
+        <p>A missing field is your responsibility here. The method <code>getOptional</code> is empty for it, and the
+            function returns the settings unchanged. A theme that is a number ends the same way. A
+            <code>highContrast</code> that a file already has is overwritten.</p>
+        <p>The function has a type parameter <code>T</code>, because <code>set</code> needs both sides in the same
+            format. With <code>Dynamic&lt;?&gt;</code>, the compiler cannot tell that, and the call does not compile.</p>
+        <p>If the function has to loop over several lists or report a problem,
+            <a href="write-a-fix-without-rules.topic">write a fix without rules</a>.</p>
+    </chapter>
+    <chapter title="Run the function once" id="run-once">
+        <p>If the fix runs twice, 125 becomes 0.0125. The function cannot see whether 1.25 is a factor or a small
+            percentage. The version protects you: a file at version 2 does not go through this fix again. That works only
+            if your program <a href="where-the-version-lives.topic">stores the version</a> together with the changed
+            data.</p>
+        <p><a href="register-schemas-and-fixes.topic">Register the fix</a> with 2 as the current version, and migrate a file
+            with a zoom of 125. Then <a href="rename-a-field.topic" anchor="check-the-result">print the result</a>, which
+            must have 1.25. Store the file, load it again, and the zoom must still be 1.25.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-the-type-of-a-value.topic">Change the type of a value</a>
+            <a href="change-every-list-entry.topic">Change every entry of a list</a>
+        </category>
+        <category ref="concepts">
+            <a href="missing-and-unexpected-values.topic">Missing, unknown, and unexpected values</a>
+        </category>
+    </seealso>
+</topic>

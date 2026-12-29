@@ -24,15 +24,24 @@ package de.splatgames.aether.datafixers.core.fix;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
+import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticContext;
+import de.splatgames.aether.datafixers.api.diagnostic.DiagnosticOptions;
+import de.splatgames.aether.datafixers.api.diagnostic.FieldOperation;
+import de.splatgames.aether.datafixers.api.diagnostic.RuleApplication;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
+import de.splatgames.aether.datafixers.api.exception.FixException;
+import de.splatgames.aether.datafixers.api.fix.DataFixer;
 import de.splatgames.aether.datafixers.api.rewrite.Rules;
 import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.type.Type;
+import de.splatgames.aether.datafixers.api.type.Typed;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
+import de.splatgames.aether.datafixers.core.testsupport.RecordingContext;
 import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,12 +49,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Unit tests for {@link SchemaDataFix}.
  */
+@SuppressWarnings("NullAway") // some tests pass null on purpose
 @DisplayName("SchemaDataFix")
 class SchemaDataFixTest {
 
@@ -57,19 +71,19 @@ class SchemaDataFixTest {
 
     @BeforeEach
     void setUp() {
-        schemaRegistry = new SimpleSchemaRegistry();
+        this.schemaRegistry = new SimpleSchemaRegistry();
 
         SimpleTypeRegistry types1 = new SimpleTypeRegistry();
         types1.register(Type.named(PLAYER.getId(), Type.PASSTHROUGH));
         Schema schemaV1 = new Schema(VERSION_1, types1);
-        schemaRegistry.register(schemaV1);
+        this.schemaRegistry.register(schemaV1);
 
         SimpleTypeRegistry types2 = new SimpleTypeRegistry();
         types2.register(Type.named(PLAYER.getId(), Type.PASSTHROUGH));
         Schema schemaV2 = new Schema(VERSION_2, types2);
-        schemaRegistry.register(schemaV2);
+        this.schemaRegistry.register(schemaV2);
 
-        schemaRegistry.freeze();
+        this.schemaRegistry.freeze();
     }
 
     @Nested
@@ -208,20 +222,147 @@ class SchemaDataFixTest {
     private static class TestSchemaDataFix extends SchemaDataFix {
 
         protected TestSchemaDataFix(
-                String name,
-                DataVersion from,
-                DataVersion to,
-                SimpleSchemaRegistry schemas
+                @NotNull final String name,
+                @NotNull final DataVersion from,
+                @NotNull final DataVersion to,
+                @NotNull final SimpleSchemaRegistry schemas
         ) {
             super(name, from, to, schemas);
         }
 
         @Override
         protected @NotNull TypeRewriteRule makeRule(
-                @NotNull Schema inputSchema,
-                @NotNull Schema outputSchema
+                @NotNull final Schema inputSchema,
+                @NotNull final Schema outputSchema
         ) {
             return Rules.noop();
+        }
+    }
+
+    /**
+     * A fix whose rule is given from outside; it records the versions of the schemas it was made with.
+     */
+    private static final class RuleFix extends SchemaDataFix {
+        private final TypeRewriteRule rule;
+        private final List<String> schemas = new ArrayList<>();
+
+        private RuleFix(@NotNull final String name, @NotNull final DataVersion from, @NotNull final DataVersion to,
+                        @NotNull final SimpleSchemaRegistry registry, @NotNull final TypeRewriteRule rule) {
+            super(name, from, to, registry);
+            this.rule = rule;
+        }
+
+        @Override
+        protected @NotNull TypeRewriteRule makeRule(@NotNull final Schema inputSchema,
+                                                    @NotNull final Schema outputSchema) {
+            this.schemas.add(inputSchema.version().getVersion() + "->" + outputSchema.version().getVersion());
+            return this.rule;
+        }
+    }
+
+    @NotNull
+    @SuppressWarnings("unchecked")
+    private static Dynamic<Object> data(@NotNull final String json) {
+        return (Dynamic<Object>) (Dynamic<?>) new Dynamic<>(GsonOps.INSTANCE,
+                JsonParser.parseString(json.replace('\'', '"')));
+    }
+
+    @Nested
+    @DisplayName("Rules in a migration")
+    class RulesInAMigration {
+
+        @Test
+        @DisplayName("a rule that does not match leaves the data and reports the documented warning")
+        void ruleWithoutMatch() {
+            final RuleFix fix = new RuleFix("rename-color-scheme", VERSION_1, VERSION_2,
+                    SchemaDataFixTest.this.schemaRegistry, TypeRewriteRule.fail().named("never"));
+            final RecordingContext context = new RecordingContext();
+            final Dynamic<Object> input = data("{'colorScheme':'dark'}");
+
+            final Dynamic<Object> result = fix.apply(PLAYER, input, context);
+
+            assertThat(result).isSameAs(input);
+            assertThat(context.warnings()).containsExactly("Fix 'rename-color-scheme' (1 -> 2) did not change the "
+                    + "data of type 'player': its rule did not match: never");
+        }
+
+        @Test
+        @DisplayName("the warnings of a rule go to the context of the migration")
+        void ruleWarningsReachTheContext() {
+            final RuleFix fix = new RuleFix("rename", VERSION_1, VERSION_2, SchemaDataFixTest.this.schemaRegistry,
+                    Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme"));
+            final RecordingContext context = new RecordingContext();
+
+            final Dynamic<Object> result = fix.apply(PLAYER, data("{'colorScheme':'dark','theme':'light'}"),
+                    context);
+
+            assertThat(result.value()).hasToString("{\"theme\":\"dark\"}");
+            assertThat(context.warnings()).containsExactly("renameField(colorScheme -> theme): 'theme' already had "
+                    + "another value, which was replaced and is lost");
+        }
+
+        @Test
+        @DisplayName("the rule is made with the schemas of both versions, the next lower one for a version without")
+        void ruleGetsBothSchemas() {
+            final RuleFix fix = new RuleFix("skip", VERSION_2, new DataVersion(7),
+                    SchemaDataFixTest.this.schemaRegistry, Rules.noop());
+
+            fix.apply(PLAYER, data("{}"), new RecordingContext());
+
+            assertThat(fix.schemas).containsExactly("2->2");
+        }
+
+        @Test
+        @DisplayName("a type the input schema does not know ends with the documented message")
+        void missingType() {
+            final RuleFix fix = new RuleFix("f", VERSION_1, VERSION_2, SchemaDataFixTest.this.schemaRegistry,
+                    Rules.noop());
+
+            assertThatThrownBy(() -> fix.apply(new TypeReference("world"), data("{}"), new RecordingContext()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Missing type for reference: TypeReference{id='world'}");
+        }
+
+        @Test
+        @DisplayName("a version below every schema ends with the documented message")
+        void missingSchema() {
+            final RuleFix fix = new RuleFix("f", new DataVersion(0), VERSION_1, SchemaDataFixTest.this.schemaRegistry,
+                    Rules.noop());
+
+            assertThatThrownBy(() -> fix.apply(PLAYER, data("{}"), new RecordingContext()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("No schema found for version: DataVersion{version=0}");
+        }
+
+        @Test
+        @DisplayName("a rule that returns no raw data ends with a FixException that names the class")
+        void nonDynamicOutput() {
+            final TypeRewriteRule wrong = (type, input) -> Optional.of(new Typed<>(Type.STRING, "text"));
+            final RuleFix fix = new RuleFix("wrong", VERSION_1, VERSION_2, SchemaDataFixTest.this.schemaRegistry,
+                    wrong);
+
+            assertThatThrownBy(() -> fix.apply(PLAYER, data("{}"), new RecordingContext()))
+                    .isInstanceOf(FixException.class)
+                    .hasMessageStartingWith("Rule produced non-Dynamic output for type 'player' in fix 'wrong': "
+                            + "java.lang.String");
+        }
+
+        @Test
+        @DisplayName("with diagnostics the report records the rule, whether it matched, and its field operations")
+        void diagnosticsRecordTheRule() {
+            final RuleFix fix = new RuleFix("rename", VERSION_1, VERSION_2, SchemaDataFixTest.this.schemaRegistry,
+                    Rules.renameField(GsonOps.INSTANCE, "colorScheme", "theme"));
+            final DataFixer fixer = new DataFixerBuilder(VERSION_2).addFix(PLAYER, fix).build();
+            final DiagnosticContext context = DiagnosticContext.create(DiagnosticOptions.builder()
+                    .captureRuleDetails(true).captureFieldDetails(true).build());
+
+            fixer.update(PLAYER, data("{'colorScheme':'dark'}"), VERSION_1, VERSION_2, context);
+
+            final List<RuleApplication> rules = context.getReport().fixExecutions().get(0).ruleApplications();
+            assertThat(rules).hasSize(1);
+            assertThat(rules.get(0).ruleName()).isEqualTo("renameField(colorScheme -> theme)");
+            assertThat(rules.get(0).matched()).isTrue();
+            assertThat(rules.get(0).fieldOperations()).containsExactly(FieldOperation.rename("colorScheme", "theme"));
         }
     }
 }

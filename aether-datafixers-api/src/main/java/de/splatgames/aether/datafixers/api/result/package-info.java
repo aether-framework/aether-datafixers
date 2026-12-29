@@ -59,7 +59,8 @@
  *     .ifError(message -> System.err.println("Failed: " + message));
  *
  * // Get with a default; side-channel any error message for logging
- * Player player = result.resultOrPartial(System.err::println)
+ * Player player = result
+ *     .ifError(System.err::println)
  *     .map(Pair::first)
  *     .orElse(Player.DEFAULT);
  *
@@ -75,8 +76,7 @@
  * DataResult<Config> loadConfig(Path path) {
  *     return readFile(path)                  // DataResult<String>
  *         .flatMap(this::parseJson)          // DataResult<JsonElement>
- *         .flatMap(configCodec::decode)      // DataResult<Pair<Config, JsonElement>>
- *         .map(Pair::first);              // DataResult<Config>
+ *         .flatMap(json -> configCodec.parse(GsonOps.INSTANCE, json));  // DataResult<Config>
  * }
  *
  * // Transform successful values

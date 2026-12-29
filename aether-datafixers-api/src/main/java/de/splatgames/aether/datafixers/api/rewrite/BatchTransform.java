@@ -70,6 +70,11 @@ import java.util.function.Function;
  *   <li>{@link #addIfMissing(String, Function)} - Add field only if missing</li>
  * </ul>
  *
+ * <h2>Values That Must Not Get Lost</h2>
+ * <p>An operation that writes a field leaves data unchanged that is neither an object nor {@code null}, and does not
+ * call its function. A rename onto a field with another value replaces that value. In both cases a
+ * {@linkplain RuleWarnings warning} goes to the context of the migration.</p>
+ *
  * <h2>Diagnostics</h2>
  * <p>The {@link #diagnosticFieldOperations()} method provides structured metadata
  * about all batch operations for the diagnostic system. When used via {@link Rules#batch},
@@ -107,7 +112,8 @@ public final class BatchTransform<T> {
     /**
      * Adds a rename operation to the batch.
      *
-     * <p>If the source field doesn't exist, this operation is a no-op for that field.</p>
+     * <p>If the source field doesn't exist, this operation is a no-op for that field. If the new name already holds
+     * another value, that value is replaced and lost, and a {@linkplain RuleWarnings warning} names the field.</p>
      *
      * @param from the current field name, must not be {@code null}
      * @param to   the new field name, must not be {@code null}
@@ -372,11 +378,7 @@ public final class BatchTransform<T> {
         @NotNull
         public Dynamic<T> apply(@NotNull final Dynamic<T> dynamic) {
             Preconditions.checkNotNull(dynamic, "dynamic must not be null");
-            final Dynamic<T> value = dynamic.get(this.from);
-            if (value == null) {
-                return dynamic;
-            }
-            return dynamic.remove(this.from).set(this.to, value);
+            return FieldWrites.rename("batch rename(" + this.from + " -> " + this.to + ")", dynamic, this.from, this.to);
         }
     }
 
@@ -430,6 +432,9 @@ public final class BatchTransform<T> {
         @NotNull
         public Dynamic<T> apply(@NotNull final Dynamic<T> dynamic) {
             Preconditions.checkNotNull(dynamic, "dynamic must not be null");
+            if (!FieldWrites.accepts("batch set(" + this.field + ")", dynamic)) {
+                return dynamic;
+            }
             return dynamic.set(this.field, this.valueSupplier.apply(dynamic));
         }
     }
@@ -494,7 +499,8 @@ public final class BatchTransform<T> {
         @NotNull
         public Dynamic<T> apply(@NotNull final Dynamic<T> dynamic) {
             Preconditions.checkNotNull(dynamic, "dynamic must not be null");
-            if (dynamic.get(this.field) != null) {
+            if (dynamic.get(this.field) != null
+                    || !FieldWrites.accepts("batch addIfMissing(" + this.field + ")", dynamic)) {
                 return dynamic;
             }
             return dynamic.set(this.field, this.valueSupplier.apply(dynamic));

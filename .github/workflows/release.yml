@@ -65,7 +65,7 @@ jobs:
           fi
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
@@ -73,6 +73,15 @@ jobs:
 
       - name: Validate build
         run: mvn -B clean verify -DskipTests
+
+      # Runs without the login for Maven Central. A SNAPSHOT (possible in a dry run) has no bundle.
+      - name: Check the modules in the bundle for Maven Central
+        run: |
+          if grep -q -m 1 -- '-SNAPSHOT</version>' pom.xml; then
+            echo "SNAPSHOT version, nothing to check"
+          else
+            scripts/check-release-bundle.sh
+          fi
 
   test:
     name: Run Tests
@@ -88,7 +97,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up JDK ${{ matrix.java }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
@@ -108,7 +117,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
@@ -140,7 +149,7 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'

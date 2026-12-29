@@ -62,7 +62,7 @@ import java.util.Optional;
  *     .execute();
  *
  * if (result.isSuccess()) {
- *     TaggedDynamic<?> migratedData = result.getData();
+ *     TaggedDynamic migratedData = result.getData();
  *     // Process the migrated data
  * }
  * }</pre>
@@ -86,7 +86,7 @@ import java.util.Optional;
  *         log.error("Cause: {}", error.getMessage(), error);
  *     });
  *
- *     throw new MigrationException("Data migration failed", result.getError().orElse(null));
+ *     throw new IllegalStateException("Data migration failed", result.getError().orElse(null));
  * }
  * }</pre>
  *
@@ -94,7 +94,7 @@ import java.util.Optional;
  * <pre>{@code
  * MigrationResult result = migrationService.migrate(data).from(100).to(200).execute();
  *
- * TaggedDynamic<?> migratedData = result.getDataOptional()
+ * TaggedDynamic migratedData = result.getDataOptional()
  *     .orElseThrow(() -> new IllegalStateException(
  *         "Migration failed: " + result.getError().map(Throwable::getMessage).orElse("Unknown")
  *     ));
@@ -356,7 +356,7 @@ public final class MigrationResult {
      *     .ifPresent(data -> processData(data));
      *
      * // Or with default handling
-     * TaggedDynamic<?> data = result.getDataOptional()
+     * TaggedDynamic data = result.getDataOptional()
      *     .orElseGet(() -> createDefaultData());
      * }</pre>
      *

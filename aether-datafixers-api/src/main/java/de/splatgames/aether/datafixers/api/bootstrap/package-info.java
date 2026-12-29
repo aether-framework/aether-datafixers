@@ -73,10 +73,10 @@
  * <h2>Integration with the Runtime</h2>
  * <p>The bootstrap is consumed by
  * {@code de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory}
- * to assemble the
+ * to assemble an {@code AetherDataFixer}, which wraps a
  * {@link de.splatgames.aether.datafixers.api.fix.DataFixer}:</p>
  * <pre>{@code
- * DataFixer fixer = new DataFixerRuntimeFactory()
+ * AetherDataFixer fixer = new DataFixerRuntimeFactory()
  *     .create(MyGameBootstrap.CURRENT_VERSION, new MyGameBootstrap());
  * }</pre>
  *

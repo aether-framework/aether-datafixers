@@ -25,6 +25,8 @@ package de.splatgames.aether.datafixers.spring.service;
 import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
 import de.splatgames.aether.datafixers.api.dynamic.TaggedDynamic;
+import de.splatgames.aether.datafixers.spring.testsupport.FixedMigrationReport;
+import de.splatgames.aether.datafixers.spring.testsupport.TestFixers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -33,7 +35,6 @@ import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for {@link MigrationResult}.
@@ -53,7 +54,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("success() creates successful result")
         void successCreatesSuccessfulResult() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -66,7 +67,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getData() returns migrated data")
         void getDataReturnsMigratedData() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -78,7 +79,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getDataOptional() returns non-empty optional")
         void getDataOptionalReturnsNonEmpty() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -90,7 +91,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getError() returns empty optional")
         void getErrorReturnsEmpty() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -163,7 +164,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getFromVersion() returns source version")
         void getFromVersionReturnsSourceVersion() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -175,7 +176,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getToVersion() returns target version")
         void getToVersionReturnsTargetVersion() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -187,7 +188,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getVersionSpan() returns absolute difference")
         void getVersionSpanReturnsAbsoluteDifference() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -199,7 +200,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getVersionSpan() handles same version")
         void getVersionSpanHandlesSameVersion() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, FROM_VERSION, DOMAIN, DURATION
@@ -216,7 +217,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getDomain() returns domain name")
         void getDomainReturnsDomainName() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -228,7 +229,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("getDuration() returns migration duration")
         void getDurationReturnsMigrationDuration() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -245,7 +246,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("equals() returns true for same values")
         void equalsReturnsTrueForSameValues() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult a = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -260,7 +261,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("equals() returns false for different success status")
         void equalsReturnsFalseForDifferentSuccess() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult success = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -275,7 +276,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("equals() returns false for different versions")
         void equalsReturnsFalseForDifferentVersions() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult a = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -290,7 +291,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("hashCode() is consistent for equal objects")
         void hashCodeConsistentForEqualObjects() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult a = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -305,7 +306,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("equals() returns false for null")
         void equalsReturnsFalseForNull() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -322,7 +323,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("toString() includes success status")
         void toStringIncludesSuccess() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -358,7 +359,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("success result without diagnostics has empty report")
         void successWithoutDiagnostics() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION
@@ -370,8 +371,8 @@ class MigrationResultTest {
         @Test
         @DisplayName("success result with diagnostics has report")
         void successWithDiagnostics() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
-            MigrationReport report = mock(MigrationReport.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
+            MigrationReport report = FixedMigrationReport.real(100, 200);
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION, report
@@ -383,7 +384,7 @@ class MigrationResultTest {
         @Test
         @DisplayName("success result with null report has empty optional")
         void successWithNullReport() {
-            TaggedDynamic data = mock(TaggedDynamic.class);
+            TaggedDynamic data = TestFixers.tagged("player", "name", "Alex");
 
             MigrationResult result = MigrationResult.success(
                     data, FROM_VERSION, TO_VERSION, DOMAIN, DURATION, null

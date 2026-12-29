@@ -1,0 +1,10 @@
+{
+  "version": 4,
+  "theme": "dark",
+  "fontSize": 14,
+  "autoSave": true,
+  "window": {
+    "width": 1280,
+    "height": 800
+  }
+}

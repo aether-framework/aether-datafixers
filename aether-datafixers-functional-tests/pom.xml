@@ -7,7 +7,7 @@
     <parent>
         <groupId>de.splatgames.aether.datafixers</groupId>
         <artifactId>aether-datafixers</artifactId>
-        <version>1.0.0-rc.1</version>
+        <version>1.0.0-rc.2</version>
     </parent>
 
     <artifactId>aether-datafixers-functional-tests</artifactId>
@@ -17,13 +17,12 @@
     <description>Functional tests (E2E and integration) for Aether Datafixers</description>
 
     <properties>
-        <!-- Skip deploy for test module -->
-        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- Internal module, excluded from publishing in the release profile of the parent -->
         <maven.install.skip>true</maven.install.skip>
         <!-- Skip coverage requirements for test-only module -->
         <jacoco.skip>true</jacoco.skip>
         <!-- Spring Boot version for tests -->
-        <spring.boot.version>3.5.10</spring.boot.version>
+        <spring.boot.version>3.5.16</spring.boot.version>
     </properties>
 
     <dependencies>

@@ -84,6 +84,9 @@
  * sum(rate(aether_datafixers_migrations_version_span_sum[1h])) by (domain) /
  * sum(rate(aether_datafixers_migrations_version_span_count[1h])) by (domain)
  * }</pre>
+ * <p>The query for the 95th percentile needs a histogram, which is not published by default.
+ * Enable it with
+ * {@code management.metrics.distribution.percentiles-histogram.aether.datafixers.migrations.duration=true}.</p>
  *
  * <h2>Grafana Dashboard Variables</h2>
  * <pre>{@code
@@ -97,10 +100,13 @@
  * <h2>Auto-Configuration</h2>
  * <p>Metrics are automatically enabled when:</p>
  * <ul>
- *   <li>Micrometer is on the classpath ({@code io.micrometer:micrometer-core})</li>
+ *   <li>Spring Boot Actuator is on the classpath
+ *       ({@code org.springframework.boot:spring-boot-starter-actuator}); Micrometer alone is not enough</li>
  *   <li>A {@link io.micrometer.core.instrument.MeterRegistry} bean exists</li>
+ *   <li>An {@link de.splatgames.aether.datafixers.core.AetherDataFixer} bean exists</li>
  *   <li>{@code aether.datafixers.enabled=true} (default)</li>
  * </ul>
+ * <p>To switch the meters off, set {@code management.metrics.enable.aether.datafixers=false}.</p>
  *
  * <h2>Alerting Recommendations</h2>
  * <p>Consider setting up alerts for:</p>
@@ -117,7 +123,7 @@
  *
  * @author Erik Pförtner
  * @see de.splatgames.aether.datafixers.spring.metrics.MigrationMetrics
- * @see de.splatgames.aether.datafixers.spring.autoconfigure.ActuatorAutoConfiguration.MetricsConfiguration
+ * @see de.splatgames.aether.datafixers.spring.autoconfigure.ActuatorAutoConfiguration
  * @see io.micrometer.core.instrument.MeterRegistry
  * @since 0.4.0
  */

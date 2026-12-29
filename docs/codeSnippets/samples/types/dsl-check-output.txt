@@ -1,0 +1,4 @@
+Does not match: Missing field: height
+Does not match: Not a number: string
+Does not match: Unknown tag value: a text of 7 characters, expected one of: preview, terminal
+Does not match: Expected an object, but found: a number

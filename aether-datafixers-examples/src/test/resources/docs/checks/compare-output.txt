@@ -1,0 +1,5 @@
+New type: keymap
+Changed type: settings
+  -colorScheme: string
+  +theme: string
+  ~fontSize: string -> int

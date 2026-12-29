@@ -546,8 +546,6 @@ public class DefaultMigrationService implements MigrationService {
          * The returned future will complete with the migration result.</p>
          *
          * @return a future containing the migration result, never {@code null}
-         * @throws IllegalStateException    if required configuration is missing
-         * @throws IllegalArgumentException if the specified domain does not exist
          */
         @Override
         @NotNull

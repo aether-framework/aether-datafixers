@@ -1,0 +1,9 @@
+from 1 to 4:
+  rename-color-scheme
+  group-window
+  add-language
+from 3 to 4:
+  add-language
+from 1 to 3:
+  rename-color-scheme
+  group-window

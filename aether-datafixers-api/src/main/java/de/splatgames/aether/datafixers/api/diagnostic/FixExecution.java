@@ -140,7 +140,7 @@ public record FixExecution(@NotNull String fixName,
     }
 
     /**
-     * Returns the number of rules that matched (transformed data).
+     * Returns the number of rules that matched. A rule can match without changing the data.
      *
      * @return number of matched rules
      */

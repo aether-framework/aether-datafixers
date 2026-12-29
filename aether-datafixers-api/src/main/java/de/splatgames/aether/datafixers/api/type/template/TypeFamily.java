@@ -98,8 +98,8 @@ import java.util.function.IntFunction;
  *
  * <h2>Thread Safety</h2>
  * <p>TypeFamily implementations returned by the factory methods are thread-safe
- * after construction. However, care should be taken with recursive families during
- * the construction phase.</p>
+ * after construction. During the definition of a recursive family, its self-reference
+ * must not be handed to other threads.</p>
  *
  * @author Erik Pförtner
  * @see TypeTemplate
@@ -107,6 +107,31 @@ import java.util.function.IntFunction;
  * @since 0.1.0
  */
 public interface TypeFamily {
+
+    /**
+     * The most times that reading or writing one value may pass through the self-reference of a recursive type:
+     * {@value}.
+     *
+     * <p>A recursive type reads and writes nested data by recursion. Each level of the data takes several frames of
+     * the Java stack per combinator of the template, such as a field, an optional value, a list and an alternative.
+     * Data nested deeper than this, such as a linked list of more than {@value} nodes in one another, is an error of
+     * the {@link de.splatgames.aether.datafixers.api.result.DataResult}. The count is kept per thread and covers all
+     * recursive types that a value passes through.</p>
+     *
+     * <p>The limit leaves room for templates with several combinators per level on a thread with the default stack
+     * of the JVM. A thread whose stack runs out before the limit gets an error of the result as well, and no
+     * {@link StackOverflowError}: the outermost self-reference of a read or write turns it into an error.</p>
+     *
+     * <p>The counter belongs to the thread, not to one call. A read or write that starts while another one is running
+     * on the same thread, such as a codec that decodes an embedded value or runs a fixer of its own, adds its levels to
+     * those of the outer one. Together they may pass through self-references at most {@value} times, and a
+     * {@link StackOverflowError} in the inner one is turned into an error by the outermost self-reference of the
+     * thread. Work started on another thread has a counter of its own.</p>
+     *
+     * @see #recursive(String, Function)
+     * @since 1.0.0
+     */
+    int MAX_RECURSION_DEPTH = 128;
 
     /**
      * Creates a type family from a fixed array of types.
@@ -124,8 +149,11 @@ public interface TypeFamily {
      * Type<?> valueType = mapFamily.apply(1);  // Type.INT
      *
      * // Use in a template
-     * TypeTemplate mapTemplate = family -> Type.map(family.apply(0), family.apply(1));
-     * Type<?> stringIntMap = mapTemplate.apply(mapFamily);
+     * TypeTemplate entryTemplate = family -> Type.product(
+     *     Type.field("key", family.apply(0)),
+     *     Type.field("value", family.apply(1))
+     * );
+     * Type<?> stringIntEntry = entryTemplate.apply(mapFamily);
      * }</pre>
      *
      * @param types the types to include in the family, must not be {@code null}
@@ -178,9 +206,13 @@ public interface TypeFamily {
      * the type being defined at index 0, enabling recursive definitions like linked lists, trees, or nested
      * structures.</p>
      *
-     * <p><strong>Important:</strong> The self-reference family must not be accessed
-     * during the definition function's initial call-it's only valid after the definition returns. Accessing index 0
-     * before initialization throws an exception.</p>
+     * <p>During the definition, index 0 returns a lazy self-reference. It can be placed inside other types, but it cannot
+     * read or write values and has no children until the definition has returned. Its description is {@code µ0}, so that
+     * the description of a recursive type ends.</p>
+     *
+     * <p>Every self-reference has to stand below a field, a list, or another type that takes a part of the data. A
+     * definition that refers to itself for the same data, such as {@code self -> self.apply(0)}, never ends when it is
+     * used.</p>
      *
      * <h4>Example</h4>
      * <pre>{@code
@@ -188,10 +220,11 @@ public interface TypeFamily {
      * TypeFamily listFamily = TypeFamily.recursive(self -> {
      *     Type<?> listNode = Type.product(
      *         Type.field("value", Type.INT),
-     *         Type.field("next", Type.optional(self.apply(0)))  // Self-reference
+     *         Type.field("next", self.apply(0))  // Self-reference
      *     );
      *     return Type.optional(listNode);
      * });
+     * // JSON: {"value": 1, "next": {"value": 2, "next": null}}
      *
      * // Get the recursive type
      * Type<?> linkedListType = listFamily.apply(0);
@@ -199,33 +232,82 @@ public interface TypeFamily {
      * // Define a binary tree type
      * TypeFamily treeFamily = TypeFamily.recursive(self -> Type.product(
      *     Type.field("value", Type.STRING),
-     *     Type.field("left", Type.optional(self.apply(0))),
-     *     Type.field("right", Type.optional(self.apply(0)))
+     *     Type.product(
+     *         Type.optionalField("left", self.apply(0)),
+     *         Type.optionalField("right", self.apply(0))
+     *     )
      * ));
+     * // JSON: {"value": "a", "left": {"value": "b"}, "right": {"value": "c"}}
      * }</pre>
      *
      * @param definition the function defining the recursive type; receives a family that provides self-reference at
      *                   index 0, must not be {@code null}
      * @return a type family where index 0 is the recursive type, never {@code null}
-     * @throws NullPointerException  if {@code definition} is {@code null}
-     * @throws IllegalStateException if the self-reference is accessed before initialization completes
+     * @throws NullPointerException  if {@code definition} is {@code null} or returns {@code null}
+     * @throws IllegalStateException if the definition reads or writes a value with the self-reference
+     * @see #recursive(String, Function)
      */
     @NotNull
     static TypeFamily recursive(@NotNull final Function<TypeFamily, Type<?>> definition) {
+        return recursive("µ0", definition);
+    }
+
+    /**
+     * Creates a type family for recursive types whose self-reference has a name.
+     *
+     * <p>This works like {@link #recursive(Function)}. The name appears in {@link Type#describe()} wherever the type
+     * refers to itself.</p>
+     *
+     * <p>Reading or writing a value passes through the self-reference at most {@link #MAX_RECURSION_DEPTH} times;
+     * deeper data is an error of the result.</p>
+     *
+     * <h4>Example</h4>
+     * <pre>{@code
+     * TypeFamily node = TypeFamily.recursive("node", self -> Type.product(
+     *     Type.field("value", Type.STRING),
+     *     Type.optionalField("next", self.apply(0))
+     * ));
+     * node.apply(0).describe();  // "(value: string × ?next: node)"
+     * }</pre>
+     *
+     * @param name       the name of the self-reference, must not be {@code null}
+     * @param definition the function defining the recursive type; receives a family that provides self-reference at
+     *                   index 0, must not be {@code null}
+     * @return a type family where index 0 is the recursive type, never {@code null}
+     * @throws NullPointerException  if {@code name} or {@code definition} is {@code null}, or if {@code definition}
+     *                               returns {@code null}
+     * @throws IllegalStateException if the definition reads or writes a value with the self-reference
+     * @see #recursive(Function)
+     * @since 1.0.0
+     */
+    @NotNull
+    static TypeFamily recursive(@NotNull final String name,
+                                @NotNull final Function<TypeFamily, Type<?>> definition) {
+        Preconditions.checkNotNull(name, "name must not be null");
         Preconditions.checkNotNull(definition, "definition must not be null");
-        // Use a mutable holder to break the recursive dependency
-        final Type<?>[] holder = new Type<?>[1];
-        final TypeFamily self = index -> {
-            if (index != 0) {
-                throw new IndexOutOfBoundsException("Recursive type family only supports index 0");
-            }
-            if (holder[0] == null) {
-                throw new IllegalStateException("Recursive type accessed before initialization");
-            }
-            return holder[0];
-        };
-        holder[0] = definition.apply(self);
-        return self;
+        // The self-reference breaks the recursive dependency: it looks up its target when it is used
+        final SelfReferenceType<?> reference = new SelfReferenceType<>(name);
+        final Type<?> target = Preconditions.checkNotNull(
+                definition.apply(index -> atIndexZero(index, reference)), "definition must not return null");
+        reference.define(target);
+        return index -> atIndexZero(index, target);
+    }
+
+    /**
+     * Returns the only type of a recursive family.
+     *
+     * @param index the requested index
+     * @param type  the type at index 0, must not be {@code null}
+     * @return {@code type}, never {@code null}
+     * @throws IndexOutOfBoundsException if {@code index} is not 0
+     */
+    @NotNull
+    private static Type<?> atIndexZero(final int index,
+                                       @NotNull final Type<?> type) {
+        if (index != 0) {
+            throw new IndexOutOfBoundsException("Recursive type family only supports index 0");
+        }
+        return type;
     }
 
     /**
@@ -275,7 +357,7 @@ public interface TypeFamily {
      *     Type<?> listElement = self.apply(0);  // References the type being defined
      *     return Type.product(
      *         Type.field("value", Type.INT),
-     *         Type.field("next", Type.optional(listElement))
+     *         Type.optionalField("next", listElement)
      *     );
      * });
      * }</pre>

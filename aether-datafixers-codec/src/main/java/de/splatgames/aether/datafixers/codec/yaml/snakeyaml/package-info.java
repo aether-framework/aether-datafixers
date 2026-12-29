@@ -35,8 +35,8 @@
  *       and Java primitives directly, without intermediate tree representations</li>
  *   <li><strong>Singleton Pattern:</strong> Use {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#INSTANCE}
  *       for all operations</li>
- *   <li><strong>Deep Copy Support:</strong> All modification operations create deep copies
- *       to preserve immutability</li>
+ *   <li><strong>No Changes to the Input:</strong> All modification operations copy the level they
+ *       change and make a deep copy of the value they insert</li>
  *   <li><strong>Lightweight:</strong> Minimal memory overhead compared to tree-based approaches</li>
  * </ul>
  *
@@ -46,14 +46,14 @@
  * <pre>{@code
  * // Parse YAML string using SnakeYAML
  * Yaml yaml = new Yaml();
- * Object data = yaml.load("name: Player1\nscore: 100");
+ * Object data = SnakeYamlOps.wrap(yaml.load("name: Player1\nscore: 100"));
  *
  * // Create a Dynamic wrapper for manipulation
  * Dynamic<Object> dynamic = new Dynamic<>(SnakeYamlOps.INSTANCE, data);
  *
  * // Access nested values
- * Optional<String> name = dynamic.get("name").asString().result();
- * Optional<Integer> score = dynamic.get("score").asNumber().result().map(Number::intValue);
+ * Optional<String> name = dynamic.getOrEmpty("name").asString().result();
+ * Optional<Integer> score = dynamic.getOrEmpty("score").asNumber().result().map(Number::intValue);
  *
  * // Use with codecs for type-safe deserialization
  * DataResult<PlayerData> result = PlayerData.CODEC.parse(dynamic);
@@ -91,9 +91,8 @@
  *
  * // Write to YAML string using SnakeYAML
  * Yaml yaml = new Yaml();
- * String yamlString = yaml.dump(data);
- * // Output: name: Player1
- * //         score: 100
+ * String yamlString = yaml.dump(SnakeYamlOps.unwrap(data));
+ * // Output: {name: Player1, score: 100}
  * }</pre>
  *
  * <h2>Type Mapping</h2>
@@ -106,15 +105,17 @@
  *   <tr><td>Float</td><td>{@link java.lang.Float}</td></tr>
  *   <tr><td>Double</td><td>{@link java.lang.Double}</td></tr>
  *   <tr><td>Boolean</td><td>{@link java.lang.Boolean}</td></tr>
- *   <tr><td>Null/Empty</td><td>{@code null}</td></tr>
+ *   <tr><td>Null/Empty</td><td>the sentinel {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#NULL}</td></tr>
  *   <tr><td>List</td><td>{@link java.util.ArrayList}</td></tr>
  *   <tr><td>Map</td><td>{@link java.util.LinkedHashMap}</td></tr>
  * </table>
  *
  * <h2>Null Handling</h2>
- * <p>Unlike JSON-based implementations that use special null nodes, SnakeYamlOps uses
- * Java {@code null} to represent empty/null values. This matches SnakeYAML's native
- * behavior where YAML {@code null} or {@code ~} is parsed to Java {@code null}.</p>
+ * <p>SnakeYAML returns Java {@code null} for {@code null} and {@code ~}, and a Java {@code null} in a map
+ * looks like a missing field. Call
+ * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#wrap(Object)} after parsing, which
+ * replaces it by a sentinel, and
+ * {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps#unwrap(Object)} before writing.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>The {@link de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps} class

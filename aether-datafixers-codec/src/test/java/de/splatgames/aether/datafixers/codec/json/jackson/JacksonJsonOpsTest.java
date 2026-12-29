@@ -32,8 +32,11 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonParser;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
+import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -735,23 +738,17 @@ class JacksonJsonOpsTest {
         @Test
         @DisplayName("can convert between Gson and Jackson")
         void canConvertBetweenGsonAndJackson() {
-            // Create data with Jackson
-            final JsonNode jacksonData = ops.createMap(Stream.of(
-                    Pair.of(ops.createString("name"), ops.createString("Alice")),
-                    Pair.of(ops.createString("age"), ops.createInt(30)),
-                    Pair.of(ops.createString("items"), ops.createList(Stream.of(
-                            ops.createInt(1),
-                            ops.createInt(2)
-                    )))
-            ));
+            final JsonElement gsonData = JsonParser.parseString(
+                    "{\"name\":\"Alice\",\"age\":30,\"items\":[1,2]}");
 
-            // Convert to itself (round trip through the conversion logic)
-            final JsonNode converted = ops.convertTo(ops, jacksonData);
+            final JsonNode converted = ops.convertTo(GsonOps.INSTANCE, gsonData);
 
             assertThat(converted.get("name").asText()).isEqualTo("Alice");
             assertThat(converted.get("age").asInt()).isEqualTo(30);
             assertThat(converted.get("items").isArray()).isTrue();
             assertThat(converted.get("items").size()).isEqualTo(2);
+            assertThat(converted).hasToString(gsonData.toString());
+            assertThat(GsonOps.INSTANCE.convertTo(ops, converted)).isEqualTo(gsonData);
         }
     }
 

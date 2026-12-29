@@ -57,22 +57,19 @@
  * reports the operational status of all registered DataFixers:</p>
  * <ul>
  *   <li><strong>UP:</strong> All DataFixers are operational</li>
- *   <li><strong>DOWN:</strong> At least one DataFixer failed initialization</li>
+ *   <li><strong>DOWN:</strong> At least one DataFixer cannot report its version</li>
  *   <li><strong>UNKNOWN:</strong> No DataFixers are registered</li>
  * </ul>
  * <pre>{@code
- * # Example health response
  * {
  *   "status": "UP",
  *   "components": {
- *     "datafixer": {
+ *     "dataFixer": {
  *       "status": "UP",
  *       "details": {
- *         "game": {
- *           "status": "UP",
- *           "currentVersion": 200,
- *           "schemaCount": 15
- *         }
+ *         "totalDomains": 1,
+ *         "game.status": "UP",
+ *         "game.currentVersion": 200
  *       }
  *     }
  *   }
@@ -85,10 +82,14 @@
  * <pre>{@code
  * {
  *   "aether-datafixers": {
- *     "domains": ["game", "user"],
- *     "versions": {
- *       "game": 200,
- *       "user": 150
+ *     "domains": 2,
+ *     "domainDetails": {
+ *       "game": {
+ *         "currentVersion": 200
+ *       },
+ *       "user": {
+ *         "currentVersion": 150
+ *       }
  *     }
  *   }
  * }
@@ -169,7 +170,7 @@
  *     health:
  *       group:
  *         readiness:
- *           include: readinessState, datafixer
+ *           include: readinessState, dataFixer
  * }</pre>
  *
  * <h2>Thread Safety</h2>

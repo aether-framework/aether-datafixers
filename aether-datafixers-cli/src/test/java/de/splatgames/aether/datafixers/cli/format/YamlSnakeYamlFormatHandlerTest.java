@@ -22,18 +22,35 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.yaml.snakeyaml.Yaml;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
  * Unit tests for {@link YamlSnakeYamlFormatHandler}.
@@ -101,6 +118,71 @@ class YamlSnakeYamlFormatHandlerTest {
     class Parse {
 
         @Test
+        @Timeout(10)
+        @DisplayName("a map key that is a list with aliases that refer to each other is refused at once")
+        void keyWithNestedAliases() {
+            final StringBuilder yaml = new StringBuilder("x:\n  a0: &a0 [")
+                    .append(String.join(",", Collections.nCopies(1_000, "0"))).append("]\n");
+            for (int i = 1; i <= 24; i++) {
+                yaml.append("  a").append(i).append(": &a").append(i)
+                        .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
+            }
+            yaml.append("y:\n  ? *a24\n  : 1\n");
+
+            assertThatThrownBy(() -> handler.parse(yaml.toString()))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: A key of the map at line 28, column 3 is a list or map that"
+                            + " holds an alias or an anchor");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"? [*a]\n: 1\n", "? {k: *a}\n: 1\n", "b: !!set {? [*a]}\n",
+                "m: &m {? [*a] : 1}\nn: {<<: *m}\n", "? &k [1]\n: 1\n"})
+        @DisplayName("a map key that is a list or map with an alias or an anchor is refused")
+        void keyWithAlias(final String key) {
+            assertThatThrownBy(() -> handler.parse("a: &a [1]\n" + key))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageEndingWith(" is a list or map that holds an alias or an anchor");
+        }
+
+        @Test
+        @DisplayName("a map key that is a list without aliases is read")
+        void keyWithoutAlias() {
+            assertThat(handler.parse("a: &a 1\nb: {? [1, [2]] : x, *a : y}\n")).isEqualTo(
+                    handler.parse("a: 1\nb: {\"[1, [2]]\": x, \"1\": y}\n"));
+        }
+
+        @Test
+        @DisplayName("a key that occurs twice keeps its last value and logs nothing")
+        void duplicateKeyLogsNothing() {
+            final List<LogRecord> records = new ArrayList<>();
+            final Handler collect = new Handler() {
+                @Override
+                public void publish(final LogRecord logRecord) {
+                    records.add(logRecord);
+                }
+
+                @Override
+                public void flush() {
+                }
+
+                @Override
+                public void close() {
+                }
+            };
+            final Logger root = Logger.getLogger("");
+            root.addHandler(collect);
+            try {
+                final Object parsed = handler.parse("version: 1\n\"KEY-4711\": a\n\"KEY-4711\": b\n");
+
+                assertThat(((Map<?, ?>) parsed).get("KEY-4711")).isEqualTo("b");
+            } finally {
+                root.removeHandler(collect);
+            }
+            assertThat(records).isEmpty();
+        }
+
+        @Test
         @DisplayName("parses simple YAML object")
         @SuppressWarnings("unchecked")
         void parsesSimpleObject() {
@@ -139,8 +221,8 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(result).isInstanceOf(Map.class);
             final Map<String, Object> map = (Map<String, Object>) result;
             final Map<String, Object> outer = (Map<String, Object>) map.get("outer");
-            final Map<String, Object> inner = (Map<String, Object>) outer.get("inner");
-            assertThat(inner.get("value")).isEqualTo("deep");
+            final Map<String, Object> inner = (Map<String, Object>) Objects.requireNonNull(outer, "outer").get("inner");
+            assertThat(Objects.requireNonNull(inner, "inner").get("value")).isEqualTo("deep");
         }
 
         @Test
@@ -165,6 +247,49 @@ class YamlSnakeYamlFormatHandlerTest {
         void throwsOnWhitespaceOnly() {
             assertThatThrownBy(() -> handler.parse("   \n\t  "))
                     .isInstanceOf(FormatParseException.class);
+        }
+
+        @ParameterizedTest(name = "U+{0}")
+        @ValueSource(strings = {"2000", "3000", "1680", "00A0"})
+        @DisplayName("a document that is only a space of Unicode is read, written and read again")
+        void unicodeSpace(final String code) {
+            final String space = String.valueOf((char) Integer.parseInt(code, 16));
+
+            final Object parsed = handler.parse("'" + space + "'\n");
+
+            assertThat(parsed).isEqualTo(space);
+            assertThat(handler.parse(handler.serialize(parsed))).isEqualTo(space);
+            assertThat(handler.parse(handler.serializePretty(parsed))).isEqualTo(space);
+        }
+
+        @Test
+        @DisplayName("throws FormatParseException on YAML white space and a byte order mark only")
+        void throwsOnYamlWhiteSpaceOnly() {
+            assertThatThrownBy(() -> handler.parse("\uFEFF \r\n\t"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Cannot parse empty or whitespace-only content");
+        }
+
+        @Test
+        @DisplayName("reads a marked whole number up to MAX_INTEGER_LENGTH characters and refuses a longer one")
+        void markedIntegerLength() {
+            final String most = "7".repeat(YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH);
+
+            assertThat(((Map<?, ?>) handler.parse("v: !!int " + most)).get("v")).hasToString(most);
+            assertThatThrownBy(() -> handler.parse("v: !!int " + most + "7"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: A whole number has more than "
+                            + YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH + " characters (line 1, column ")
+                    .hasMessageNotContaining("777");
+        }
+
+        @Test
+        @DisplayName("reads a list with an empty value")
+        void listWithNull() {
+            final Object parsed = handler.parse("a: [1, ~, 2]");
+
+            assertThat(((Map<?, ?>) parsed).get("a")).asList().hasSize(3).hasToString("[1, null, 2]");
+            assertThat(handler.parse(handler.serialize(parsed))).hasToString(parsed.toString());
         }
 
         @Test
@@ -201,8 +326,8 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "value: null\nother: ~";
             final Object result = handler.parse(yaml);
             final Map<String, Object> map = (Map<String, Object>) result;
-            assertThat(map.get("value")).isNull();
-            assertThat(map.get("other")).isNull();
+            assertThat(map.get("value")).isSameAs(SnakeYamlOps.NULL);
+            assertThat(map.get("other")).isSameAs(SnakeYamlOps.NULL);
         }
 
         @Test
@@ -234,7 +359,7 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "config: {key: value, num: 42}";
             final Object result = handler.parse(yaml);
             final Map<String, Object> map = (Map<String, Object>) result;
-            final Map<String, Object> config = (Map<String, Object>) map.get("config");
+            final Map<String, Object> config = Objects.requireNonNull((Map<String, Object>) map.get("config"), "config");
             assertThat(config.get("key")).isEqualTo("value");
             assertThat(config.get("num")).isEqualTo(42);
         }
@@ -313,6 +438,477 @@ class YamlSnakeYamlFormatHandlerTest {
             final Map<String, Object> reparsedMap = (Map<String, Object>) reparsed;
             assertThat(reparsedMap.get("name")).isEqualTo(originalMap.get("name"));
             assertThat(reparsedMap.get("value")).isEqualTo(originalMap.get("value"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Null values")
+    class NullValues {
+
+        @Test
+        @DisplayName("a field with null can be renamed and stays null")
+        void fieldWithNullCanBeRenamed() {
+            final Dynamic<Object> data = new Dynamic<>(handler.ops(), handler.parse("name: Alex\nnick: null\n"));
+
+            final Dynamic<Object> renamed = data.remove("nick").set("nickname", Objects.requireNonNull(data.get("nick"), "nick"));
+
+            assertThat(handler.serializePretty(renamed.value())).isEqualTo("name: Alex\nnickname: null\n");
+            assertThat(handler.serialize(renamed.value())).isEqualTo("{name: Alex, nickname: null}\n");
+        }
+
+        @Test
+        @DisplayName("null in a list and in a nested map survives a round trip")
+        void nestedNullSurvives() {
+            final String yaml = "list:\n- 1\n- null\nmap:\n  a: null\n";
+
+            assertThat(handler.serializePretty(handler.parse(yaml))).isEqualTo(yaml);
+        }
+
+        @Test
+        @DisplayName("a document that is only null is written as null")
+        void documentThatIsOnlyNullIsWritten() {
+            assertAll(
+                    () -> assertThat(handler.serialize(SnakeYamlOps.NULL)).isEqualTo("null\n"),
+                    () -> assertThat(handler.serializePretty(SnakeYamlOps.NULL)).isEqualTo("null\n"));
+        }
+
+        @Test
+        @DisplayName("a document without content is still an error")
+        void documentWithoutContentIsAnError() {
+            assertThatThrownBy(() -> handler.parse("# only a comment\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("YAML parsed to null");
+        }
+
+        @Test
+        @DisplayName("two keys with the same text are a parse error")
+        void sameKeyTwiceIsAParseError() {
+            assertThatThrownBy(() -> handler.parse("1: a\n'1': b\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("entries 1 and 2");
+        }
+    }
+
+    @Nested
+    @DisplayName("Control characters")
+    class ControlCharacters {
+
+        @Test
+        @DisplayName("text with a control character is written as escaped text and read back as the same text")
+        void controlCharacterStaysText() {
+            final Object data = handler.parse("prompt: \"\\e[31m>\"\nbell: \"\\x07\"\ndel: \"\\x7F\"\n");
+
+            final String compact = handler.serialize(data);
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(compact).isEqualTo("{prompt: \"\\e[31m>\", bell: \"\\a\", del: \"\\x7f\"}\n");
+            assertThat(pretty).isEqualTo("prompt: \"\\e[31m>\"\nbell: \"\\a\"\ndel: \"\\x7f\"\n");
+            assertThat(handler.parse(compact)).isEqualTo(data);
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+        }
+    }
+
+    @Nested
+    @DisplayName("Unicode line breaks")
+    class UnicodeLineBreaks {
+
+        @Test
+        @DisplayName("U+0085, U+2028 and U+2029 in values and keys are written escaped and read back unchanged")
+        void unicodeBreaksStay() {
+            final Object data = handler.parse("a: \"nel\\Nnel\"\n\"b\\Nk\": \"x\\Ly\\Pz\"\nc: [\"\\N\"]\n");
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(pretty).isEqualTo("a: \"nel\\Nnel\"\n? \"b\\Nk\"\n: \"x\\Ly\\Pz\"\nc:\n- \"\\N\"\n");
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a line feed still gives a literal block in the indented form")
+        void lineFeedStaysLiteral() {
+            assertThat(handler.serializePretty(handler.parse("d: \"line\\nbreak\"\n")))
+                    .isEqualTo("d: |-\n  line\n  break\n");
+        }
+    }
+
+    @Nested
+    @DisplayName("Decimals")
+    class Decimals {
+
+        @ParameterizedTest
+        @CsvSource({
+                "1.0e+20000, 1.0E+20000",
+                "1e+20000, 1.0E+20000",
+                "-2.5e-400, -2.5E-400",
+                "0.1000000000000000000001, 0.1000000000000000000001",
+                "3.14159265358979323846264338327950288, 3.14159265358979323846264338327950288",
+                "123456789012345678901234567890.5, 123456789012345678901234567890.5",
+                "1_000.000_000_000_000_000_01, 1000.00000000000000001",
+                "!!float 12345678901234567890123, 12345678901234567890123.0"})
+        @DisplayName("a decimal that a double cannot hold keeps its value and is written with all its digits")
+        void keepsDigits(@NotNull final String text, @NotNull final String written) {
+            final Object data = handler.parse("n: " + text + "\n");
+
+            assertThat(((Map<?, ?>) data).get("n")).isInstanceOfSatisfying(BigDecimal.class,
+                    value -> assertThat(value).isEqualByComparingTo(written));
+            assertThat(handler.serialize(data)).isEqualTo("{n: " + written + "}\n");
+            assertThat(handler.serializePretty(data)).isEqualTo("n: " + written + "\n");
+            assertThat(((Map<?, ?>) handler.parse(handler.serialize(data))).get("n"))
+                    .isInstanceOfSatisfying(BigDecimal.class, value -> assertThat(value).isEqualByComparingTo(written));
+            // Written as a plain number, so that every YAML reader takes it for a decimal and not for text
+            assertThat(new Yaml().<Map<String, Object>>load(handler.serialize(data)).get("n"))
+                    .isInstanceOf(Double.class);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "1.5, 1.5",
+                "1.10, 1.1",
+                "1e5, 100000.0",
+                "+12.5, 12.5",
+                ".5, 0.5",
+                "-0.0, -0.0",
+                "0.0e-9999999999, 0.0",
+                "4.9e-324, 4.9E-324",
+                "1.7976931348623157e308, 1.7976931348623157E308",
+                "0.1, 0.1",
+                "1:30.5, 90.5",
+                ".inf, .inf",
+                "-.Inf, -.inf",
+                ".nan, .NaN",
+                "!!float 10, 10.0"})
+        @DisplayName("a decimal that a double holds is read as a double, as before")
+        void ordinaryDecimalsStayDoubles(@NotNull final String text, @NotNull final String written) {
+            final Object data = handler.parse("n: " + text + "\n");
+
+            assertThat(((Map<?, ?>) data).get("n")).isInstanceOf(Double.class);
+            assertThat(handler.serialize(data)).isEqualTo("{n: " + written + "}\n");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"1.0e-9999999999", "1.0e+9999999999", "!!float -5e9999999999"})
+        @DisplayName("a decimal beyond the range of Java is a parse error, not infinity or zero")
+        void outOfRangeIsAnError(@NotNull final String text) {
+            assertThatThrownBy(() -> handler.parse("n: " + text + "\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: Decimal out of range: ");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"10, 10.0", "0, 0.0", "1E+20000, 1.0E+20000", "1.50, 1.50", "-1E-7, -1.0E-7"})
+        @DisplayName("a BigDecimal made by a fix is written as a decimal that reads back as the same value")
+        void bigDecimalOfAFixIsADecimal(@NotNull final String value, @NotNull final String written) {
+            final Object data = SnakeYamlOps.INSTANCE.set(SnakeYamlOps.INSTANCE.emptyMap(), "n",
+                    SnakeYamlOps.INSTANCE.createNumeric(new BigDecimal(value)));
+
+            assertThat(handler.serialize(data)).isEqualTo("{n: " + written + "}\n");
+            assertThat(((Map<?, ?>) handler.parse(handler.serialize(data))).get("n"))
+                    .isInstanceOfSatisfying(Number.class,
+                            number -> assertThat(new BigDecimal(number.toString())).isEqualByComparingTo(value));
+        }
+    }
+
+    @Nested
+    @DisplayName("Repeated values")
+    class RepeatedValues {
+
+        private static final int PLACES = 200_000;
+
+        /**
+         * Parses YAML with one value and a list of aliases to it, writes it in both styles and reads it back.
+         */
+        @SuppressWarnings("unchecked")
+        private List<Object> writeAliases(final String value, final int places) {
+            return writeAliases(value, places, 3);
+        }
+
+        /**
+         * Parses YAML with one value and a list of aliases to it, writes it in both styles within the given multiple
+         * of its size and reads it back.
+         */
+        @SuppressWarnings("unchecked")
+        private List<Object> writeAliases(final String value, final int places, final int most) {
+            final String yaml = "a: &a " + value + "\nb: [" + "*a, ".repeat(places) + "end]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final String pretty = handler.serializePretty(parsed);
+            final String compact = handler.serialize(parsed);
+
+            assertThat(pretty.length()).as("pretty").isLessThan(most * yaml.length());
+            assertThat(compact.length()).as("compact").isLessThan(most * yaml.length());
+            final Map<String, Object> reparsed = (Map<String, Object>) handler.parse(pretty);
+            final List<Object> list = (List<Object>) reparsed.get("b");
+            assertThat(list).hasSize(places + 1).last().isEqualTo("end");
+            assertThat(list.get(places - 1)).isEqualTo(reparsed.get("a"));
+            return list;
+        }
+
+        @Test
+        @DisplayName("a short text whose escapes make it long is written once and then referred to")
+        void escapedTextAlias() {
+            final String escaped = "\"" + "\\x01".repeat(7) + "\"";
+
+            assertThat(writeAliases(escaped, PLACES).get(0)).isEqualTo("\u0001".repeat(7));
+        }
+
+        @Test
+        @DisplayName("dates with the same time in many places are written once and then referred to")
+        @SuppressWarnings("unchecked")
+        void equalDates() {
+            final List<Object> dates = new ArrayList<>();
+            for (int i = 0; i < PLACES; i++) {
+                dates.add(new Date(1_000_000_000_000L));
+            }
+
+            final String pretty = handler.serializePretty(dates);
+            final String compact = handler.serialize(dates);
+
+            assertThat(pretty.length()).as("pretty").isLessThan(12 * PLACES);
+            assertThat(compact.length()).as("compact").isLessThan(12 * PLACES);
+            assertThat((List<Object>) handler.parse(compact))
+                    .hasSize(PLACES).containsOnly(new Date(1_000_000_000_000L));
+        }
+
+        @Test
+        @DisplayName("a map that a fix put into many entries is written in full at each place, without aliases")
+        @SuppressWarnings("unchecked")
+        void sharedMapInManyEntries() {
+            final Map<String, Object> defaults = new LinkedHashMap<>();
+            defaults.put("x", 1);
+            defaults.put("y", 2);
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 1_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("pos", defaults);
+                entries.add(entry);
+            }
+
+            for (final String written : List.of(handler.serialize(entries), handler.serializePretty(entries))) {
+                assertThat(written).doesNotContain("&id", "*id");
+                final List<Object> read = new Yaml().load(written); // Default limits: few aliases for maps
+                assertThat(read).isEqualTo(entries);
+            }
+        }
+
+        @Test
+        @DisplayName("a long list behind 49 aliases is written once with an anchor, not in full at each place")
+        void longListBehindManyAliases() {
+            // In full, the text would have about 2,000,000 characters: more than MAX_REPEATED_OUTPUT and about 50
+            // times the text with anchors
+            final String yaml = "m: &m [" + String.join(",", Collections.nCopies(20_000, "0")) + "]\nr: ["
+                    + String.join(", ", Collections.nCopies(49, "*m")) + "]\n";
+
+            final Object parsed = handler.parse(yaml);
+            final Object list = ((Map<?, ?>) parsed).get("m");
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(parsed))
+                    .anySatisfy(value -> assertThat(value).isSameAs(list));
+            for (final String written : List.of(handler.serialize(parsed), handler.serializePretty(parsed))) {
+                assertThat(written.length()).isLessThan(4 * yaml.length());
+                assertThat(written).contains("&id", "*id");
+                assertThat(handler.parse(written)).isEqualTo(parsed);
+            }
+        }
+
+        @Test
+        @DisplayName("the copy for the writer keeps a shared map as one object and holds null for null values")
+        void copyForTheWriterKeepsSharing() {
+            final Object parsed = handler.parse("d: &d {a: ~, b: [~, 1]}\ne: [*d, *d]\n");
+
+            final Map<?, ?> copy = (Map<?, ?>) Objects.requireNonNull(YamlSnakeYamlFormatHandler.plainShared(parsed));
+
+            final List<?> twice = (List<?>) copy.get("e");
+            assertThat(twice.get(0)).isSameAs(twice.get(1)).isSameAs(copy.get("d"))
+                    .isNotSameAs(((Map<?, ?>) parsed).get("d"));
+            final Map<?, ?> d = (Map<?, ?>) copy.get("d");
+            assertThat(d.containsKey("a")).isTrue();
+            assertThat(d.get("a")).isNull();
+            assertThat(new ArrayList<Object>((List<?>) d.get("b"))).containsExactly(null, 1);
+            assertThat(YamlSnakeYamlFormatHandler.plainShared(SnakeYamlOps.NULL)).isNull();
+        }
+
+        @Test
+        @DisplayName("one default map in 12,000 entries is written in full, and the handler reads the text back")
+        void sharedDefaultsWrittenInFull() {
+            // In full, the text has more than MAX_REPEATED_OUTPUT characters, but a few times the text with anchors,
+            // and fewer than the code points that SnakeYAML reads by default
+            final Map<String, Object> defaults = new LinkedHashMap<>();
+            for (int i = 0; i < 10; i++) {
+                defaults.put("field" + i, i);
+            }
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 12_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("pos", defaults);
+                entries.add(entry);
+            }
+            final Map<String, Object> data = new LinkedHashMap<>();
+            data.put("entries", entries);
+
+            assertThat(YamlSnakeYamlFormatHandler.anchored(data)).isEmpty();
+            for (final String written : List.of(handler.serialize(data), handler.serializePretty(data))) {
+                assertThat(written.length()).isGreaterThan(YamlSnakeYamlFormatHandler.MAX_REPEATED_OUTPUT);
+                assertThat(written).doesNotContain("&id", "*id");
+                assertThat(handler.parse(written)).isEqualTo(data);
+            }
+        }
+
+        @Test
+        @DisplayName("lists behind aliases that refer to each other many times are written once with an anchor each")
+        void nestedSharedLists() {
+            final StringBuilder yaml = new StringBuilder("a0: &a0 [1, 2]\n");
+            for (int i = 1; i <= 24; i++) { // 48 aliases, within the limit of the reader
+                yaml.append("a").append(i).append(": &a").append(i)
+                        .append(" [*a").append(i - 1).append(", *a").append(i - 1).append("]\n");
+            }
+
+            final Object parsed = handler.parse(yaml.toString());
+            final String pretty = handler.serializePretty(parsed);
+            final String compact = handler.serialize(parsed);
+
+            assertThat(pretty.length()).as("pretty").isLessThan(4 * yaml.length());
+            assertThat(compact.length()).as("compact").isLessThan(4 * yaml.length());
+            assertThat(compact).contains("&id", "*id");
+            final Map<?, ?> read = (Map<?, ?>) handler.parse(compact);
+            final List<?> top = (List<?>) read.get("a24");
+            assertThat(top.get(0)).isSameAs(top.get(1)).isSameAs(read.get("a23"));
+        }
+
+        @Test
+        @DisplayName("a long text that an alias puts in many places is written once and then referred to")
+        void longTextAlias() {
+            final String text = "x".repeat(1_000);
+
+            assertThat(writeAliases(text, PLACES).get(0)).isEqualTo(text);
+        }
+
+        @Test
+        @DisplayName("a whole number with many digits that an alias puts in many places is written once")
+        void longNumberAlias() {
+            final String digits = "1" + "2".repeat(999);
+
+            assertThat(writeAliases(digits, PLACES).get(0)).hasToString(digits);
+        }
+
+        @Test
+        @DisplayName("a decimal with many digits that an alias puts in many places is written once")
+        void longDecimalAlias() {
+            final String digits = "1." + "2".repeat(999);
+
+            assertThat(writeAliases(digits, PLACES).get(0)).isInstanceOfSatisfying(BigDecimal.class,
+                    number -> assertThat(number).isEqualByComparingTo(new BigDecimal(digits)));
+        }
+
+        @Test
+        @DisplayName("a binary value that an alias puts in many places is written once and then referred to")
+        void binaryAlias() {
+            final byte[] bytes = new byte[100_000];
+            for (int i = 0; i < bytes.length; i++) {
+                bytes[i] = (byte) i;
+            }
+
+            final Object first = writeAliases("!!binary " + Base64.getEncoder().encodeToString(bytes), 3_000).get(0);
+
+            assertThat((byte[]) first).isEqualTo(bytes);
+        }
+
+        @Test
+        @DisplayName("short values, and equal texts that are different objects, are written in full at each place")
+        void shortAndDistinctValues() {
+            final Map<String, Object> data = new LinkedHashMap<>();
+            final String shortText = "y".repeat(YamlSnakeYamlFormatHandler.MIN_SHARED_LENGTH - 1);
+            final Long number = 1234567L;
+            data.put("short", List.of(shortText, shortText, number, number));
+            data.put("equal", List.of("z".repeat(100), new String("z".repeat(100))));
+
+            final String written = handler.serialize(data);
+
+            assertThat(written).doesNotContain("&").doesNotContain("*");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"yyyyyyyy", "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk",
+            "3138550867693340381917894711603833208051177722232017256447", "1234567890123", "12345678",
+            "1.2345678901234567e+300"})
+        @DisplayName("a value of any kind that an alias puts in very many places stays within a small multiple")
+        void shortValueAlias(final String value) {
+            final List<Object> list = writeAliases(value, PLACES, 5);
+
+            assertThat(list.get(0)).hasToString(String.valueOf(handler.parse(value)));
+        }
+
+        @Test
+        @DisplayName("a text that a migration writes into many entries is written in full at each place")
+        void migratedTextWithoutAnchors() {
+            final String note = "Imported from the old system, please check the values of this entry by hand.";
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 10_000; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("id", i);
+                entry.put("note", note);
+                entries.add(entry);
+            }
+
+            final String written = handler.serializePretty(entries);
+
+            assertThat(written).doesNotContain("&id").doesNotContain("*id");
+            assertThat(new YamlJacksonFormatHandler().parse(written).get(9_999).get("note").asText()).isEqualTo(note);
+        }
+
+        @Test
+        @DisplayName("keys that a migration writes into many entries are written in full")
+        void repeatedKeys() {
+            final String key = "renamedField";
+            final String longKey = "k".repeat(YamlSnakeYamlFormatHandler.MIN_SHARED_KEY_LENGTH);
+            final List<Object> entries = new ArrayList<>();
+            for (int i = 0; i < 3; i++) {
+                final Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put(key, i);
+                entry.put(longKey, i);
+                entries.add(entry);
+            }
+
+            final String written = handler.serializePretty(entries);
+
+            assertThat(written.split(key, -1)).hasSize(4);
+            assertThat(written.split(longKey, -1)).hasSize(4);
+            assertThat(written).doesNotContain("&id").doesNotContain("*id");
+            assertThat(handler.parse(written)).isEqualTo(entries);
+        }
+    }
+
+    @Nested
+    @DisplayName("Byte order mark")
+    class ByteOrderMark {
+
+        @Test
+        @DisplayName("a key that starts with U+FEFF at the start of the document keeps it")
+        void leadingKeyKeepsIt() {
+            final Object data = handler.parse("---\n\uFEFFbom: 1\nb: 2\n");
+
+            final String pretty = handler.serializePretty(data);
+
+            assertThat(pretty).isEqualTo("---\n\uFEFFbom: 1\nb: 2\n");
+            assertThat(handler.parse(pretty)).isEqualTo(data);
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a document that is text starting with U+FEFF keeps it")
+        void leadingTextKeepsIt() {
+            final Object data = handler.parse("---\n\"\\uFEFFx\"\n");
+
+            assertThat(handler.serialize(data)).isEqualTo("---\n\uFEFFx\n");
+            assertThat(handler.parse(handler.serialize(data))).isEqualTo("\uFEFFx");
+        }
+
+        @Test
+        @DisplayName("a byte order mark in front of the document is no data")
+        void markInFrontIsNoData() {
+            assertThat(handler.serializePretty(handler.parse("\uFEFFa: 1\n"))).isEqualTo("a: 1\n");
         }
     }
 }

@@ -82,8 +82,10 @@ import org.jetbrains.annotations.NotNull;
  *                                       Dynamic<JsonElement> input,
  *                                       DataFixerContext ctx) {
  *         ctx.info("Renaming 'playerName' to 'name'");
- *         Dynamic<JsonElement> name = input.get("playerName")
- *                 .result().orElse(input.createString(""));
+ *         Dynamic<JsonElement> name = input.get("playerName");
+ *         if (name == null) {
+ *             return input; // nothing to rename
+ *         }
  *         return input.remove("playerName").set("name", name);
  *     }
  * };

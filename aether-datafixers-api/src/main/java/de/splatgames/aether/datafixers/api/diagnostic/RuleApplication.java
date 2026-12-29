@@ -54,7 +54,8 @@ import java.util.Optional;
  * @param typeName        the name of the type being processed
  * @param timestamp       the instant when the rule was applied
  * @param duration        the time taken to apply the rule
- * @param matched         whether the rule matched and transformed the data
+ * @param matched         whether the rule matched; a field rule also matches if the data does not have the field, so
+ *                        {@code true} does not mean that something changed
  * @param description     optional additional description or context
  * @param fieldOperations structured metadata about field-level operations performed by this rule;
  *                        empty if the rule does not carry field-level metadata or if field detail
@@ -80,7 +81,7 @@ public record RuleApplication(@NotNull String ruleName,
      * @param typeName        the name of the type being processed, must not be {@code null}
      * @param timestamp       the instant when the rule was applied, must not be {@code null}
      * @param duration        the time taken to apply the rule, must not be {@code null}
-     * @param matched         whether the rule matched and transformed the data
+     * @param matched         whether the rule matched, even if the data did not change
      * @param description     optional additional description (may be {@code null})
      * @param fieldOperations field-level operation metadata, must not be {@code null}
      * @throws NullPointerException if any required parameter is {@code null}
@@ -101,7 +102,7 @@ public record RuleApplication(@NotNull String ruleName,
      * @param typeName  the name of the type being processed, must not be {@code null}
      * @param timestamp the instant when the rule was applied, must not be {@code null}
      * @param duration  the time taken to apply the rule, must not be {@code null}
-     * @param matched   whether the rule matched and transformed the data
+     * @param matched   whether the rule matched, even if the data did not change
      * @return the new rule application record
      */
     @NotNull

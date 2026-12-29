@@ -73,8 +73,9 @@ public final class ConventionRules {
      *
      * <p>Enforces:</p>
      * <ul>
-     *   <li>Type names must be snake_case</li>
-     *   <li>Field names must be snake_case</li>
+     *   <li>Type names must be snake_case: lowercase ASCII letters, digits and underscores, not starting with a
+     *       digit ({@code ^[a-z_][a-z0-9_]*$})</li>
+     *   <li>Field names must be snake_case in the same way</li>
      *   <li>Schema class names must start with "Schema" (e.g., Schema100, Schema200)</li>
      *   <li>DataFix class names must end with "Fix" (e.g., PlayerNameFix)</li>
      * </ul>
@@ -90,7 +91,15 @@ public final class ConventionRules {
     /**
      * Relaxed convention rules.
      *
-     * <p>Reports violations as warnings, not errors. Allows more flexible naming.</p>
+     * <p>Reports violations as warnings, not errors. Allows more flexible naming:</p>
+     * <ul>
+     *   <li>Type names consist of ASCII letters, digits and underscores and start with a letter
+     *       ({@code ^[a-zA-Z][a-zA-Z0-9_]*$})</li>
+     *   <li>Field names may also start with an underscore ({@code ^[a-zA-Z_][a-zA-Z0-9_]*$})</li>
+     *   <li>Class names of schemas and fixes are not checked</li>
+     * </ul>
+     *
+     * <p>Letters outside ASCII, as in {@code größe}, are reported in both sets of rules.</p>
      */
     public static final ConventionRules RELAXED = builder()
             .typeNamePattern(Pattern.compile("^[a-zA-Z][a-zA-Z0-9_]*$"))

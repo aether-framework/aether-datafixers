@@ -23,13 +23,13 @@
 package de.splatgames.aether.datafixers.spring.service;
 
 import de.splatgames.aether.datafixers.api.diagnostic.MigrationReport;
+import de.splatgames.aether.datafixers.spring.testsupport.FixedMigrationReport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for {@link DiagnosticReportStore}.
@@ -56,28 +56,28 @@ class DiagnosticReportStoreTest {
     @Test
     @DisplayName("stores and retrieves report for domain")
     void storesAndRetrievesReport() {
-        final MigrationReport report = mock(MigrationReport.class);
+        final MigrationReport report = FixedMigrationReport.real(1, 2);
         store.store("game", report);
 
-        assertThat(store.get("game")).contains(report);
+        assertThat(store.get("game")).get().isSameAs(report);
     }
 
     @Test
     @DisplayName("replaces previous report for same domain")
     void replacesPreviousReport() {
-        final MigrationReport first = mock(MigrationReport.class);
-        final MigrationReport second = mock(MigrationReport.class);
+        final MigrationReport first = FixedMigrationReport.real(1, 2);
+        final MigrationReport second = FixedMigrationReport.real(2, 3);
         store.store("game", first);
         store.store("game", second);
 
-        assertThat(store.get("game")).contains(second);
+        assertThat(store.get("game")).get().isSameAs(second);
     }
 
     @Test
     @DisplayName("tracks domains with reports")
     void tracksDomains() {
-        store.store("game", mock(MigrationReport.class));
-        store.store("user", mock(MigrationReport.class));
+        store.store("game", FixedMigrationReport.real(1, 2));
+        store.store("user", FixedMigrationReport.real(1, 2));
 
         assertThat(store.getDomains()).containsExactlyInAnyOrder("game", "user");
     }
@@ -85,7 +85,7 @@ class DiagnosticReportStoreTest {
     @Test
     @DisplayName("rejects null domain")
     void rejectsNullDomain() {
-        assertThatThrownBy(() -> store.store(null, mock(MigrationReport.class)))
+        assertThatThrownBy(() -> store.store(null, FixedMigrationReport.real(1, 2)))
                 .isInstanceOf(NullPointerException.class);
     }
 

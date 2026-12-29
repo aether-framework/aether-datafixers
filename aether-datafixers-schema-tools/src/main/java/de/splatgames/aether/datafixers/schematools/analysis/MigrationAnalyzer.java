@@ -39,6 +39,8 @@ import de.splatgames.aether.datafixers.core.schema.SimpleSchemaRegistry;
 import de.splatgames.aether.datafixers.schematools.diff.SchemaDiff;
 import de.splatgames.aether.datafixers.schematools.diff.SchemaDiffer;
 import de.splatgames.aether.datafixers.schematools.diff.TypeDiff;
+import de.splatgames.aether.datafixers.schematools.introspection.TypeIntrospector;
+import de.splatgames.aether.datafixers.schematools.introspection.TypeStructure;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -69,8 +71,8 @@ import java.util.Set;
  *     .analyze();
  *
  * path.steps().forEach(step -> {
- *     System.out.println("v" + step.sourceVersion() + " -> v" + step.targetVersion());
- *     step.fix().ifPresent(f -> System.out.println("  Fix: " + f.name()));
+ *     System.out.println(step.sourceVersion() + " -> " + step.targetVersion());
+ *     step.fixes().forEach(f -> System.out.println("  Fix: " + f.name()));
  * });
  *
  * // Analyze fix coverage
@@ -80,9 +82,16 @@ import java.util.Set;
  *
  * if (!coverage.isFullyCovered()) {
  *     coverage.gaps().forEach(gap ->
- *         System.err.println("Missing fix for: " + gap.type().id()));
+ *         System.err.println("Missing fix for: " + gap.type().getId()));
+ *     coverage.uncheckedTypes().forEach(type ->
+ *         System.err.println("Declares no fields: " + type.getId()));
  * }
  * }</pre>
+ *
+ * <h2>Fixes of a Step</h2>
+ * <p>The analyzer goes from one registered schema to the next. A fix belongs to the step from schema version {@code a}
+ * to {@code b} if it starts at {@code a} or later and before {@code b}, for any type and whether or not the schemas
+ * differ.</p>
  *
  * <h2>Thread Safety</h2>
  * <p>This class is not thread-safe. Create a new instance for each analysis.</p>
@@ -224,7 +233,10 @@ public final class MigrationAnalyzer {
     }
 
     /**
-     * Enables field-level analysis in schema diffs.
+     * Enables field-level analysis in the schema diffs of {@link #analyze()}.
+     *
+     * <p>This controls the detail of the diffs only. The fixes of a step are always listed, and
+     * {@link #analyzeCoverage()} always compares fields.</p>
      *
      * @param include {@code true} to include field-level changes
      * @return this analyzer for chaining
@@ -237,6 +249,9 @@ public final class MigrationAnalyzer {
 
     /**
      * Analyzes the migration path between the configured versions.
+     *
+     * <p>Each step lists all fixes that start within it. The types of these fixes count as affected, in addition to
+     * the types with a schema difference.</p>
      *
      * @return the migration path, never {@code null}
      * @throws IllegalStateException if from/to versions are not set
@@ -273,6 +288,10 @@ public final class MigrationAnalyzer {
      * because the analysis cannot determine which specific fields a DataFix handles. If any fix exists for a type at a
      * given version, all field changes for that type are considered covered. See {@link #checkTypeDiffCoverage} for
      * details.</p>
+     *
+     * <p>A type without a fix whose schemas, or a choice of whose tagged choice, declare nothing to compare is reported
+     * in {@link FixCoverage#uncheckedTypes()}. So is a type whose declarations differ in something other than a field.
+     * A fix for a type that is in neither schema of its step is reported in {@link FixCoverage#orphanFixes()}.</p>
      *
      * @return the coverage analysis result, never {@code null}
      * @throws IllegalStateException if from/to versions are not set
@@ -374,10 +393,9 @@ public final class MigrationAnalyzer {
      * Collects all unique fixes applicable at a single migration step and adds their field operations to the report
      * builder.
      *
-     * <p>Unlike {@link #analyzeStep}, this method walks <i>every</i> registered
-     * type in the {@link DataFixRegistry} and asks whether a fix is registered at the source version of the step. This
-     * is the correct semantic for field-operation analysis: a fix can exist for a type even when its schema hasn't
-     * changed between versions.</p>
+     * <p>This method walks <i>every</i> registered
+     * type in the {@link DataFixRegistry} and collects the fixes that start within the step, whether or not the schema
+     * of the type has changed.</p>
      *
      * <p>Fixes are deduplicated by reference identity within a step, since the
      * same {@code DataFix} instance may be registered for multiple types but always carries the same rule.</p>
@@ -394,12 +412,10 @@ public final class MigrationAnalyzer {
         Preconditions.checkNotNull(targetSchema, "targetSchema must not be null");
         Preconditions.checkNotNull(reportBuilder, "reportBuilder must not be null");
 
-        // Walk every registered type and collect fixes for the source version of
-        // this step. Deduplicate by reference identity since the same fix instance
-        // may be registered for multiple types but always carries the same rule.
-        final Set<DataFix<?>> uniqueFixes = new LinkedHashSet<>();
-        for (final TypeReference ref : this.fixRegistry.registeredTypes()) {
-            uniqueFixes.addAll(this.fixRegistry.getStepFixes(ref, sourceSchema.version()));
+        // The same fix instance may be registered for multiple types but always carries the same rule.
+        final Set<DataFix<?>> uniqueFixes = newFixSet();
+        for (final TypeReference ref : typesWithFixes()) {
+            uniqueFixes.addAll(findStepFixes(ref, sourceSchema, targetSchema));
         }
 
         for (final DataFix<?> fix : uniqueFixes) {
@@ -415,8 +431,10 @@ public final class MigrationAnalyzer {
      * the fix is recorded as opaque.</p>
      *
      * @param fix          the fix to introspect, must not be {@code null}
-     * @param sourceSchema the schema corresponding to the fix's source version, must not be {@code null}
-     * @param targetSchema the schema corresponding to the fix's target version, must not be {@code null}
+     * @param sourceSchema the source schema of the step, used if no schema applies to the fix's source version,
+     *                     must not be {@code null}
+     * @param targetSchema the target schema of the step, used if no schema applies to the fix's target version,
+     *                     must not be {@code null}
      * @return the field operations entry for this fix, never {@code null}
      * @since 1.0.0
      */
@@ -428,7 +446,12 @@ public final class MigrationAnalyzer {
             return FixFieldOperations.opaque(fix.name(), fix.fromVersion(), fix.toVersion());
         }
 
-        final TypeRewriteRule rule = schemaFix.introspectRule(sourceSchema, targetSchema);
+        // A fix can start or end between two schemas. At runtime it gets the schemas that apply to its own versions.
+        final Schema inputSchema = this.schemaRegistry.get(fix.fromVersion());
+        final Schema outputSchema = this.schemaRegistry.get(fix.toVersion());
+        final TypeRewriteRule rule = schemaFix.introspectRule(
+                inputSchema != null ? inputSchema : sourceSchema,
+                outputSchema != null ? outputSchema : targetSchema);
         final List<FieldOperation> operations = rule instanceof FieldAwareRule fieldAware
                 ? fieldAware.fieldOperations()
                 : List.of();
@@ -486,8 +509,8 @@ public final class MigrationAnalyzer {
      * <p>This method performs the following analysis:</p>
      * <ol>
      *   <li>Computes the schema diff between source and target</li>
-     *   <li>Identifies all affected types (added, removed, or modified)</li>
-     *   <li>Looks up registered DataFixes for the version transition</li>
+     *   <li>Identifies all types with a difference (added, removed, or modified)</li>
+     *   <li>Looks up the DataFixes that start within the step, for every type that has fixes</li>
      *   <li>Constructs a MigrationStep with the collected information</li>
      * </ol>
      *
@@ -520,11 +543,14 @@ public final class MigrationAnalyzer {
             });
         }
 
-        // Find fixes for this version transition
-        // Fixes are looked up for the source version
-        final List<DataFix<?>> fixes = new ArrayList<>();
-        for (final TypeReference ref : affectedTypes) {
-            fixes.addAll(this.fixRegistry.getStepFixes(ref, sourceSchema.version()));
+        // List every fix of the step, whether or not the schema declares what it changes
+        final Set<DataFix<?>> fixes = newFixSet();
+        for (final TypeReference ref : typesWithFixes()) {
+            final List<DataFix<?>> typeFixes = findStepFixes(ref, sourceSchema, targetSchema);
+            if (!typeFixes.isEmpty()) {
+                affectedTypes.add(ref);
+                fixes.addAll(typeFixes);
+            }
         }
 
         final MigrationStep.Builder stepBuilder = MigrationStep.builder(
@@ -534,7 +560,7 @@ public final class MigrationAnalyzer {
                 .affectedTypes(affectedTypes);
 
         // Add all applicable fixes for this migration step
-        stepBuilder.fixes(fixes);
+        stepBuilder.fixes(List.copyOf(fixes));
 
         return stepBuilder.build();
     }
@@ -564,7 +590,7 @@ public final class MigrationAnalyzer {
 
         // Check coverage for added types
         for (final TypeReference addedType : diff.addedTypes()) {
-            final List<DataFix<?>> fixes = this.fixRegistry.getStepFixes(addedType, sourceSchema.version());
+            final List<DataFix<?>> fixes = findStepFixes(addedType, sourceSchema, targetSchema);
             if (fixes.isEmpty()) {
                 coverageBuilder.addGap(CoverageGap.typeLevel(
                         addedType,
@@ -577,7 +603,7 @@ public final class MigrationAnalyzer {
 
         // Check coverage for removed types
         for (final TypeReference removedType : diff.removedTypes()) {
-            final List<DataFix<?>> fixes = this.fixRegistry.getStepFixes(removedType, sourceSchema.version());
+            final List<DataFix<?>> fixes = findStepFixes(removedType, sourceSchema, targetSchema);
             if (fixes.isEmpty()) {
                 coverageBuilder.addGap(CoverageGap.typeLevel(
                         removedType,
@@ -592,16 +618,116 @@ public final class MigrationAnalyzer {
         for (final TypeReference commonType : diff.commonTypes()) {
             diff.typeDiff(commonType).ifPresent(typeDiff -> checkTypeDiffCoverage(commonType, sourceSchema, targetSchema, typeDiff, coverageBuilder));
         }
+
+        // Find fixes for types that are in neither schema
+        final Set<DataFix<?>> orphanFixes = newFixSet();
+        for (final TypeReference ref : typesWithFixes()) {
+            if (!sourceSchema.types().has(ref) && !targetSchema.types().has(ref)) {
+                orphanFixes.addAll(findStepFixes(ref, sourceSchema, targetSchema));
+            }
+        }
+        orphanFixes.forEach(coverageBuilder::addOrphanFix);
+    }
+
+    /**
+     * Finds the fixes of a type that belong to a migration step.
+     *
+     * <p>These are the fixes that start at the source schema or later and before the target schema. A fix does not
+     * need a schema of its own for the version it starts from.</p>
+     *
+     * @param type         the type to look up, must not be {@code null}
+     * @param sourceSchema the source schema of the step, must not be {@code null}
+     * @param targetSchema the target schema of the step, must not be {@code null}
+     * @return the fixes in the order of their versions, never {@code null}
+     */
+    @NotNull
+    private List<DataFix<?>> findStepFixes(@NotNull final TypeReference type,
+                                           @NotNull final Schema sourceSchema,
+                                           @NotNull final Schema targetSchema) {
+        return this.fixRegistry.getFixes(type, sourceSchema.version(), targetSchema.version()).stream()
+                .filter(fix -> fix.fromVersion().compareTo(targetSchema.version()) < 0)
+                .toList();
+    }
+
+    /**
+     * Returns the types that have fixes, ordered by their ID.
+     *
+     * @return the types, never {@code null}
+     */
+    @NotNull
+    private List<TypeReference> typesWithFixes() {
+        return this.fixRegistry.registeredTypes().stream()
+                .sorted(Comparator.comparing(TypeReference::getId))
+                .toList();
+    }
+
+    /**
+     * Creates an empty set for the fixes of a step, which lists a fix registered for several types once.
+     *
+     * @return a new mutable set in insertion order, never {@code null}
+     */
+    @NotNull
+    private static Set<DataFix<?>> newFixSet() {
+        return new LinkedHashSet<>();
+    }
+
+    /**
+     * Checks if the declarations of a type allow to tell whether the type has changed.
+     *
+     * <p>Declared fields are compared by the diff. Without fields, only a type whose structure is known completely
+     * is known to be unchanged, and the same goes for each choice of a tagged choice. A type whose declarations differ
+     * in something other than fields is not comparable.</p>
+     *
+     * @param typeDiff the diff of a type without field changes, must not be {@code null}
+     * @return {@code true} if a change of the type would have been found
+     */
+    private static boolean isComparable(@NotNull final TypeDiff typeDiff) {
+        return TypeIntrospector.hasSameStructure(typeDiff.sourceType(), typeDiff.targetType())
+                && !hidesChanges(TypeIntrospector.introspect(typeDiff.sourceType()));
+    }
+
+    /**
+     * Checks if a structure, or one of the choices in it, declares no fields and says nothing about its content.
+     *
+     * @param structure the structure to check, must not be {@code null}
+     * @return {@code true} if a change could be missed
+     */
+    private static boolean hidesChanges(@NotNull final TypeStructure structure) {
+        return structure.fields().isEmpty() && isOpaque(structure) || hasOpaqueChoice(structure);
+    }
+
+    /**
+     * Checks if a structure contains a tagged choice with a choice that {@linkplain #hidesChanges hides changes}.
+     *
+     * @param structure the structure to check, must not be {@code null}
+     * @return {@code true} if there is such a choice
+     */
+    private static boolean hasOpaqueChoice(@NotNull final TypeStructure structure) {
+        return structure.children().stream().anyMatch(child ->
+                structure.kind() == TypeStructure.TypeKind.TAGGED_CHOICE ? hidesChanges(child) : hasOpaqueChoice(child));
+    }
+
+    /**
+     * Checks if a structure contains a part that says nothing about its content.
+     *
+     * @param structure the structure to check, must not be {@code null}
+     * @return {@code true} if it contains a passthrough type or a type of unknown kind
+     */
+    private static boolean isOpaque(@NotNull final TypeStructure structure) {
+        return structure.kind() == TypeStructure.TypeKind.PASSTHROUGH
+                || structure.kind() == TypeStructure.TypeKind.UNKNOWN
+                || structure.children().stream().anyMatch(MigrationAnalyzer::isOpaque);
     }
 
     /**
      * Checks fix coverage for field-level changes within a type.
      *
      * <p>If the type has field-level changes (added, removed, or modified fields)
-     * but no DataFix is registered to handle the type at this version, a coverage gap is recorded.</p>
+     * but no DataFix is registered to handle the type within this step, a coverage gap is recorded. If the schemas
+     * declare nothing that can be compared, and there is no DataFix either, the type is recorded as unchecked.</p>
      *
      * <p><b>Known Limitation:</b> This implementation only checks whether <i>any</i> fix
-     * exists for the type at this version. It does <b>not</b> verify that the fix handles all specific field changes
+     * exists for the type within this step. It does <b>not</b> verify that the fix handles all specific field changes
      * (e.g., a fix may handle field 'armor' but not 'health'). This can produce false negatives where a gap exists at
      * the field level but is not reported because a type-level fix is present. Verifying field-level coverage would
      * require metadata in {@link DataFix} about which fields it modifies, which is not currently part of the API.</p>
@@ -623,14 +749,14 @@ public final class MigrationAnalyzer {
         Preconditions.checkNotNull(typeDiff, "typeDiff must not be null");
         Preconditions.checkNotNull(coverageBuilder, "coverageBuilder must not be null");
 
-        if (!typeDiff.hasFieldChanges()) {
+        if (!findStepFixes(type, sourceSchema, targetSchema).isEmpty()) {
+            // Note: A more sophisticated implementation would check if the fix
+            // actually handles all the specific field changes
             return;
         }
 
-        final List<DataFix<?>> fixes = this.fixRegistry.getStepFixes(type, sourceSchema.version());
-
-        if (fixes.isEmpty()) {
-            // No fix for this type at all
+        // No fix for this type at all
+        if (typeDiff.hasFieldChanges()) {
             coverageBuilder.addGap(CoverageGap.typeLevel(
                     type,
                     sourceSchema.version(),
@@ -638,9 +764,8 @@ public final class MigrationAnalyzer {
                     CoverageGap.Reason.TYPE_MODIFIED,
                     typeDiff
             ));
+        } else if (!isComparable(typeDiff)) {
+            coverageBuilder.addUncheckedType(type);
         }
-        // Note: A more sophisticated implementation would check if the fix
-        // actually handles all the specific field changes
     }
-
 }

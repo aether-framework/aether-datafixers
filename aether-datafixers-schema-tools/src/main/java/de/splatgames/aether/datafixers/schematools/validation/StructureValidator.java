@@ -23,12 +23,14 @@
 package de.splatgames.aether.datafixers.schematools.validation;
 
 import com.google.common.base.Preconditions;
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Set;
 
 /**
@@ -45,7 +47,7 @@ import java.util.Set;
  *
  * <h2>Issue Codes</h2>
  * <ul>
- *   <li>{@code STRUCTURE_CYCLE} - Parent chain contains a cycle</li>
+ *   <li>{@code STRUCTURE_CYCLE} - Parent chain contains the same schema twice</li>
  *   <li>{@code STRUCTURE_VERSION_ORDER} - Parent version >= child version</li>
  *   <li>{@code STRUCTURE_MISSING_PARENT} - Parent schema not found in registry</li>
  *   <li>{@code STRUCTURE_EMPTY_SCHEMA} - Schema has no types defined</li>
@@ -117,12 +119,14 @@ public final class StructureValidator {
         if (schema.parent() != null) {
             // Check that parent exists in the registry if one is provided
             if (registry != null) {
-                final int parentVersion = schema.parent().version().getVersion();
-                if (registry.get(new de.splatgames.aether.datafixers.api.DataVersion(parentVersion)) == null) {
+                final DataVersion parentVersion = schema.parent().version();
+                // The registry answers with the newest schema at or below the version, so the version is compared
+                final Schema registered = registry.get(parentVersion);
+                if (registered == null || !registered.version().equals(parentVersion)) {
                     result.add(ValidationIssue.error(STRUCTURE_MISSING_PARENT,
-                                    "Parent schema v" + parentVersion + " not found in registry")
+                                    "Parent schema v" + parentVersion.getVersion() + " not found in registry")
                             .at(location)
-                            .withContext("parentVersion", parentVersion));
+                            .withContext("parentVersion", parentVersion.getVersion()));
                 }
             }
             validateParentChain(schema, registry, result, location);
@@ -171,7 +175,7 @@ public final class StructureValidator {
      *
      * <p>Traverses the parent chain starting from the given schema and checks:</p>
      * <ol>
-     *   <li>No cycles exist (a schema is not its own ancestor)</li>
+     *   <li>No cycles exist (the same schema object is not its own ancestor)</li>
      *   <li>Parent versions are always less than child versions</li>
      * </ol>
      *
@@ -190,8 +194,8 @@ public final class StructureValidator {
         Preconditions.checkNotNull(schema, "schema must not be null");
         Preconditions.checkNotNull(result, "result must not be null");
         Preconditions.checkNotNull(location, "location must not be null");
-        final Set<Integer> visited = new HashSet<>();
-        visited.add(schema.version().getVersion());
+        final Set<Schema> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        visited.add(schema);
 
         Schema current = schema;
         Schema parent = current.parent();
@@ -200,7 +204,7 @@ public final class StructureValidator {
             final int parentVersion = parent.version().getVersion();
 
             // Check for cycle
-            if (visited.contains(parentVersion)) {
+            if (visited.contains(parent)) {
                 result.add(ValidationIssue.error(STRUCTURE_CYCLE,
                                 "Parent chain contains a cycle at version " + parentVersion)
                         .at(location)
@@ -218,7 +222,7 @@ public final class StructureValidator {
                         .withContext("childVersion", current.version().getVersion()));
             }
 
-            visited.add(parentVersion);
+            visited.add(parent);
 
             // Move to next parent
             current = parent;

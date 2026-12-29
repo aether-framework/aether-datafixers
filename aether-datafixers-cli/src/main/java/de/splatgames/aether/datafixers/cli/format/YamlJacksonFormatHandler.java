@@ -22,14 +22,26 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParseException;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.core.util.JsonParserDelegate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
+import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.fasterxml.jackson.dataformat.yaml.YAMLParser;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.codec.yaml.jackson.JacksonYamlOps;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.yaml.snakeyaml.DumperOptions;
+
+import java.io.IOException;
+import java.io.StringWriter;
 
 /**
  * Format handler for YAML using the Jackson Dataformat YAML library.
@@ -48,6 +60,7 @@ import org.jetbrains.annotations.NotNull;
  * <ul>
  *   <li>Compact serialization via {@link #serialize(JsonNode)}</li>
  *   <li>Pretty-printed serialization via {@link #serializePretty(JsonNode)}</li>
+ *   <li>Decimals keep all their digits</li>
  *   <li>Robust error handling with descriptive messages</li>
  *   <li>Full Jackson feature set available for YAML processing</li>
  * </ul>
@@ -74,20 +87,38 @@ import org.jetbrains.annotations.NotNull;
 public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
 
     /**
-     * YAMLMapper instance for compact YAML serialization.
+     * YAMLMapper instance for parsing and compact YAML serialization.
      *
-     * <p>Uses default Jackson YAML configuration without indentation.</p>
+     * <p>With {@link ExactDecimalParser} and {@link DecimalPointGenerator}, decimals keep all their
+     * digits, trailing zeros included. The factory is a copy of the one of {@link JacksonYamlOps#INSTANCE},
+     * which knows {@code .inf} and {@code .nan}.</p>
      */
-    private static final YAMLMapper MAPPER = new YAMLMapper();
+    private static final YAMLMapper MAPPER = YAMLMapper.builder(JacksonYamlOps.INSTANCE.mapper().getFactory().copy())
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+            .build();
 
     /**
      * YAMLMapper instance for pretty-printed YAML serialization.
      *
-     * <p>Configured with {@link SerializationFeature#INDENT_OUTPUT} to produce
-     * human-readable output with indentation.</p>
+     * <p>Has the settings of {@link #MAPPER} and {@link SerializationFeature#INDENT_OUTPUT} to
+     * produce human-readable output with indentation.</p>
      */
-    private static final YAMLMapper MAPPER_PRETTY = YAMLMapper.builder()
+    private static final YAMLMapper MAPPER_PRETTY = YAMLMapper.builder(JacksonYamlOps.INSTANCE.mapper().getFactory().copy())
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .enable(SerializationFeature.INDENT_OUTPUT)
+            .build();
+
+    /**
+     * YAMLMapper instance for data nested deeper than {@link #MAX_INDENTED_DEPTH} levels.
+     *
+     * <p>Has the settings of {@link #MAPPER}, but writes lists and maps in flow style on one line. The block style
+     * of the other mappers indents every value by its depth, in the compact form too.</p>
+     */
+    private static final YAMLMapper MAPPER_FLOW = YAMLMapper.builder(
+                    ((YAMLFactory) JacksonYamlOps.INSTANCE.mapper().getFactory().copy()).rebuild()
+                            .dumperOptions(flowOptions())
+                            .build())
+            .disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
             .build();
 
     /**
@@ -141,13 +172,17 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * <ul>
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>YAML that parses to null throws {@link FormatParseException}</li>
-     *   <li>Invalid YAML syntax is wrapped in {@link FormatParseException}</li>
+     *   <li>A second document throws {@link FormatParseException},
+     *       because it would be lost</li>
+     *   <li>Invalid YAML syntax, or a number that Java cannot hold, is wrapped in
+     *       {@link FormatParseException}</li>
      * </ul>
      *
      * @param content the YAML string to parse, must not be {@code null}
      * @return the parsed {@link JsonNode}, never {@code null}
-     * @throws FormatParseException if the content is empty, parses to null,
-     *                              or contains invalid YAML syntax
+     * @throws FormatParseException if the content is empty, parses to null, contains invalid YAML syntax, or
+     *                              contains an alias such as {@code *id001}, which Jackson would read as the text
+     *                              {@code id001}
      */
     @Override
     @NotNull
@@ -157,14 +192,17 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         if (content.isBlank()) {
             throw new FormatParseException("Cannot parse empty or whitespace-only content");
         }
-        try {
-            final JsonNode result = MAPPER.readTree(content);
+        try (JsonParser parser = new ExactDecimalParser(new NoAliasParser(MAPPER.createParser(content)))) {
+            final JsonNode result = MAPPER.readTree(parser);
             if (result == null || result.isNull()) {
                 throw new FormatParseException("YAML parsed to null");
             }
+            if (parser.nextToken() != null) {
+                throw new FormatParseException("YAML has more than one document");
+            }
             return result;
-        } catch (final JsonProcessingException e) {
-            throw new FormatParseException("Failed to parse YAML: " + e.getMessage(), e);
+        } catch (final IOException | NumberFormatException e) {
+            throw new FormatParseException("Failed to parse YAML: " + FormatParseException.describe(e), e);
         }
     }
 
@@ -172,7 +210,9 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * Serializes a {@link JsonNode} to a compact YAML string.
      *
      * <p>The output contains minimal whitespace, making it suitable
-     * for storage and transmission where size matters.</p>
+     * for storage and transmission where size matters. YAML in block style indents every
+     * value by its depth, so data nested deeper than {@link #MAX_INDENTED_DEPTH} levels is
+     * written in flow style on one line.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the compact YAML string representation
@@ -184,8 +224,8 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER.writeValueAsString(data);
-        } catch (final JsonProcessingException e) {
+            return write(Nesting.deeperThan(data, MAX_INDENTED_DEPTH) ? MAPPER_FLOW : MAPPER, data);
+        } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize YAML", e);
         }
     }
@@ -193,7 +233,8 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
     /**
      * Serializes a {@link JsonNode} to a pretty-printed YAML string.
      *
-     * <p>The output is formatted with indentation for human readability.</p>
+     * <p>The output is formatted with indentation for human readability. Data nested deeper
+     * than {@link #MAX_INDENTED_DEPTH} levels is written in flow style on one line.</p>
      *
      * @param data the JSON node to serialize, must not be {@code null}
      * @return the formatted YAML string representation
@@ -205,9 +246,83 @@ public class YamlJacksonFormatHandler implements FormatHandler<JsonNode> {
         Preconditions.checkNotNull(data, "data must not be null");
 
         try {
-            return MAPPER_PRETTY.writeValueAsString(data);
-        } catch (final JsonProcessingException e) {
+            return write(Nesting.deeperThan(data, MAX_INDENTED_DEPTH) ? MAPPER_FLOW : MAPPER_PRETTY, data);
+        } catch (final IOException e) {
             throw new RuntimeException("Failed to serialize YAML", e);
+        }
+    }
+
+    /**
+     * Returns the options of the writer for deep data: flow style without line breaks, so that no line is indented.
+     *
+     * @return new options
+     */
+    @NotNull
+    private static DumperOptions flowOptions() {
+        final DumperOptions options = new DumperOptions();
+        options.setDefaultFlowStyle(DumperOptions.FlowStyle.FLOW);
+        options.setSplitLines(false);
+        options.setPrettyFlow(false);
+        options.setIndent(2);
+        options.setMaxSimpleKeyLength(1024);
+        return options;
+    }
+
+    /**
+     * Writes data as YAML text.
+     *
+     * @param mapper the mapper with the settings for the text
+     * @param data   the data to write
+     * @return the YAML text
+     * @throws IOException if the data cannot be written
+     */
+    @NotNull
+    private static String write(@NotNull final YAMLMapper mapper,
+                                @NotNull final JsonNode data) throws IOException {
+        final StringWriter text = new StringWriter();
+        try (JsonGenerator generator = new DecimalPointGenerator(mapper.createGenerator(text), true)) {
+            mapper.writeValue(generator, data);
+        }
+        return text.toString();
+    }
+
+    /**
+     * Refuses an alias of YAML. Jackson reads an alias such as {@code *id001} as the text {@code id001} and loses the
+     * value it refers to; {@code yaml-snakeyaml} reads it.
+     */
+    private static final class NoAliasParser extends JsonParserDelegate {
+
+        /**
+         * Creates the parser.
+         *
+         * @param delegate the parser of Jackson for YAML
+         */
+        NoAliasParser(@NotNull final JsonParser delegate) {
+            super(delegate);
+        }
+
+        @Override
+        @Nullable
+        public JsonToken nextToken() throws IOException {
+            return checked(super.nextToken());
+        }
+
+        @Override
+        @Nullable
+        public JsonToken nextValue() throws IOException {
+            return checked(super.nextValue());
+        }
+
+        /**
+         * Refuses the current token if it is an alias.
+         */
+        @Nullable
+        private JsonToken checked(@Nullable final JsonToken token) throws IOException {
+            if (this.delegate instanceof YAMLParser yaml && yaml.isCurrentAlias()) {
+                throw new JsonParseException(this, "An alias of YAML cannot be read with yaml-jackson; read the file"
+                        + " with yaml-snakeyaml");
+            }
+            return token;
         }
     }
 }

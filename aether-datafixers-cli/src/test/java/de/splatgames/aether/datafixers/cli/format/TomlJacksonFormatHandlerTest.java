@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.format;
 
+import org.jetbrains.annotations.NotNull;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -146,18 +149,34 @@ class TomlJacksonFormatHandlerTest {
                     .hasMessageContaining("Failed to parse TOML");
         }
 
-        @Test
-        @DisplayName("throws FormatParseException on empty string")
-        void throwsOnEmptyString() {
-            assertThatThrownBy(() -> handler.parse(""))
-                    .isInstanceOf(FormatParseException.class);
+        @ParameterizedTest
+        @ValueSource(strings = {"", "   \n\t  ", "\r\n", "# no settings yet\n", "  # one\n\n# two"})
+        @DisplayName("an empty text, or one with only blanks and comments, is an empty table")
+        void blankTextIsAnEmptyTable(@NotNull final String toml) {
+            final JsonNode result = handler.parse(toml);
+
+            assertThat(result.isObject()).isTrue();
+            assertThat(result.isEmpty()).isTrue();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"\u001F", "\u2028", "\u00A0", "\f", "\r", "\u000B"})
+        @DisplayName("a text of other blank characters is no TOML and stays a parse error")
+        void otherBlankCharactersAreAnError(@NotNull final String toml) {
+            assertThatThrownBy(() -> handler.parse(toml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse TOML: ");
         }
 
         @Test
-        @DisplayName("throws FormatParseException on whitespace only")
-        void throwsOnWhitespaceOnly() {
-            assertThatThrownBy(() -> handler.parse("   \n\t  "))
-                    .isInstanceOf(FormatParseException.class);
+        @DisplayName("an empty table is written as empty text and read back as an empty table")
+        void emptyTableRoundTrips() {
+            final JsonNode empty = JacksonTomlOps.INSTANCE.emptyMap();
+
+            assertThat(handler.serialize(empty)).isEmpty();
+            assertThat(handler.serializePretty(empty)).isEmpty();
+            assertThat(handler.parse(handler.serialize(empty))).isEqualTo(empty);
+            assertThat(handler.parse(handler.serializePretty(empty))).isEqualTo(empty);
         }
 
         @Test
@@ -274,6 +293,74 @@ class TomlJacksonFormatHandlerTest {
             assertThat(reparsed.get("value").asInt()).isEqualTo(parsed.get("value").asInt());
             assertThat(reparsed.get("config").get("key").asText())
                     .isEqualTo(parsed.get("config").get("key").asText());
+        }
+    }
+
+    @Nested
+    @DisplayName("Written text")
+    class WrittenText {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"# only a comment\n", "a = inf", "a = -inf", "a = nan", "ratio = 2.0\nn = 2",
+                "version = 1.10"})
+        @DisplayName("can be read again and gives the same data")
+        void canBeReadAgain(@NotNull final String toml) throws Exception {
+            final JsonNode data = handler.parse(toml);
+
+            assertThat(MAPPER.readTree(handler.serialize(data))).isEqualTo(MAPPER.readTree(toml));
+            assertThat(MAPPER.readTree(handler.serializePretty(data))).isEqualTo(MAPPER.readTree(toml));
+        }
+
+        @Test
+        @DisplayName("keeps a decimal without a fraction")
+        void keepsDecimalWithoutFraction() {
+            final JsonNode data = handler.parse("ratio = 2.0\nn = 2");
+
+            assertThat(handler.serialize(data)).isEqualToNormalizingNewlines("ratio = 2.0\nn = 2\n");
+            assertThat(handler.serializePretty(data)).isEqualToNormalizingNewlines("ratio = 2.0\nn = 2\n");
+        }
+
+        @Test
+        @DisplayName("keeps every digit and the sign of a long integer")
+        void keepsLongIntegers() {
+            final String toml = "a = 1234567890123456789\nb = -9223372036854775808\nc = -123456789012345678901\n";
+
+            assertThat(handler.serialize(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+            assertThat(handler.serializePretty(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+        }
+
+        @Test
+        @DisplayName("keeps a decimal that is written like a long negative integer inside the mapper")
+        void keepsDecimalLikeLongInteger() {
+            final String toml = "a = -1234567890123456789.0000000000000000000000000000000000000000\n"
+                    + "b = -1234567890123456789\n";
+
+            assertThat(handler.serialize(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+            assertThat(handler.serializePretty(handler.parse(toml))).isEqualToNormalizingNewlines(toml);
+        }
+
+        @Test
+        @DisplayName("a decimal stays a decimal")
+        void decimalStaysADecimal() {
+            assertThat(handler.serialize(handler.parse("a = 1.0e1\nb = [5e0]\nc = 1E+5")))
+                    .isEqualToNormalizingNewlines("a = 10.0\nb = [5.0]\nc = 1E+5\n");
+        }
+
+        @Test
+        @DisplayName("a number that Java cannot hold is a parse error")
+        void hugeExponentIsAParseError() {
+            assertThatThrownBy(() -> handler.parse("n = 1e9999999999"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageContaining("Failed to parse TOML");
+        }
+
+        @Test
+        @DisplayName("null is an error, never an empty string")
+        void nullIsAnError() {
+            final ObjectNode data = MAPPER.createObjectNode().putNull("a");
+
+            assertThatThrownBy(() -> handler.serialize(data)).isInstanceOf(RuntimeException.class);
+            assertThatThrownBy(() -> handler.serializePretty(data)).isInstanceOf(RuntimeException.class);
         }
     }
 }

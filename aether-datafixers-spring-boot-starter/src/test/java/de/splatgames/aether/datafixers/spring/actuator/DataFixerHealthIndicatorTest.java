@@ -22,9 +22,10 @@
 
 package de.splatgames.aether.datafixers.spring.actuator;
 
-import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.spring.autoconfigure.DataFixerRegistry;
+import de.splatgames.aether.datafixers.spring.testsupport.TestFixers;
+import de.splatgames.aether.datafixers.spring.testsupport.UnresponsiveDomainRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -34,8 +35,6 @@ import org.springframework.boot.actuate.health.Status;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for {@link DataFixerHealthIndicator}.
@@ -95,8 +94,7 @@ class DataFixerHealthIndicatorTest {
         @Test
         @DisplayName("returns UP status when all fixers healthy")
         void returnsUpWhenAllHealthy() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
 
             Health health = indicator.health();
@@ -107,10 +105,8 @@ class DataFixerHealthIndicatorTest {
         @Test
         @DisplayName("includes total domains count")
         void includesTotalDomainsCount() {
-            AetherDataFixer fixer1 = mock(AetherDataFixer.class);
-            AetherDataFixer fixer2 = mock(AetherDataFixer.class);
-            when(fixer1.currentVersion()).thenReturn(new DataVersion(200));
-            when(fixer2.currentVersion()).thenReturn(new DataVersion(150));
+            AetherDataFixer fixer1 = TestFixers.fixer(200);
+            AetherDataFixer fixer2 = TestFixers.fixer(150);
             registry.register("game", fixer1);
             registry.register("user", fixer2);
 
@@ -122,8 +118,7 @@ class DataFixerHealthIndicatorTest {
         @Test
         @DisplayName("includes domain status details")
         void includesDomainStatusDetails() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenReturn(new DataVersion(200));
+            AetherDataFixer fixer = TestFixers.fixer(200);
             registry.register("game", fixer);
 
             Health health = indicator.health();
@@ -136,10 +131,8 @@ class DataFixerHealthIndicatorTest {
         @Test
         @DisplayName("includes all domain details")
         void includesAllDomainDetails() {
-            AetherDataFixer gameFixer = mock(AetherDataFixer.class);
-            AetherDataFixer userFixer = mock(AetherDataFixer.class);
-            when(gameFixer.currentVersion()).thenReturn(new DataVersion(200));
-            when(userFixer.currentVersion()).thenReturn(new DataVersion(150));
+            AetherDataFixer gameFixer = TestFixers.fixer(200);
+            AetherDataFixer userFixer = TestFixers.fixer(150);
             registry.register("game", gameFixer);
             registry.register("user", userFixer);
 
@@ -160,11 +153,10 @@ class DataFixerHealthIndicatorTest {
         @Test
         @DisplayName("returns DOWN status when fixer throws exception")
         void returnsDownWhenFixerThrows() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenThrow(new RuntimeException("Test error"));
-            registry.register("game", fixer);
+            // A real fixer always answers; the fake registry lists "game" with a fixer that cannot.
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry().addUnresponsive("game");
 
-            Health health = indicator.health();
+            Health health = new DataFixerHealthIndicator(broken).health();
 
             assertThat(health.getStatus()).isEqualTo(Status.DOWN);
         }
@@ -172,25 +164,25 @@ class DataFixerHealthIndicatorTest {
         @Test
         @DisplayName("includes error details")
         void includesErrorDetails() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenThrow(new RuntimeException("Initialization failed"));
-            registry.register("game", fixer);
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry().addUnresponsive("game");
+            broken.register("user", TestFixers.fixer(150));
 
-            Health health = indicator.health();
+            Health health = new DataFixerHealthIndicator(broken).health();
 
             assertThat(health.getDetails())
                     .containsEntry("game.status", "DOWN")
-                    .containsEntry("game.error", "Initialization failed");
+                    .doesNotContainKey("game.currentVersion")
+                    .containsEntry("user.status", "UP")
+                    .containsEntry("user.currentVersion", 150);
+            assertThat(health.getDetails().get("game.error")).asString().contains("currentVersion()");
         }
 
         @Test
         @DisplayName("still includes total domains count on failure")
         void includesTotalDomainsOnFailure() {
-            AetherDataFixer fixer = mock(AetherDataFixer.class);
-            when(fixer.currentVersion()).thenThrow(new RuntimeException("Error"));
-            registry.register("game", fixer);
+            UnresponsiveDomainRegistry broken = new UnresponsiveDomainRegistry().addUnresponsive("game");
 
-            Health health = indicator.health();
+            Health health = new DataFixerHealthIndicator(broken).health();
 
             assertThat(health.getDetails().get("totalDomains")).isEqualTo(1);
         }

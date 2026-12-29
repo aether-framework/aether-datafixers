@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="optics-in-short" title="Optics in short">
+    <link-summary id="summary">What a lens, an affine, a prism, and a traversal reach in a Java record, what they leave alone, and when you need none of them.</link-summary>
+    <web-summary rel="summary"/>
+    <p>An optic is a value that knows how to read one part of a Java object and how to put a changed part back. You need
+        no optics to migrate a file. They help when your own code changes nested records, such as these settings of a text
+        editor:</p>
+    <code-block lang="java" src="regions/optics-record.java"/>
+    <p>Each part sits in the record in a different way, and that decides which optic fits. The last column shows what
+        <code>modify</code>, the method that changes a part, does if the part is not there.</p>
+    <table>
+        <tr><td>Part</td>
+            <td>Optic</td>
+            <td>Reaches</td>
+            <td>If it is not there</td></tr>
+        <tr><td><code>window</code></td>
+            <td><code>Lens</code></td>
+            <td>Exactly one value</td>
+            <td>Cannot happen</td></tr>
+        <tr><td><code>author</code></td>
+            <td><code>Affine</code></td>
+            <td>One value or none</td>
+            <td>No change</td></tr>
+        <tr><td><code>theme</code>, if it is a file</td>
+            <td><code>Prism</code></td>
+            <td>One of several kinds</td>
+            <td>No change</td></tr>
+        <tr><td><code>recent</code></td>
+            <td><code>Traversal</code></td>
+            <td>Every entry</td>
+            <td>No change</td></tr>
+    </table>
+    <chapter title="When you can ignore optics" id="when-to-ignore">
+        <p>Fixes work on the stored data, before any record exists. There, rules and paths do the work. To name a place in
+            the data once and reuse it, take <a href="reach-nested-values.topic">a finder</a>.</p>
+        <p>A finder walks through data by field name. The optics here know only Java types and never see a file.
+            Both are in the package <code>de.splatgames.aether.datafixers.api.optic</code>.</p>
+        <p>For a record with one level, or for a nested part that a single method changes, plain Java is shorter. Optics
+            pay off when several methods change the same nested part.</p>
+    </chapter>
+    <chapter title="A part that is always there" id="lens">
+        <p>A record cannot be changed, so a new width means a new window and new settings around it. In plain Java, every
+            method that changes the width repeats all of this:</p>
+        <code-block lang="java" src="regions/optics-by-hand.java"/>
+        <p>A <code>Lens</code> holds both directions once, the read and the rebuild. Two of them in a row reach the
+            width:</p>
+        <code-block lang="java" src="regions/optics-lens.java"/>
+        <p>Read <code>Lens&lt;Settings, Settings, Window, Window&gt;</code> as "from <code>Settings</code> to its
+            <code>Window</code>". Each type stands there twice, because a change could produce another type. In your own
+            code, both are nearly always the same. The text <code>"window"</code> is only a label.</p>
+        <p>The lenses are more code than one change by hand. After that, each further change is one line:</p>
+        <code-block lang="java" src="regions/optics-lens-use.java"/>
+        <p><code>modify</code> reads the width, calls your function, and returns new settings. The author, the theme, and
+            the files are the same as before, and the old settings object still has its old width.</p>
+        <p>A lens promises that the part exists. If it can be <code>null</code>, a lens is the wrong choice, because your
+            function then receives the <code>null</code>.</p>
+    </chapter>
+    <chapter title="A part that can be missing" id="affine">
+        <p>The author can be <code>null</code>. An <code>Affine</code> says so: it reads an <code>Optional</code>.</p>
+        <code-block lang="java" src="regions/optics-affine.java"/>
+        <p>The author <code>" Ada "</code> becomes <code>"Ada"</code>. Without an author, <code>modify</code> never calls
+            <code>strip</code> and returns the settings it received.</p>
+        <p><code>set</code> is different. It calls the last function of the affine, whether the part exists or not. In this
+            example, <code>AUTHOR.set(settings, "Ada")</code> therefore gives an author to settings that had none.</p>
+    </chapter>
+    <chapter title="One of several kinds" id="prism">
+        <p>The theme is either a name or a file. A <code>Prism</code> picks one kind and ignores the others:</p>
+        <code-block lang="java" src="regions/optics-prism.java"/>
+        <p>The file <code>my.css</code> becomes <code>themes/my.css</code>. The theme <code>dark</code> comes back as it
+            was, from <code>modify</code> and from <code>set</code>.</p>
+        <p>The last function of a prism receives only the new part and must build the whole theme from it. That works here,
+            because a <code>FileTheme</code> is a theme. An author alone is not yet a settings object, because the other
+            fields are missing. That is why <code>AUTHOR</code> is an affine, whose function also receives the old
+            settings.</p>
+    </chapter>
+    <chapter title="Every entry of a list" id="traversal">
+        <p>A <code>Traversal</code> reaches any number of values and changes them all in the same way:</p>
+        <code-block lang="java" src="regions/optics-traversal.java"/>
+        <p>With <code>docs\a.md</code> and <code>b.md</code> in the list, the first path gets a slash, and the second one
+            stays. An empty list stays empty. A traversal cannot add or remove entries, because your function sees one
+            entry at a time and must return one.</p>
+        <p><code>toList</code> reads all entries. <code>set</code> writes the same value into every entry, which is seldom
+            what you want.</p>
+    </chapter>
+    <chapter title="The two special cases" id="iso-and-getter">
+        <p>An <code>Iso</code> connects two forms of the same information and works in both directions. A
+            <code>Getter</code> only reads, which fits values that are calculated:</p>
+        <code-block lang="java" src="regions/optics-iso.java"/>
+        <p>No information gets lost on the way from a <code>FileTheme</code> to its path and back. The area cannot go
+            back: 1024000 can be 1280 by 800 or 1024 by 1000.</p>
+    </chapter>
+    <chapter title="Optics in a row" id="in-a-row">
+        <p>Two lenses give a lens, as in the example with the width. Not every pair works. A lens followed by a prism
+            compiles and then throws an exception, until you turn both into an affine.
+            <a href="optics-and-composition.topic">Optics and how they compose</a> lists the pairs and the
+            conversions.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="change-nested-data.topic">Change nested data</a>
+            <a href="read-data-into-a-record.topic">Read migrated data into a record</a>
+        </category>
+    </seealso>
+</topic>

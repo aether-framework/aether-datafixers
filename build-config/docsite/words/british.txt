@@ -1,0 +1,24 @@
+# British form, then the required US form.
+colour	color
+colours	colors
+behaviour	behavior
+behaviours	behaviors
+organise	organize
+organised	organized
+organising	organizing
+organisation	organization
+organisations	organizations
+recognise	recognize
+recognised	recognized
+initialise	initialize
+initialised	initialized
+serialise	serialize
+serialised	serialized
+centre	center
+centres	centers
+licence	license
+cancelled	canceled
+labelled	labeled
+modelling	modeling
+artefact	artifact
+artefacts	artifacts

@@ -1,0 +1,1 @@
+Migration of type 'settings' from version 1 to version 4: no fix is registered for the part from version 2 to version 3. A fix is missing if this type of data changed there

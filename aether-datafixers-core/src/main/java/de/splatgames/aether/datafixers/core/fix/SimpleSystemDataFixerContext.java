@@ -27,10 +27,10 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A simple implementation of {@link DataFixerContext} that logs to {@code System.out}.
+ * A simple implementation of {@link DataFixerContext} that logs to {@code System.out} and {@code System.err}.
  *
- * <p>{@code SimpleSystemDataFixerContext} prints log messages to standard output
- * using {@link System#out}. It is the default context used by {@link DataFixerBuilder}.</p>
+ * <p>{@code SimpleSystemDataFixerContext} prints information to {@link System#out}
+ * and warnings to {@link System#err}. It is the default context used by {@link DataFixerBuilder}.</p>
  *
  * <h2>Output Format</h2>
  * <pre>
@@ -65,7 +65,7 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
     }
 
     /**
-     * Logs an error message to standard output.
+     * Logs an informational message to standard output.
      *
      * @param message the message to log
      * @param args    optional arguments for message formatting
@@ -76,7 +76,7 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
     }
 
     /**
-     * Logs a warning message to standard output.
+     * Logs a warning message to the standard error stream.
      *
      * @param message the message to log
      * @param args    optional arguments for message formatting
@@ -92,7 +92,8 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
      * <p>This method performs simple placeholder replacement. Each '{}' in the message
      * is replaced with the corresponding argument from {@code args}. If there are more
      * placeholders than arguments, remaining placeholders are left unchanged. If there
-     * are more arguments than placeholders, extra arguments are ignored.</p>
+     * are more arguments than placeholders, extra arguments are ignored. An argument is inserted as it is, even if it
+     * contains {@code {}} itself.</p>
      *
      * @param message the message template containing '{}' placeholders
      * @param args    the arguments to replace the placeholders
@@ -104,12 +105,16 @@ public final class SimpleSystemDataFixerContext implements DataFixerContext {
             return message;
         }
         final StringBuilder result = new StringBuilder(message);
+        int from = 0;
         for (final Object arg : args) {
-            final int idx = result.indexOf("{}");
+            // Search after the inserted text, so that a {} inside an argument stays as it is
+            final int idx = result.indexOf("{}", from);
             if (idx < 0) {
                 break;
             }
-            result.replace(idx, idx + 2, String.valueOf(arg));
+            final String text = String.valueOf(arg);
+            result.replace(idx, idx + 2, text);
+            from = idx + text.length();
         }
         return result.toString();
     }

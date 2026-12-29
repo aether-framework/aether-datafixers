@@ -431,7 +431,7 @@ public interface Affine<S, T, A, B> extends Optic<S, T, A, B> {
                 if (next instanceof Affine<C, D, E, F> affine) {
                     return this.compose(affine);
                 }
-                throw new UnsupportedOperationException("Cannot compose Affine with " + next.getClass().getSimpleName());
+                throw OpticErrors.cannotCompose(this, next);
             }
         };
     }
@@ -472,6 +472,6 @@ public interface Affine<S, T, A, B> extends Optic<S, T, A, B> {
         if (other instanceof Affine<A, B, C, D> affine) {
             return compose(affine);
         }
-        throw new UnsupportedOperationException("Cannot compose Affine with " + other.getClass().getSimpleName());
+        throw OpticErrors.cannotCompose(this, other);
     }
 }

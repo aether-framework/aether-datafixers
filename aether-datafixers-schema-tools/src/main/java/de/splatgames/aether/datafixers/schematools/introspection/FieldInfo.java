@@ -143,6 +143,29 @@ public final class FieldInfo {
     }
 
     /**
+     * Creates a FieldInfo from a {@link Type.OptionalFieldType} with a custom path prefix.
+     *
+     * @param fieldType  the optional field type to extract info from, must not be {@code null}
+     * @param pathPrefix the path prefix (e.g., "player.position"), empty for a field at the root level,
+     *                   must not be {@code null}
+     * @return a new FieldInfo instance whose field is optional, never {@code null}
+     * @throws NullPointerException if any argument is {@code null}
+     * @since 1.0.0
+     */
+    @NotNull
+    public static FieldInfo of(@NotNull final Type.OptionalFieldType<?> fieldType,
+                               @NotNull final String pathPrefix) {
+        Preconditions.checkNotNull(fieldType, "fieldType must not be null");
+        Preconditions.checkNotNull(pathPrefix, "pathPrefix must not be null");
+
+        final String fullPath = pathPrefix.isEmpty()
+                ? fieldType.name()
+                : pathPrefix + "." + fieldType.name();
+
+        return new FieldInfo(fieldType.name(), true, fieldType.fieldType(), fullPath);
+    }
+
+    /**
      * Creates a FieldInfo with explicit parameters.
      *
      * @param name      the field name, must not be {@code null}
@@ -217,9 +240,10 @@ public final class FieldInfo {
      * Compares this field info to another object for equality.
      *
      * <p>Two {@code FieldInfo} instances are considered equal if they have the same
-     * name, optionality, path, and their field types have the same type reference.
-     * Note that the field type comparison is based on type reference equality,
-     * not full structural equality.</p>
+     * name, optionality, and path, and their field types are the same type instance, or have the same type reference
+     * and an equal codec. Two fields taken from the same type are therefore equal however often they are extracted.
+     * The field type comparison is not structural: for that, use
+     * {@link TypeIntrospector#hasSameStructure(Type, Type)}.</p>
      *
      * @param obj the object to compare with, may be {@code null}
      * @return {@code true} if the objects are equal, {@code false} otherwise
@@ -235,8 +259,9 @@ public final class FieldInfo {
         return this.optional == other.optional
                 && this.name.equals(other.name)
                 && this.path.equals(other.path)
-                && this.fieldType.reference().equals(other.fieldType.reference())
-                && this.fieldType.codec().equals(other.fieldType.codec());
+                && (this.fieldType == other.fieldType
+                || this.fieldType.reference().equals(other.fieldType.reference())
+                && this.fieldType.codec().equals(other.fieldType.codec()));
     }
 
     /**

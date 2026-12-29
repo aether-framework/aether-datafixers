@@ -1,0 +1,5 @@
+Expected to be equal to:
+  {"fontSize":14}
+but was:
+  {"fontSize":"14"}
+First difference at 'fontSize': expected the number 14 but was the text "14"

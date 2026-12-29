@@ -1,0 +1,4 @@
+colorScheme: dark
+font: &font
+  size: 14
+printFont: *font

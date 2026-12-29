@@ -36,7 +36,7 @@
  *   <li><strong>Fluent Migration API:</strong> Intuitive builder pattern for data migrations</li>
  *   <li><strong>Actuator Integration:</strong> Health checks, info endpoints, and custom endpoints</li>
  *   <li><strong>Metrics Support:</strong> Micrometer-based observability for migrations</li>
- *   <li><strong>Format Flexibility:</strong> Support for both Gson and Jackson serialization</li>
+ *   <li><strong>Format Flexibility:</strong> Support for JSON, YAML, TOML, and XML</li>
  * </ul>
  *
  * <h2>Package Structure</h2>
@@ -52,7 +52,7 @@
  *   </tr>
  *   <tr>
  *     <td>{@link de.splatgames.aether.datafixers.spring.config}</td>
- *     <td>Configuration property classes and enums</td>
+ *     <td>Configuration property classes</td>
  *   </tr>
  *   <tr>
  *     <td>{@link de.splatgames.aether.datafixers.spring.service}</td>
@@ -73,7 +73,7 @@
  * <h3>1. Add Dependency</h3>
  * <pre>{@code
  * <dependency>
- *     <groupId>de.splatgames.aether</groupId>
+ *     <groupId>de.splatgames.aether.datafixers</groupId>
  *     <artifactId>aether-datafixers-spring-boot-starter</artifactId>
  *     <version>1.0.0</version>
  * </dependency>
@@ -102,7 +102,7 @@
  *         this.migrationService = migrationService;
  *     }
  *
- *     public TaggedDynamic<?> migrateGameSave(TaggedDynamic<?> savedData, int version) {
+ *     public TaggedDynamic migrateGameSave(TaggedDynamic savedData, int version) {
  *         MigrationResult result = migrationService
  *             .migrate(savedData)
  *             .from(version)
@@ -112,7 +112,7 @@
  *         if (result.isSuccess()) {
  *             return result.getData();
  *         }
- *         throw new MigrationException(result.getError().orElse(null));
+ *         throw new IllegalStateException("Migration failed", result.getError().orElse(null));
  *     }
  * }
  * }</pre>
@@ -123,12 +123,10 @@
  * aether:
  *   datafixers:
  *     enabled: true                    # Enable/disable auto-configuration
- *     default-format: gson             # Default serialization format
  *     default-current-version: 200     # Fallback version number
  *     domains:
  *       game:
  *         current-version: 200
- *         description: "Game save migrations"
  * }</pre>
  *
  * <h2>Key Classes</h2>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="version-numbers" title="How to number data versions">
+    <link-summary id="summary">Count data versions 1, 2, 3, raise the number when new code would misread an old file, and avoid the traps of release numbers.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Count 1, 2, 3, and raise the number when new code would miss or misread a value in an old file. Keep this <tooltip
+        term="data version">data version</tooltip> apart from the version of your application.</p>
+    <p>The releases of a small text editor could look like this:</p>
+    <table>
+        <tr><td>Release</td><td>Change in the settings file</td><td>Data version</td></tr>
+        <tr><td>1.0</td><td>First format</td><td>1</td></tr>
+        <tr><td>1.1</td><td>None, only new menus</td><td>1</td></tr>
+        <tr><td>1.2</td><td><code>colorScheme</code> becomes <code>theme</code></td><td>2</td></tr>
+        <tr><td>2.0</td><td>None, only a new design</td><td>2</td></tr>
+        <tr><td>2.1</td><td>Window size moves into <code>window</code></td><td>3</td></tr>
+    </table>
+    <p>Two numbers follow from this table. The current version of the <tooltip term="fixer">fixer</tooltip> is 3, and
+        there are two fixes, 1 to 2 and 2 to 3.</p>
+    <chapter title="When to raise the number" id="when-to-raise">
+        <p>Ask what the new code does with a file from the last release. If it reads every value correctly without help,
+            the number stays. If it would miss or misread a value, raise the number and write a fix.</p>
+        <table>
+            <tr><td>Change</td><td>Raise?</td><td>Reason</td></tr>
+            <tr><td>A field is renamed, moved, or split</td><td>Yes</td><td>The new code does not find the value.</td></tr>
+            <tr><td>Text becomes a number</td><td>Yes</td><td>The new code cannot read the value.</td></tr>
+            <tr><td>Zoom 125 becomes 1.25</td><td>Yes</td>
+                <td>Both are numbers, and only the version tells them apart.</td></tr>
+            <tr><td>A new field, and the code has a default for it</td><td>No</td>
+                <td>A missing field is read as the default.</td></tr>
+            <tr><td>The default itself changes</td><td>Depends</td>
+                <td>Yes, if a fix must write the old default into files that lack the value.</td></tr>
+            <tr><td>A field is no longer used</td><td>No</td>
+                <td>It does no harm, as long as you do not reuse its name.</td></tr>
+        </table>
+        <p>A changed unit is the case that people miss. The code compiles, the file parses, and the window
+            opens at a hundred times its size. A new meaning needs a new number, even if the field looks the same.</p>
+    </chapter>
+    <chapter title="One number for each change that leaves your machine" id="unreleased">
+        <p>During development you can collect several changes under the next number. Once somebody else has
+            files with it, for example from a nightly build, the number is taken. The next change then gets the
+            next number, even if both ship in the same release.</p>
+        <p>Never use a number for two different formats. A file with version 3 must mean one thing, because the fixer
+            has nothing else to go by. <a href="rules-for-released-fixes.topic">Rules for released fixes</a> covers what
+            you can still change after a release.</p>
+        <p>Two branches that both add version 4 collide when they are merged. Give the later one number 5 and change
+            its fix to start at 4. Files that were written on that branch say 4 but lack the change of the other
+            branch. The fixer skips that change for them, so delete these test files and create them again.</p>
+    </chapter>
+    <chapter title="Gaps such as 10, 20, 30" id="gaps">
+        <p>The numbers only need an order. Steps of 10 or 100 leave room to insert a version later, but that
+            room is of little use. A fix from 10 to 20 is skipped for a file at 15, so every version in between
+            needs its own fix to 20. <a href="which-fixes-run.topic"
+            anchor="data-in-between">Data between two versions</a> shows what happens without it.</p>
+        <p>If you already use steps of 10, keep them. Renumbering brings nothing and breaks every stored file.</p>
+    </chapter>
+    <chapter title="Release numbers as data versions" id="release-numbers">
+        <p>A data version is a single whole number that is not negative. A release such as 1.2.0 does not fit, but
+            10200 does, with two digits each for the second and the third part. The trap lies in the releases that change nothing.</p>
+        <p>Suppose release 1.1 stores 10100 in its files, although the format is still that of 1.0. The fix for
+            the renamed theme leads from 10000 to 10200. It does not run for a file at 10100, because that file
+            is already past its start.</p>
+        <table>
+            <tr><td>Stored version</td><td>Fix from 10000 to 10200</td><td>Result</td></tr>
+            <tr><td>10000</td><td>Runs</td><td><code>theme</code></td></tr>
+            <tr><td>10100</td><td>Is skipped</td><td>Still <code>colorScheme</code></td></tr>
+        </table>
+        <p>If you want release numbers, store the number of the last release that changed the format, not the number of
+            the running release. In the example, release 1.1 writes 10000. If you also want to know which release wrote
+            a file, store that in a second field.</p>
+    </chapter>
+    <chapter title="The number of data that has none" id="first-version">
+        <p>Files from before you introduced versions need a number too. Call that format 1 and treat a missing version
+            as 1. <a href="start-with-existing-data.topic">Start with data that has no version</a> shows the case in
+            which those files exist in several shapes.</p>
+    </chapter>
+    <seealso>
+        <category ref="concepts">
+            <a href="where-the-version-lives.topic">Where the version lives</a>
+            <a href="which-fixes-run.topic">Which fixes run</a>
+        </category>
+    </seealso>
+</topic>

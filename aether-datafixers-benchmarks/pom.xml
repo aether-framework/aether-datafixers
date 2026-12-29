@@ -7,7 +7,7 @@
     <parent>
         <groupId>de.splatgames.aether.datafixers</groupId>
         <artifactId>aether-datafixers</artifactId>
-        <version>1.0.0-rc.1</version>
+        <version>1.0.0-rc.2</version>
     </parent>
 
     <artifactId>aether-datafixers-benchmarks</artifactId>
@@ -17,8 +17,7 @@
     <description>JMH microbenchmarks for Aether Datafixers performance analysis.</description>
 
     <properties>
-        <!-- Skip deployment for benchmark module -->
-        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- Internal module, excluded from publishing in the release profile of the parent -->
         <maven.install.skip>true</maven.install.skip>
         <!-- Skip coverage for benchmark module -->
         <jacoco.skip>true</jacoco.skip>
@@ -99,6 +98,16 @@
             <groupId>org.jetbrains</groupId>
             <artifactId>annotations</artifactId>
         </dependency>
+
+        <!-- Test dependencies -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
@@ -164,7 +173,7 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
-                <version>3.1.0</version>
+                <version>3.6.4</version>
                 <configuration>
                     <mainClass>${main.class}</mainClass>
                 </configuration>

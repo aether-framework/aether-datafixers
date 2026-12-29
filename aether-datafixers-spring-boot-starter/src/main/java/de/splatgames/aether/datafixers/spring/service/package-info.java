@@ -48,7 +48,7 @@
  *         this.migrationService = migrationService;
  *     }
  *
- *     public TaggedDynamic<?> migrateGameSave(TaggedDynamic<?> data, int version) {
+ *     public TaggedDynamic migrateGameSave(TaggedDynamic data, int version) {
  *         MigrationResult result = migrationService
  *             .migrate(data)
  *             .from(version)
@@ -58,7 +58,7 @@
  *         if (result.isSuccess()) {
  *             return result.getData();
  *         }
- *         throw new MigrationException(result.getError().orElse(null));
+ *         throw new IllegalStateException("Migration failed", result.getError().orElse(null));
  *     }
  * }
  * }</pre>

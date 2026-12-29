@@ -58,8 +58,9 @@
  *       or more parts of a structure.</li>
  *   <li>{@link de.splatgames.aether.datafixers.api.optic.Getter} - Read-only focus
  *       (no modification capability).</li>
- *   <li>{@link de.splatgames.aether.datafixers.api.optic.Finder} - Locates nested
- *       types within a schema for type-directed transformations.</li>
+ *   <li>{@link de.splatgames.aether.datafixers.api.optic.Finder} - A path into
+ *       {@link de.splatgames.aether.datafixers.api.dynamic.Dynamic} data, built from field names
+ *       and list indices. It knows nothing about types and schemas.</li>
  * </ul>
  *
  * <h2>Lens Example</h2>

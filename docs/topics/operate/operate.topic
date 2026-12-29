@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="operate" title="Run it in your application">
+    <link-summary id="summary">Load, migrate, and save real data: versions, releases, backups, data formats, Spring Boot, and the command-line tool.</link-summary>
+    <web-summary rel="summary"/>
+    <section-starting-page>
+        <title>Run it in your application</title>
+        <description>Load old data, migrate it, and save it safely, in a desktop program, a service, or a script.</description>
+        <spotlight>
+            <a href="where-the-version-lives.topic" type="learn" summary="Store the number with the data, and know what a second run does.">Where the version lives</a>
+            <a href="migrate-on-load.topic" type="start" summary="Load, migrate, keep a copy, and replace the file in one step.">Migrate data when it is loaded</a>
+        </spotlight>
+        <primary>
+            <title>Release and maintain</title>
+            <a href="rules-for-released-fixes.topic" summary="A fix has a mistake and is already on other computers."/>
+            <a href="back-up-and-go-back.topic" summary="Someone returns to an older release."/>
+            <a href="roll-out-a-new-version.topic" summary="Old and new instances run side by side."/>
+            <a href="retire-old-versions.topic" summary="Nobody stores version 1 anymore."/>
+        </primary>
+        <secondary>
+            <title>Your environment</title>
+            <a href="choose-a-data-format.topic" summary="JSON, YAML, TOML, or XML, and what each one loses."/>
+            <a href="set-up-spring-boot.topic" summary="Get a fixer as a bean and migrate in a service."/>
+            <a href="set-up-the-command-line-tool.topic" summary="Migrate and check files with your fixes, from a shell or a pipeline."/>
+        </secondary>
+        <misc>
+            <links narrow="true">
+                <group>
+                    <title>Existing data</title>
+                    <a href="start-with-existing-data.topic" summary="Give unmarked files their number."/>
+                    <a href="migrate-many-files.topic" summary="A whole folder, with a list of failures."/>
+                </group>
+                <group>
+                    <title>Under load</title>
+                    <a href="time-and-memory.topic" summary="What costs time, and how to measure it."/>
+                    <a href="share-a-fixer-between-threads.topic" summary="What several threads can share."/>
+                    <a href="migrate-untrusted-data.topic" summary="Limits and checks for uploads."/>
+                </group>
+            </links>
+        </misc>
+    </section-starting-page>
+</topic>

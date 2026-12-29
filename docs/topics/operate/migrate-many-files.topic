@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE topic SYSTEM "https://resources.jetbrains.com/writerside/1.0/xhtml-entities.dtd">
+<topic xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:noNamespaceSchemaLocation="https://resources.jetbrains.com/writerside/1.0/topic.v2.xsd"
+       id="migrate-many-files" title="Migrate many files in one run">
+    <link-summary id="summary">Migrate every settings file of a folder, continue after a broken file, list the failures, and count the versions before and after.</link-summary>
+    <web-summary rel="summary"/>
+    <p>Stop the programs that use the files, back up the folder, and then migrate one file after the other. Collect the
+        failures instead of stopping. Files that are already current are left alone, so you can repeat the run as often as
+        you like.</p>
+    <chapter title="Go through the folder" id="go-through-the-folder">
+        <p>The method takes every file of the folder that ends in <path>.json</path>, but not the files in subfolders:</p>
+        <code-block lang="java" src="regions/howto-migrate-folder.java"/>
+        <p><code>SettingsStore.load</code> comes from <a href="migrate-on-load.topic">Migrate data when it is
+            loaded</a>. It migrates one file, keeps a copy of the old one, and stores the new version. A file that
+            fails stays as it was.</p>
+        <p>Only one file at a time is in memory. Its copy ends in <path>.v1</path> or a similar name, not in
+            <path>.json</path>, so the next run does not mistake it for a settings file.</p>
+    </chapter>
+    <chapter title="Leave other JSON files alone" id="foreign-files">
+        <p>A foreign file without a version, such as the configuration of a plugin, would pass for version 1 and be
+            rewritten. So the method first looks for a name that only your settings use:</p>
+        <code-block lang="java" src="regions/operate-require-settings.java"/>
+        <p>A file without such a name stays as it is and appears in the list of failures. List names from every data
+            version. If a foreign file can have one of them, filter by file name or keep the settings in a folder of
+            their own.</p>
+    </chapter>
+    <chapter title="Prepare the run" id="prepare-the-run">
+        <p>A run changes many files, so try it on a copy of the folder first.</p>
+        <procedure title="Migrate the real folder" id="migrate-the-real-folder">
+            <step><p>Stop every program that writes to the files. Otherwise it can save old data over a
+                migrated file.</p></step>
+            <step><p>Back up the whole folder. The copies beside the files help with a single file, not with a wrong
+                fix for all of them.</p></step>
+            <step><p>Count the stored versions with the method from
+                <a href="migrate-many-files.topic" anchor="check-the-result">the last chapter about files</a>.</p></step>
+            <step><p>Run the migration and keep the list of failures.</p></step>
+            <step><p>Count again, then start the programs in their new release.</p></step>
+        </procedure>
+    </chapter>
+    <chapter title="Repair the failures" id="repair-the-failures">
+        <p>Print the name of each file and the message of its exception:</p>
+        <code-block lang="java" src="regions/operate-batch-failures.java"/>
+        <p>In a folder where <path>ben.json</path> ends in the middle of a line, the run prints:</p>
+        <code-block lang="plain text" src="samples/howto/operate/batch-output.txt"/>
+        <p>The other files are migrated. Repair the file, or correct the fix if the message names one, and start the run
+            again. It touches only what is still old.</p>
+    </chapter>
+    <chapter title="Check the result" id="check-the-result">
+        <p>Count the versions that are stored in the folder, before and after the run:</p>
+        <code-block lang="java" src="regions/operate-count-versions.java"/>
+        <p>For a folder with an old, a broken, and a current file, the first line shows the state before the run. The
+            second one shows it afterwards:</p>
+        <compare type="top-bottom" first-title="Before the run" second-title="After the run">
+            <code-block lang="plain text" src="samples/howto/operate/count-before.txt"/>
+            <code-block lang="plain text" src="samples/howto/operate/count-after.txt"/>
+        </compare>
+        <p>The total must be the same. Every file that is not at the current version must be in your list of
+            failures. The count says nothing about the content, so open a few migrated files as well.</p>
+        <p>Compare the total with the number of files you expect. Both methods look only into this folder, so neither of
+            them reports a file in a subfolder.</p>
+    </chapter>
+    <chapter title="Rows in a database" id="database-rows">
+        <p>The same loop works for documents in a table. Order the rows by id, select a few
+            hundred with an older version, migrate them, and commit. Write the document and its version in the same
+            statement.</p>
+        <p>Start each selection after the last id of the one before, whether its rows succeeded or not. Otherwise the
+            failed rows come back in every selection, and the run never ends. Note the ids that failed. After an
+            interruption, start at the first id again: migrated rows are no longer selected.</p>
+        <p>If the application keeps running during that time,
+            <a href="roll-out-a-new-version.topic">roll out the new version of a service</a> in two
+            releases. Use its guarded update for this run too.</p>
+    </chapter>
+    <seealso>
+        <category ref="tasks">
+            <a href="migrate-files-from-the-command-line.topic">Migrate files from the command line</a>
+        </category>
+        <category ref="concepts">
+            <a href="share-a-fixer-between-threads.topic">Share a fixer between threads</a>
+        </category>
+    </seealso>
+</topic>

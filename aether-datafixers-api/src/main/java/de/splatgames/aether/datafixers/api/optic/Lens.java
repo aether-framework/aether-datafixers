@@ -356,7 +356,7 @@ public interface Lens<S, T, A, B> extends Optic<S, T, A, B> {
                 if (next instanceof Lens<C, D, E, F> lens) {
                     return this.compose(lens);
                 }
-                throw new UnsupportedOperationException("Cannot compose Lens with " + next.getClass().getSimpleName());
+                throw OpticErrors.cannotCompose(this, next);
             }
         };
     }
@@ -396,6 +396,6 @@ public interface Lens<S, T, A, B> extends Optic<S, T, A, B> {
         if (other instanceof Lens<A, B, C, D> lens) {
             return compose(lens);
         }
-        throw new UnsupportedOperationException("Cannot compose Lens with " + other.getClass().getSimpleName());
+        throw OpticErrors.cannotCompose(this, other);
     }
 }

@@ -223,8 +223,7 @@ class DataFixerAutoConfigurationTest {
         void bindsPropertiesFromEnvironment() {
             contextRunner
                     .withPropertyValues(
-                            "aether.datafixers.default-current-version=999",
-                            "aether.datafixers.default-format=JACKSON"
+                            "aether.datafixers.default-current-version=999"
                     )
                     .withUserConfiguration(SingleBootstrapConfig.class)
                     .run(context -> {
@@ -241,7 +240,7 @@ class DataFixerAutoConfigurationTest {
         @Bean
         public DataFixerBootstrap simpleBootstrap() {
             return new DataFixerBootstrap() {
-                public static final int CURRENT_VERSION = 100;
+                public static final DataVersion CURRENT_VERSION = new DataVersion(100);
 
                 @Override
                 public void registerSchemas(SchemaRegistry schemas) {
@@ -262,7 +261,7 @@ class DataFixerAutoConfigurationTest {
         @Qualifier("game")
         public DataFixerBootstrap gameBootstrap() {
             return new DataFixerBootstrap() {
-                public static final int CURRENT_VERSION = 200;
+                public static final DataVersion CURRENT_VERSION = new DataVersion(200);
 
                 @Override
                 public void registerSchemas(SchemaRegistry schemas) {
@@ -279,7 +278,7 @@ class DataFixerAutoConfigurationTest {
         @Qualifier("user")
         public DataFixerBootstrap userBootstrap() {
             return new DataFixerBootstrap() {
-                public static final int CURRENT_VERSION = 150;
+                public static final DataVersion CURRENT_VERSION = new DataVersion(150);
 
                 @Override
                 public void registerSchemas(SchemaRegistry schemas) {

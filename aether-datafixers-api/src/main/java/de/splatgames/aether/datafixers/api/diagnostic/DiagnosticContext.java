@@ -41,7 +41,7 @@ import java.util.ServiceLoader;
  * DiagnosticContext context = DiagnosticContext.create();
  *
  * // Or with custom options
- * DiagnosticContext context = DiagnosticContext.create(
+ * DiagnosticContext detailed = DiagnosticContext.create(
  *     DiagnosticOptions.builder()
  *         .captureSnapshots(true)
  *         .captureRuleDetails(true)
@@ -55,6 +55,11 @@ import java.util.ServiceLoader;
  * MigrationReport report = context.getReport();
  * System.out.println(report.toSummary());
  * }</pre>
+ *
+ * <h2>One Context per Migration</h2>
+ * <p>A context records a single migration. Using it for a second one throws an {@link IllegalStateException}. An
+ * update between two equal versions also counts as a migration; its report has no fixes. If a fix fails, the report
+ * can still be read. It then contains the interrupted fix without the data after it.</p>
  *
  * <h2>Opt-in Behavior</h2>
  * <p>Diagnostic collection is opt-in. Only when a {@code DiagnosticContext}
@@ -88,6 +93,9 @@ public interface DiagnosticContext extends DataFixerContext {
 
     /**
      * Creates a new diagnostic context with the specified options.
+     *
+     * <p>The first {@link DiagnosticContextFactory} that {@link ServiceLoader} finds creates the context. Without one,
+     * the implementation of the {@code aether-datafixers-core} module is used.</p>
      *
      * @param options the diagnostic options
      * @return a new diagnostic context

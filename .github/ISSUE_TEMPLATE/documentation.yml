@@ -8,7 +8,7 @@ body:
     attributes:
       label: Location
       description: Where is the docs issue? (URL, file path, section)
-      placeholder: e.g. docs/codec.md#json or README.md#usage
+      placeholder: e.g. https://docs.splatgames.de/user/aether/datafixers/rename-a-field.html or README.md
     validations:
       required: true
 

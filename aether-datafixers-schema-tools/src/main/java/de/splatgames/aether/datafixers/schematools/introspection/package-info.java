@@ -42,7 +42,7 @@
  * TypeStructure structure = TypeIntrospector.introspect(playerType);
  *
  * for (FieldInfo field : structure.fields()) {
- *     System.out.println(field.name() + ": " + field.fieldType().kind());
+ *     System.out.println(field.name() + ": " + field.fieldType().describe());
  * }
  * }</pre>
  *

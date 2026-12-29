@@ -127,10 +127,10 @@ public final class FormatRegistry {
         register(new TomlJacksonFormatHandler());
         register(new XmlJacksonFormatHandler());
 
-        // Load SPI handlers (may override built-in handlers)
+        // Load SPI handlers (cannot replace the built-in handlers)
         final ServiceLoader<FormatHandler> loader = ServiceLoader.load(FormatHandler.class);
         for (final FormatHandler<?> handler : loader) {
-            // Skip built-in handlers that might be registered via SPI
+            // A handler with the ID of a built-in one is ignored
             if (!BUILTIN_FORMAT_IDS.contains(handler.formatId())) {
                 register(handler);
             }

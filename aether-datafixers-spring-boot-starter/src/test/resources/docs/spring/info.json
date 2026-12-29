@@ -1,0 +1,10 @@
+{
+  "aether-datafixers": {
+    "domains": 1,
+    "domainDetails": {
+      "default": {
+        "currentVersion": 2
+      }
+    }
+  }
+}
