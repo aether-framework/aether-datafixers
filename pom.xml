@@ -317,7 +317,11 @@
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>central</publishingServerId>
-                            <autoPublish>true</autoPublish>
+                            <!-- The deployment waits in the portal until a maintainer publishes it. -->
+                            <autoPublish>false</autoPublish>
+                            <waitUntil>validated</waitUntil>
+                            <deploymentName>Aether Datafixers ${project.version}</deploymentName>
+                            <checksums>required</checksums>
                             <!-- Examples and functional tests are built and tested, but not published -->
                             <excludeArtifacts>
                                 <excludeArtifact>aether-datafixers-examples</excludeArtifact>
