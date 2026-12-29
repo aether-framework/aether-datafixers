@@ -318,6 +318,11 @@
                         <configuration>
                             <publishingServerId>central</publishingServerId>
                             <autoPublish>true</autoPublish>
+                            <!-- Examples and functional tests are built and tested, but not published -->
+                            <excludeArtifacts>
+                                <excludeArtifact>aether-datafixers-examples</excludeArtifact>
+                                <excludeArtifact>aether-datafixers-functional-tests</excludeArtifact>
+                            </excludeArtifacts>
                         </configuration>
                     </plugin>
                     <plugin>
