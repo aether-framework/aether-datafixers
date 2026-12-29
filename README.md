@@ -1,6 +1,6 @@
 ![License](https://img.shields.io/badge/license-MIT-red)
 ![Maven Central](https://img.shields.io/maven-central/v/de.splatgames.aether.datafixers/aether-datafixers)
-![Version](https://img.shields.io/badge/version-0.5.1-orange)
+![Version](https://img.shields.io/badge/version-0.5.2-orange)
 
 # Aether Datafixers 🔧
 
@@ -10,7 +10,7 @@ inspired by Minecraft's DataFixer Upper (DFU), with a focus on **simplicity**, *
 
 ---
 
-## ✨ Features (v0.5.1)
+## ✨ Features (v0.5.2)
 
 - ✅ **Schema-Based Versioning** — Define data types per version with `Schema` and `TypeRegistry`
 - ✅ **Forward Patching** — Apply `DataFix` instances sequentially to migrate data across versions
@@ -92,7 +92,7 @@ Dynamic<?> updated = fixer.update(
 <dependency>
     <groupId>de.splatgames.aether.datafixers</groupId>
     <artifactId>aether-datafixers-core</artifactId>
-    <version>0.5.1</version>
+    <version>0.5.2</version>
 </dependency>
 ```
 
@@ -100,7 +100,7 @@ Dynamic<?> updated = fixer.update(
 
 ```groovy
 dependencies {
-    implementation 'de.splatgames.aether.datafixers:aether-datafixers-core:0.5.1'
+    implementation 'de.splatgames.aether.datafixers:aether-datafixers-core:0.5.2'
 }
 ```
 
@@ -108,7 +108,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation("de.splatgames.aether.datafixers:aether-datafixers-core:0.5.1")
+    implementation("de.splatgames.aether.datafixers:aether-datafixers-core:0.5.2")
 }
 ```
 
@@ -128,7 +128,7 @@ The Bill of Materials (BOM) ensures consistent versions across all Aether Datafi
         <dependency>
             <groupId>de.splatgames.aether.datafixers</groupId>
             <artifactId>aether-datafixers-bom</artifactId>
-            <version>0.5.1</version>
+            <version>0.5.2</version>
             <type>pom</type>
             <scope>import</scope>
         </dependency>
@@ -152,7 +152,7 @@ The Bill of Materials (BOM) ensures consistent versions across all Aether Datafi
 
 ```groovy
 dependencies {
-    implementation platform('de.splatgames.aether.datafixers:aether-datafixers-bom:0.5.1')
+    implementation platform('de.splatgames.aether.datafixers:aether-datafixers-bom:0.5.2')
 
     // No version needed
     implementation 'de.splatgames.aether.datafixers:aether-datafixers-core'
@@ -164,7 +164,7 @@ dependencies {
 
 ```kotlin
 dependencies {
-    implementation(platform("de.splatgames.aether.datafixers:aether-datafixers-bom:0.5.1"))
+    implementation(platform("de.splatgames.aether.datafixers:aether-datafixers-bom:0.5.2"))
 
     // No version needed
     implementation("de.splatgames.aether.datafixers:aether-datafixers-core")
@@ -369,14 +369,14 @@ The `aether-datafixers-spring-boot-starter` provides comprehensive Spring Boot 3
 <dependency>
     <groupId>de.splatgames.aether.datafixers</groupId>
     <artifactId>aether-datafixers-spring-boot-starter</artifactId>
-    <version>0.5.1</version>
+    <version>0.5.2</version>
 </dependency>
 ```
 
 **Gradle (Kotlin)**
 
 ```kotlin
-implementation("de.splatgames.aether.datafixers:aether-datafixers-spring-boot-starter:0.5.1")
+implementation("de.splatgames.aether.datafixers:aether-datafixers-spring-boot-starter:0.5.2")
 ```
 
 ### Quick Start
@@ -581,8 +581,11 @@ mvn test
   - **Functional Tests module** — Comprehensive E2E and integration tests
   - **Comprehensive documentation** — Complete documentation suite covering all modules
 
-- **v0.5.1** (current, patch release)
+- **v0.5.1** (patch release)
   - **Robustness fixes** — Bounded handling of shared lists and maps, deep nesting and repeated values in the codecs and the CLI; see the [CHANGELOG](CHANGELOG.md)
+
+- **v0.5.2** (current, patch release)
+  - **CLI fixes** — Bounded reading of YAML merge keys and of map keys that are lists or maps in the `yaml-snakeyaml` format; `migrate` and `validate` go on after a file that does not fit into memory; see the [CHANGELOG](CHANGELOG.md)
 
 - **v1.0.0** (next)
   - Stable API surface with semantic versioning guarantees

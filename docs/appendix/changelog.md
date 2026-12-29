@@ -4,6 +4,12 @@ History of documentation updates. For code changes, see the main [CHANGELOG.md](
 
 ---
 
+## Version 0.5.2
+
+- **Versions** — Installation guides and CLI examples name version 0.5.2.
+
+---
+
 ## Version 0.5.1
 
 - **SnakeYAML** — The SnakeYAML page says when a list or map that occurs in several places is copied for each place and when it is kept as one object and written with aliases.
