@@ -6,7 +6,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
-## [Unreleased]
+## [1.0.0-rc.2] - 2026-12-29
+
+### Security
+
+This release fixes the problems described in two security advisories, GHSA-gx87-5wwq-25c4 and GHSA-hr4x-mqh2-ggcv. Both concern data whose lists and maps occur in many places, as YAML aliases can make them, or are nested very deeply. All walks over data now keep their own stack and follow at most `MAX_DEPTH` levels, lists and maps that occur in several places are copied once within SnakeYAML and for each place only within limits, conversions into Gson and Jackson count their copies before they build anything, and the command-line tool bounds what it reads and writes. The limits are listed under Fixed below and on the page "Limits and defaults" of the documentation.
+
+All users of 1.0.0-rc.1 and earlier versions should upgrade to 1.0.0-rc.2, in particular applications that migrate YAML, JSON, TOML, or XML from sources they do not control. There is no configuration that gives the same protection on an older version.
 
 ### Breaking Changes
 
