@@ -76,6 +76,10 @@ import java.util.List;
  */
 public final class DataFixerImpl implements DataFixer {
     /**
+     * The length after which a snapshot is cut when {@code DiagnosticOptions.maxSnapshotLength()} is 0.
+     */
+    private static final int LARGEST_SNAPSHOT_LENGTH = 1_048_576;
+    /**
      * The current (latest) data version. This is used to validate that fixes are not applied beyond the latest
      * version.
      */
@@ -287,7 +291,8 @@ public final class DataFixerImpl implements DataFixer {
                                          @NotNull final DiagnosticContext ctx) {
         Preconditions.checkNotNull(dynamic, "dynamic must not be null");
         Preconditions.checkNotNull(ctx, "ctx must not be null");
-        final int maxLength = ctx.options().maxSnapshotLength();
+        final int maxLength = ctx.options().maxSnapshotLength() > 0 ? ctx.options().maxSnapshotLength()
+                : LARGEST_SNAPSHOT_LENGTH;
         // The printer stops soon after maxLength, so a large document is not printed in full before the cut
         String snapshot = SnapshotPrinter.print(dynamic, maxLength, ctx.options().prettyPrintSnapshots());
 

@@ -33,6 +33,7 @@ Some results change without a compiler error:
 - `Rules.ifFieldEquals` compares numbers by value: 5 equals 5.0, but not 5.7. A value of an unsupported type is rejected when the rule is created (#361).
 - An empty segment in a path, such as `a..b`, is an `IllegalArgumentException` (#349).
 - `prettyPrintSnapshots` is on by default and now has an effect: a snapshot spans several lines. `maxSnapshotLength` counts the printed text (#360).
+- A `maxSnapshotLength` of 0 in `DiagnosticOptions` stands for the largest length of 1,048,576 characters instead of no limit, as in 0.5.1. A text, list, or map that occurs in many places of the data could make a snapshot far longer than the data in memory. The default of 10,000 characters is unchanged.
 - `FixCoverage.isFullyCovered()` and `isCovered(type)` are `false` if a type could not be checked, for example one declared with `DSL.remainder()` alone (#370).
 - `null` in TOML data is left out instead of becoming an empty text, and `null` in a list is an error (#378).
 - A type made with `DSL.and` reads only an object. If all its parts are absent, it writes an empty object instead of `null`.

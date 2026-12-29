@@ -641,6 +641,25 @@ class DataFixerImplTest {
         }
 
         @Test
+        @DisplayName("with maxSnapshotLength 0, a text held in many places ends the snapshot after 1048576 characters")
+        void zeroMeansTheLargestLength() {
+            final JsonPrimitive text = new JsonPrimitive("x".repeat(1000));
+            final JsonArray data = new JsonArray();
+            for (int i = 0; i < 3_000; i++) {
+                data.add(text);
+            }
+
+            for (final boolean pretty : new boolean[]{true, false}) {
+                final MigrationReport report = this.migrate(data, DiagnosticOptions.builder().captureSnapshots(true)
+                        .prettyPrintSnapshots(pretty).maxSnapshotLength(0).build());
+
+                assertThat(report.inputSnapshot()).as("pretty " + pretty).hasValueSatisfying(snapshot ->
+                        assertThat(snapshot).hasSize(1_048_576 + "... (truncated)".length())
+                                .endsWith("xxx... (truncated)"));
+            }
+        }
+
+        @Test
         @DisplayName("a cut never splits a surrogate pair, so the snapshot stays valid text")
         void cutKeepsSurrogatePairs() {
             final JsonPrimitive emoji = new JsonPrimitive("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00");
