@@ -7,11 +7,13 @@ We provide security updates for the following versions:
 | Version | Support Status    | End of Support |
 |--------|--------------------|----------------|
 | 1.0.x  | 🔜 Planned LTS     | TBD (1 year)   |
-| 0.5.x  | ✅ Active Support  | February 2026  |
+| 0.5.x  | 🔒 Security fixes  | February 2027  |
 | 0.4.x  | ❌ End of Life     | -              |
 | 0.3.x  | ❌ End of Life     | -              |
 | 0.2.x  | ❌ End of Life     | -              |
 | 0.1.x  | ❌ End of Life     | -              |
+
+0.5.x receives fixes for security vulnerabilities only, until the end of February 2027. Bug fixes and new features go into 1.0.x.
 
 If you are using an older version, we **strongly recommend upgrading** to the latest stable release.
 
@@ -23,10 +25,10 @@ If you are using an older version, we **strongly recommend upgrading** to the la
 
 This project uses multiple automated security tools:
 
-- **GitHub CodeQL** – Static Application Security Testing (SAST)
-- **OWASP Dependency-Check** – Known vulnerability detection in dependencies
-- **GitHub Dependency Review** – Pull request dependency analysis
-- **Dependabot** – Automated dependency updates
+- **GitHub CodeQL** - Static Application Security Testing (SAST)
+- **OWASP Dependency-Check** - Known vulnerability detection in dependencies
+- **GitHub Dependency Review** - Pull request dependency analysis
+- **Dependabot** - Automated dependency updates
 
 All scans are executed automatically in CI pipelines on every pull request and release build.
 
@@ -93,10 +95,10 @@ If you discover a security vulnerability in **Aether Datafixers**, please report
 
 | Severity                 | Acknowledgment | Fix Timeline |
 |--------------------------|----------------|--------------|
-| Critical (CVSS 9.0–10.0) | 24 hours       | 72 hours     |
-| High (CVSS 7.0–8.9)      | 48 hours       | 14 days      |
-| Medium (CVSS 4.0–6.9)    | 48 hours       | 30 days      |
-| Low (CVSS 0.1–3.9)       | 72 hours       | Next release |
+| Critical (CVSS 9.0-10.0) | 24 hours       | 72 hours     |
+| High (CVSS 7.0-8.9)      | 48 hours       | 14 days      |
+| Medium (CVSS 4.0-6.9)    | 48 hours       | 30 days      |
+| Low (CVSS 0.1-3.9)       | 72 hours       | Next release |
 
 ---
 
