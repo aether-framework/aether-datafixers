@@ -1029,6 +1029,88 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("Aliases of lists and maps in the written text")
+    class WrittenAliases {
+
+        /**
+         * Returns a map with the given number of entries that all hold one list of the given number of numbers.
+         */
+        @NotNull
+        private static Map<String, Object> sharedList(final int numbers, final int places) {
+            final List<Object> shared = new ArrayList<>(Collections.nCopies(numbers, 1_234_567));
+            final Map<String, Object> data = new LinkedHashMap<>();
+            for (int i = 1; i <= places; i++) {
+                data.put("e" + i, shared);
+            }
+            return data;
+        }
+
+        private static int count(@NotNull final String text, @NotNull final String part) {
+            return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+        }
+
+        @Test
+        @DisplayName("a file with 20 merge keys of a map with long lists is written so that it is read back")
+        void mergedDefaultsAreReadBack() {
+            final StringBuilder yaml = new StringBuilder("dataVersion: 1\ndefaults: &defaults\n");
+            for (int list = 0; list < 10; list++) {
+                yaml.append("  k").append(list).append(": [").append("1000000, ".repeat(700)).append("1000000]\n");
+            }
+            for (int job = 0; job < 20; job++) {
+                yaml.append("job").append(job).append(":\n  <<: *defaults\n  own: ").append(job).append('\n');
+            }
+            final Object parsed = handler.parse(yaml.toString());
+
+            final String pretty = handler.serialize(parsed, yaml.toString(), true);
+            final String compact = handler.serialize(parsed, yaml.toString(), false);
+
+            assertAll(
+                    () -> assertThat(count(pretty, "*id")).as("aliases, indented").isZero(),
+                    () -> assertThat(count(compact, "*id")).as("aliases, compact").isZero(),
+                    () -> assertThat(handler.parse(pretty)).isEqualTo(parsed),
+                    () -> assertThat(handler.parse(compact)).isEqualTo(parsed));
+        }
+
+        @Test
+        @DisplayName("a list in 51 places is written once with an anchor and 50 aliases, and is read back")
+        void fiftyAliasesAreWritten() {
+            final Map<String, Object> data = sharedList(8_000, 51);
+
+            final String written = handler.serialize(data);
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_COLLECTION_ALIASES).isEqualTo(50);
+            assertThat(count(written, "&id001")).isEqualTo(1);
+            assertThat(count(written, "*id001")).isEqualTo(50);
+            assertThat(handler.parse(written)).isEqualTo(data);
+        }
+
+        @Test
+        @DisplayName("a list in 60 places that would need 59 aliases is written in full and read back")
+        void moreAliasesAreWrittenInFull() {
+            final Map<String, Object> data = sharedList(2_000, 60);
+
+            for (final String written : List.of(handler.serialize(data), handler.serializePretty(data))) {
+                assertThat(count(written, "*id")).isZero();
+                assertThat(count(written, "1234567")).isEqualTo(120_000);
+                assertThat(handler.parse(written)).isEqualTo(data);
+            }
+        }
+
+        @Test
+        @DisplayName("a list in 52 places that is too long to be written in full is refused with the limits")
+        void refusesWhatFitsNeitherWay() {
+            final Map<String, Object> data = sharedList(8_000, 52);
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_FULL_OUTPUT).isEqualTo(3_145_728);
+            assertThatThrownBy(() -> handler.serializePretty(data))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("The lists and maps that occur in several places need 51 aliases, more than the 50"
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than 3145728 characters");
+        }
+    }
+
+    @Nested
     @DisplayName("Merge keys")
     class MergeKeys {
 

@@ -106,7 +106,12 @@ import java.util.Set;
  * does by default, can read the file. Only when the whole text written in this way would be longer than
  * {@value #MAX_REPEATED_OUTPUT} characters and more than {@value #MAX_SHARED_LIST_GROWTH} times as long as with each
  * such list or map written once, each of them is written once with an anchor instead and referred to with an alias
- * at its other places, as the input wrote it. The handler measures this before it writes anything. Lines
+ * at its other places, as the input wrote it. If that would take more than {@value #MAX_COLLECTION_ALIASES} such
+ * aliases, which this handler and other readers refuse to read, they are written in full at each place after all,
+ * as long as the text stays within {@value #MAX_FULL_OUTPUT} characters. Data that fits neither way is not written:
+ * {@link #serialize(Object)} and {@link #serializePretty(Object)} throw an {@link IllegalArgumentException}. This
+ * happens to a file whose merge keys {@code <<} bring long lists into many maps: each of the lists is one value in
+ * all these maps. The handler measures this before it writes anything. Lines
  * of nested data are indented as well; data nested deeper than
  * {@link FormatHandler#MAX_INDENTED_DEPTH} levels is written on one line.</p>
  *
@@ -141,6 +146,21 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * to with aliases.
      */
     public static final int MAX_SHARED_LIST_GROWTH = 16;
+
+    /**
+     * The most aliases of lists and maps in one document: the number that SnakeYAML reads by default, and that the
+     * reader of this handler accepts. The writer never writes more of them.
+     */
+    public static final int MAX_COLLECTION_ALIASES = 50;
+
+    /**
+     * The most characters of a text in which the lists and maps that occur in several places are written in full at
+     * each place although {@link #MAX_REPEATED_OUTPUT} and {@link #MAX_SHARED_LIST_GROWTH} ask for anchors, because
+     * the anchors would need more than {@link #MAX_COLLECTION_ALIASES} aliases: the characters of a document that
+     * SnakeYAML reads by default, and that the reader of this handler accepts. Data that is longer in full is not
+     * written at all.
+     */
+    public static final int MAX_FULL_OUTPUT = 3 * MAX_REPEATED_OUTPUT;
 
     /**
      * The length of the text from which a value that occurs in several places can be written once and then referred
@@ -380,6 +400,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the compact YAML string representation
+     * @throws IllegalArgumentException if lists and maps that occur in several places would need more than
+     *                                  {@value #MAX_COLLECTION_ALIASES} aliases and, written in full at each place,
+     *                                  more than {@value #MAX_FULL_OUTPUT} characters
      */
     @Override
     @NotNull
@@ -401,6 +424,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the formatted YAML string representation
+     * @throws IllegalArgumentException if lists and maps that occur in several places would need more than
+     *                                  {@value #MAX_COLLECTION_ALIASES} aliases and, written in full at each place,
+     *                                  more than {@value #MAX_FULL_OUTPUT} characters
      */
     @Override
     @NotNull
@@ -515,6 +541,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * @param options the options of the writer
      * @param data    the data that the writer writes, or {@code null} for a document that is only null
      * @return a new writer
+     * @throws IllegalArgumentException if the data can be written neither with anchors nor in full, see
+     *                                  {@link #anchored(Object)}
      */
     @NotNull
     private static Yaml writer(@NotNull final DumperOptions options, @Nullable final Object data) {
@@ -531,10 +559,19 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * characters and more than {@link #MAX_SHARED_LIST_GROWTH} times as long as the text with each of them written
      * once. This is counted here, before the writer makes its nodes for any place.</p>
      *
+     * <p>Each further place of such a list or map becomes an alias. The reader of this handler, like every reader
+     * with the defaults of SnakeYAML, refuses a document with more than {@link #MAX_COLLECTION_ALIASES} aliases of
+     * lists and maps. So if the anchors would need more, the lists and maps are written in full at each place
+     * instead, as long as the text stays within {@link #MAX_FULL_OUTPUT} characters, and otherwise the data is
+     * refused: a file that cannot be read again is never written.</p>
+     *
      * <p>Lists and maps are walked once each, by identity, with a stack of their own.</p>
      *
      * @param data the data to write
      * @return the values, by identity
+     * @throws IllegalArgumentException if the lists and maps that occur in several places would need more than
+     *                                  {@link #MAX_COLLECTION_ALIASES} aliases and, written in full at each place,
+     *                                  more than {@link #MAX_FULL_OUTPUT} characters
      */
     @NotNull
     static Set<Object> anchored(@NotNull final Object data) {
@@ -545,12 +582,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         final Set<Object> sharedCollections = Collections.newSetFromMap(new IdentityHashMap<>());
         final Deque<Object> open = new ArrayDeque<>();
         long once = 0;
+        long aliases = 0;
         open.push(data);
         while (!open.isEmpty()) {
             final Object next = open.pop();
             if (next instanceof Map<?, ?> || next instanceof Iterable<?>) {
                 if (!walked.add(next)) {
                     sharedCollections.add(next);
+                    aliases++;
                     once += MIN_SHARED_LENGTH;
                     continue;
                 }
@@ -584,7 +623,14 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             final long fullAllowed = Math.max(MAX_REPEATED_OUTPUT,
                     Math.min(Long.MAX_VALUE / (2L * MAX_SHARED_LIST_GROWTH), once) * MAX_SHARED_LIST_GROWTH);
             if (writtenInFull(data, fullAllowed) > fullAllowed) {
-                anchored.addAll(sharedCollections);
+                if (aliases <= MAX_COLLECTION_ALIASES) {
+                    anchored.addAll(sharedCollections);
+                } else if (writtenInFull(data, MAX_FULL_OUTPUT) > MAX_FULL_OUTPUT) {
+                    throw new IllegalArgumentException("The lists and maps that occur in several places need "
+                            + aliases + " aliases, more than the " + MAX_COLLECTION_ALIASES
+                            + " that a YAML reader accepts by default, and written in full at each place the text"
+                            + " has more than " + MAX_FULL_OUTPUT + " characters");
+                }
             }
         }
         if (repeated <= allowed) {
@@ -1017,7 +1063,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         }
 
         /**
-         * Returns the default loader options without the log message for a key that occurs twice.
+         * Returns the default loader options without the log message for a key that occurs twice. The limits for
+         * the aliases of lists and maps and for the length of a document are the defaults of SnakeYAML; they are set
+         * here because the writer keeps to them.
          *
          * @return the options; never {@code null}
          */
@@ -1025,6 +1073,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         private static LoaderOptions loaderOptions() {
             final LoaderOptions options = new LoaderOptions();
             options.setWarnOnDuplicateKeys(false);
+            options.setMaxAliasesForCollections(MAX_COLLECTION_ALIASES);
+            options.setCodePointLimit(MAX_FULL_OUTPUT);
             return options;
         }
 
