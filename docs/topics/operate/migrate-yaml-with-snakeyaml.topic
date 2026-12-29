@@ -41,9 +41,7 @@
             name of a Gson class and none of the settings.</p></warning>
         <p>The fixer is the one with your <a href="register-schemas-and-fixes.topic">registered fixes</a>. The method
             <code>yaml</code> writes one field per line and escapes control characters such as <code>\x01</code>,
-            which SnakeYAML would save as <code>!!binary</code>. It also writes a list or map that a fix put into many
-            places in full at each place. Otherwise SnakeYAML writes aliases, and loading with the default
-            <code>LoaderOptions</code> refuses more than 50 of them.</p>
+            which SnakeYAML would save as <code>!!binary</code>.</p>
         <code-block lang="java" src="regions/howto-format-snakeyaml.java"/>
         <p><code>SafeConstructor</code> creates only maps, lists, and simple values, never a class named in the file.
             The sample creates a new <code>Yaml</code> for each call, because threads must not share one.</p>
@@ -71,8 +69,10 @@
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-before.yml"/>
         <code-block lang="yaml" src="samples/howto/formats/snakeyaml-values-after.yml"/>
     </compare>
-        <p>The comment is gone, and the alias <code>*font</code> became a copy of the font settings. The rules of
-            YAML 1.1 change values without quotes:</p>
+        <p>The comment is gone, and the alias <code>*font</code> became a copy of the font settings.
+            <code>unwrap</code> copies a list or map for each of its places, also a default map that a fix put into
+            many entries. Only for nested aliases beyond <a href="limits-and-defaults.topic">the limits</a> does it
+            keep one copy, which SnakeYAML writes with aliases. The rules of YAML 1.1 change values without quotes:</p>
         <list>
             <li><p><code>yes</code>, <code>no</code>, <code>on</code>, and <code>off</code> are booleans.</p></li>
             <li><p><code>1.10</code> is the number 1.1.</p></li>

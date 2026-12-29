@@ -84,14 +84,18 @@ import java.util.stream.Stream;
  * {@code wrap}; codecs and error messages read such data as it is.</p>
  *
  * <h2>Lists and Maps in Several Places</h2>
- * <p>{@link #wrap(Object)}, {@link #unwrap(Object)}, the copies that {@link #set}, {@link #mergeToList} and the
- * {@code mergeToMap} methods make, and a conversion into this format copy each list, map or set of their input once,
- * told apart by identity. A list or map that occurs several times in the input, through YAML aliases or because a fix
- * or a tree built in Java put one object into many places, occurs as one object several times in the result, never
- * as the object of the input. A change to it in place shows in all its places. SnakeYAML writes such an object once
- * with an anchor and then aliases; a writer for a format without aliases, such as JSON, writes it in full at each
- * place. A conversion into Gson or Jackson makes a copy for each place, within {@link #MAX_REPEATED_VALUES} and
- * {@link #MAX_REPEAT_FACTOR}.</p>
+ * <p>{@link #wrap(Object)}, the copies that {@link #set}, {@link #mergeToList} and the {@code mergeToMap} methods
+ * make, and a conversion into this format copy each list, map or set of their input once, told apart by identity. A
+ * list or map that occurs several times in the input, through YAML aliases or because a fix or a tree built in Java
+ * put one object into many places, occurs as one object several times in the result, never as the object of the
+ * input. A change to it in place shows in all its places.</p>
+ * <p>{@link #unwrap(Object)}, which makes the plain objects for {@code Yaml.dump}, instead gives each place a copy of
+ * its own while the copies make at most {@link #MAX_REPEATED_VALUES} values again, or {@link #MAX_REPEAT_FACTOR}
+ * times the values that occur once, counted before anything is copied. {@code Yaml.dump} then writes the data in full
+ * at each place, and {@code Yaml.load} with its default options reads it again. Beyond these limits, as with nested
+ * aliases, {@code unwrap} keeps one copy for all places, and SnakeYAML writes it once with an anchor and then
+ * aliases. A writer for a format without aliases, such as JSON, writes it in full at each place. A conversion into
+ * Gson or Jackson makes a copy for each place, within the same limits, and refuses data beyond them.</p>
  *
  * <h2>Usage Examples</h2>
  *
@@ -1666,7 +1670,12 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *       becomes {@code "null"}, a date or binary value the text of {@link #getStringValue(Object)},
      *       and every other key the text of {@link Object#toString()}</li>
      *   <li>{@link List} and {@link Set} instances are recursively copied</li>
-     *   <li>A list, map or set that occurs in several places is copied once, and the copy takes all its places</li>
+     *   <li>A list, map or set that occurs in several places, such as through a YAML alias or a default map that a
+     *       fix put into many entries, is copied for each place, so that {@code Yaml.dump} writes it in full at each
+     *       place without anchors and aliases. This holds while the copies make at most {@link #MAX_REPEATED_VALUES}
+     *       values again, or {@link #MAX_REPEAT_FACTOR} times the values that occur once, counted before anything is
+     *       copied. Beyond that, as with nested aliases, it is copied once and the copy takes all its places, so
+     *       that {@code Yaml.dump} writes it once with an anchor and then aliases.</li>
      *   <li>All other values keep their type and content</li>
      * </ul>
      *
@@ -1695,7 +1704,9 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      */
     @Nullable
     public static Object unwrap(@Nullable final Object value) {
-        return new Copier(child -> isNull(child) ? null : child).copy(value, 0);
+        // The plain objects go to Yaml.dump: each place gets its own copy, unless that would make far more values
+        return new Copier(child -> isNull(child) ? null : child, Conversions.repeatsWithinLimits(value))
+                .copy(value, 0);
     }
 
     /**
@@ -1785,12 +1796,30 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         private final UnaryOperator<Object> nulls;
 
         /**
+         * Whether a list or map that occurs in several places gets a copy for each place.
+         */
+        private final boolean eachPlace;
+
+        /**
          * Creates a copier.
          *
          * @param nulls the function for every value that is no collection, such as one that replaces {@code null}
          */
         Copier(@NotNull final UnaryOperator<Object> nulls) {
+            this(nulls, false);
+        }
+
+        /**
+         * Creates a copier that copies a list or map once for all its places, or once for each place.
+         *
+         * @param nulls     the function for every value that is no collection, such as one that replaces
+         *                  {@code null}
+         * @param eachPlace whether a list or map that occurs in several places gets a copy for each place; only after
+         *                  {@link Conversions#repeatsWithinLimits(Object)} said yes for the value
+         */
+        Copier(@NotNull final UnaryOperator<Object> nulls, final boolean eachPlace) {
             this.nulls = nulls;
+            this.eachPlace = eachPlace;
         }
 
         /**
@@ -1806,7 +1835,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             if (!isCollection(value)) {
                 return leaf(value, null);
             }
-            return Repeats.run(repeats -> walk(value, depth, repeats));
+            return this.eachPlace ? Repeats.runEachPlace(repeats -> walk(value, depth, repeats))
+                    : Repeats.run(repeats -> walk(value, depth, repeats));
         }
 
         /**

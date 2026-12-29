@@ -731,8 +731,42 @@ public final class Conversions {
      * @throws IllegalArgumentException if the values made again would exceed the limits
      */
     static void checkRepeats(@NotNull final Object input) {
-        if (!isJavaCollection(input) || countsBelow(input, UNCOUNTED_VALUES)) {
-            return;
+        final long[] counts = repeatCounts(input, false);
+        if (counts != null && !repeatsAllowed(counts[0], counts[1])) {
+            throw repeatsTooMuch(counts[1]);
+        }
+    }
+
+    /**
+     * Tells whether SnakeYAML data could be copied with a copy of its own for each place of a list, map or set that
+     * occurs more than once, within {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR}. The values are
+     * counted as {@link #checkRepeats(Object)} counts them, before anything is copied.
+     *
+     * @param input the data of SnakeYAML; may be {@code null}
+     * @return {@code true} if the values made again stay within the limits; {@code false} if they would not, if
+     *         the data holds a list or map that contains itself or is deeper than {@link #MAX_DEPTH}, which a copy
+     *         that keeps the sharing refuses with its own message, or if a key of a map is a list, map or set, whose
+     *         text the copy limits only after it has copied it
+     */
+    public static boolean repeatsWithinLimits(@Nullable final Object input) {
+        final long[] counts = repeatCounts(input, true);
+        return counts != null && repeatsAllowed(counts[0], counts[1]);
+    }
+
+    /**
+     * Counts the values that a walk of SnakeYAML data would make again for lists, maps and sets in further places,
+     * see {@link #checkRepeats(Object)}.
+     *
+     * @param input            the data of SnakeYAML; may be {@code null}
+     * @param noCollectionKeys whether a key of a map that is a list, map or set ends the count without a result
+     * @return the values made again and the values that occur once, both 0 for small data; or {@code null} if the
+     *         data holds a list or map that contains itself or is deeper than {@link #MAX_DEPTH}, or a key that is a
+     *         list, map or set while {@code noCollectionKeys} is set
+     */
+    @Nullable
+    private static long[] repeatCounts(@Nullable final Object input, final boolean noCollectionKeys) {
+        if (!isJavaCollection(input) || countsBelow(input, UNCOUNTED_VALUES, noCollectionKeys)) {
+            return new long[] {0, 0};
         }
         final java.util.Map<Object, Long> placed = new java.util.IdentityHashMap<>();
         final Deque<Object[]> open = new ArrayDeque<>();
@@ -756,6 +790,9 @@ public final class Conversions {
             }
             Object child = children.next();
             if (child instanceof java.util.Map.Entry<?, ?> entry) {
+                if (noCollectionKeys && isJavaCollection(entry.getKey())) {
+                    return null;
+                }
                 child = entry.getValue(); // The entry counts as one value, its key with it
             }
             distinct++;
@@ -765,33 +802,31 @@ public final class Conversions {
                 final Long known = placed.get(child);
                 if (known == null) {
                     if (open.size() >= MAX_DEPTH) {
-                        return; // The conversion refuses it
+                        return null; // The conversion refuses it
                     }
                     placed.put(child, -1L);
                     open.push(new Object[] {child, javaChildren(child), 0L});
                 } else if (known < 0) {
-                    return; // Contains itself: the conversion refuses it
+                    return null; // Contains itself: the conversion refuses it
                 } else {
                     done = known;
                 }
             }
         }
         final long all = done;
-        final long again = all - distinct;
-        if (!repeatsAllowed(again, distinct)) {
-            throw repeatsTooMuch(distinct);
-        }
+        return new long[] {all - distinct, distinct};
     }
 
     /**
      * Tells whether a walk of the data that follows every place meets fewer than the given number of values. The
      * walk ends at that number, or at {@link #MAX_DEPTH} levels.
      *
-     * @param input the data of SnakeYAML, a list, map, set or array
-     * @param limit the number of values
+     * @param input            the data of SnakeYAML, a list, map, set or array
+     * @param limit            the number of values
+     * @param noCollectionKeys whether a key of a map that is a list, map or set ends the walk with {@code false}
      * @return {@code true} if the data has fewer values at all its places and is not deeper than the limit
      */
-    private static boolean countsBelow(@NotNull final Object input, final int limit) {
+    private static boolean countsBelow(@NotNull final Object input, final int limit, final boolean noCollectionKeys) {
         final Deque<Iterator<?>> open = new ArrayDeque<>();
         open.push(javaChildren(input));
         int values = 0;
@@ -806,6 +841,9 @@ public final class Conversions {
                 return false;
             }
             if (child instanceof java.util.Map.Entry<?, ?> entry) {
+                if (noCollectionKeys && isJavaCollection(entry.getKey())) {
+                    return false;
+                }
                 child = entry.getValue();
             }
             if (isJavaCollection(child)) {

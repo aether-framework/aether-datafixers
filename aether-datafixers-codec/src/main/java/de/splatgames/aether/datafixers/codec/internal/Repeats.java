@@ -187,6 +187,21 @@ public final class Repeats {
     }
 
     /**
+     * Runs a walk that copies a list or map at each of its places, as the walk that runs on this thread. It remembers
+     * no list or map: a caller uses it only after {@link Conversions#repeatsWithinLimits(Object)} has counted that the
+     * copies stay within the limits and that no list or map contains itself. Long values that are no list or map are
+     * still remembered, as in {@link #run(Function)}.
+     *
+     * @param walk the walk; must not be {@code null}
+     * @param <R>  the type of the result
+     * @return the result of the walk
+     * @throws IllegalArgumentException if the walk reaches a limit
+     */
+    public static <R> R runEachPlace(@NotNull final Function<Repeats, R> walk) {
+        return run(false, walk);
+    }
+
+    /**
      * Runs a walk as the walk that runs on this thread.
      */
     private static <R> R run(final boolean remembering, @NotNull final Function<Repeats, R> walk) {

@@ -35,6 +35,8 @@
             <tr><td>Values copied again for shared lists and maps, such as YAML aliases, when SnakeYAML data becomes
                 Gson or Jackson (<code>SnakeYamlOps.MAX_REPEATED_VALUES</code>, <code>MAX_REPEAT_FACTOR</code>)</td>
                 <td>10,000,000, or 4 times the values that occur once if that is more</td></tr>
+            <tr><td>Values that <code>SnakeYamlOps.unwrap</code> copies again for shared lists and maps</td>
+                <td>The same limits, beyond them one copy for all places</td></tr>
             <tr><td>Text of YAML map keys that are lists, maps or sets (<code>SnakeYamlOps.MAX_KEY_TEXT</code>)</td>
                 <td>10,000,000 characters</td></tr>
             <tr><td>Characters of a whole number marked with <code>!!int</code> in a file that the command-line tool reads

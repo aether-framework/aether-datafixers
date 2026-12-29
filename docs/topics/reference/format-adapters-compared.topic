@@ -73,8 +73,8 @@
         <p>Both YAML adapters shorten long decimals as well, and SnakeYAML saves <code>1e400</code> as
             <code>.inf</code> and <code>1e-400</code> as <code>0.0</code>. For Jackson, <a href="migrate-json-with-jackson.topic"
             anchor="own-mapper">a mapper with exact decimals</a> prevents it. For SnakeYAML, <a
-            href="migrate-yaml-with-snakeyaml.topic" anchor="decimals">a constructor of your own</a> does. SnakeYAML keeps the value behind an alias and writes an anchor
-            and an alias again, under a new name.</p>
+            href="migrate-yaml-with-snakeyaml.topic" anchor="decimals">a constructor of your own</a> does. SnakeYAML writes the value behind an alias in full at each place,
+            unless nested aliases make more values than <code>SnakeYamlOps.MAX_REPEATED_VALUES</code> allows.</p>
         <p>Jackson writes NaN and infinity as the texts <code>"NaN"</code> and <code>"Infinity"</code>, and Gson writes
             them without quotes, which other JSON readers refuse. Both read them back as text. The default mapper of
             Jackson reads a number too large for a <code>double</code>, such as <code>1e400</code>, as infinity and

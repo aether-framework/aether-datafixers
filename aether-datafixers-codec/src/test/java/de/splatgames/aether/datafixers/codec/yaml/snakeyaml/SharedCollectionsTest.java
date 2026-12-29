@@ -52,7 +52,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -147,12 +146,14 @@ class SharedCollectionsTest {
         final Object first = posOf(pattern, entries.get(0));
         assertThat(first).isEqualTo(defaults(fields));
         assertThat(entries).allSatisfy(entry -> assertThat(posOf(pattern, entry)).isSameAs(first));
-        for (final Function<Object, Object> copy : List.<Function<Object, Object>>of(SnakeYamlOps::wrap,
-                SnakeYamlOps::unwrap)) {
-            final List<?> copied = (List<?>) ((Map<?, ?>) copy.apply(result.value())).get("entries");
-            assertThat(posOf(pattern, copied.get(ENTRIES - 1))).isSameAs(posOf(pattern, copied.get(0)))
-                    .isNotSameAs(first);
-        }
+        final List<?> wrapped = (List<?>) ((Map<?, ?>) SnakeYamlOps.wrap(result.value())).get("entries");
+        assertThat(posOf(pattern, wrapped.get(ENTRIES - 1))).isSameAs(posOf(pattern, wrapped.get(0)))
+                .isNotSameAs(first);
+        // unwrap makes the objects for Yaml.dump: each place gets its own copy, so that no aliases are written
+        final List<?> unwrapped = (List<?>) ((Map<?, ?>) Objects.requireNonNull(SnakeYamlOps.unwrap(result.value())))
+                .get("entries");
+        assertThat(posOf(pattern, unwrapped.get(ENTRIES - 1))).isEqualTo(first)
+                .isNotSameAs(posOf(pattern, unwrapped.get(0))).isNotSameAs(first);
         for (final DynamicOps<?> target : TREES) {
             final Dynamic<?> converted = result.convert(target);
             assertThat(converted.get("entries").asListStream().getOrThrow(IllegalStateException::new).count())
@@ -184,7 +185,13 @@ class SharedCollectionsTest {
             @SuppressWarnings("unchecked")
             final Map<String, Object> base = (Map<String, Object>) ((Map<?, ?>) ((Map<?, ?>) copy).get("yaml")).get("base");
             base.put("size", 2);
-            assertThat(((Map<?, ?>) ((Map<?, ?>) copy).get("yaml")).get("first")).isSameAs(base);
+            final Object first = ((Map<?, ?>) ((Map<?, ?>) copy).get("yaml")).get("first");
+            if (copy == copies.get(1)) {
+                // unwrap gives each place its own copy
+                assertThat(first).isNotSameAs(base).isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
+            } else {
+                assertThat(first).isSameAs(base);
+            }
             assertThat(((Map<?, ?>) loaded).get("base")).isEqualTo(Map.of("size", 1, "tags", List.of("a", "b")));
         }
     }
