@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.cli.command;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.cli.testsupport.FailingFormatHandler;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import picocli.CommandLine;
 
 import java.io.ByteArrayOutputStream;
@@ -237,6 +240,32 @@ class ValidateCommandTest {
             assertThat(output).contains("Summary:");
             assertThat(output).contains("1 up-to-date");
             assertThat(output).contains("1 need migration");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+            "out of memory  | Not enough memory to process the file (Java heap space)",
+            "stack overflow | The stack of this thread is too small to process the file"})
+        @DisplayName("a file that the JVM cannot hold is an error of this file, and the files after it are checked")
+        void reportsAnErrorOfTheJvmForItsFileAndGoesOn(@NotNull final String problem, @NotNull final String message)
+                throws IOException {
+            FailingFormatHandler.register();
+            final Path failing = createTestFile("{\"dataVersion\": 1, \"name\": \"" + problem + "\"}", "failing.json");
+            final Path old = createTestFile("{\"dataVersion\": 1}", "old.json");
+            final CommandLine cmd = new CommandLine(new ValidateCommand());
+
+            final int exitCode = cmd.execute(
+                    failing.toString(),
+                    old.toString(),
+                    "--type", "test",
+                    "--bootstrap", TestBootstrapForValidate.class.getName(),
+                    "--to", "10",
+                    "--format", FailingFormatHandler.ID);
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(outContent.toString()).contains("ERROR: " + failing + " - " + message,
+                    "MIGRATE: " + old + " (v1 -> v10)",
+                    "Summary: 0 up-to-date, 1 need migration, 1 errors");
         }
 
         @Test
