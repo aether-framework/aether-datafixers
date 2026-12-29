@@ -90,6 +90,28 @@ class ErrorMessagesTest {
     }
 
     @Test
+    @DisplayName("a file that needs more memory than the JVM has says so")
+    void outOfMemory() {
+        assertThat(ErrorMessages.of(new OutOfMemoryError("Java heap space")))
+                .isEqualTo("Not enough memory to process the file (Java heap space)");
+        assertThat(ErrorMessages.of(new OutOfMemoryError())).isEqualTo("Not enough memory to process the file");
+    }
+
+    @Test
+    @DisplayName("a file that needs a larger stack than the thread has says so")
+    void stackOverflow() {
+        assertThat(ErrorMessages.of(new StackOverflowError()))
+                .isEqualTo("The stack of this thread is too small to process the file");
+    }
+
+    @Test
+    @DisplayName("any other error gives its message, or its name if it has none")
+    void otherErrors() {
+        assertThat(ErrorMessages.of(new AssertionError("Unexpected"))).isEqualTo("Unexpected");
+        assertThat(ErrorMessages.of(new LinkageError())).isEqualTo("java.lang.LinkageError");
+    }
+
+    @Test
     @DisplayName("rejects null")
     @SuppressWarnings("NullAway") // passes null on purpose
     void rejectsNull() {

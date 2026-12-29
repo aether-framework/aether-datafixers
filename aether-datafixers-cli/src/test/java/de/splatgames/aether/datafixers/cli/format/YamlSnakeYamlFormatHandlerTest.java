@@ -1029,6 +1029,121 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("Merge keys")
+    class MergeKeys {
+
+        /**
+         * Writes a document with a map {@code a} of the given number of entries, a list {@code pad} of the given
+         * number of zeros, and maps {@code m1}, {@code m2} and so on that merge {@code a} with the given merge key.
+         * Without the entries that the merges bring in, the document holds the entries of {@code a}, the zeros, and
+         * one entry of the document for {@code a}, {@code pad} and each merging map.
+         */
+        @NotNull
+        private static String merging(final int entries, final int zeros, final int merges,
+                                      @NotNull final String mergeKey) {
+            final StringBuilder yaml = new StringBuilder("a: &a {");
+            for (int i = 1; i <= entries; i++) {
+                yaml.append('k').append(i).append(i < entries ? ": 1, " : ": 1}\n");
+            }
+            yaml.append("pad: [").append("0, ".repeat(zeros - 1)).append("0]\n");
+            for (int i = 1; i <= merges; i++) {
+                yaml.append('m').append(i).append(": {").append(mergeKey).append("}\n");
+            }
+            return yaml.toString();
+        }
+
+        @Test
+        @DisplayName("reads a small file with merge keys as before")
+        void smallFile() {
+            final Object parsed = handler.parse("""
+                    base: &base {a: 1, b: 2}
+                    one: {<<: *base, c: 3}
+                    two: {<<: *base, a: 9}
+                    three: {<<: [*base, {d: 4}], e: 5}
+                    four:
+                      <<: {f: 6}
+                    """);
+
+            assertThat(parsed).hasToString("{base={a=1, b=2}, one={a=1, b=2, c=3}, two={a=9, b=2},"
+                    + " three={a=1, b=2, d=4, e=5}, four={f=6}}");
+            assertThat(handler.serializePretty(parsed)).isEqualTo("""
+                    base:
+                      a: 1
+                      b: 2
+                    one:
+                      a: 1
+                      b: 2
+                      c: 3
+                    two:
+                      a: 9
+                      b: 2
+                    three:
+                      a: 1
+                      b: 2
+                      d: 4
+                      e: 5
+                    four:
+                      f: 6
+                    """);
+        }
+
+        @Test
+        @DisplayName("reads merges that bring in 262,144 entries, however few the document holds without them")
+        void mergedEntriesAtTheLimit() {
+            final Object parsed = handler.parse(merging(8_192, 1, 32, "<<: *a"));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MERGED_ENTRIES).isEqualTo(262_144);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(34)
+                    .extractingByKey("m32").asInstanceOf(InstanceOfAssertFactories.MAP)
+                    .hasSize(8_192).containsEntry("k8192", 1);
+        }
+
+        @Test
+        @DisplayName("refuses merges that bring in more than 262,144 entries and more than twice the document")
+        void refusesMoreMergedEntries() {
+            final String yaml = merging(8_193, 1, 32, "<<: *a");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The merge keys of the document bring in more than 262144"
+                            + " entries and more than 2 times the 8228 entries that it holds without them");
+        }
+
+        @Test
+        @DisplayName("counts each map of a merge key with a list of maps")
+        void refusesMoreMergedEntriesOfLists() {
+            final String yaml = merging(8_193, 1, 16, "<<: [*a, *a]");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The merge keys of the document bring in more than 262144"
+                            + " entries and more than 2 times the 8212 entries that it holds without them");
+        }
+
+        @Test
+        @DisplayName("reads merges that bring in more than 262,144 entries, but not more than twice the document")
+        void mergedEntriesAtTwiceTheDocument() {
+            // The document holds 8,192 + 126,941 + 35 = 135,168 entries, the merges bring in 33 * 8,192 = 270,336
+            final Object parsed = handler.parse(merging(8_192, 126_941, 33, "<<: *a"));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MERGE_GROWTH).isEqualTo(2);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(35)
+                    .extractingByKey("m33").asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(8_192);
+        }
+
+        @Test
+        @DisplayName("refuses merges that bring in more than 262,144 entries and one more than twice the document")
+        void refusesMoreThanTwiceTheDocument() {
+            final String yaml = merging(8_192, 126_940, 33, "<<: *a");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The merge keys of the document bring in more than 262144"
+                            + " entries and more than 2 times the 135167 entries that it holds without them");
+        }
+    }
+
+    @Nested
     @DisplayName("Byte order mark")
     class ByteOrderMark {
 

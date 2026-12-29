@@ -180,6 +180,23 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public static final int MAX_KEY_COLLECTION_VALUES = 1_000;
 
     /**
+     * The entries that the merge keys of one document, such as {@code <<: *defaults}, may bring into its maps in any
+     * case. A merge key copies every entry of the merged map into the merging map, so a few merge keys of a large
+     * map make a document many times as large as its text. An entry is written with at least four characters, so
+     * this many entries are about {@link #MAX_REPEATED_OUTPUT} characters. Beyond it,
+     * {@link #MAX_MERGE_GROWTH} decides.
+     */
+    public static final int MAX_MERGED_ENTRIES = MAX_REPEATED_OUTPUT / 4;
+
+    /**
+     * How many times the entries that a document holds without its merge keys the merge keys may bring in, when
+     * they bring in more than {@link #MAX_MERGED_ENTRIES}. The entries of a document are the entries of its maps and
+     * the elements of its lists. A document whose merge keys bring in more than both is refused with a
+     * {@link FormatParseException}.
+     */
+    public static final int MAX_MERGE_GROWTH = 2;
+
+    /**
      * The length of a written date with time and milliseconds.
      */
     private static final int DATE_LENGTH = 24;
@@ -311,6 +328,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *   <li>Keys of maps and elements of sets that are lists, maps or sets and hold more than
      *       {@value #MAX_KEY_COLLECTION_VALUES} values together, themselves included, throw
      *       {@link FormatParseException}</li>
+     *   <li>Merge keys such as {@code <<: *defaults} that bring more than {@value #MAX_MERGED_ENTRIES} entries into
+     *       the maps of the document, and more than {@value #MAX_MERGE_GROWTH} times the entries that it holds
+     *       without them, throw {@link FormatParseException}</li>
      *   <li>A whole number marked with {@code !!int} that has more than {@value #MAX_INTEGER_LENGTH} characters, or
      *       a decimal marked with {@code !!float} that has more than {@value #MAX_DECIMAL_LENGTH}, throws
      *       {@link FormatParseException}</li>
@@ -863,6 +883,17 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         private int constructing;
 
         /**
+         * The entries of the maps and the elements of the lists of the document that is being built, without the
+         * entries that merge keys bring in.
+         */
+        private long ownEntries;
+
+        /**
+         * The entries that the merge keys of the document that is being built brought in so far.
+         */
+        private long mergedEntries;
+
+        /**
          * Builds the value of a node as SnakeYAML does. The first call for a document checks the whole document
          * with {@link #checkDocument(Node)} before any map of it is built.
          *
@@ -887,7 +918,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         /**
          * Walks the nodes of a document once, before SnakeYAML builds any value, and counts the values of the keys
          * of maps and the elements of sets that are lists, maps or sets. A set is a map without values for
-         * SnakeYAML, and an ordered map a list of maps, so the keys of all maps cover them.
+         * SnakeYAML, and an ordered map a list of maps, so the keys of all maps cover them. The walk also counts the
+         * entries of the document for {@link #flattenMapping(MappingNode, boolean)}: no merge key was resolved yet.
          *
          * <p>SnakeYAML puts every key into a {@link HashMap}. Lists, maps and sets with equal hash codes are easy to
          * write, and Java cannot order them, so each new key is compared with all the others, value by value. The
@@ -908,6 +940,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             // The nodes of keys that are lists, maps or sets: such a key is a tree, each node is counted
             final Deque<Node> inKeys = new ArrayDeque<>();
             int keyValues = 0;
+            long entries = 0;
+            this.mergedEntries = 0;
             if (!(root instanceof ScalarNode)) {
                 open.push(root);
             }
@@ -924,6 +958,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     continue;
                 }
                 if (next instanceof SequenceNode sequence) {
+                    entries += sequence.getValue().size();
                     for (final Node element : sequence.getValue()) {
                         if (inKey) {
                             inKeys.push(element);
@@ -935,8 +970,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     for (final NodeTuple tuple : mapping.getValue()) {
                         final Node key = tuple.getKeyNode();
                         final Node value = tuple.getValueNode();
+                        final boolean merge = Tag.MERGE.equals(key.getTag());
+                        if (!merge) {
+                            entries++;
+                        }
                         if (inKey) {
-                            if (!Tag.MERGE.equals(key.getTag())) {
+                            if (!merge) {
                                 inKeys.push(key);
                             }
                             inKeys.push(value);
@@ -948,12 +987,20 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                             }
                             inKeys.push(key);
                         }
-                        if (!(value instanceof ScalarNode)) {
+                        if (merge && value instanceof SequenceNode sources) {
+                            // The maps that a merge key names in a list: the list itself is no data
+                            for (final Node source : sources.getValue()) {
+                                if (!(source instanceof ScalarNode)) {
+                                    open.push(source);
+                                }
+                            }
+                        } else if (!(value instanceof ScalarNode)) {
                             open.push(value);
                         }
                     }
                 }
             }
+            this.ownEntries = entries;
         }
 
         /**
@@ -987,9 +1034,17 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          * and SnakeYAML would walk all of them for each hash code. The keys of maps that a merge key {@code <<}
          * brings in are checked as well. Keys that are lists or maps without aliases are walked once each.
          *
+         * <p>The entries of the maps that the merge keys of this map name are counted for the whole document, before
+         * SnakeYAML copies them into this map: each named map with all its entries, also when it is named twice or
+         * this map replaces some of them. A document whose merge keys bring in more than
+         * {@link #MAX_MERGED_ENTRIES} entries and more than {@link #MAX_MERGE_GROWTH} times the entries that it
+         * holds without them is refused here. The limits that follow look at values that occur in several places,
+         * and the copies that a merge makes are maps of their own.</p>
+         *
          * @param node            the map
          * @param forceStringKeys whether all keys must be text
-         * @throws YAMLException if a key is a list or map with an alias or an anchor
+         * @throws YAMLException if a key is a list or map with an alias or an anchor, or the merge keys of the
+         *                       document bring in too many entries
          */
         @Override
         protected void flattenMapping(@NotNull final MappingNode node, final boolean forceStringKeys) {
@@ -997,23 +1052,34 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             final Deque<MappingNode> open = new ArrayDeque<>();
             open.push(node);
             maps.add(node);
+            long merged = 0;
             while (!open.isEmpty()) {
                 final MappingNode map = open.pop();
                 for (final NodeTuple tuple : map.getValue()) {
                     final Node key = tuple.getKeyNode();
                     if (Tag.MERGE.equals(key.getTag())) {
                         final Node value = tuple.getValueNode();
-                        final List<Node> merged = value instanceof SequenceNode sequence
+                        final List<Node> sources = value instanceof SequenceNode sequence
                                 ? sequence.getValue() : List.of(value);
-                        for (final Node source : merged) {
-                            if (source instanceof MappingNode mapping && maps.add(mapping)) {
-                                open.push(mapping);
+                        for (final Node source : sources) {
+                            if (source instanceof MappingNode mapping) {
+                                merged += mapping.getValue().size();
+                                if (maps.add(mapping)) {
+                                    open.push(mapping);
+                                }
                             }
                         }
                     } else if (!(key instanceof ScalarNode) && holdsReference(key)) {
                         throw referenceInKey(map);
                     }
                 }
+            }
+            this.mergedEntries += merged;
+            if (this.mergedEntries > MAX_MERGED_ENTRIES
+                    && this.mergedEntries > MAX_MERGE_GROWTH * this.ownEntries) {
+                throw new YAMLException("The merge keys of the document bring in more than " + MAX_MERGED_ENTRIES
+                        + " entries and more than " + MAX_MERGE_GROWTH + " times the " + this.ownEntries
+                        + " entries that it holds without them");
             }
             super.flattenMapping(node, forceStringKeys);
         }

@@ -26,6 +26,7 @@ import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.cli.testsupport.FailingFormatHandler;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
 import de.splatgames.aether.datafixers.testkit.factory.MockSchemas;
 import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
@@ -36,6 +37,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import picocli.CommandLine;
 
 import java.io.ByteArrayOutputStream;
@@ -483,6 +486,34 @@ class MigrateCommandTest {
 
             assertThat(exitCode).isEqualTo(1);
             assertThat(errContent.toString()).contains("Error processing");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+            "out of memory  | Not enough memory to process the file (Java heap space)",
+            "stack overflow | The stack of this thread is too small to process the file"})
+        @DisplayName("a file that the JVM cannot hold is an error of this file, and the files after it are migrated")
+        void reportsAnErrorOfTheJvmForItsFileAndGoesOn(@NotNull final String problem, @NotNull final String message)
+                throws IOException {
+            FailingFormatHandler.register();
+            final Path failing = createTestFile("{\"dataVersion\": 1, \"name\": \"" + problem + "\"}", "failing.json");
+            final Path good = createTestFile("{\"dataVersion\": 1, \"name\": \"bob\"}", "good.json");
+            final CommandLine cmd = new CommandLine(new MigrateCommand());
+
+            final int exitCode = cmd.execute(
+                    failing.toString(),
+                    good.toString(),
+                    "--type", "player",
+                    "--bootstrap", MigrateTestBootstrap.class.getName(),
+                    "--to", "2",
+                    "--format", FailingFormatHandler.ID,
+                    "--no-backup", "--no-pretty");
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(errContent.toString()).contains("Error processing " + failing + ": " + message,
+                    "Completed: 1 migrated, 0 skipped, 1 errors");
+            assertThat(failing).hasContent("{\"dataVersion\": 1, \"name\": \"" + problem + "\"}");
+            assertThat(good).hasContent("{\"dataVersion\":2,\"displayName\":\"bob\"}");
         }
 
         @Test
