@@ -6,6 +6,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.5.2] - 2026-12-30
+
+### Security
+
+This release bounds two more ways in which a small YAML file made the `yaml-snakeyaml` format of the command-line tool use far more memory or time than its size suggests: merge keys such as `<<: *defaults`, and keys of maps that are lists, maps or sets. The limits are listed under Fixed below. In addition, `migrate` and `validate` go on with the next file when one file needs more memory or stack than the JVM has.
+
+All users of the command-line tool of 0.5.1 and earlier versions should upgrade to 0.5.2, in particular when they migrate or validate YAML from sources they do not control. 0.5.2 changes no public API. The library modules are unchanged.
+
+### Fixed
+
+- The `yaml-snakeyaml` format of the command-line tool refuses a document whose merge keys, such as `<<: *defaults`, bring more than 262,144 entries into its maps and more than 2 times the entries that the document holds without them. A merge key copies every entry of the merged map, so that a few of them make a document many times as large as its text. Each merged map counts with all its entries, also when the merging map replaces some of them. Files with a few merges of small maps are read as before.
+- The `yaml-snakeyaml` format of the command-line tool refuses a document in which the keys of maps and the elements of sets that are lists, maps or sets hold more than 1,000 values together, these lists, maps and sets included. This holds at any depth, for the elements of a `!!set` and for the keys of an `!!omap`. Reading many such keys, or long ones, took far longer than reading other data of the same size. Keys and elements that are texts, numbers, booleans, dates or null are not counted.
+- Both limits are checked before any value of the document is built, and their messages name the limit, but no content of the file.
+- `migrate` and `validate` report an `OutOfMemoryError` or a `StackOverflowError` that one file causes as the error of this file, for example `Not enough memory to process the file (Java heap space)`, and go on with the files after it. Until now, such a file ended the run without a summary, and the files after it were not processed.
+
+---
+
 ## [0.5.1] - 2026-12-29
 
 ### Security
