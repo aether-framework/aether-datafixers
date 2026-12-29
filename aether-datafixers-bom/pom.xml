@@ -106,7 +106,11 @@
                         <extensions>true</extensions>
                         <configuration>
                             <publishingServerId>central</publishingServerId>
-                            <autoPublish>true</autoPublish>
+                            <!-- The deployment waits in the portal until a maintainer publishes it. -->
+                            <autoPublish>false</autoPublish>
+                            <waitUntil>validated</waitUntil>
+                            <deploymentName>Aether Datafixers ${project.version}</deploymentName>
+                            <checksums>required</checksums>
                         </configuration>
                     </plugin>
                     <plugin>
