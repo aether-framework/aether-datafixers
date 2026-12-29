@@ -452,25 +452,25 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * Chooses the options for data: the given ones, or {@link #deepOptions} for data nested deeper than
      * {@link #MAX_INDENTED_DEPTH} levels.
      *
-     * @param plain   the data without wrappers
+     * @param plain   the data without wrappers, or {@code null} for a document that is only null
      * @param options the options for data that is not so deep
      * @return the options
      */
     @NotNull
-    private DumperOptions options(@NotNull final Object plain, @NotNull final DumperOptions options) {
-        return Nesting.deeperThanCollections(plain, MAX_INDENTED_DEPTH) ? this.deepOptions : options;
+    private DumperOptions options(@Nullable final Object plain, @NotNull final DumperOptions options) {
+        return plain != null && Nesting.deeperThanCollections(plain, MAX_INDENTED_DEPTH) ? this.deepOptions : options;
     }
 
     /**
      * Creates the writer for one document.
      *
      * @param options the options of the writer
-     * @param data    the data that the writer writes
+     * @param data    the data that the writer writes, or {@code null} for a document that is only null
      * @return a new writer
      */
     @NotNull
-    private static Yaml writer(@NotNull final DumperOptions options, @NotNull final Object data) {
-        return new Yaml(new HandlerRepresenter(options, anchored(data)), options);
+    private static Yaml writer(@NotNull final DumperOptions options, @Nullable final Object data) {
+        return new Yaml(new HandlerRepresenter(options, data == null ? Set.of() : anchored(data)), options);
     }
 
     /**
@@ -974,6 +974,7 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
         /**
          * The key of the map entry whose key is being represented, or {@code null}.
          */
+        @Nullable
         private Object currentKey;
 
         /**
@@ -1003,8 +1004,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          * Gives the anchored values of a class one node for all their places.
          */
         private void share(@NotNull final Class<?> type) {
-            final Represent represent = this.representers.containsKey(type) ? this.representers.get(type)
-                    : this.multiRepresenters.get(type == Date.class ? Date.class : Number.class);
+            final Represent represent = Objects.requireNonNull(this.representers.containsKey(type)
+                    ? this.representers.get(type)
+                    : this.multiRepresenters.get(type == Date.class ? Date.class : Number.class), "represent");
             this.representers.put(type, given -> {
                 final Object data = given instanceof Date date ? this.dates.getOrDefault(date, date) : given;
                 if (!this.anchored.contains(data)
@@ -1023,6 +1025,11 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
         /**
          * Represents a map as SnakeYAML does, and notes which value is a key while it is represented.
+         *
+         * @param tag       the tag of the map
+         * @param mapping   the map
+         * @param flowStyle the flow style SnakeYAML asks for
+         * @return the node of the map
          */
         @Override
         @NotNull
@@ -1059,6 +1066,11 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
         /**
          * Represents a list or set as SnakeYAML does, see {@link #writeInFull(Object)}.
+         *
+         * @param tag       the tag of the list or set
+         * @param sequence  the list or set
+         * @param flowStyle the flow style SnakeYAML asks for
+         * @return the node of the list or set
          */
         @Override
         @NotNull

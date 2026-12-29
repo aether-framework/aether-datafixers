@@ -50,6 +50,7 @@ import java.util.logging.Logger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 /**
  * Unit tests for {@link YamlSnakeYamlFormatHandler}.
@@ -461,6 +462,14 @@ class YamlSnakeYamlFormatHandlerTest {
             final String yaml = "list:\n- 1\n- null\nmap:\n  a: null\n";
 
             assertThat(handler.serializePretty(handler.parse(yaml))).isEqualTo(yaml);
+        }
+
+        @Test
+        @DisplayName("a document that is only null is written as null")
+        void documentThatIsOnlyNullIsWritten() {
+            assertAll(
+                    () -> assertThat(handler.serialize(SnakeYamlOps.NULL)).isEqualTo("null\n"),
+                    () -> assertThat(handler.serializePretty(SnakeYamlOps.NULL)).isEqualTo("null\n"));
         }
 
         @Test
