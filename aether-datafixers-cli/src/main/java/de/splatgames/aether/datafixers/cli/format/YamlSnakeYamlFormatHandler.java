@@ -96,6 +96,12 @@ import java.util.Set;
  * map, as comparing such keys can take time that grows with the key written out in full. A key that occurs twice in a
  * map keeps its last value.</p>
  *
+ * <p>Keys of maps and elements of sets that are lists, maps or sets may hold {@value #MAX_KEY_COLLECTION_VALUES}
+ * values together in one document, as Java compares them with each other one by one. Merge keys such as
+ * {@code <<: *defaults} may bring {@value #MAX_MERGED_ENTRIES} entries into the maps of one document, or more if they
+ * are not more than {@value #MAX_MERGE_GROWTH} times the entries that the document holds without them. A document
+ * beyond one of these limits is refused with a {@link FormatParseException} before any value of it is built.</p>
+ *
  * <h2>Deep Documents</h2>
  * <p>A document nested deeper than {@value OutputShape#MAX_INDENTED_DEPTH} levels is written in flow style on one
  * line, also when pretty output is asked for, as block style would indent each line by its depth.</p>
@@ -151,6 +157,39 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * to scalars that are marked {@code !!int}.</p>
      */
     static final int MAX_INTEGER_LENGTH = 4300;
+
+    /**
+     * The most values that the keys of maps and the elements of sets of one document may hold together when they are
+     * lists, maps or sets: {@value}. Each such list, map or set counts as one value, and so does each value within it,
+     * at any depth. Java can only compare such keys with each other one by one, so that reading many of them, or long
+     * ones, takes the square of their number. A document with more of them is refused with a
+     * {@link FormatParseException}. Keys and elements that are texts, numbers, booleans, dates or null are not
+     * counted.
+     *
+     * @since 0.5.2
+     */
+    static final int MAX_KEY_COLLECTION_VALUES = 1_000;
+
+    /**
+     * The entries that the merge keys of one document, such as {@code <<: *defaults}, may bring into its maps in any
+     * case: {@value}. A merge key copies every entry of the merged map into the merging map, so a few merge keys of a
+     * large map make a document many times as large as its text. An entry is written with at least four characters,
+     * so this many entries are about {@link #MAX_REPEATED_OUTPUT} characters. Beyond it, {@link #MAX_MERGE_GROWTH}
+     * decides.
+     *
+     * @since 0.5.2
+     */
+    static final int MAX_MERGED_ENTRIES = (int) (MAX_REPEATED_OUTPUT / 4);
+
+    /**
+     * How many times the entries that a document holds without its merge keys the merge keys may bring in, when they
+     * bring in more than {@link #MAX_MERGED_ENTRIES}: {@value}. The entries of a document are the entries of its maps
+     * and the elements of its lists. A document whose merge keys bring in more than both is refused with a
+     * {@link FormatParseException}.
+     *
+     * @since 0.5.2
+     */
+    static final int MAX_MERGE_GROWTH = 2;
 
     /**
      * Yaml instance for parsing.
@@ -251,6 +290,12 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      *   <li>Empty or whitespace-only content throws {@link FormatParseException}</li>
      *   <li>YAML that parses to null throws {@link FormatParseException}</li>
      *   <li>Invalid YAML syntax is wrapped in {@link FormatParseException}</li>
+     *   <li>Keys of maps and elements of sets that are lists, maps or sets and hold more than
+     *       {@value #MAX_KEY_COLLECTION_VALUES} values together, themselves included, throw
+     *       {@link FormatParseException}</li>
+     *   <li>Merge keys such as {@code <<: *defaults} that bring more than {@value #MAX_MERGED_ENTRIES} entries into
+     *       the maps of the document, and more than {@value #MAX_MERGE_GROWTH} times the entries that it holds
+     *       without them, throw {@link FormatParseException}</li>
      * </ul>
      *
      * @param content the YAML string to parse, must not be {@code null}
@@ -343,9 +388,29 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
     /**
      * The constructor of SnakeYAML that {@code new Yaml()} uses, which refuses integers of more than
-     * {@link #MAX_INTEGER_LENGTH} characters, and keys of maps that are lists or maps containing an alias.
+     * {@link #MAX_INTEGER_LENGTH} characters, keys of maps that are lists or maps containing an alias, keys and set
+     * elements that are lists, maps or sets beyond {@link #MAX_KEY_COLLECTION_VALUES} values, and merge keys that bring
+     * in more entries than {@link #MAX_MERGED_ENTRIES} and {@link #MAX_MERGE_GROWTH} allow. It checks each document
+     * against these limits before it builds the values.
      */
     private static final class LimitedConstructor extends Constructor {
+
+        /**
+         * How many calls of {@link #constructObject(Node)} are running. The call that starts at zero is the one for
+         * the root of a document.
+         */
+        private int constructing;
+
+        /**
+         * The entries of the maps and the elements of the lists of the document that is being built, without the
+         * entries that merge keys bring in.
+         */
+        private long ownEntries;
+
+        /**
+         * The entries that the merge keys of the document that is being built brought in so far.
+         */
+        private long mergedEntries;
 
         /**
          * Creates a constructor.
@@ -366,6 +431,164 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
             });
         }
 
+        /**
+         * Builds the value of a node as SnakeYAML does. The first call for a document checks the whole document
+         * with {@link #checkDocument(Node)} before any value of it is built.
+         *
+         * @param node the node
+         * @return the value of the node, {@code null} for a null of YAML
+         * @throws YAMLException if the document is beyond a limit of this handler
+         */
+        @Override
+        @Nullable
+        protected Object constructObject(@NotNull final Node node) {
+            if (this.constructing == 0) {
+                checkDocument(node);
+            }
+            this.constructing++;
+            try {
+                return super.constructObject(node);
+            } finally {
+                this.constructing--;
+            }
+        }
+
+        /**
+         * Walks the nodes of a document once, before SnakeYAML builds any value, and counts the values of the keys
+         * of maps and the elements of sets that are lists, maps or sets. A set is a map without values for
+         * SnakeYAML, and an ordered map a list of maps, so the keys of all maps cover them. The walk also counts the
+         * entries of the document for {@link #flattenMapping(MappingNode, boolean)}: no merge key was resolved yet.
+         *
+         * <p>SnakeYAML puts every key into a {@link java.util.HashMap}. Lists, maps and sets with equal hash codes are
+         * easy to write, and Java cannot order them, so each new key is compared with all the others, value by value.
+         * The time for this grows with the number of such keys times the values in them, which is why both together
+         * are limited by {@link #MAX_KEY_COLLECTION_VALUES}.</p>
+         *
+         * <p>Each list and map is walked once, by identity, with a stack of its own. A key with an alias is refused
+         * here by {@link #checkKey(Node)} before its values are counted: it can stand for far more values than its
+         * text has.</p>
+         *
+         * @param root the root node of the document
+         * @throws YAMLException if the keys and elements that are lists, maps or sets hold more than
+         *                       {@link #MAX_KEY_COLLECTION_VALUES} values, or one of them contains an alias
+         */
+        private void checkDocument(@NotNull final Node root) {
+            final Set<Node> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Deque<Node> open = new ArrayDeque<>();
+            // The nodes of keys that are lists, maps or sets: such a key is a tree, each node is counted
+            final Deque<Node> inKeys = new ArrayDeque<>();
+            int keyValues = 0;
+            long entries = 0;
+            this.mergedEntries = 0;
+            if (!(root instanceof ScalarNode)) {
+                open.push(root);
+            }
+            while (!open.isEmpty() || !inKeys.isEmpty()) {
+                final boolean inKey = !inKeys.isEmpty();
+                final Node next = inKey ? inKeys.pop() : open.pop();
+                if (inKey && ++keyValues > MAX_KEY_COLLECTION_VALUES) {
+                    throw new YAMLException("The keys of maps and the elements of sets that are lists, maps or sets"
+                            + " hold more than " + MAX_KEY_COLLECTION_VALUES + " values (reached at line "
+                            + (next.getStartMark().getLine() + 1) + ", column "
+                            + (next.getStartMark().getColumn() + 1) + ")");
+                }
+                if (next instanceof ScalarNode || !seen.add(next)) {
+                    continue;
+                }
+                if (next instanceof SequenceNode sequence) {
+                    entries += sequence.getValue().size();
+                    for (final Node element : sequence.getValue()) {
+                        if (inKey) {
+                            inKeys.push(element);
+                        } else if (!(element instanceof ScalarNode)) {
+                            open.push(element);
+                        }
+                    }
+                } else if (next instanceof MappingNode mapping) {
+                    for (final NodeTuple tuple : mapping.getValue()) {
+                        final Node key = tuple.getKeyNode();
+                        final Node value = tuple.getValueNode();
+                        final boolean merge = Tag.MERGE.equals(key.getTag());
+                        if (!merge) {
+                            entries++;
+                        }
+                        if (inKey) {
+                            if (!merge) {
+                                inKeys.push(key);
+                            }
+                            inKeys.push(value);
+                            continue;
+                        }
+                        if (!(key instanceof ScalarNode)) {
+                            checkKey(key);
+                            inKeys.push(key);
+                        }
+                        if (merge && value instanceof SequenceNode sources) {
+                            // The maps that a merge key names in a list: the list itself is no data
+                            for (final Node source : sources.getValue()) {
+                                if (!(source instanceof ScalarNode)) {
+                                    open.push(source);
+                                }
+                            }
+                        } else if (!(value instanceof ScalarNode)) {
+                            open.push(value);
+                        }
+                    }
+                }
+            }
+            this.ownEntries = entries;
+        }
+
+        /**
+         * Counts the entries that the merge keys of a map bring in, then lets SnakeYAML resolve them.
+         *
+         * <p>The entries of the maps that the merge keys of this map name are counted for the whole document, before
+         * SnakeYAML copies them into this map: each named map with all its entries, also when it is named twice or
+         * this map replaces some of them, and the maps that those maps merge in turn. A document whose merge keys
+         * bring in more than {@link #MAX_MERGED_ENTRIES} entries and more than {@link #MAX_MERGE_GROWTH} times the
+         * entries that it holds without them is refused here. The limits for values that occur in several places
+         * do not see these copies, as each merge makes a map of its own.</p>
+         *
+         * @param node            the map
+         * @param forceStringKeys whether all keys must be text
+         * @throws YAMLException if the merge keys of the document bring in too many entries
+         */
+        @Override
+        protected void flattenMapping(@NotNull final MappingNode node, final boolean forceStringKeys) {
+            final Set<MappingNode> maps = Collections.newSetFromMap(new IdentityHashMap<>());
+            final Deque<MappingNode> open = new ArrayDeque<>();
+            open.push(node);
+            maps.add(node);
+            long merged = 0;
+            while (!open.isEmpty()) {
+                final MappingNode map = open.pop();
+                for (final NodeTuple tuple : map.getValue()) {
+                    if (!Tag.MERGE.equals(tuple.getKeyNode().getTag())) {
+                        continue;
+                    }
+                    final Node value = tuple.getValueNode();
+                    final List<Node> sources = value instanceof SequenceNode sequence
+                            ? sequence.getValue() : List.of(value);
+                    for (final Node source : sources) {
+                        if (source instanceof MappingNode mapping) {
+                            merged += mapping.getValue().size();
+                            if (maps.add(mapping)) {
+                                open.push(mapping);
+                            }
+                        }
+                    }
+                }
+            }
+            this.mergedEntries += merged;
+            if (this.mergedEntries > MAX_MERGED_ENTRIES
+                    && this.mergedEntries > MAX_MERGE_GROWTH * this.ownEntries) {
+                throw new YAMLException("The merge keys of the document bring in more than " + MAX_MERGED_ENTRIES
+                        + " entries and more than " + MAX_MERGE_GROWTH + " times the " + this.ownEntries
+                        + " entries that it holds without them");
+            }
+            super.flattenMapping(node, forceStringKeys);
+        }
+
         @Override
         protected void constructMapping2ndStep(final MappingNode node, final Map<Object, Object> mapping) {
             checkKeys(node);
@@ -380,31 +603,41 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
 
         /**
          * Refuses a key of the map that is a list or map and contains an alias, before SnakeYAML hashes and compares
-         * the keys. An alias refers to a node with an anchor, so the walk stops at the first node with an anchor; a
-         * key without one is a tree, and the walks over all keys of a document visit each node once.
+         * the keys.
          *
          * @throws YAMLException if a key is such a list or map
          */
         private static void checkKeys(@NotNull final MappingNode node) {
             for (final NodeTuple tuple : node.getValue()) {
                 final Node key = tuple.getKeyNode();
-                if (key instanceof ScalarNode) {
-                    continue;
+                if (!(key instanceof ScalarNode)) {
+                    checkKey(key);
                 }
-                final Deque<Node> open = new ArrayDeque<>();
-                open.push(key);
-                while (!open.isEmpty()) {
-                    final Node next = open.pop();
-                    if (next.getAnchor() != null) {
-                        throw new YAMLException("A key of a map that is a list or map contains an alias");
-                    }
-                    if (next instanceof SequenceNode sequence) {
-                        sequence.getValue().forEach(open::push);
-                    } else if (next instanceof MappingNode mapping) {
-                        for (final NodeTuple entry : mapping.getValue()) {
-                            open.push(entry.getKeyNode());
-                            open.push(entry.getValueNode());
-                        }
+            }
+        }
+
+        /**
+         * Refuses a key that is a list or map and contains an alias. An alias refers to a node with an anchor, so the
+         * walk stops at the first node with an anchor; a key without one is a tree, and the walks over all keys of a
+         * document visit each node once.
+         *
+         * @param key the key, a list or map
+         * @throws YAMLException if the key contains an alias
+         */
+        private static void checkKey(@NotNull final Node key) {
+            final Deque<Node> open = new ArrayDeque<>();
+            open.push(key);
+            while (!open.isEmpty()) {
+                final Node next = open.pop();
+                if (next.getAnchor() != null) {
+                    throw new YAMLException("A key of a map that is a list or map contains an alias");
+                }
+                if (next instanceof SequenceNode sequence) {
+                    sequence.getValue().forEach(open::push);
+                } else if (next instanceof MappingNode mapping) {
+                    for (final NodeTuple entry : mapping.getValue()) {
+                        open.push(entry.getKeyNode());
+                        open.push(entry.getValueNode());
                     }
                 }
             }

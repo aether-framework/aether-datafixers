@@ -23,17 +23,23 @@
 package de.splatgames.aether.datafixers.cli.format;
 
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Unit tests for {@link YamlSnakeYamlFormatHandler}.
@@ -725,6 +731,256 @@ class YamlSnakeYamlFormatHandlerTest {
             final String digits = "9".repeat(5000);
 
             assertThat(((Map<String, Object>) handler.parse("a: " + digits)).get("a")).isEqualTo(digits);
+        }
+    }
+
+    @Nested
+    @DisplayName("Merge keys")
+    class MergeKeys {
+
+        /**
+         * Writes a document with a map {@code a} of the given number of entries, a list {@code pad} of the given
+         * number of zeros, and maps {@code m1}, {@code m2} and so on that merge {@code a} with the given merge key.
+         * Without the entries that the merges bring in, the document holds the entries of {@code a}, the zeros, and
+         * one entry of the document for {@code a}, {@code pad} and each merging map.
+         */
+        @NotNull
+        private static String merging(final int entries, final int zeros, final int merges,
+                                      @NotNull final String mergeKey) {
+            final StringBuilder yaml = new StringBuilder("a: &a {");
+            for (int i = 1; i <= entries; i++) {
+                yaml.append('k').append(i).append(i < entries ? ": 1, " : ": 1}\n");
+            }
+            yaml.append("pad: [").append("0, ".repeat(zeros - 1)).append("0]\n");
+            for (int i = 1; i <= merges; i++) {
+                yaml.append('m').append(i).append(": {").append(mergeKey).append("}\n");
+            }
+            return yaml.toString();
+        }
+
+        @Test
+        @DisplayName("reads a small file with merge keys as before")
+        void smallFile() {
+            final Object parsed = handler.parse("""
+                    base: &base {a: 1, b: 2}
+                    one: {<<: *base, c: 3}
+                    two: {<<: *base, a: 9}
+                    three: {<<: [*base, {d: 4}], e: 5}
+                    four:
+                      <<: {f: 6}
+                    """);
+
+            assertThat(parsed).hasToString("{base={a=1, b=2}, one={a=1, b=2, c=3}, two={a=9, b=2},"
+                    + " three={a=1, b=2, d=4, e=5}, four={f=6}}");
+        }
+
+        @Test
+        @DisplayName("reads merges that bring in 262,144 entries, however few the document holds without them")
+        void mergedEntriesAtTheLimit() {
+            final Object parsed = handler.parse(merging(8_192, 1, 32, "<<: *a"));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MERGED_ENTRIES).isEqualTo(262_144);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(34)
+                    .extractingByKey("m32").asInstanceOf(InstanceOfAssertFactories.MAP)
+                    .hasSize(8_192).containsEntry("k8192", 1);
+        }
+
+        @Test
+        @DisplayName("refuses merges that bring in more than 262,144 entries and more than twice the document")
+        void refusesMoreMergedEntries() {
+            final String yaml = merging(8_193, 1, 32, "<<: *a");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The merge keys of the document bring in more"
+                            + " than 262144 entries and more than 2 times the 8228 entries that it holds without"
+                            + " them");
+        }
+
+        @Test
+        @DisplayName("counts each map of a merge key with a list of maps")
+        void refusesMoreMergedEntriesOfLists() {
+            final String yaml = merging(8_193, 1, 16, "<<: [*a, *a]");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The merge keys of the document bring in more"
+                            + " than 262144 entries and more than 2 times the 8212 entries that it holds without"
+                            + " them");
+        }
+
+        @Test
+        @DisplayName("reads merges that bring in more than 262,144 entries, but not more than twice the document")
+        void mergedEntriesAtTwiceTheDocument() {
+            // The document holds 8,192 + 126,941 + 35 = 135,168 entries, the merges bring in 33 * 8,192 = 270,336
+            final Object parsed = handler.parse(merging(8_192, 126_941, 33, "<<: *a"));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MERGE_GROWTH).isEqualTo(2);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(35)
+                    .extractingByKey("m33").asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(8_192);
+        }
+
+        @Test
+        @DisplayName("refuses merges that bring in more than 262,144 entries and one more than twice the document")
+        void refusesMoreThanTwiceTheDocument() {
+            final String yaml = merging(8_192, 126_940, 33, "<<: *a");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The merge keys of the document bring in more"
+                            + " than 262144 entries and more than 2 times the 135167 entries that it holds without"
+                            + " them");
+        }
+
+        @Test
+        @DisplayName("refuses a settings file whose 49 maps merge one map of 33,001 entries, within a few seconds")
+        void refusesManyMergesOfALargeMap() {
+            // The shape of a file of 230 KB that took more than 512 MB of heap to migrate: the document holds
+            // 33,001 + 52 + 49 = 33,102 entries, and the merges would bring in 49 * 33,001 = 1,617,049
+            final StringBuilder yaml = new StringBuilder("dataVersion: 1\ncolorScheme: dark\na: &a {");
+            for (int i = 0; i < 33_000; i++) {
+                yaml.append('e').append(i).append(": 1,");
+            }
+            yaml.append("z: 1}\n");
+            for (int i = 0; i < 49; i++) {
+                yaml.append('m').append(i).append(": {<<: *a, y: 1}\n");
+            }
+            final String text = yaml.toString();
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThatThrownBy(() -> handler.parse(text))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The merge keys of the document bring in more"
+                            + " than 262144 entries and more than 2 times the 33102 entries that it holds without"
+                            + " them"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Lists, maps and sets as keys of maps and elements of sets")
+    class CollectionKeys {
+
+        /**
+         * Writes entries for the numbers from {@code first} to {@code last}, each from the pattern with its number in
+         * place of {@code #}.
+         */
+        @NotNull
+        private static String entries(@NotNull final String pattern, final int first, final int last) {
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = first; i <= last; i++) {
+                yaml.append(pattern.replace("#", Integer.toString(i)));
+            }
+            return yaml.toString();
+        }
+
+        @Test
+        @DisplayName("reads keys that are lists with 1,000 values together, the lists included")
+        void listKeysAtTheLimit() {
+            final Object parsed = handler.parse(entries("? [k#]\n: #\n", 1, 500));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_KEY_COLLECTION_VALUES).isEqualTo(1_000);
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(500)
+                    .containsEntry(List.of("k1"), 1).containsEntry(List.of("k500"), 500);
+        }
+
+        @Test
+        @DisplayName("reads elements of a set that are lists with 1,000 values together")
+        void setElementsAtTheLimit() {
+            final Object parsed = handler.parse("s: !!set\n" + entries("  ? [k#]\n", 1, 500));
+
+            assertThat(((Map<?, ?>) parsed).get("s")).asInstanceOf(InstanceOfAssertFactories.COLLECTION).hasSize(500);
+        }
+
+        @Test
+        @DisplayName("reads one key that is a list of 999 values")
+        void oneLongKeyAtTheLimit() {
+            final Object parsed = handler.parse("? [" + entries("#, ", 1, 998) + "999]\n: x\n");
+
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(1).containsValue("x");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', value = {
+            "keys that are lists           | ''         | '? [k#]\n: #\n'       | 501",
+            "keys that are maps            | ''         | '? {k#: 1}\n: #\n'    | 334",
+            "keys that are sets            | ''         | '? !!set {k#}\n: #\n' | 334",
+            "keys that are lists of lists  | ''         | '? [[k#]]\n: #\n'     | 334",
+            "elements of a set             | 's: !!set\n' | '  ? [k#]\n'        | 501",
+            "keys in an ordered map        | '!!omap\n'   | '- ? [k#]\n  : #\n' | 501",
+            "keys of many maps             | ''         | 'm#:\n  ? [k]\n  : #\n' | 501",
+            "keys within a key             | ''         | '? {[k#]: {[j#]: 1}}\n: #\n' | 143",
+            "empty lists in several maps   | ''         | 'm#: {[]: 1}\n'        | 1001"})
+        @DisplayName("refuses more than 1,000 values in keys and elements that are lists, maps or sets")
+        void refusesMoreThanTheLimit(@NotNull final String name, @NotNull final String start,
+                                     @NotNull final String pattern, final int count) {
+            final String yaml = start + entries(pattern, 1, count);
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessageStartingWith("Failed to parse YAML: YAMLException: The keys of maps and the elements"
+                            + " of sets that are lists, maps or sets hold more than 1000 values (reached at line ")
+                    .hasMessageNotContaining("k1");
+        }
+
+        @Test
+        @DisplayName("refuses one key that is a list of 1,000 values and names where the limit was passed")
+        void refusesOneLongKey() {
+            assertThatThrownBy(() -> handler.parse("? [" + entries("#, ", 1, 999) + "1000]\n: x\n"))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The keys of maps and the elements of sets that"
+                            + " are lists, maps or sets hold more than 1000 values (reached at line 1, column 4)");
+        }
+
+        @Test
+        @DisplayName("keeps keys that are lists with equal hash codes apart")
+        void keysWithEqualHashCodes() {
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = 0; i < 64; i++) { // "Aa" and "BB" have the same hash code, so all these lists have it
+                yaml.append("? [");
+                for (int bit = 0; bit < 6; bit++) {
+                    yaml.append((i >> bit & 1) == 0 ? "Aa" : "BB").append(bit < 5 ? ", " : "]\n: " + i + "\n");
+                }
+            }
+
+            final Object parsed = handler.parse(yaml.toString());
+
+            assertThat(parsed).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(64)
+                    .containsEntry(List.of("Aa", "Aa", "Aa", "Aa", "Aa", "Aa"), 0)
+                    .containsEntry(List.of("BB", "BB", "BB", "BB", "BB", "BB"), 63);
+        }
+
+        @Test
+        @DisplayName("does not count keys and elements that are texts or numbers")
+        void scalarKeysAreNotCounted() {
+            final Object parsed = handler.parse("m:\n" + entries("  k#: #\n", 1, 2_000) + "s: !!set\n"
+                    + entries("  ? #\n", 1, 2_000));
+
+            assertThat(((Map<?, ?>) parsed).get("m")).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(2_000);
+            assertThat(((Map<?, ?>) parsed).get("s")).asInstanceOf(InstanceOfAssertFactories.COLLECTION)
+                    .hasSize(2_000);
+        }
+
+        @Test
+        @DisplayName("refuses a settings file with 10,000 keys that are lists with equal hash codes, within a few"
+                + " seconds")
+        void refusesManyKeysWithEqualHashCodes() {
+            // The shape of a file of 630 KB that took more than 30 seconds to read: each key is a list of 17 texts
+            // "Aa" or "BB", so all keys have the same hash code. The keys are counted from the last one, each from
+            // its end: 55 keys hold 990 values, the 1,001st is the 8th text, at column 27, of the 56th key from the
+            // end, key 9,944 on line 4 + 2 * 9,944 = 19,892
+            final StringBuilder yaml = new StringBuilder("dataVersion: 1\ncolorScheme: dark\nk:\n");
+            for (int i = 0; i < 10_000; i++) {
+                yaml.append("  ? [");
+                for (int bit = 0; bit < 17; bit++) {
+                    yaml.append((i >> bit & 1) == 0 ? "Aa" : "BB").append(bit < 16 ? "," : "]\n  : 1\n");
+                }
+            }
+            final String text = yaml.toString();
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertThatThrownBy(() -> handler.parse(text))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The keys of maps and the elements of sets that"
+                            + " are lists, maps or sets hold more than 1000 values (reached at line 19892, column"
+                            + " 27)"));
         }
     }
 

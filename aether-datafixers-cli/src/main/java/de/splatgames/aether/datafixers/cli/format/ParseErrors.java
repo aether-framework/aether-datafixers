@@ -53,13 +53,18 @@ final class ParseErrors {
     private static final Pattern GSON_POSITION = Pattern.compile("line (\\d+) column (\\d+)");
 
     /**
-     * Messages of SnakeYAML that name a limit and hold no content of the input.
+     * Messages of SnakeYAML and of {@link YamlSnakeYamlFormatHandler} that name a limit and hold no content of the
+     * input.
      */
     private static final Pattern SNAKEYAML_LIMIT = Pattern.compile(
             "The incoming YAML document exceeds the limit: \\d+ code points\\.?"
                     + "|Number of aliases for non-scalar nodes exceeds the specified max=\\d+"
                     + "|Nesting Depth exceeded max \\d+"
-                    + "|An integer is longer than \\d+ characters");
+                    + "|An integer is longer than \\d+ characters"
+                    + "|The keys of maps and the elements of sets that are lists, maps or sets hold more than \\d+"
+                    + " values \\(reached at line \\d+, column \\d+\\)"
+                    + "|The merge keys of the document bring in more than \\d+ entries and more than \\d+ times the"
+                    + " \\d+ entries that it holds without them");
 
     /**
      * The longest message of a limit that is reported.
