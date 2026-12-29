@@ -464,6 +464,29 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(handler.serializePretty(handler.parse(yaml))).isEqualTo(yaml);
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"tags: !!set {~, b}", "tags: !!set {b, ~, c}", "- !!set {? ~}",
+            "outer: !!set {? [a, !!set {~, x}]}"})
+        @DisplayName("a set with a null element is written in both forms and read back")
+        void setWithNullIsWritten(final String yaml) {
+            final Object parsed = handler.parse(yaml);
+
+            assertAll(
+                    () -> assertThat(handler.parse(handler.serializePretty(parsed))).isEqualTo(parsed),
+                    () -> assertThat(handler.parse(handler.serialize(parsed))).isEqualTo(parsed));
+        }
+
+        @Test
+        @DisplayName("a null element of a set is written as null")
+        void nullElementOfASetIsWrittenAsNull() {
+            final Object parsed = handler.parse("tags: !!set {~, b}");
+
+            assertAll(
+                    () -> assertThat(handler.serializePretty(parsed))
+                            .isEqualTo("tags: !!set\n  null: null\n  b: null\n"),
+                    () -> assertThat(handler.serialize(parsed)).isEqualTo("{tags: !!set {null: null, b: null}}\n"));
+        }
+
         @Test
         @DisplayName("a document that is only null is written as null")
         void documentThatIsOnlyNullIsWritten() {

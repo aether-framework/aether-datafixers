@@ -425,7 +425,11 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                     elements.clear();
                     elements.addAll(inOrder);
                 }
-                inOrder.forEach(next::push);
+                for (final Object element : inOrder) {
+                    if (element != null) { // The stack takes no null, and null holds nothing to visit
+                        next.push(element);
+                    }
+                }
             }
         }
         return copy;
