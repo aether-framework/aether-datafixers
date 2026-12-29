@@ -114,7 +114,7 @@ aether-cli info --formats
 
 Output:
 ```
-Aether Datafixers CLI v0.5.0
+Aether Datafixers CLI v0.5.1
 ============================
 
 Available Formats:
