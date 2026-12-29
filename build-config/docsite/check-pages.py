@@ -2324,7 +2324,9 @@ def self_test() -> int:
         pom = pom_path.read_text(encoding="utf-8")
         for form, warning in (("1.0.0-SNAPSHOT", True), ("1.0.0", False)):
             pom_path.write_text(
-                re.sub(r"<gson\.version>[^<]*", "<gson.version>0.0.1", pom).replace("-SNAPSHOT</version>", form[5:] + "</version>", 1),
+                # The version of the project, whatever the pom holds now, such as a release candidate
+                re.sub(r"(<artifactId>aether-datafixers</artifactId>\s*<version>)[^<]*", lambda m: m.group(1) + form,
+                       re.sub(r"<gson\.version>[^<]*", "<gson.version>0.0.1", pom), count=1),
                 encoding="utf-8",
             )
             variables_path.write_bytes((root / "docs/v.list").read_bytes())
