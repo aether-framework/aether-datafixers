@@ -222,6 +222,59 @@ class ValidateCommandTest {
     }
 
     @Nested
+    @DisplayName("Control characters from files and their names")
+    class ControlCharacters {
+
+        @Test
+        @DisplayName("a file name with control characters is printed with their codes")
+        void fileName() throws IOException {
+            final Path file = createTestFile("{\"dataVersion\": ", "x\r\u001B[2K\u001B[1AOK: other.json (v2)\n.json");
+            final CommandLine cmd = new CommandLine(new ValidateCommand());
+
+            final int exitCode = cmd.execute(file.toString(), "--type", "test",
+                    "--bootstrap", TestBootstrapForValidate.class.getName(), "--to", "10");
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(outContent.toString()).startsWith("ERROR: " + tempDir
+                            + "/x\\u000D\\u001B[2K\\u001B[1AOK: other.json (v2)\\u000A.json - ")
+                    .doesNotContain("\r", "\u001B").containsOnlyOnce("\n\nSummary:");
+        }
+
+        @Test
+        @DisplayName("a typed format and type with control characters are printed with their codes")
+        void typedValues() throws IOException {
+            final Path file = createTestFile("{\"dataVersion\": 1}", "a.json");
+
+            final int format = new CommandLine(new ValidateCommand()).execute(file.toString(), "--type", "test",
+                    "--bootstrap", TestBootstrapForValidate.class.getName(), "--to", "10", "--format", "js\u001B[2Kon");
+            final int type = new CommandLine(new ValidateCommand()).execute(file.toString(), "--type", "t\u001B[2K",
+                    "--bootstrap", TestBootstrapForValidate.class.getName(), "--to", "10");
+
+            assertThat(format).isEqualTo(1);
+            assertThat(type).isEqualTo(1);
+            assertThat(errContent.toString()).contains("Unknown format: js\\u001B[2Kon")
+                    .contains("t\\u001B[2K").doesNotContain("\u001B");
+        }
+
+        @Test
+        @DisplayName("a parser message with control characters from the file is printed with their codes")
+        void parserMessage() throws IOException {
+            // The key is written with JSON escapes; the parser names the key in its message
+            final Path file = createTestFile("{\"dataVersion\": 1, "
+                    + "\"x\\r\\u001b[2K\\u001b[1AOK: spoof.json (v2)\\n\": {\"y\":", "spoof.json");
+            final CommandLine cmd = new CommandLine(new ValidateCommand());
+
+            final int exitCode = cmd.execute(file.toString(), "--type", "test",
+                    "--bootstrap", TestBootstrapForValidate.class.getName(), "--to", "10");
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(outContent.toString()).contains("\\u000D\\u001B[2K\\u001B[1AOK: spoof.json (v2)\\u000A")
+                    .doesNotContain("\r", "\u001B").startsWith("ERROR: " + file + " - Failed to parse JSON: ")
+                    .containsOnlyOnce("\n\nSummary:");
+        }
+    }
+
+    @Nested
     @DisplayName("Multiple files")
     class MultipleFiles {
 

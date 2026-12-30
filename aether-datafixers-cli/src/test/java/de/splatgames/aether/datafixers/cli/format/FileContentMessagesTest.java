@@ -83,6 +83,18 @@ class FileContentMessagesTest {
     }
 
     @Test
+    @DisplayName("control characters that a parser takes from the file are written as their codes")
+    void controlCharacters() {
+        final String json = "{\"x\\r\\u001b[2K\\u202eOK\\n\": {\"y\":";
+
+        assertThatThrownBy(() -> new JsonGsonFormatHandler().parse(json))
+                .isInstanceOf(FormatParseException.class)
+                .hasMessageEndingWith("path $.x\\u000D\\u001B[2K\\u202EOK\\u000A.y");
+        assertThat(FormatParseException.describe(new IllegalStateException("a\u001B[1Ab\u0085")))
+                .isEqualTo("a\\u001B[1Ab\\u0085");
+    }
+
+    @Test
     @DisplayName("describe keeps a short message and shortens a long one in the middle")
     void describe() {
         final String message = "start " + "x".repeat(10_000) + " end";

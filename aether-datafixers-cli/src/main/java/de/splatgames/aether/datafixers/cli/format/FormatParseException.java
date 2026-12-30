@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.cli.format;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,21 +75,24 @@ public class FormatParseException extends RuntimeException {
 
     /**
      * Returns the message of a parser or writer for a message of the command line, at most
-     * {@link #MAX_CAUSE_MESSAGE_LENGTH} characters long plus a note of what was left out.
+     * {@link #MAX_CAUSE_MESSAGE_LENGTH} characters long plus a note of what was left out. A parser can name content
+     * of the file in its message, such as a key, so control characters are written as their codes first, see
+     * {@link TerminalText}.
      *
      * @param cause the exception of the parser, must not be {@code null}
      * @return the message, shortened in the middle if it is longer, or the class name if there is none
      */
     @NotNull
     public static String describe(@NotNull final Throwable cause) {
-        final String message = cause instanceof JsonProcessingException jackson
+        final String raw = cause instanceof JsonProcessingException jackson
                 && jackson.getOriginalMessage() != null && jackson.getLocation() != null
                 ? jackson.getOriginalMessage() + " (line " + jackson.getLocation().getLineNr() + ", column "
                 + jackson.getLocation().getColumnNr() + ")"
                 : cause.getMessage();
-        if (message == null) {
+        if (raw == null) {
             return cause.getClass().getSimpleName();
         }
+        final String message = TerminalText.neutralize(raw);
         if (message.length() <= MAX_CAUSE_MESSAGE_LENGTH) {
             return message;
         }

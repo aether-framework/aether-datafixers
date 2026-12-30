@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Map keys that are lists, maps or sets share `SnakeYamlOps.MAX_KEY_TEXT` for all keys of one call of `SnakeYamlOps`, such as `getMapEntries` or `createMap`, also on data that did not pass through `SnakeYamlOps.wrap`. Until now, the limit applied to each key of such a call on its own.
 - The `yaml-snakeyaml` format of the command-line tool limits the keys of one map, and the elements of one set, that Java cannot keep apart quickly, to the number on the limits page. A file beyond it is refused before the map or set is built; the message names its line and column, but no content of the file.
 - `SnakeYamlOps.wrap`, `unwrap`, and the copies of `SnakeYamlOps` limit the elements of one set that Java cannot keep apart quickly in the same way, and refuse a set beyond it with an `IllegalArgumentException`.
+- The command-line tool writes control characters in the names of files, in the messages of parsers and in the values of options as their codes, such as `\u001B` for an escape character, wherever it prints them: the lines of `validate`, the errors, `--verbose` lines, stack traces and the text report of `migrate`, the messages about input and output files and about the options, and the errors in the arguments. This covers the C0 and C1 control characters, DEL, U+2028, U+2029, and the characters that change the direction of text. Until now, such characters reached the terminal or log as they were, and could change what the output showed.
 
 ---
 

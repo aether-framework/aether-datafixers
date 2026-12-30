@@ -28,6 +28,7 @@ import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import de.splatgames.aether.datafixers.cli.util.VersionExtractor;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
@@ -285,7 +286,7 @@ public class ValidateCommand implements Callable<Integer> {
             final FormatHandler<?> handler = FormatRegistry.get(
                     Objects.requireNonNull(this.format, "--format has a default"));
             if (handler == null) {
-                System.err.println("Unknown format: " + this.format);
+                System.err.println("Unknown format: " + TerminalText.neutralize(this.format));
                 System.err.println("Available formats: " + FormatRegistry.availableFormats());
                 return 1;
             }
@@ -300,16 +301,16 @@ public class ValidateCommand implements Callable<Integer> {
                 switch (result.status) {
                     case UP_TO_DATE -> {
                         upToDate++;
-                        System.out.println("OK: " + file + " (v" + result.version + ")");
+                        System.out.println("OK: " + TerminalText.neutralize(file) + " (v" + result.version + ")");
                     }
                     case NEEDS_MIGRATION -> {
                         needsMigration++;
-                        System.out.println("MIGRATE: " + file
+                        System.out.println("MIGRATE: " + TerminalText.neutralize(file)
                                 + " (v" + result.version + " -> v" + targetVersion.getVersion() + ")");
                     }
                     case ERROR -> {
                         errors++;
-                        System.out.println("ERROR: " + file + " - " + result.message);
+                        System.out.println("ERROR: " + TerminalText.neutralize(file) + " - " + result.message);
                     }
                 }
             }

@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
 import org.jetbrains.annotations.NotNull;
@@ -217,7 +218,7 @@ public class InfoCommand implements Callable<Integer> {
                 System.out.println();
 
             } catch (final Exception e) {
-                System.err.println("Error loading bootstrap: " + e.getMessage());
+                System.err.println("Error loading bootstrap: " + TerminalText.neutralize(e.getMessage()));
                 return 1;
             }
         }

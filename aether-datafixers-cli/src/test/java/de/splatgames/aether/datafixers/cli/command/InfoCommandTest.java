@@ -164,6 +164,17 @@ class InfoCommandTest {
         }
 
         @Test
+        @DisplayName("prints a typed bootstrap class with the codes of its control characters")
+        void bootstrapWithControlCharacters() {
+            final CommandLine cmd = new CommandLine(new InfoCommand());
+            final int exitCode = cmd.execute("--bootstrap", "com.no\u001B[2Kne.Bootstrap", "--to", "100");
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(errContent.toString()).contains("Error loading bootstrap: ").contains("no\\u001B[2Kne")
+                    .doesNotContain("\u001B");
+        }
+
+        @Test
         @DisplayName("reports error for invalid bootstrap class")
         void reportsErrorForInvalidClass() {
             final CommandLine cmd = new CommandLine(new InfoCommand());
