@@ -23,6 +23,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - `migrate` and `validate` read only regular files, also through a link. A device, a named pipe, or a link to one of them is reported as `Not a file` before anything is read, and the files after it are processed. Until now, such an input was read without the size limit of 100 MB, or the tool waited for it without end. The read of a file also stops one byte after the limit, so a file that grows while it is read is refused as well.
 
+### Documentation
+
+- The options of the command-line tool say how much larger indented output of deeply nested data can be, and that `--no-pretty` writes it compact.
+
 ---
 
 ## [1.0.0-rc.2] - 2026-12-29
