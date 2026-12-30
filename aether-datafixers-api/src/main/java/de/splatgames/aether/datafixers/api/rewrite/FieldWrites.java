@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.rewrite;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -134,7 +135,9 @@ final class FieldWrites {
         if (existing == null || isNull(existing) || same(existing, arriving)) {
             return;
         }
-        RuleWarnings.warn(ruleName + ": '" + target + "' already had another value, which was replaced and is lost");
+        // The target can be a key of the data (flattenField), and the warning can reach a log
+        RuleWarnings.warn(ruleName + ": " + ValueText.quotedName(target)
+                + " already had another value, which was replaced and is lost");
     }
 
     /**
