@@ -99,6 +99,19 @@ public final class Conversions {
     private static final int UNCOUNTED_VALUES = 10_000;
 
     /**
+     * The distinct lists, maps and sets that the count before a codec reads SnakeYAML data first remembers by
+     * identity. Data with fewer of them, such as a tree that aliases share, is counted at once, however many places
+     * they take.
+     */
+    private static final int FEW_COLLECTIONS = 4_096;
+
+    /**
+     * The result of a count by identity that met more than its most distinct lists, maps and sets; compared by
+     * identity.
+     */
+    private static final long[] MANY_COLLECTIONS = new long[0];
+
+    /**
      * The most characters of text that a copy or conversion makes for the keys of maps that are no text, such as a
      * key that is a list, a map or a set. {@code SnakeYamlOps} publishes it as its {@code MAX_KEY_TEXT}.
      *
@@ -754,6 +767,39 @@ public final class Conversions {
     }
 
     /**
+     * Counts, before a codec reads SnakeYAML data, the values that it would read again for lists, maps and sets in
+     * further places, and tells why it must not read them. A codec builds a value for each place it reads, as a
+     * conversion into Gson or Jackson makes a copy for each place, so the count is that of
+     * {@link #checkRepeats(Object)} and the same limits apply. Data that such a conversion refuses before it counts,
+     * a list, map or set that contains itself or lists and maps deeper than {@link #MAX_DEPTH}, is refused with the
+     * message of the conversion.
+     *
+     * @param input the data of SnakeYAML; must not be {@code null}
+     * @return the message of {@link #repeatsTooMuch(long)}, {@link #containsItself()} or {@link #tooDeep()} if a
+     *         codec must not read the input, or {@code null}
+     */
+    @Nullable
+    public static String readRefusal(@NotNull final Object input) {
+        Preconditions.checkNotNull(input, "input must not be null");
+        try {
+            // Data with few distinct lists and maps, such as a tree that aliases share, is counted by identity at
+            // once. For other data, fewer values at all places than MAX_REPEATED_VALUES cannot exceed it, and a walk
+            // that tells no lists and maps apart costs little beside the read, so the count by identity of all
+            // lists and maps starts only beyond it
+            long[] counts = repeatCounts(input, false, true, 0, FEW_COLLECTIONS);
+            if (counts == MANY_COLLECTIONS) {
+                counts = repeatCounts(input, false, true, MAX_REPEATED_VALUES, Integer.MAX_VALUE);
+            }
+            if (counts != null && !repeatsAllowed(counts[0], counts[1])) {
+                return repeatsTooMuch(counts[1]).getMessage();
+            }
+        } catch (final IllegalArgumentException e) {
+            return e.getMessage();
+        }
+        return null;
+    }
+
+    /**
      * Counts the values that a walk of SnakeYAML data would make again for lists, maps and sets in further places,
      * see {@link #checkRepeats(Object)}.
      *
@@ -765,7 +811,27 @@ public final class Conversions {
      */
     @Nullable
     private static long[] repeatCounts(@Nullable final Object input, final boolean noCollectionKeys) {
-        if (input == null || !isJavaCollection(input) || countsBelow(input, UNCOUNTED_VALUES, noCollectionKeys)) {
+        return repeatCounts(input, noCollectionKeys, false, UNCOUNTED_VALUES, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Counts the values that a walk of SnakeYAML data would make again, see {@link #repeatCounts(Object, boolean)}.
+     *
+     * @param input            the data of SnakeYAML; may be {@code null}
+     * @param noCollectionKeys whether a key of a map that is a list, map or set ends the count without a result
+     * @param refuse           whether a list or map that contains itself, or data deeper than {@link #MAX_DEPTH},
+     *                         throws the exception of the conversion instead of ending the count without a result
+     * @param uncounted        the values that the count first walks without telling lists and maps apart; data with
+     *                         fewer values at all places returns 0 for both counts
+     * @param maxCollections   the most distinct lists, maps and sets that the count by identity remembers; beyond
+     *                         them it returns {@link #MANY_COLLECTIONS}
+     * @return the counts as {@link #repeatCounts(Object, boolean)} returns them, or {@link #MANY_COLLECTIONS}
+     * @throws IllegalArgumentException if {@code refuse} is set and the data contains itself or is too deep
+     */
+    @Nullable
+    private static long[] repeatCounts(@Nullable final Object input, final boolean noCollectionKeys,
+                                       final boolean refuse, final int uncounted, final int maxCollections) {
+        if (input == null || !isJavaCollection(input) || countsBelow(input, uncounted, noCollectionKeys)) {
             return new long[] {0, 0};
         }
         final java.util.Map<Object, Long> placed = new java.util.IdentityHashMap<>();
@@ -802,11 +868,20 @@ public final class Conversions {
                 final Long known = placed.get(child);
                 if (known == null) {
                     if (open.size() >= MAX_DEPTH) {
+                        if (refuse) {
+                            throw tooDeep();
+                        }
                         return null; // The conversion refuses it
+                    }
+                    if (placed.size() >= maxCollections) {
+                        return MANY_COLLECTIONS;
                     }
                     placed.put(child, -1L);
                     open.push(new Object[] {child, javaChildren(child), 0L});
                 } else if (known < 0) {
+                    if (refuse) {
+                        throw containsItself();
+                    }
                     return null; // Contains itself: the conversion refuses it
                 } else {
                     done = known;

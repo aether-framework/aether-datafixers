@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -348,17 +349,20 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * // result = Success[42]
      * }</pre>
      *
+     * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the input is
+     * counted once before it is decoded, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an
+     * error and nothing is decoded.</p>
+     *
      * @param ops   the dynamic operations for the source format, must not be {@code null}
      * @param input the input to decode, must not be {@code null}
      * @param <T>   the type of the dynamic representation
      * @return a {@link DataResult} containing the decoded value or an error message
      */
     @NotNull
+    @Override
     default <T> DataResult<A> parse(@NotNull final DynamicOps<T> ops,
                                     @NotNull final T input) {
-        Preconditions.checkNotNull(ops, "ops must not be null");
-        Preconditions.checkNotNull(input, "input must not be null");
-        return decode(ops, input).map(Pair::first);
+        return Decoder.super.parse(ops, input);
     }
 
     /**
@@ -705,6 +709,10 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * <p>This is the primary way to build record codecs. The resulting MapCodec
      * encodes/decodes the value as a field within an object/map structure.</p>
      *
+     * <p>Data of SnakeYAML, whose lists and maps can occur in several places through aliases, is counted before a
+     * field is read, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an error. The same
+     * holds for {@link #optionalFieldOf(String)}.</p>
+     *
      * <pre>{@code
      * MapCodec<String> nameField = Codecs.STRING.fieldOf("name");
      *
@@ -759,11 +767,20 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                             @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final T field = ops.get(input, name);
-                if (field == null) {
-                    return DataResult.error("Missing field: " + name);
+                final SharedReads reads = SharedReads.enter(ops, input);
+                try {
+                    final String refusal = reads.refusal();
+                    if (refusal != null) {
+                        return DataResult.error(refusal);
+                    }
+                    final T field = ops.get(input, name);
+                    if (field == null) {
+                        return DataResult.error("Missing field: " + name);
+                    }
+                    return self.parse(ops, field);
+                } finally {
+                    reads.leave();
                 }
-                return self.parse(ops, field);
             }
         };
     }
@@ -826,11 +843,20 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                       @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final T field = ops.get(input, name);
-                if (field == null) {
-                    return DataResult.success(Optional.empty());
+                final SharedReads reads = SharedReads.enter(ops, input);
+                try {
+                    final String refusal = reads.refusal();
+                    if (refusal != null) {
+                        return DataResult.error(refusal);
+                    }
+                    final T field = ops.get(input, name);
+                    if (field == null) {
+                        return DataResult.success(Optional.empty());
+                    }
+                    return self.parse(ops, field).map(Optional::of);
+                } finally {
+                    reads.leave();
                 }
-                return self.parse(ops, field).map(Optional::of);
             }
         };
     }

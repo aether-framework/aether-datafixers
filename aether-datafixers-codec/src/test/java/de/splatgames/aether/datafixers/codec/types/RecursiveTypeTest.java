@@ -310,6 +310,55 @@ class RecursiveTypeTest {
         });
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("jsonFormats")
+    @DisplayName("data nested 1000 levels deep, MAX_DEPTH of a conversion, is an error of the result on the default "
+            + "stack, read, parsed and decoded")
+    void thousandLevelsOnTheDefaultStack(final String format, final DynamicOps<Object> ops)
+            throws InterruptedException {
+        final int levels = SnakeYamlOps.MAX_DEPTH;
+        final Type<?> node = NODE.apply(TypeFamily.empty());
+        final Type<?> heavy = HEAVY.apply(TypeFamily.empty());
+        final Object chain = linked(ops, levels);
+        final Object heavyData = heavy(ops, levels);
+        final String nodeTooDeep = "Recursive type 'node' is nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH
+                + " levels";
+        final String heavyTooDeep = "Recursive type 'heavy' is nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH
+                + " levels";
+
+        onNewThread(DEFAULT_STACK, () -> {
+            assertThat(node.read(new Dynamic<>(ops, chain)).error()).hasValueSatisfying(
+                    error -> assertThat(error).contains(nodeTooDeep));
+            assertThat(node.codec().parse(ops, chain).error()).hasValueSatisfying(
+                    error -> assertThat(error).contains(nodeTooDeep));
+            assertThat(node.codec().decode(ops, chain).error()).hasValueSatisfying(
+                    error -> assertThat(error).contains(nodeTooDeep));
+            assertThat(heavy.read(new Dynamic<>(ops, heavyData)).error()).hasValueSatisfying(
+                    error -> assertThat(error).contains(heavyTooDeep));
+            assertThat(heavy.codec().decode(ops, heavyData).error()).hasValueSatisfying(
+                    error -> assertThat(error).contains(heavyTooDeep));
+        });
+    }
+
+    /**
+     * The two JSON formats, whose trees have no limit of their own on the depth of a read.
+     */
+    private static Stream<Arguments> jsonFormats() {
+        return Stream.of(Arguments.of("Gson", GsonOps.INSTANCE), Arguments.of("Jackson", JacksonJsonOps.INSTANCE));
+    }
+
+    /**
+     * Builds data for {@link #NODE} in the tree of a format, with {@code nextLevels} nested next fields.
+     */
+    private static <T> T linked(final DynamicOps<T> ops, final int nextLevels) {
+        T node = ops.createMap(Stream.of(Pair.of(ops.createString("value"), ops.createString("end"))));
+        for (int i = 0; i < nextLevels; i++) {
+            node = ops.createMap(Stream.of(Pair.of(ops.createString("value"), ops.createString("x")),
+                    Pair.of(ops.createString("next"), node)));
+        }
+        return node;
+    }
+
     /**
      * The three formats with their own trees for the heavy template.
      */

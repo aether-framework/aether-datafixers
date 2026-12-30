@@ -25,10 +25,12 @@ package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Maps;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import de.splatgames.aether.datafixers.codec.internal.Repeats;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -82,6 +84,11 @@ import java.util.stream.Stream;
  * limit {@link #MAX_DEPTH}. A list or map behind several aliases is copied once, and the copy takes all places of
  * the aliases. A conversion to another format applies the same limits to data that did not pass through
  * {@code wrap}; codecs and error messages read such data as it is.</p>
+ * <p>A codec or a type of this library reads a list or map once for each of its places, and builds a value for each.
+ * Before it reads SnakeYAML data, wrapped or not, it counts the values at all places, and it returns an error result
+ * if the values read again would exceed {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR}, the limits of a
+ * conversion into Gson or Jackson, if lists and maps are nested deeper than {@link #MAX_DEPTH}, or if a list, map or
+ * set contains itself, as such a conversion refuses them too.</p>
  *
  * <h2>Lists and Maps in Several Places</h2>
  * <p>{@link #wrap(Object)}, the copies that {@link #set}, {@link #mergeToList} and the {@code mergeToMap} methods
@@ -245,7 +252,7 @@ import java.util.stream.Stream;
  * @see DataResult
  * @since 0.4.0
  */
-public final class SnakeYamlOps implements DynamicOps<Object> {
+public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Source<Object> {
 
     /**
      * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)} and the copies of this class
@@ -293,8 +300,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * <p>Such a key becomes the text of its copy, as {@link java.util.AbstractMap#toString()} writes it. A key that
      * is a list of aliases has a short YAML text and a long text as key, and the text is made at every place of the
      * key. All such texts of one copy or conversion count, and so do the texts of keys of an unknown class, such as
-     * an object of a custom constructor. An input whose key texts would be longer is an
-     * {@link IllegalArgumentException}.</p>
+     * an object of a custom constructor. Outside of them, all such keys of one call count together, such as the keys
+     * of a map that {@link #getMapEntries(Object)} or {@link #createMap(java.util.stream.Stream)} turns into texts.
+     * An input whose key texts would be longer is an {@link IllegalArgumentException}, or an error result where the
+     * method returns one.</p>
      *
      * <p>Other values that occur more than once, such as aliases to a text, a number, a binary value or a date, are
      * not limited: the copy or conversion makes them once, and all their places share the result. They stay shared in
@@ -918,7 +927,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * <p><b>Key Handling</b></p>
      * <ul>
-     *   <li>Keys are converted to strings via {@link Object#toString()}</li>
+     *   <li>Keys are converted to strings via {@link Object#toString()}; a key that is a list, map or set is written
+     *       in the same form without calling itself for each level, and the keys that are collections or of an
+     *       unknown class may take up at most {@link #MAX_KEY_TEXT} characters together for all keys of one call;
+     *       more end with an {@link IllegalArgumentException}</li>
      *   <li>Entries with {@code null} keys are silently skipped</li>
      *   <li>Duplicate keys result in the last value being retained</li>
      * </ul>
@@ -934,19 +946,23 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      *
      * @param entries a stream of key-value pairs; must not be {@code null}; may be empty
      * @return a new {@link LinkedHashMap} containing all valid entries; never {@code null}
+     * @throws IllegalArgumentException if a key is a list, map or set that {@link #deepCopy(Object)} refuses, or if
+     *                                  the keys that are lists, maps or sets or of an unknown class make more than
+     *                                  {@link #MAX_KEY_TEXT} characters of text together
      */
     @NotNull
     @Override
     public Object createMap(@NotNull final Stream<Pair<Object, Object>> entries) {
         Preconditions.checkNotNull(entries, "entries must not be null");
         final Map<String, Object> map = new LinkedHashMap<>();
+        final long[] keyText = new long[1]; // Characters of the keys of this call that count against MAX_KEY_TEXT
         entries.forEach(pair -> {
             final Object keyObj = pair.first();
             final Object valueObj = pair.second();
             if (keyObj == null) {
                 return; // Skip entries with null keys
             }
-            final String key = keyText(keyObj);
+            final String key = keyText(keyObj, Repeats.current(), keyText);
             map.put(key, valueObj == null ? YamlNull.INSTANCE : valueObj);
         });
         return map;
@@ -1115,6 +1131,28 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
     }
 
     /**
+     * Counts, before a codec of this library reads the elements of a list or the fields of a map, the values that it
+     * would read at all places of the input, and refuses the input beyond the limits {@link #MAX_REPEATED_VALUES} and
+     * {@link #MAX_REPEAT_FACTOR}, deeper than {@link #MAX_DEPTH}, or if a list, map or set contains itself, as a
+     * conversion into Gson or Jackson refuses such data. A list or map behind several aliases is read in full at each
+     * place, as such a conversion copies it for each place, so the same limits apply. The count happens once for one
+     * parse or read, at its outermost list or map, before anything is built; its time and memory grow with the
+     * distinct values of the input.
+     *
+     * <p><b>Internal:</b> called by the codecs of this library; no API.</p>
+     *
+     * @param input the value that a codec reads; must not be {@code null}
+     * @return the message for the error result if the input must not be read, or {@code null}
+     */
+    @Override
+    @Nullable
+    @ApiStatus.Internal
+    public String refuseRead(@NotNull final Object input) {
+        Preconditions.checkNotNull(input, "input must not be null");
+        return Conversions.readRefusal(input);
+    }
+
+    /**
      * {@inheritDoc}
      *
      * <p>Retrieves a field value from a map by key. Returns {@code null} if the input is
@@ -1176,8 +1214,10 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param newValue the value to set; must not be {@code null}
      * @return a new {@link LinkedHashMap} with the field set; never {@code null}
      * @throws IllegalArgumentException if two keys of a map become the same string, see
-     *                                  {@link #wrap(Object)}, or if the value has {@link #MAX_DEPTH} or more levels
-     *                                  of lists and maps, so that the result would be deeper than {@link #MAX_DEPTH}
+     *                                  {@link #wrap(Object)}, if the value has {@link #MAX_DEPTH} or more levels
+     *                                  of lists and maps, so that the result would be deeper than {@link #MAX_DEPTH},
+     *                                  or if the keys of the map that are lists, maps or sets make more than
+     *                                  {@link #MAX_KEY_TEXT} characters of text together
      */
     @NotNull
     @Override
@@ -1219,7 +1259,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @return a new value with the field removed (or unchanged if not applicable);
      *         never {@code null}
      * @throws IllegalArgumentException if two keys of a map become the same string, see
-     *                                  {@link #wrap(Object)}
+     *                                  {@link #wrap(Object)}, or if the keys of the map that are lists, maps or sets
+     *                                  make more than {@link #MAX_KEY_TEXT} characters of text together
      */
     @NotNull
     @Override
@@ -1417,16 +1458,19 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * @param map      the map to copy
      * @param function the function for the values, and for keys that are lists, maps or sets
      * @return a new map in the same order
-     * @throws IllegalArgumentException if two keys become the same string, or if a key is a collection that
-     *                                  {@link #keyText(Object)} refuses
+     * @throws IllegalArgumentException if two keys become the same string, if a key is a collection that
+     *                                  {@link #keyText(Object)} refuses, or if the keys of the map make more than
+     *                                  {@link #MAX_KEY_TEXT} characters of text together
      */
     @NotNull
     private static Map<String, Object> convertKeys(@NotNull final Map<?, ?> map,
                                                    @NotNull final UnaryOperator<Object> function) {
         final Map<String, Object> copy = Maps.newLinkedHashMapWithExpectedSize(map.size());
+        final Repeats repeats = Repeats.current();
+        final long[] keyText = new long[1]; // Characters of the keys of this call that count against MAX_KEY_TEXT
         for (final Map.Entry<?, ?> entry : map.entrySet()) {
             final Object rawKey = entry.getKey();
-            final String key = keyText(isCollection(rawKey) ? function.apply(rawKey) : rawKey, Repeats.current());
+            final String key = keyText(isCollection(rawKey) ? function.apply(rawKey) : rawKey, repeats, keyText);
             final int size = copy.size();
             copy.put(key, function.apply(entry.getValue()));
             if (copy.size() == size) { // The result of put does not tell it if the first value was null
@@ -1513,9 +1557,45 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
             return keyText(key);
         }
         if (isCollection(key)) {
-            return collectionText(Objects.requireNonNull(deepCopy(key)), repeats);
+            return collectionText(Objects.requireNonNull(deepCopy(key)), repeats, 0);
         }
         return Copier.leafKeyText(key, repeats);
+    }
+
+    /**
+     * Returns the string for the key of a map, inside a walk or in one call outside of one.
+     *
+     * <p>Outside of a walk, the keys of one call share {@link #MAX_KEY_TEXT}: the text of a key that is a
+     * collection or of an unknown class counts in {@code spent}, so that the keys of one map cannot make more text
+     * together than one key may make.</p>
+     *
+     * @param key     the key; may be {@code null}
+     * @param repeats the walk that runs on this thread, or {@code null}
+     * @param spent   the characters that the earlier keys of this call counted outside of a walk, one element that
+     *                this method raises
+     * @return the text, see {@link #keyText(Object, Repeats)}
+     * @throws IllegalArgumentException if the key is a collection that {@link #deepCopy(Object)} refuses, or if a
+     *                                  limit is reached
+     */
+    @NotNull
+    private static String keyText(@Nullable final Object key, @Nullable final Repeats repeats,
+                                  final long @NotNull [] spent) {
+        if (repeats != null) {
+            return keyText(key, repeats);
+        }
+        final String text;
+        if (isCollection(key)) {
+            text = collectionText(Objects.requireNonNull(deepCopy(key)), null, MAX_KEY_TEXT - spent[0]);
+        } else if (key != null && Repeats.textLength(key) < 0) {
+            text = textOf(key);
+        } else {
+            return keyText(key);
+        }
+        spent[0] += text.length();
+        if (spent[0] > MAX_KEY_TEXT) {
+            throw Conversions.keyTextTooLong();
+        }
+        return text;
     }
 
     /**
@@ -1531,7 +1611,8 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         if (key == null) {
             return "null";
         }
-        return isCollection(key) ? collectionText(Objects.requireNonNull(deepCopy(key)), null) : textOf(key);
+        return isCollection(key) ? collectionText(Objects.requireNonNull(deepCopy(key)), null, MAX_KEY_TEXT)
+                : textOf(key);
     }
 
     /**
@@ -1852,7 +1933,7 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
                 final Level level = Objects.requireNonNull(open.peek());
                 if (done != OPENED) {
                     level.levels = Math.max(level.levels, doneLevels);
-                    level.accept(level.phase == Level.KEY ? collectionText(Objects.requireNonNull(done), repeats)
+                    level.accept(level.phase == Level.KEY ? collectionText(Objects.requireNonNull(done), repeats, 0)
                             : done);
                     done = OPENED;
                     doneLevels = 0;
@@ -2068,19 +2149,21 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
      * Returns the text of a copied collection in the form of {@link java.util.AbstractMap#toString()} and
      * {@link java.util.AbstractCollection#toString()}, without recursion.
      *
-     * <p>The characters of the text count against {@link #MAX_KEY_TEXT}, within the walk that made the copy or on
-     * their own without one: a key that is a list of aliases has a short YAML text and a long text
-     * as key. The text stops as soon as it is over the limit.</p>
+     * <p>The characters of the text count against {@link #MAX_KEY_TEXT}, within the walk that made the copy or,
+     * without one, within the budget that the other keys of the same call left: a key that is a list of aliases has
+     * a short YAML text and a long text as key. The text stops as soon as it is over the limit.</p>
      *
      * @param copy    a collection made by a {@link Copier}, which has string keys and contains no collection twice
      *                on one path
      * @param repeats the limits of the walk that made the copy, or {@code null}
+     * @param budget  the characters that the text may have without a walk; not used with a walk
      * @return the text
      * @throws IllegalArgumentException if the text is longer than the limit
      */
     @NotNull
-    private static String collectionText(@NotNull final Object copy, @Nullable final Repeats repeats) {
-        final long limit = repeats != null ? repeats.remainingText() : MAX_KEY_TEXT;
+    private static String collectionText(@NotNull final Object copy, @Nullable final Repeats repeats,
+                                         final long budget) {
+        final long limit = repeats != null ? repeats.remainingText() : Math.max(0, budget);
         final StringBuilder out = new StringBuilder();
         final Deque<Iterator<?>> open = new ArrayDeque<>();
         final Deque<Character> closers = new ArrayDeque<>();

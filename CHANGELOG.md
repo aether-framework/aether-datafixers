@@ -6,6 +6,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [Unreleased]
+
+### Security
+
+- Decoding SnakeYAML data with codecs and types, wrapped by `SnakeYamlOps.wrap` or not, bounds the values it reads with the limits of a conversion into Gson or Jackson (`SnakeYamlOps.MAX_REPEATED_VALUES`, `MAX_REPEAT_FACTOR` and `MAX_DEPTH`). Beyond them, `Codecs.list`, `fieldOf`, `optionalFieldOf`, record codecs and the codecs of types return an error result, with the message of the conversion, before they build anything. Data within the limits decodes as before.
+- Map keys that are lists, maps or sets share `SnakeYamlOps.MAX_KEY_TEXT` for all keys of one call of `SnakeYamlOps`, such as `getMapEntries` or `createMap`, also on data that did not pass through `SnakeYamlOps.wrap`. Until now, the limit applied to each key of such a call on its own.
+
+---
+
 ## [1.0.0-rc.2] - 2026-12-29
 
 ### Security

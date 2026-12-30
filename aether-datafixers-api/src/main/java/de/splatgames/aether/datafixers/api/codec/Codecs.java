@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
@@ -649,6 +650,14 @@ public final class Codecs {
      *   <li>Partial success is supported: successfully decoded elements are preserved</li>
      *   <li>Error messages for failed elements are aggregated, up to {@link #MAX_NESTED_MESSAGE_LENGTH}
      *       characters; the message names the number of errors left out</li>
+     *   <li>Data of SnakeYAML, whose lists and maps can occur in several places through aliases, is counted
+     *       before anything is read: if reading it at all its places would make more values again than
+     *       {@code SnakeYamlOps.MAX_REPEATED_VALUES} and {@code MAX_REPEAT_FACTOR} allow, if lists and maps are
+     *       nested deeper than {@code SnakeYamlOps.MAX_DEPTH}, or if a list or map contains itself, the result is an
+     *       error, as for a conversion into Gson or Jackson. One parse counts its input once; a list or field read
+     *       without a parse counts its own input, and the reads inside it count nothing. A codec of the application
+     *       that reads the elements of a list itself is counted in full only when it is called with
+     *       {@code parse}: with {@code decode}, each element it reads is counted on its own</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -715,24 +724,33 @@ public final class Codecs {
                                                            @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return ops.getList(input).flatMap(stream -> {
-                    final List<A> result = new ArrayList<>();
-                    final List<String> errors = new ArrayList<>();
-
-                    stream.forEach(element -> {
-                        final DataResult<A> decoded = elementCodec.parse(ops, element);
-                        if (decoded.isSuccess()) {
-                            result.add(decoded.result().orElseThrow());
-                        } else {
-                            errors.add(decoded.error().orElse("Unknown error"));
-                        }
-                    });
-
-                    if (!errors.isEmpty()) {
-                        return DataResult.error(listErrors(errors), Pair.of(result, ops.empty()));
+                final SharedReads reads = SharedReads.enter(ops, input);
+                try {
+                    final String refusal = reads.refusal();
+                    if (refusal != null) {
+                        return DataResult.error(refusal);
                     }
-                    return DataResult.success(Pair.of(result, ops.empty()));
-                });
+                    return ops.getList(input).flatMap(stream -> {
+                        final List<A> result = new ArrayList<>();
+                        final List<String> errors = new ArrayList<>();
+
+                        stream.forEach(element -> {
+                            final DataResult<A> decoded = elementCodec.parse(ops, element);
+                            if (decoded.isSuccess()) {
+                                result.add(decoded.result().orElseThrow());
+                            } else {
+                                errors.add(decoded.error().orElse("Unknown error"));
+                            }
+                        });
+
+                        if (!errors.isEmpty()) {
+                            return DataResult.error(listErrors(errors), Pair.of(result, ops.empty()));
+                        }
+                        return DataResult.success(Pair.of(result, ops.empty()));
+                    });
+                } finally {
+                    reads.leave();
+                }
             }
         };
     }

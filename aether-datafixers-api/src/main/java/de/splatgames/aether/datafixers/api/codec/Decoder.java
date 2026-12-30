@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -98,6 +99,10 @@ public interface Decoder<A> {
      * DataResult<String> result = Codecs.STRING.parse(GsonOps.INSTANCE, jsonPrimitive);
      * }</pre>
      *
+     * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the input is
+     * counted once before it is decoded, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an
+     * error and nothing is decoded.</p>
+     *
      * @param ops   the dynamic operations for the source format, must not be {@code null}
      * @param input the input to decode, must not be {@code null}
      * @param <T>   the type of the dynamic representation
@@ -107,7 +112,16 @@ public interface Decoder<A> {
     default <T> DataResult<A> parse(@NotNull final DynamicOps<T> ops, @NotNull final T input) {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        return decode(ops, input).map(Pair::first);
+        final SharedReads parse = SharedReads.enter(ops, input);
+        try {
+            final String refusal = parse.refusal();
+            if (refusal != null) {
+                return DataResult.error(refusal);
+            }
+            return decode(ops, input).map(Pair::first);
+        } finally {
+            parse.leave();
+        }
     }
 
     /**
