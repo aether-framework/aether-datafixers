@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -127,7 +128,12 @@ public interface MapCodec<A> {
                                             @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return decoder.decode(ops, input);
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return decoder.decode(ops, input);
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -197,7 +203,12 @@ public interface MapCodec<A> {
                                             @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).map(to);
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).map(to);
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -239,7 +250,12 @@ public interface MapCodec<A> {
                                             @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).flatMap(a -> (DataResult<B>) to.apply(a));
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).flatMap(a -> (DataResult<B>) to.apply(a));
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -328,7 +344,12 @@ public interface MapCodec<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).map(a -> Pair.of(a, input));
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).map(a -> Pair.of(a, input));
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }

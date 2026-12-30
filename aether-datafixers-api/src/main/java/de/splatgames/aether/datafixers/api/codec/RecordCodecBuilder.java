@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -576,7 +577,12 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    return f1.codec.decode(ops, input).map(constructor);
+                    final SharedReads scope = SharedReads.parse(ops);
+                    try {
+                        return f1.codec.decode(ops, input).map(constructor);
+                    } finally {
+                        scope.leave();
+                    }
                 }
             };
         }
@@ -634,8 +640,13 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    return f1.codec.decode(ops, input)
-                            .apply2(f2.codec.decode(ops, input), constructor);
+                    final SharedReads scope = SharedReads.parse(ops);
+                    try {
+                        return f1.codec.decode(ops, input)
+                                .apply2(f2.codec.decode(ops, input), constructor);
+                    } finally {
+                        scope.leave();
+                    }
                 }
             };
         }
@@ -700,10 +711,15 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    return a.apply2(b, Pair::of).apply2(c, (ab, cv) -> constructor.apply(ab.first(), ab.second(), cv));
+                    final SharedReads scope = SharedReads.parse(ops);
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        return a.apply2(b, Pair::of).apply2(c, (ab, cv) -> constructor.apply(ab.first(), ab.second(), cv));
+                    } finally {
+                        scope.leave();
+                    }
                 }
             };
         }
@@ -771,13 +787,18 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    return a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
-                            .apply2(d, (abc, dv) -> constructor.apply(abc.a, abc.b, abc.c, dv));
+                    final SharedReads scope = SharedReads.parse(ops);
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        return a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
+                                .apply2(d, (abc, dv) -> constructor.apply(abc.a, abc.b, abc.c, dv));
+                    } finally {
+                        scope.leave();
+                    }
                 }
             };
         }
@@ -850,15 +871,20 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    final DataResult<E> e = f5.codec.decode(ops, input);
-                    return a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
-                            .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
-                            .apply2(e, (abcd, ev) -> constructor.apply(abcd.a, abcd.b, abcd.c, abcd.d, ev));
+                    final SharedReads scope = SharedReads.parse(ops);
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        final DataResult<E> e = f5.codec.decode(ops, input);
+                        return a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
+                                .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
+                                .apply2(e, (abcd, ev) -> constructor.apply(abcd.a, abcd.b, abcd.c, abcd.d, ev));
+                    } finally {
+                        scope.leave();
+                    }
                 }
             };
         }
@@ -936,17 +962,22 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    final DataResult<E> e = f5.codec.decode(ops, input);
-                    final DataResult<F> f = f6.codec.decode(ops, input);
-                    return a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
-                            .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
-                            .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
-                            .apply2(f, (abcde, fv) -> constructor.apply(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv));
+                    final SharedReads scope = SharedReads.parse(ops);
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        final DataResult<E> e = f5.codec.decode(ops, input);
+                        final DataResult<F> f = f6.codec.decode(ops, input);
+                        return a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
+                                .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
+                                .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
+                                .apply2(f, (abcde, fv) -> constructor.apply(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv));
+                    } finally {
+                        scope.leave();
+                    }
                 }
             };
         }

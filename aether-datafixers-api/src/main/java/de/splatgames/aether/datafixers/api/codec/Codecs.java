@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -482,6 +483,10 @@ public final class Codecs {
      *   <li>Error messages for failed elements are aggregated, up to 1,000 characters; an element error that is
      *       longer keeps its first 600 and last 400 characters, and the message names the number of errors left
      *       out</li>
+     *   <li>A list of SnakeYAML data, whose lists and maps can occur in several places through aliases, is
+     *       counted before anything is read: if reading it at all its places would make more values than
+     *       {@code SnakeYamlOps.MAX_REPEATED_VALUES} and {@code MAX_REPEAT_FACTOR} allow, the result is an error, as
+     *       for a conversion into Gson or Jackson</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -533,24 +538,38 @@ public final class Codecs {
                                                            @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return ops.getList(input).flatMap(stream -> {
-                    final List<A> result = new ArrayList<>();
-                    final ListErrors errors = new ListErrors();
-
-                    stream.forEach(element -> {
-                        final DataResult<A> decoded = elementCodec.parse(ops, element);
-                        if (decoded.isSuccess()) {
-                            result.add(decoded.result().orElseThrow());
-                        } else {
-                            errors.add(decoded.error().orElse("Unknown error"));
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    final SharedReads reads = SharedReads.enter(ops, input);
+                    try {
+                        final String refusal = reads.refusal();
+                        if (refusal != null) {
+                            return DataResult.error(refusal);
                         }
-                    });
+                        return ops.getList(input).flatMap(stream -> {
+                            final List<A> result = new ArrayList<>();
+                            final ListErrors errors = new ListErrors();
 
-                    if (errors.any()) {
-                        return DataResult.error(errors.message(), Pair.of(result, ops.empty()));
+                            stream.forEach(element -> {
+                                final DataResult<A> decoded = elementCodec.parse(ops, element);
+                                if (decoded.isSuccess()) {
+                                    result.add(decoded.result().orElseThrow());
+                                } else {
+                                    errors.add(decoded.error().orElse("Unknown error"));
+                                }
+                            });
+
+                            if (errors.any()) {
+                                return DataResult.error(errors.message(), Pair.of(result, ops.empty()));
+                            }
+                            return DataResult.success(Pair.of(result, ops.empty()));
+                        });
+                    } finally {
+                        reads.leave();
                     }
-                    return DataResult.success(Pair.of(result, ops.empty()));
-                });
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -615,17 +634,22 @@ public final class Codecs {
                                                                @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<A, T>> result = codec.decode(ops, input);
-                if (result.isSuccess()) {
-                    return result.flatMap(p -> {
-                        final A value = p.first();
-                        if (value == null) {
-                            return DataResult.error(() -> "Decoded value is null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Optional.of(value), p.second()));
-                    });
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    final DataResult<Pair<A, T>> result = codec.decode(ops, input);
+                    if (result.isSuccess()) {
+                        return result.flatMap(p -> {
+                            final A value = p.first();
+                            if (value == null) {
+                                return DataResult.error(() -> "Decoded value is null (expected non-null).");
+                            }
+                            return DataResult.success(Pair.of(Optional.of(value), p.second()));
+                        });
+                    }
+                    return DataResult.success(Pair.of(Optional.empty(), input));
+                } finally {
+                    scope.leave();
                 }
-                return DataResult.success(Pair.of(Optional.empty(), input));
             }
         };
     }
@@ -699,30 +723,35 @@ public final class Codecs {
                                                                 @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<L, T>> leftResult = left.decode(ops, input);
-                if (leftResult.isSuccess()) {
-                    return leftResult.flatMap(p -> {
-                        final L l = p.first();
-                        if (l == null) {
-                            return DataResult.error(() -> "Left codec decoded null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Either.left(l), p.second()));
-                    });
-                }
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    final DataResult<Pair<L, T>> leftResult = left.decode(ops, input);
+                    if (leftResult.isSuccess()) {
+                        return leftResult.flatMap(p -> {
+                            final L l = p.first();
+                            if (l == null) {
+                                return DataResult.error(() -> "Left codec decoded null (expected non-null).");
+                            }
+                            return DataResult.success(Pair.of(Either.left(l), p.second()));
+                        });
+                    }
 
-                final DataResult<Pair<R, T>> rightResult = right.decode(ops, input);
-                if (rightResult.isSuccess()) {
-                    return rightResult.flatMap(p -> {
-                        final R r = p.first();
-                        if (r == null) {
-                            return DataResult.error(() -> "Right codec decoded null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Either.right(r), p.second()));
-                    });
-                }
+                    final DataResult<Pair<R, T>> rightResult = right.decode(ops, input);
+                    if (rightResult.isSuccess()) {
+                        return rightResult.flatMap(p -> {
+                            final R r = p.first();
+                            if (r == null) {
+                                return DataResult.error(() -> "Right codec decoded null (expected non-null).");
+                            }
+                            return DataResult.success(Pair.of(Either.right(r), p.second()));
+                        });
+                    }
 
-                return DataResult.error("Neither left nor right codec matched: "
-                        + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
+                    return DataResult.error("Neither left nor right codec matched: "
+                            + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -791,17 +820,22 @@ public final class Codecs {
                                                               @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return first.decode(ops, input).flatMap(p1 ->
-                        second.decode(ops, Objects.requireNonNull(p1.second())).map(p2 ->
-                                Pair.of(
-                                        Pair.of(
-                                                Objects.requireNonNull(p1.first()),
-                                                Objects.requireNonNull(p2.first())
-                                        ),
-                                        Objects.requireNonNull(p2.second())
-                                )
-                        )
-                );
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return first.decode(ops, input).flatMap(p1 ->
+                            second.decode(ops, Objects.requireNonNull(p1.second())).map(p2 ->
+                                    Pair.of(
+                                            Pair.of(
+                                                    Objects.requireNonNull(p1.first()),
+                                                    Objects.requireNonNull(p2.first())
+                                            ),
+                                            Objects.requireNonNull(p2.second())
+                                    )
+                            )
+                    );
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }

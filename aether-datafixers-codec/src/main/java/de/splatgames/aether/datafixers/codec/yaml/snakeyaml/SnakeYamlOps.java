@@ -24,11 +24,13 @@ package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import de.splatgames.aether.datafixers.codec.internal.Conversions;
 import de.splatgames.aether.datafixers.codec.internal.Copies;
 import de.splatgames.aether.datafixers.codec.internal.Materialized;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -178,6 +180,12 @@ import java.util.stream.Stream;
  * <p>A conversion into a tree of Gson or Jackson is the exception: those trees are changed in place, so each place
  * gets a copy of its own, and the values of the tree are limited by {@link #MAX_REPEATED_VALUES} and
  * {@link #MAX_REPEAT_FACTOR}.</p>
+ * <p>A codec of this library reads a list or map once for each of its places and builds a value for each. Before
+ * {@code Codecs.list} reads a list of SnakeYAML data, wrapped or not, or a field codec or a type the value of a field,
+ * the values at all places in it are counted, and the read returns an error result beyond
+ * {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR}, deeper than {@link #MAX_DEPTH}, or for a list or map
+ * that contains itself, as a conversion into Gson or Jackson refuses such data. The counts of the reads of one
+ * parse, such as the fields of a record, add up.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -225,7 +233,7 @@ import java.util.stream.Stream;
  * @see DataResult
  * @since 0.4.0
  */
-public final class SnakeYamlOps implements DynamicOps<Object> {
+public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Source<Object> {
 
     /**
      * The deepest nesting of lists and maps that {@link #convertTo(DynamicOps, Object)}, {@link #wrap(Object)},
@@ -755,6 +763,29 @@ public final class SnakeYamlOps implements DynamicOps<Object> {
         final List<Object> list = new ArrayList<>();
         values.forEach(list::add);
         return list;
+    }
+
+    /**
+     * Creates the tally with which the codecs of this library count, before they read the elements of a list or the
+     * value of a field, the values that they would read at all places of the input, and which refuses the input beyond
+     * the limits {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR}, deeper than {@link #MAX_DEPTH}, or if a
+     * list or map contains itself. A list or map behind several aliases is read in full at each place, as a
+     * conversion into Gson or Jackson copies it for each place, so the same limits apply. A list codec counts the list
+     * it reads and a field codec the value of its field, before anything is built; the reads of one parse add up in
+     * one tally, and the limits apply to their sum. Data with fewer values at all places than
+     * {@link #MAX_REPEATED_VALUES} is walked once without telling lists and maps apart; beyond that, time and memory
+     * grow with the distinct values of the input.
+     *
+     * <p><b>Internal:</b> called by the codecs of this library; no API.</p>
+     *
+     * @return a new, empty tally; never {@code null}
+     * @since 0.5.3
+     */
+    @NotNull
+    @Override
+    @ApiStatus.Internal
+    public SharedReads.Tally<Object> newTally() {
+        return Materialized.newTally();
     }
 
     /**

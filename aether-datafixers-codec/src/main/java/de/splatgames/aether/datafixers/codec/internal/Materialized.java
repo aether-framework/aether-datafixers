@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.codec.internal;
 
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.ApiStatus;
@@ -30,11 +31,13 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -128,6 +131,64 @@ public final class Materialized {
     }
 
     /**
+     * Creates a tally that counts, before codecs read Java maps and lists such as the data of SnakeYAML, the values
+     * that they would read at all places of their inputs, and tells why they must not read them if they are too many.
+     * A codec reads a list or map once for each of its places and builds a value for each, as a conversion into Gson
+     * or Jackson copies it for each place, so the inputs are counted as {@link #withinLimit(Object)} counts one input,
+     * and the same limit applies to the sum of all inputs of the tally: the values at all places of all of them, and
+     * their distinct values, a list or map that several inputs share counted once among the distinct values.
+     *
+     * <p>While the sum stays below {@link Conversions#MAX_REPEATED_VALUES}, which no limit is below, each input is
+     * walked once without telling lists and maps apart. Beyond it, all inputs so far are counted by identity, and each
+     * later input adds to that count.</p>
+     *
+     * @return a new, empty tally; never {@code null}
+     */
+    @NotNull
+    public static SharedReads.Tally<Object> newTally() {
+        return new Tally();
+    }
+
+    /**
+     * Counts a walk of Java maps and lists that follows every place, up to a given number of values. The walk keeps
+     * its open lists and maps in a stack of its own and ends at that number, or at {@link Conversions#MAX_DEPTH}
+     * levels, so that a list or map that contains itself, or data that is too deep, ends it as well.
+     *
+     * @param input the maps, lists and other values
+     * @param limit the number of values
+     * @return the values at all places of the input if they are fewer than the limit and not deeper than
+     *         {@link Conversions#MAX_DEPTH}, otherwise {@code -1}
+     */
+    private static long countBelow(@NotNull final Object input, final long limit) {
+        if (limit <= 1) {
+            return -1;
+        }
+        final Iterator<?> root = plainChildren(input);
+        if (root == null) {
+            return 1;
+        }
+        final Deque<Iterator<?>> open = new ArrayDeque<>();
+        open.push(root);
+        long values = 1;
+        while (!open.isEmpty()) {
+            final Iterator<?> children = open.peek();
+            if (!children.hasNext()) {
+                open.pop();
+                continue;
+            }
+            final Object child = children.next();
+            if (++values >= limit || open.size() >= Conversions.MAX_DEPTH) {
+                return -1;
+            }
+            final Iterator<?> grandChildren = child == null ? null : plainChildren(child);
+            if (grandChildren != null) {
+                open.push(grandChildren);
+            }
+        }
+        return values;
+    }
+
+    /**
      * Returns the most values allowed for an input with the given distinct values.
      */
     private static long limit(final long distinct) {
@@ -143,11 +204,30 @@ public final class Materialized {
      */
     @NotNull
     private static long[] count(@NotNull final Object input, @NotNull final Function<Object, Iterator<?>> children) {
+        return count(input, children, new IdentityHashMap<>());
+    }
+
+    /**
+     * Counts the values of the input written out in full, and its distinct values that the given sizes do not know
+     * yet. The sizes keep the lists and maps of earlier counts, so that a list or map that several inputs share is
+     * counted once among the distinct values, but at each of its places among the values.
+     *
+     * @param sizes the values at all places of each list and map counted so far, by identity; the count adds to it
+     * @return the values written out in full and the new distinct values
+     * @throws IllegalArgumentException if lists and maps are nested deeper than {@link Conversions#MAX_DEPTH}, or if
+     *                                  one of them contains itself
+     */
+    @NotNull
+    private static long[] count(@NotNull final Object input, @NotNull final Function<Object, Iterator<?>> children,
+                                @NotNull final Map<Object, Long> sizes) {
+        final Long counted = sizes.get(input);
+        if (counted != null) {
+            return new long[]{counted, 0};
+        }
         final Iterator<?> root = children.apply(input);
         if (root == null) {
             return new long[]{1, 1};
         }
-        final Map<Object, Long> sizes = new IdentityHashMap<>();
         final Deque<Frame> open = new ArrayDeque<>();
         sizes.put(input, OPEN);
         open.push(new Frame(input, root));
@@ -223,6 +303,85 @@ public final class Materialized {
             return list.iterator();
         }
         return null;
+    }
+
+    /**
+     * The tally of {@link #newTally()}.
+     */
+    private static final class Tally implements SharedReads.Tally<Object> {
+
+        /**
+         * The values at all places of the inputs so far.
+         */
+        private long values;
+
+        /**
+         * The inputs so far, while their values are below {@link Conversions#MAX_REPEATED_VALUES}; {@code null} once
+         * the count by identity has started.
+         */
+        @Nullable
+        private List<Object> inputs = new ArrayList<>();
+
+        /**
+         * The values at all places of each list and map of the count by identity; {@code null} before it starts.
+         */
+        @Nullable
+        private Map<Object, Long> sizes;
+
+        /**
+         * The distinct values of the count by identity.
+         */
+        private long distinct;
+
+        /**
+         * The message of the first refusal, which refuses every later input too, or {@code null}.
+         */
+        @Nullable
+        private String refusal;
+
+        @Nullable
+        @Override
+        public String refuseRead(@NotNull final Object input) {
+            if (this.refusal != null) {
+                return this.refusal;
+            }
+            try {
+                if (this.inputs != null) {
+                    final long below = countBelow(input, Conversions.MAX_REPEATED_VALUES - this.values);
+                    if (below >= 0) {
+                        // Fewer values at all places than the smallest limit cannot exceed it, and a walk that tells
+                        // no lists and maps apart costs little beside the read
+                        this.values += below;
+                        this.inputs.add(input);
+                        return null;
+                    }
+                    final List<Object> earlier = this.inputs;
+                    this.inputs = null;
+                    this.sizes = new IdentityHashMap<>();
+                    this.values = 0;
+                    for (final Object each : earlier) {
+                        add(each);
+                    }
+                }
+                add(input);
+                final long limit = limit(this.distinct);
+                if (this.values > limit) {
+                    this.refusal = Conversions.repeatsTooMuch(this.values, limit).getMessage();
+                }
+            } catch (final IllegalArgumentException e) {
+                this.refusal = e.getMessage();
+            }
+            return this.refusal;
+        }
+
+        /**
+         * Adds an input to the count by identity.
+         */
+        private void add(@NotNull final Object input) {
+            final long[] counts = count(input, Materialized::plainChildren, Objects.requireNonNull(this.sizes));
+            this.values = counts[0] > Long.MAX_VALUE - this.values ? Long.MAX_VALUE : this.values + counts[0];
+            this.distinct += counts[1];
+        }
     }
 
     /**

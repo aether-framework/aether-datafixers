@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -92,6 +93,10 @@ public interface Decoder<A> {
      * <p>This is the recommended method for most decoding scenarios. It returns only
      * the decoded value without the remaining input.</p>
      *
+     * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the values that the
+     * list and field reads of one parse count add up, as {@link Codecs#list(Codec)} describes, and the parse returns
+     * an error result once their sum exceeds the limits.</p>
+     *
      * <pre>{@code
      * DataResult<String> result = Codecs.STRING.parse(GsonOps.INSTANCE, jsonPrimitive);
      * }</pre>
@@ -105,7 +110,12 @@ public interface Decoder<A> {
     default <T> DataResult<A> parse(@NotNull final DynamicOps<T> ops, @NotNull final T input) {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        return decode(ops, input).map(Pair::first);
+        final SharedReads parse = SharedReads.parse(ops);
+        try {
+            return decode(ops, input).map(Pair::first);
+        } finally {
+            parse.leave();
+        }
     }
 
     /**

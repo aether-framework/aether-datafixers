@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -142,7 +143,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
             public <T> DataResult<Pair<A, T>> decode(@NotNull final DynamicOps<T> ops, @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return decoder.decode(ops, input);
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return decoder.decode(ops, input);
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -308,6 +314,10 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * <p>This is the recommended decoding method for most use cases. Unlike
      * {@link #decode(DynamicOps, Object)}, this method returns only the decoded value without the remaining input.</p>
      *
+     * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the values that the
+     * list and field reads of one parse count add up, as {@link Codecs#list(Codec)} describes, and the parse returns
+     * an error result once their sum exceeds the limits.</p>
+     *
      * <pre>{@code
      * Codec<Integer> codec = Codecs.INT;
      * DataResult<Integer> result = codec.parse(GsonOps.INSTANCE, new JsonPrimitive(42));
@@ -324,7 +334,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                     @NotNull final T input) {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        return decode(ops, input).map(Pair::first);
+        final SharedReads parse = SharedReads.parse(ops);
+        try {
+            return decode(ops, input).map(Pair::first);
+        } finally {
+            parse.leave();
+        }
     }
 
     /**
@@ -423,7 +438,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).map(p -> Pair.of(to.apply(p.first()), p.second()));
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).map(p -> Pair.of(to.apply(p.first()), p.second()));
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -482,9 +502,14 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).flatMap(p ->
-                        to.apply(p.first()).map(b -> Pair.of(b, p.second()))
-                );
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).flatMap(p ->
+                            to.apply(p.first()).map(b -> Pair.of(b, p.second()))
+                    );
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -525,9 +550,14 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).flatMap(p ->
-                        to.apply(p.first()).map(b -> Pair.of(b, p.second()))
-                );
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).flatMap(p ->
+                            to.apply(p.first()).map(b -> Pair.of(b, p.second()))
+                    );
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -568,7 +598,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).map(p -> Pair.of(to.apply(p.first()), p.second()));
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).map(p -> Pair.of(to.apply(p.first()), p.second()));
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -609,6 +644,10 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * <p>This is the primary way to build record codecs. The resulting MapCodec
      * encodes/decodes the value as a field within an object/map structure.</p>
      *
+     * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the value of the
+     * field is counted before it is read, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an
+     * error. The same holds for {@link #optionalFieldOf(String)}.</p>
+     *
      * <pre>{@code
      * MapCodec<String> nameField = Codecs.STRING.fieldOf("name");
      *
@@ -648,11 +687,25 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                             @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final T field = ops.get(input, name);
-                if (field == null) {
-                    return DataResult.error("Missing field: " + name);
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    final T field = ops.get(input, name);
+                    if (field == null) {
+                        return DataResult.error("Missing field: " + name);
+                    }
+                    final SharedReads reads = SharedReads.enter(ops, field);
+                    try {
+                        final String refusal = reads.refusal();
+                        if (refusal != null) {
+                            return DataResult.error(refusal);
+                        }
+                        return self.parse(ops, field);
+                    } finally {
+                        reads.leave();
+                    }
+                } finally {
+                    scope.leave();
                 }
-                return self.parse(ops, field);
             }
         };
     }
@@ -697,11 +750,25 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                       @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final T field = ops.get(input, name);
-                if (field == null) {
-                    return DataResult.success(Optional.empty());
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    final T field = ops.get(input, name);
+                    if (field == null) {
+                        return DataResult.success(Optional.empty());
+                    }
+                    final SharedReads reads = SharedReads.enter(ops, field);
+                    try {
+                        final String refusal = reads.refusal();
+                        if (refusal != null) {
+                            return DataResult.error(refusal);
+                        }
+                        return self.parse(ops, field).map(Optional::of);
+                    } finally {
+                        reads.leave();
+                    }
+                } finally {
+                    scope.leave();
                 }
-                return self.parse(ops, field).map(Optional::of);
             }
         };
     }
@@ -770,7 +837,12 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return self.decode(ops, input).mapError(e -> name + ": " + e);
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    return self.decode(ops, input).mapError(e -> name + ": " + e);
+                } finally {
+                    scope.leave();
+                }
             }
         };
     }
@@ -815,11 +887,16 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<A, T>> result = self.decode(ops, input);
-                if (result.isSuccess()) {
-                    return result;
+                final SharedReads scope = SharedReads.parse(ops);
+                try {
+                    final DataResult<Pair<A, T>> result = self.decode(ops, input);
+                    if (result.isSuccess()) {
+                        return result;
+                    }
+                    return other.decode(ops, input);
+                } finally {
+                    scope.leave();
                 }
-                return other.decode(ops, input);
             }
         };
     }

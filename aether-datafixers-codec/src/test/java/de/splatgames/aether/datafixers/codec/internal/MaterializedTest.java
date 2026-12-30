@@ -23,17 +23,20 @@
 
 package de.splatgames.aether.datafixers.codec.internal;
 
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -143,5 +146,44 @@ class MaterializedTest {
         assertThatThrownBy(() -> Materialized.check(SnakeYamlOps.INSTANCE, list))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("A list or map contains itself");
+    }
+
+    @Test
+    @DisplayName("a tally refuses the input whose values bring the sum of all inputs over the limit")
+    void tallyAddsUp() {
+        final SharedReads.Tally<Object> tally = Materialized.newTally();
+        final List<Object> shared = List.of(List.of("a", "b", "c")); // 5 values
+
+        assertThat(tally.refuseRead(Collections.nCopies(1_000_000, shared))).isNull(); // 5,000,001 values
+        assertThat(tally.refuseRead(Collections.nCopies(1_000_000, shared)))
+                .isEqualTo("Lists and maps that occur more than once would make 10000002 values; "
+                        + "the limit is 10000000, the larger of 10000000 and 4 times the distinct values");
+    }
+
+    @Test
+    @DisplayName("a tally refuses the sum of inputs that share lists, and every input after the refusal")
+    void tallyRefusesSharedSum() {
+        final SharedReads.Tally<Object> tally = Materialized.newTally();
+        final List<Object> shared = List.of(List.of("a", "b", "c"));
+        final List<Object> input = Collections.nCopies(1_200_000, shared); // 6,000,001 values
+
+        assertThat(tally.refuseRead(input)).isNull();
+        final String refusal = tally.refuseRead(input);
+
+        assertThat(refusal).isEqualTo("Lists and maps that occur more than once would make 12000002 values; "
+                + "the limit is 10000000, the larger of 10000000 and 4 times the distinct values");
+        assertThat(tally.refuseRead("x")).isEqualTo(refusal);
+    }
+
+    @Test
+    @DisplayName("a tally accepts many distinct values beyond the smallest limit, and refuses a list that contains itself")
+    void tallyDistinctAndItself() {
+        final SharedReads.Tally<Object> tally = Materialized.newTally();
+        final List<Object> self = new ArrayList<>();
+        self.add(self);
+
+        assertThat(tally.refuseRead(Collections.nCopies(6_000_000, "x"))).isNull();
+        assertThat(tally.refuseRead(Collections.nCopies(6_000_000, "y"))).isNull();
+        assertThat(tally.refuseRead(self)).isEqualTo("A list or map contains itself");
     }
 }
