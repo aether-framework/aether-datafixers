@@ -43,6 +43,8 @@
             <tr><td>Text of YAML map keys that are lists, maps or sets, for all keys of one copy, conversion or call
                 (<code>SnakeYamlOps.MAX_KEY_TEXT</code>)</td>
                 <td>10,000,000 characters</td></tr>
+            <tr><td>Elements of one set that <code>SnakeYamlOps.wrap</code>, <code>unwrap</code> and the copies of
+                <code>SnakeYamlOps</code> copy with one hash code that Java cannot order</td><td>100</td></tr>
             <tr><td>Characters of a whole number marked with <code>!!int</code> in a file that the command-line tool reads
                 as <code>yaml-snakeyaml</code> (<code>YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH</code>)</td>
                 <td>10,000</td></tr>
@@ -54,6 +56,9 @@
             <tr><td>Values in the keys of maps and the elements of sets of such a file that are lists, maps or sets,
                 these included (<code>YamlSnakeYamlFormatHandler.MAX_KEY_COLLECTION_VALUES</code>)</td>
                 <td>1,000</td></tr>
+            <tr><td>Keys of one map or elements of one set of such a file with one hash code that Java cannot
+                order</td>
+                <td>100</td></tr>
             <tr><td>Nesting of a TOML text read by <code>JacksonTomlOps.INSTANCE</code></td><td>128 levels, the table of the document
                 and the parts of dotted keys and table headers included</td></tr>
             <tr><td>Nesting that the command-line tool writes with indentation

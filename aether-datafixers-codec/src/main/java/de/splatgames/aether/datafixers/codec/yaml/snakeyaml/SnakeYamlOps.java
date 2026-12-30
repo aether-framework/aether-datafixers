@@ -42,6 +42,7 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Date;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -292,6 +293,22 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      * @since 1.0.0
      */
     public static final int MAX_REPEAT_FACTOR = Conversions.MAX_REPEAT_FACTOR;
+
+    /**
+     * The most elements of one set that {@link #wrap(Object)}, {@link #unwrap(Object)} and the copies of this class
+     * copy when they share their hash code and Java cannot order them: {@value}.
+     *
+     * <p>A copy of a set puts each element into a {@link LinkedHashSet}, which orders elements with the same hash code
+     * by comparing them. Elements of two types, such as texts and whole numbers, cannot be compared, nor can elements
+     * of a type without an order, such as lists; then each new element is compared with all the others, and copying
+     * many of them takes the square of their number. A set with more of them is refused with an
+     * {@link IllegalArgumentException}. Elements of one type with an order and the same hash code, and elements that
+     * share their hash code with a few others, are copied as before. SnakeYAML builds such a set the same way when it
+     * loads a {@code !!set}, before this class sees it.</p>
+     *
+     * <p>Package-private: the limit is documented, not part of the API.</p>
+     */
+    static final int MAX_MIXED_SET_ELEMENTS = 100;
 
     /**
      * The most characters of text that {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of this class and a
@@ -1780,8 +1797,10 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
      *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
      *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
-     *                                  itself, such as the list of {@code a: &a [*a]}; or if the texts of keys that
-     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}
+     *                                  itself, such as the list of {@code a: &a [*a]}; if the texts of keys that
+     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}; or if a set has
+     *                                  more than 100 elements with the same hash code that Java cannot order,
+     *                                  being of different types or of a type without an order
      */
     @Nullable
     public static Object unwrap(@Nullable final Object value) {
@@ -1827,8 +1846,10 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      * @throws IllegalArgumentException if two keys of a map become the same string, such as {@code 1}
      *                                  and {@code "1"}, in which case the message names the key; if lists, maps and
      *                                  sets are nested deeper than {@link #MAX_DEPTH}; if one of them contains
-     *                                  itself, such as the list of {@code a: &a [*a]}; or if the texts of keys that
-     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}
+     *                                  itself, such as the list of {@code a: &a [*a]}; if the texts of keys that
+     *                                  are collections would be longer than {@link #MAX_KEY_TEXT}; or if a set has
+     *                                  more than 100 elements with the same hash code that Java cannot order,
+     *                                  being of different types or of a type without an order
      */
     @NotNull
     public static Object wrap(@Nullable final Object value) {
@@ -2105,6 +2126,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                     this.elements = new ArrayList<>(input.length);
                     this.children = Arrays.asList(input).iterator();
                 } else {
+                    checkMixedElements((Set<?>) source);
                     this.map = null;
                     this.elements = new LinkedHashSet<>();
                     this.children = ((Set<?>) source).iterator();
@@ -2141,6 +2163,35 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
             @NotNull
             Object copy() {
                 return this.map != null ? this.map : Objects.requireNonNull(this.elements);
+            }
+        }
+    }
+
+    /**
+     * Refuses a set with more than {@link #MAX_MIXED_SET_ELEMENTS} elements that share one hash code while they are
+     * not all of one type, or of a type without an order, before it is copied.
+     *
+     * @param set the set to copy
+     * @throws IllegalArgumentException if the set has more such elements
+     */
+    private static void checkMixedElements(@NotNull final Set<?> set) {
+        if (set.size() <= MAX_MIXED_SET_ELEMENTS) {
+            return;
+        }
+        // For each hash code: the type of its first element, the number of its elements, and whether Java cannot
+        // order them
+        final Map<Integer, Object[]> byHash = new HashMap<>();
+        for (final Object element : set) {
+            final Class<?> type = element == null ? Void.class : element.getClass();
+            final Object[] group = byHash.computeIfAbsent(Objects.hashCode(element),
+                    hash -> new Object[] {type, 0, false});
+            group[1] = (int) group[1] + 1;
+            if (group[0] != type || element != null && !(element instanceof Comparable<?>)) {
+                group[2] = true;
+            }
+            if ((boolean) group[2] && (int) group[1] > MAX_MIXED_SET_ELEMENTS) {
+                throw new IllegalArgumentException("A set has more than " + MAX_MIXED_SET_ELEMENTS
+                        + " elements with the same hash code that Java cannot keep apart quickly");
             }
         }
     }
