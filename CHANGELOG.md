@@ -17,6 +17,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - The command-line tool writes control characters in the names of files, in the messages of parsers and in the values of options as their codes, such as `\u001B` for an escape character, wherever it prints them: the lines of `validate`, the errors, `--verbose` lines, stack traces and the text report of `migrate`, the messages about input and output files and about the options, and the errors in the arguments. This covers the C0 and C1 control characters, DEL, U+2028, U+2029, and the characters that change the direction of text. Until now, such characters reached the terminal or log as they were, and could change what the output showed.
 - The warning of a rule that replaces an existing value writes the name of the field with each control character as its code, and names a field of more than 100 characters by its start and its length. This holds for the names that `Rules.flattenField` writes. The same characters are written as codes as in the command-line tool.
 
+### Fixed
+
+#### Command-line tool (`aether-datafixers-cli`)
+
+- `migrate` and `validate` read only regular files, also through a link. A device, a named pipe, or a link to one of them is reported as `Not a file` before anything is read, and the files after it are processed. Until now, such an input was read without the size limit of 100 MB, or the tool waited for it without end. The read of a file also stops one byte after the limit, so a file that grows while it is read is refused as well.
+
 ---
 
 ## [1.0.0-rc.2] - 2026-12-29

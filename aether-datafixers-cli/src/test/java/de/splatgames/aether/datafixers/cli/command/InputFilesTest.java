@@ -26,10 +26,12 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -41,6 +43,8 @@ import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.abort;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Tests for {@link InputFiles}: UTF-8 only, one byte order mark dropped, at most 100 MiB, and no folders.
@@ -102,6 +106,61 @@ class InputFilesTest {
             assertThatThrownBy(() -> InputFiles.read(dir))
                     .isInstanceOf(IOException.class)
                     .hasMessage("Not a file: " + dir);
+        }
+
+        @Test
+        @DisplayName("refuses a link to a device with the name of the link, before it reads anything")
+        @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+        void refusesLinkToDevice() throws IOException {
+            assumeTrue(Files.exists(Path.of("/dev/zero")), "needs /dev/zero");
+            final Path link = Files.createSymbolicLink(InputFilesTest.this.folder.resolve("zero.json"),
+                    Path.of("/dev/zero"));
+
+            assertThatThrownBy(() -> InputFiles.read(link.toFile()))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("Not a file: " + link.toFile());
+        }
+
+        @Test
+        @DisplayName("refuses a named pipe instead of waiting for it")
+        @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+        void refusesNamedPipe() throws IOException, InterruptedException {
+            final Path pipe = InputFilesTest.this.folder.resolve("pipe.json");
+            final Process mkfifo;
+            try {
+                mkfifo = new ProcessBuilder("mkfifo", pipe.toString()).start();
+            } catch (final IOException e) {
+                abort("needs mkfifo: " + e.getMessage());
+                return;
+            }
+            assumeTrue(mkfifo.waitFor() == 0, "mkfifo made the pipe");
+
+            assertThatThrownBy(() -> InputFiles.read(pipe.toFile()))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("Not a file: " + pipe.toFile());
+        }
+
+        @Test
+        @DisplayName("reads a file through a link to it")
+        void readsLinkToFile() throws IOException {
+            final Path file = write("real.json", "{}".getBytes(StandardCharsets.UTF_8));
+            final Path link = Files.createSymbolicLink(InputFilesTest.this.folder.resolve("link.json"), file);
+
+            assertThat(InputFiles.read(link.toFile())).isEqualTo("{}");
+        }
+
+        @Test
+        @DisplayName("stops reading one byte after the limit, also if the size said less")
+        void stopsAfterTheLimit() throws IOException {
+            final File file = new File("growing.json");
+            final ByteArrayInputStream twelve = new ByteArrayInputStream(new byte[12]);
+            final ByteArrayInputStream ten = new ByteArrayInputStream(new byte[10]);
+
+            assertThatThrownBy(() -> InputFiles.readAtMost(twelve, 10, file))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("File exceeds maximum size (100MB): growing.json");
+            assertThat(twelve.available()).isEqualTo(1);
+            assertThat(InputFiles.readAtMost(ten, 10, file)).hasSize(10);
         }
 
         @Test
