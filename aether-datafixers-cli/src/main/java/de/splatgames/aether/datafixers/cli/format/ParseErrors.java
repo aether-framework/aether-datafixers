@@ -63,6 +63,8 @@ final class ParseErrors {
                     + "|An integer is longer than \\d+ characters"
                     + "|The keys of maps and the elements of sets that are lists, maps or sets hold more than \\d+"
                     + " values \\(reached at line \\d+, column \\d+\\)"
+                    + "|The (?:map|set) at line \\d+, column \\d+ has more than \\d+ (?:keys|elements) with the same"
+                    + " hash code that Java cannot keep apart quickly"
                     + "|The merge keys of the document bring in more than \\d+ entries and more than \\d+ times the"
                     + " \\d+ entries that it holds without them");
 

@@ -698,6 +698,152 @@ class YamlSnakeYamlFormatHandlerTest {
             assertThat(records).noneMatch(record -> String.valueOf(record.getMessage()).contains("SECRET")
                     || java.util.Arrays.toString(record.getParameters()).contains("SECRET"));
         }
+
+        /**
+         * Returns a text of {@code bits} pairs, each {@code Aa} or {@code BB} after the bits of {@code i}; all such
+         * texts of the same length have the same hash code.
+         */
+        private String collidingText(final int i, final int bits) {
+            final StringBuilder text = new StringBuilder();
+            for (int k = 0; k < bits; k++) {
+                text.append(((i >> k) & 1) == 0 ? "Aa" : "BB");
+            }
+            return text.toString();
+        }
+
+        /**
+         * Returns a whole number of more than 32 bits, different for each {@code i}, whose hash code is {@code hash}.
+         */
+        private long collidingNumber(final int i, final int hash) {
+            final long high = 0x10000000L + i;
+            return (high << 32) | ((hash ^ (int) high) & 0xFFFFFFFFL);
+        }
+
+        /**
+         * Returns the lines of {@code texts} texts and {@code numbers} numbers of one hash code, each with the given
+         * start and end.
+         */
+        @NotNull
+        private String mixedLines(final int texts, final int numbers, @NotNull final String start,
+                                  @NotNull final String end) {
+            final int hash = collidingText(0, 11).hashCode();
+            final StringBuilder lines = new StringBuilder();
+            for (int i = 0; i < texts; i++) {
+                lines.append(start).append(collidingText(i, 11)).append(end);
+            }
+            for (int i = 0; i < numbers; i++) {
+                lines.append(start).append(collidingNumber(i, hash)).append(end);
+            }
+            return lines.toString();
+        }
+
+        @Test
+        @DisplayName("a map of 50 texts and 50 numbers of one hash code, 100 keys, is read")
+        @SuppressWarnings("unchecked")
+        void hundredMixedKeysRead() {
+            final Map<String, Object> parsed = (Map<String, Object>) handler.parse(
+                    "m:\n" + mixedLines(50, 50, "  ", ": 1\n"));
+
+            assertThat((Map<Object, Object>) parsed.get("m")).hasSize(100);
+        }
+
+        @Test
+        @DisplayName("a map of 51 texts and 50 numbers of one hash code is refused, with its place and no content")
+        void hundredAndOneMixedKeysRefused() {
+            assertThatThrownBy(() -> handler.parse("m:\n" + mixedLines(51, 50, "  ", ": 1\n")))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The map at line 2, column 3 has more than 100"
+                            + " keys with the same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("a !!set of 51 texts and 50 numbers of one hash code is refused, and 100 elements are read")
+        @SuppressWarnings("unchecked")
+        void mixedSetElements() {
+            final Map<String, Object> parsed = (Map<String, Object>) handler.parse(
+                    "s: !!set\n" + mixedLines(50, 50, "  ? ", "\n"));
+
+            assertThat((java.util.Set<Object>) parsed.get("s")).hasSize(100);
+            assertThatThrownBy(() -> handler.parse("s: !!set\n" + mixedLines(51, 50, "  ? ", "\n")))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The set at line 1, column 4 has more than 100"
+                            + " elements with the same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("numbers that a merge key brings in count for the map with its own texts")
+        void mixedKeysThroughMerge() {
+            final String yaml = "n: &n\n" + mixedLines(0, 51, "  ", ": 1\n")
+                    + "m:\n  <<: *n\n" + mixedLines(50, 0, "  ", ": 1\n");
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The map at line 54, column 3 has more than 100"
+                            + " keys with the same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("keys that are lists count with numbers of the same hash code")
+        void listKeysAndNumbersOfOneHashCode() {
+            // The hash code of a list of one text is 31 plus the hash code of the text
+            final int hash = 31 + collidingText(0, 9).hashCode();
+            final StringBuilder yaml = new StringBuilder("m:\n");
+            for (int i = 0; i < 51; i++) {
+                yaml.append("  ? [").append(collidingText(i, 9)).append("]\n  : 1\n");
+            }
+            for (int i = 0; i < 50; i++) {
+                yaml.append("  ").append(collidingNumber(i, hash)).append(": 1\n");
+            }
+
+            assertThatThrownBy(() -> handler.parse(yaml.toString()))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: YAMLException: The map at line 2, column 3 has more than 100"
+                            + " keys with the same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("2,000 maps that each hold one text and one number of the same hash code are read")
+        @SuppressWarnings("unchecked")
+        void manyMapsWithOneMixedPairRead() {
+            final StringBuilder yaml = new StringBuilder("l:\n");
+            for (int i = 0; i < 2_000; i++) {
+                // "a" and 97, "true" and 1231 have the same hash code
+                yaml.append("  - {a: 1, 97: 2, true: 3, 1231: 4}\n");
+            }
+
+            final Map<String, Object> parsed = (Map<String, Object>) handler.parse(yaml.toString());
+
+            assertThat((List<Object>) parsed.get("l")).hasSize(2_000);
+        }
+
+        @Test
+        @DisplayName("maps with many texts and numbers of different hash codes, and texts of one hash code, are read")
+        @SuppressWarnings("unchecked")
+        void otherKeysRead() {
+            final StringBuilder yaml = new StringBuilder("m:\n");
+            for (int i = 0; i < 5_000; i++) {
+                yaml.append("  k").append(i).append(": 1\n  ").append(1_000_000 + i).append(": 2\n");
+            }
+            yaml.append("t:\n");
+            for (int i = 0; i < 2_048; i++) {
+                yaml.append("  ").append(collidingText(i, 11)).append(": 1\n");
+            }
+
+            final Map<String, Object> parsed = (Map<String, Object>) handler.parse(yaml.toString());
+
+            assertThat((Map<Object, Object>) parsed.get("m")).hasSize(10_000).containsEntry(1_004_999, 2);
+            assertThat((Map<Object, Object>) parsed.get("t")).hasSize(2_048);
+        }
+
+        @Test
+        @DisplayName("a few keys of different kinds with one hash code are read")
+        @SuppressWarnings("unchecked")
+        void fewMixedKeysRead() {
+            // "a" and 97 have the same hash code
+            final Map<String, Object> parsed = (Map<String, Object>) handler.parse("m:\n  a: 1\n  97: 2\n");
+
+            assertThat((Map<Object, Object>) parsed.get("m")).containsEntry("a", 1).containsEntry(97, 2);
+        }
     }
     @Nested
     @DisplayName("Long integers")
