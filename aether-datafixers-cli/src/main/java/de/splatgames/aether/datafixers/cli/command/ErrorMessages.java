@@ -23,7 +23,11 @@
 package de.splatgames.aether.datafixers.cli.command;
 
 import com.google.common.base.Preconditions;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import org.jetbrains.annotations.NotNull;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 /**
  * Describes exceptions and errors that one file causes to the user of the command line.
@@ -46,7 +50,9 @@ final class ErrorMessages {
      * Returns the text that describes an exception or an error.
      *
      * <p>An {@link OutOfMemoryError} and a {@link StackOverflowError} say what the file needs more of. Any other
-     * exception or error gives its message, as the commands printed it before; {@code "null"} if it has none.</p>
+     * exception or error gives its message, as the commands printed it before; {@code "null"} if it has none. The
+     * message of an {@link IOException} or {@link UncheckedIOException}, which names a file, is neutralized with
+     * {@link TerminalText#neutralize(Object)}.</p>
      *
      * @param e the exception or error, must not be {@code null}
      * @return the text, never {@code null}
@@ -61,6 +67,10 @@ final class ErrorMessages {
         }
         if (e instanceof StackOverflowError) {
             return "The stack of this thread is too small to process the file";
+        }
+        if (e instanceof IOException || e instanceof UncheckedIOException) {
+            // The message of an exception about a file holds its name
+            return TerminalText.neutralize(e.getMessage());
         }
         return String.valueOf(e.getMessage());
     }

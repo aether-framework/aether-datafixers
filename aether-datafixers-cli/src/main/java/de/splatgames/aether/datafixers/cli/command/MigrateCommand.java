@@ -32,6 +32,7 @@ import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.cli.report.ReportFormatter;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import de.splatgames.aether.datafixers.cli.util.VersionExtractor;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
@@ -473,9 +474,10 @@ public class MigrateCommand implements Callable<Integer> {
                     // A file that is too large or nested too deeply for this JVM is the error of this file. What
                     // it needed is free again here, so the files after it are still migrated
                     errorCount++;
-                    System.err.println("Error processing " + inputFile + ": " + ErrorMessages.of(e));
+                    System.err.println("Error processing " + TerminalText.neutralize(inputFile) + ": "
+                            + ErrorMessages.of(e));
                     if (this.verbose) {
-                        e.printStackTrace(System.err);
+                        TerminalText.printStackTrace(e, System.err);
                     }
                     if (this.failFast) {
                         return 1;
@@ -501,9 +503,9 @@ public class MigrateCommand implements Callable<Integer> {
             return errorCount > 0 ? 1 : 0;
 
         } catch (final Exception e) {
-            System.err.println("Fatal error: " + e.getMessage());
+            System.err.println("Fatal error: " + ErrorMessages.of(e));
             if (this.verbose) {
-                e.printStackTrace(System.err);
+                TerminalText.printStackTrace(e, System.err);
             }
             return 1;
         }
@@ -566,7 +568,7 @@ public class MigrateCommand implements Callable<Integer> {
         // Check if migration is needed
         if (sourceVersion.getVersion() >= targetVersion.getVersion()) {
             if (this.verbose) {
-                System.err.println("Skipping " + inputFile + " (already at v"
+                System.err.println("Skipping " + TerminalText.neutralize(inputFile) + " (already at v"
                         + sourceVersion.getVersion() + ")");
             }
             return new MigrationResult("", Duration.ZERO);
@@ -592,7 +594,7 @@ public class MigrateCommand implements Callable<Integer> {
         final Duration duration = Duration.between(startTime, Instant.now());
 
         if (this.verbose) {
-            System.err.println("Migrated: " + inputFile
+            System.err.println("Migrated: " + TerminalText.neutralize(inputFile)
                     + " (v" + sourceVersion.getVersion() + " -> v" + targetVersion.getVersion()
                     + " in " + duration.toMillis() + "ms)");
         }
@@ -602,7 +604,7 @@ public class MigrateCommand implements Callable<Integer> {
         if (this.generateReport) {
             final ReportFormatter formatter = ReportFormatter.forFormat(this.reportFormat);
             report = formatter.formatSimple(
-                    inputFile.getName(),
+                    TerminalText.neutralize(inputFile.getName()),
                     typeRef.getId(),
                     sourceVersion.getVersion(),
                     targetVersion.getVersion(),

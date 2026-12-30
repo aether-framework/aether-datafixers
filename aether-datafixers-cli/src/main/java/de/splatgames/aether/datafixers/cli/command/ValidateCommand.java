@@ -27,6 +27,7 @@ import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
 import de.splatgames.aether.datafixers.cli.bootstrap.BootstrapLoader;
 import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import de.splatgames.aether.datafixers.cli.util.VersionExtractor;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
 import de.splatgames.aether.datafixers.core.bootstrap.DataFixerRuntimeFactory;
@@ -254,16 +255,16 @@ public class ValidateCommand implements Callable<Integer> {
                 switch (result.status) {
                     case UP_TO_DATE -> {
                         upToDate++;
-                        System.out.println("OK: " + file + " (v" + result.version + ")");
+                        System.out.println("OK: " + TerminalText.neutralize(file) + " (v" + result.version + ")");
                     }
                     case NEEDS_MIGRATION -> {
                         needsMigration++;
-                        System.out.println("MIGRATE: " + file
+                        System.out.println("MIGRATE: " + TerminalText.neutralize(file)
                                 + " (v" + result.version + " -> v" + targetVersion.getVersion() + ")");
                     }
                     case ERROR -> {
                         errors++;
-                        System.out.println("ERROR: " + file + " - " + result.message);
+                        System.out.println("ERROR: " + TerminalText.neutralize(file) + " - " + result.message);
                     }
                 }
             }
@@ -278,7 +279,7 @@ public class ValidateCommand implements Callable<Integer> {
             return needsMigration > 0 ? 2 : 0;
 
         } catch (final Exception e) {
-            System.err.println("Error: " + e.getMessage());
+            System.err.println("Error: " + ErrorMessages.of(e));
             return 1;
         }
     }

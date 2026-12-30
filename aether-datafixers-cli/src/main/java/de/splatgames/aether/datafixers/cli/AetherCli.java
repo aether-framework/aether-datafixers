@@ -25,10 +25,13 @@ package de.splatgames.aether.datafixers.cli;
 import de.splatgames.aether.datafixers.cli.command.InfoCommand;
 import de.splatgames.aether.datafixers.cli.command.MigrateCommand;
 import de.splatgames.aether.datafixers.cli.command.ValidateCommand;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
+import org.jetbrains.annotations.NotNull;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.HelpCommand;
 
+import java.io.PrintWriter;
 import java.util.concurrent.Callable;
 
 /**
@@ -100,10 +103,35 @@ public class AetherCli implements Callable<Integer> {
      * @see CommandLine#execute(String...)
      */
     public static void main(final String[] args) {
-        final int exitCode = new CommandLine(new AetherCli())
-                .setCaseInsensitiveEnumValuesAllowed(true)
-                .execute(args);
+        final int exitCode = newCommandLine().execute(args);
         System.exit(exitCode);
+    }
+
+    /**
+     * Creates the command line of the tool with its commands.
+     *
+     * <p>An error in the arguments is printed as picocli prints it, with the usage or a suggestion and the same exit
+     * code, but with the control characters of its message neutralized by {@link TerminalText#neutralize(Object)}:
+     * the message can quote an argument, such as the name of a file that a shell pattern expanded.</p>
+     *
+     * @return the command line; never {@code null}
+     */
+    @NotNull
+    static CommandLine newCommandLine() {
+        final CommandLine commandLine = new CommandLine(new AetherCli())
+                .setCaseInsensitiveEnumValuesAllowed(true);
+        commandLine.setParameterExceptionHandler((error, args) -> {
+            final CommandLine failed = error.getCommandLine();
+            final PrintWriter err = failed.getErr();
+            err.println(failed.getColorScheme().errorText(TerminalText.neutralize(error.getMessage())));
+            if (!CommandLine.UnmatchedArgumentException.printSuggestions(error, err)) {
+                failed.usage(err, failed.getColorScheme());
+            }
+            return failed.getExitCodeExceptionMapper() != null
+                    ? failed.getExitCodeExceptionMapper().getExitCode(error)
+                    : failed.getCommandSpec().exitCodeOnInvalidInput();
+        });
+        return commandLine;
     }
 
     /**
