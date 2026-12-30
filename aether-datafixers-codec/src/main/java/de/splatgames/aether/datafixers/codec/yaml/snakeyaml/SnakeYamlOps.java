@@ -37,11 +37,14 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
@@ -900,7 +903,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      *
      * <p><b>Key Handling</b></p>
      * <ul>
-     *   <li>Keys are converted to strings via {@link Object#toString()}; a key that is a list or map is written
+     *   <li>Keys are converted to strings via {@link Object#toString()}; a key that is a list, map or set is written
      *       in the same form without calling itself for each level, and may take up at most
      *       10,000,000 characters together for all keys of one call; more end with an
      *       {@link IllegalArgumentException}, as an alias can put the same value into such a key many times</li>
@@ -925,7 +928,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
     public Object createMap(@NotNull final Stream<Pair<Object, Object>> entries) {
         Preconditions.checkNotNull(entries, "entries must not be null");
         final Map<String, Object> map = new LinkedHashMap<>();
-        final long[] keyText = new long[1]; // Characters of the keys that are lists or maps so far
+        final long[] keyText = new long[1]; // Characters of the keys that are lists, maps or sets so far
         entries.forEach(pair -> {
             final Object keyObj = pair.first();
             final Object valueObj = pair.second();
@@ -933,7 +936,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                 return; // Skip entries with null keys
             }
             final String key = keyText(keyObj, Conversions.MAX_KEY_TEXT - keyText[0]);
-            if (keyObj instanceof List || keyObj instanceof Map) {
+            if (isKeyCollection(keyObj)) {
                 keyText[0] += key.length();
             }
             map.put(key, valueObj);
@@ -1360,7 +1363,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      */
     @Nullable
     private static Object deepCopy(@Nullable final Object value) {
-        if (!(value instanceof Map) && !(value instanceof List)) {
+        if (!isKeyCollection(value)) {
             return value; // A leaf is not copied, so it needs no copier
         }
         return new Copier(UnaryOperator.identity(), value).copy(value, 0);
@@ -1426,7 +1429,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      */
     @NotNull
     private static String keyText(@NotNull final Object key, final long limit) {
-        if (!(key instanceof List) && !(key instanceof Map)) {
+        if (!isKeyCollection(key)) {
             return key.toString();
         }
         final StringBuilder text = new StringBuilder();
@@ -1447,11 +1450,11 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
             final Object child = children.next();
             if (level[0] instanceof Map) {
                 final Map.Entry<?, ?> entry = (Map.Entry<?, ?>) child;
-                appendKeyLeaf(text, entry.getKey(), level[0], "(this Map)");
+                appendKeyLeaf(text, entry.getKey(), level[0], "(this Map)", limit);
                 text.append('=');
-                appendKeyChild(text, entry.getValue(), level[0], "(this Map)", open);
+                appendKeyChild(text, entry.getValue(), level[0], "(this Map)", open, limit);
             } else {
-                appendKeyChild(text, child, level[0], "(this Collection)", open);
+                appendKeyChild(text, child, level[0], "(this Collection)", open, limit);
             }
             checkKeyText(text, limit);
         }
@@ -1474,11 +1477,11 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      */
     private static void appendKeyChild(@NotNull final StringBuilder text, @Nullable final Object child,
                                        @NotNull final Object parent, @NotNull final String self,
-                                       @NotNull final Deque<Object[]> open) {
-        if (child != parent && (child instanceof List || child instanceof Map)) {
+                                       @NotNull final Deque<Object[]> open, final long limit) {
+        if (child != parent && isKeyCollection(child)) {
             appendKeyPart(text, child, open);
         } else {
-            appendKeyLeaf(text, child, parent, self);
+            appendKeyLeaf(text, child, parent, self, limit);
         }
     }
 
@@ -1495,7 +1498,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
             open.push(new Object[]{collection, map.entrySet().iterator(), null});
         } else {
             text.append('[');
-            open.push(new Object[]{collection, ((List<?>) collection).iterator(), null});
+            open.push(new Object[]{collection, ((Collection<?>) collection).iterator(), null});
         }
     }
 
@@ -1503,14 +1506,27 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      * Writes a value of a key that is not opened, as {@link String#valueOf(Object)} does.
      */
     private static void appendKeyLeaf(@NotNull final StringBuilder text, @Nullable final Object value,
-                                      @NotNull final Object parent, @NotNull final String self) {
+                                      @NotNull final Object parent, @NotNull final String self,
+                                      final long limit) {
         if (value == parent) {
             text.append(self);
-        } else if (value instanceof List || value instanceof Map) {
-            text.append(keyText(value)); // A list or map as the key of a map inside a key; rare and short
+        } else if (isKeyCollection(value)) {
+            // A list, map or set as the key of a map inside a key, written with the characters that are left
+            text.append(keyText(value, limit - text.length()));
         } else {
             text.append(value);
         }
+    }
+
+    /**
+     * Tells whether a key of a map is written as text with brackets: a list, a map, or a set, which SnakeYAML makes
+     * of a {@code !!set} and which {@link Object#toString()} writes like a list.
+     *
+     * @param value the value; may be {@code null}
+     * @return whether the value is a {@link List}, {@link Map} or {@link Set}
+     */
+    private static boolean isKeyCollection(@Nullable final Object value) {
+        return value instanceof List || value instanceof Map || value instanceof Set;
     }
 
     /**
@@ -1554,6 +1570,9 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      *   <li>{@link #NULL} sentinel is converted to Java {@code null}</li>
      *   <li>{@link Map} instances are recursively processed (values only, keys are preserved)</li>
      *   <li>{@link List} instances are recursively processed</li>
+     *   <li>{@link Set} instances, which SnakeYAML makes of a {@code !!set}, are copied like the keys of a map:
+     *       their elements are not converted, and an element that is a list, map or set counts against the limits
+     *       of keys</li>
      *   <li>All other values are returned unchanged</li>
      * </ul>
      *
@@ -1601,6 +1620,9 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      *   <li>Java {@code null} is converted to {@link #NULL} sentinel</li>
      *   <li>{@link Map} instances are recursively processed (values only, keys are preserved)</li>
      *   <li>{@link List} instances are recursively processed</li>
+     *   <li>{@link Set} instances, which SnakeYAML makes of a {@code !!set}, are copied like the keys of a map:
+     *       their elements are not converted, and an element that is a list, map or set counts against the limits
+     *       of keys</li>
      *   <li>All other values are returned unchanged</li>
      * </ul>
      *
@@ -1642,7 +1664,9 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      * Copies a tree of Java maps and lists, as {@link #wrap(Object)}, {@link #unwrap(Object)} and
      * {@link #deepCopy(Object)} need it.
      *
-     * <p>Maps become {@link LinkedHashMap}s and lists become {@link ArrayList}s. Every value that is no map or list is
+     * <p>Maps become {@link LinkedHashMap}s, sets become {@link LinkedHashSet}s and lists become {@link ArrayList}s.
+     * The elements of a set, which SnakeYAML makes of a {@code !!set}, are the keys of a YAML mapping and are copied
+     * like the keys of a map. Every value that is no map, set or list is
      * passed through the function for leaves; it is not copied, so a value that occurs in many places, such as the
      * target of a YAML alias, stays one object. A map or list that occurs in several places of the input, such as the
      * target of a YAML alias or a default map that a fix puts into many entries, gets a copy for each place while the
@@ -1651,10 +1675,11 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      * that copy, see {@link Copies}. The copy shares no map or list with the input. Maps and lists are told apart by identity, never by {@code equals} or {@code hashCode}, which would
      * not end for a list that contains itself.</p>
      *
-     * <p>A key of a map that is a map or list is copied at each place instead, as its map computes its hash code from
-     * its content. Such keys may be nested at most {@link Conversions#MAX_KEY_DEPTH} levels deep, and the keys of one
-     * copy may hold at most {@link Conversions#MAX_KEY_TEXT} characters of brackets and separators. The copy stops
-     * with an {@link IllegalArgumentException} below {@link #MAX_DEPTH} levels of maps and lists, at a map or list that
+     * <p>A key of a map that is a map, list or set, and an element of a set that is one, is copied at each place
+     * instead, as its map or set computes its hash code from its content. Such keys may be nested at most
+     * {@link Conversions#MAX_KEY_DEPTH} levels deep, and the keys of one copy may hold at most
+     * {@link Conversions#MAX_KEY_TEXT} characters of brackets and separators. The copy stops with an
+     * {@link IllegalArgumentException} below {@link #MAX_DEPTH} levels of maps and lists, at a map or list that
      * contains itself, and at those limits of keys.</p>
      *
      * <p>Near the root, the copier calls itself for each level; below {@link #MAX_NEAR_DEPTH} levels it keeps its own
@@ -1754,6 +1779,10 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                 final Map<Object, Object> map = (Map<Object, Object>) source;
                 Conversions.checkMixedKeys(map.keySet(), map.size(), false);
                 target = new LinkedHashMap<>(capacity(map.size()));
+            } else if (source instanceof Set) {
+                final Set<Object> set = (Set<Object>) source;
+                Conversions.checkMixedKeys(set, set.size(), true);
+                target = new LinkedHashSet<>(capacity(set.size()));
             } else {
                 target = new ArrayList<>(((List<Object>) source).size());
             }
@@ -1769,6 +1798,12 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                     final Object value = entry.getValue();
                     into.put(isCollection(key) ? copyFar(key, depth + 1, 1) : key,
                             isCollection(value) ? copyNear(value, depth + 1) : this.leaves.apply(value));
+                }
+            } else if (source instanceof Set) {
+                // The elements of a set are the keys of a YAML mapping, and are copied like the keys of a map
+                final Set<Object> into = (Set<Object>) target;
+                for (final Object element : (Set<Object>) source) {
+                    into.add(isCollection(element) ? copyFar(element, depth + 1, 1) : element);
                 }
             } else {
                 final List<Object> into = (List<Object>) target;
@@ -1807,6 +1842,10 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                     if (parent != null && parent.awaitingKey) {
                         // A key is put into its map only when it is complete, as its hash code depends on its content
                         parent.awaitingKey = false;
+                        if (parent.target instanceof Set) {
+                            addElement(parent, level.target);
+                            continue;
+                        }
                         final Object entryValue = parent.value;
                         parent.value = null;
                         put(parent, level.target, entryValue);
@@ -1826,6 +1865,14 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                         countKeyText(level, key);
                         put(level, key, entry.getValue());
                     }
+                } else if (level.target instanceof Set) {
+                    if (isCollection(next)) {
+                        level.awaitingKey = true; // Like a key of a map, an element is added when it is complete
+                        enter(next, level.depth + 1, level.keyDepth + 1);
+                    } else {
+                        countKeyText(level, next);
+                        addElement(level, next);
+                    }
                 } else {
                     @SuppressWarnings("unchecked")
                     final List<Object> list = (List<Object>) level.target;
@@ -1844,6 +1891,16 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
             final Map<Object, Object> map = (Map<Object, Object>) level.target;
             map.put(key, isCollection(value) ? enter(value, level.depth + 1, childKeyDepth(level))
                     : leaf(level, value));
+        }
+
+        /**
+         * Adds an element to the copy of a set, which is a map or list only when its copy is complete, as its hash
+         * code depends on its content. A scalar element is added as it is, like the key of a map.
+         */
+        private static void addElement(@NotNull final Level level, @Nullable final Object element) {
+            @SuppressWarnings("unchecked")
+            final Set<Object> set = (Set<Object>) level.target;
+            set.add(element);
         }
 
         /**
@@ -1906,6 +1963,11 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
                 Conversions.checkMixedKeys(map.keySet(), map.size(), false);
                 target = new LinkedHashMap<>();
                 children = map.entrySet().iterator();
+            } else if (source instanceof Set) {
+                final Set<Object> set = (Set<Object>) source;
+                Conversions.checkMixedKeys(set, set.size(), true);
+                target = new LinkedHashSet<>();
+                children = set.iterator();
             } else {
                 final List<Object> list = (List<Object>) source;
                 target = new ArrayList<>(list.size());
@@ -1928,7 +1990,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
          * Tells whether a value is a map or list.
          */
         private static boolean isCollection(@Nullable final Object value) {
-            return value instanceof Map || value instanceof List;
+            return isKeyCollection(value);
         }
 
         /**
