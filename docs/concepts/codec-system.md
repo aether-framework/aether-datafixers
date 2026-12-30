@@ -396,6 +396,21 @@ Player player = result.resultOrPartial(error ->
 ).orElseThrow();
 ```
 
+### Depth of nested data
+
+`Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels inside each other. A
+deeper read, such as a tree read by a codec that refers to itself, returns an error result that names the limit
+instead of reading further. Every later read of a list or field of the same `parse` or `decode` returns that error
+too, and alternatives do not read past the limit: `either`, `optional` and `orElse` return the error of the limit
+instead of trying another way.
+
+The default stack of a thread holds 128 levels with a wide margin, also when the codecs of the library are nested
+inside each other at each level. A thread with a smaller stack, or codecs of an application that wrap each level in
+many more codecs, can run out of stack before that depth: no fixed limit can rule that out. Then the outermost read
+returns an error result as well, but the stack can also run out in other code, so do not read untrusted data that
+deep on threads with small stacks or with such codecs. When the stack runs out so close to its end that the error
+leaves the read, the next read on that thread still starts afresh.
+
 ## Best Practices
 
 ### 1. Define Codecs as Static Fields

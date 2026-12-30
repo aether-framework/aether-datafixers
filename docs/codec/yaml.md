@@ -100,6 +100,14 @@ would make the data more than 10,000,000 values and more than 4 times its distin
 `SnakeYamlOps` keeps it as one object. `Yaml.dump` then writes it with an anchor and aliases, and SnakeYAML's default
 `LoaderOptions` read at most 50 aliases of lists and maps.
 
+Codecs and types read a list or map once for each of its places. Before `Codecs.list` reads a list of SnakeYAML data,
+wrapped by `SnakeYamlOps.wrap` or not, or a field codec or a type the value of a field, the values at all places in it
+are counted with the same limits, and beyond them the read returns an error result before it builds anything. The
+counts of the reads of one `parse`, such as the fields of a record, add up. Data with a few aliases is read as before.
+
+`SnakeYamlOps.wrap`, `unwrap` and the copies of `set`, `remove` and `mergeToMap` refuse a map or set with more than 100
+keys or elements that share one hash code and that Java cannot order.
+
 ### File I/O
 
 ```java

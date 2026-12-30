@@ -6,6 +6,29 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [0.5.3] - 2026-12-31
+
+### Security
+
+This release fixes several ways in which input from sources an application does not control could make the library or the command-line tool use far more memory, time or stack than the size of the input suggests, and one way in which the names of files could change what the command-line tool prints. It concerns:
+
+- reading SnakeYAML data with codecs and types, and reading deeply nested data of any format with codecs;
+- reading keys of maps and elements of sets with the `yaml-snakeyaml` format of the command-line tool, and copying them and writing them as text with `SnakeYamlOps`;
+- file names in the output of the command-line tool.
+
+All users of 0.5.2 and earlier versions should upgrade to 0.5.3, in particular when they read YAML from sources they do not control, or run the command-line tool on files that others made. 0.5.3 changes no public API. It adds only parts that are no API and are marked `@ApiStatus.Internal`: the package `api.internal`, the method `SnakeYamlOps.newTally` with the interface `SharedReads.Source` that `SnakeYamlOps` now implements, and the class `TerminalText` of the command-line tool. Of the library modules, `aether-datafixers-api` and `aether-datafixers-codec` change.
+
+### Fixed
+
+- `Codecs.list` counts the list that it reads, and `fieldOf`, `optionalFieldOf`, record codecs and types count the value of each field that they read, for SnakeYAML data, wrapped by `SnakeYamlOps.wrap` or not, before they read it; the counts of one `parse`, and of one `decode` of a codec of this library such as a record codec, a pair or an alternative, add up. If reading the lists and maps at all their places would exceed `SnakeYamlOps.MAX_REPEATED_VALUES` and `MAX_REPEAT_FACTOR`, the limits of a conversion into Gson or Jackson, if the data is nested deeper than `SnakeYamlOps.MAX_DEPTH`, or if a list or map contains itself, the read returns an error result that names the limit before it builds anything. Documents that use aliases for a few shared values are read as before.
+- `Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels inside each other, in any format. A deeper read returns an error result that names the limit, and so does every later read of a list or field of the same `parse` or `decode`: `either`, `optional` and `orElse` return this error instead of trying their alternative. The same holds when the counts of SnakeYAML data exceed their limits. The default stack of a thread holds 128 levels with a wide margin for the common codecs of the library. On a thread with a smaller stack, or with codecs that wrap each level in many more codecs, the stack can end before 128 levels; then the outermost read returns an error result in place of a `StackOverflowError`. When the stack is so close to its end that the error leaves the read, the next read on that thread still starts afresh and is not refused because of the earlier one. This holds for codecs of an application that refer to themselves to read a tree. Data nested deeper than 128 levels, which 0.5.2 read as long as the stack lasted, is refused.
+- `SnakeYamlOps.createMap` writes a key that is a set, which SnakeYAML makes of a `!!set`, without calling itself for each level and counts its text against the 10,000,000 characters of the keys of one call, as a key that is a list or map. `SnakeYamlOps.wrap`, `unwrap`, `set` and the merge methods copy a set, and copy its elements as they copy the keys of a map, so that a set in a key counts against the limits of keys of the copy.
+- The `yaml-snakeyaml` format of the command-line tool refuses a map or set with more than 100 keys or elements that share one hash code and that Java cannot order. The keys that merge keys bring into a map count for that map. The limit is checked before the map or set is built, and the message names its line and column, but no content of the file.
+- `SnakeYamlOps.wrap`, `unwrap`, `set`, `remove` and a conversion of SnakeYAML data into SnakeYAML refuse a map or set with more than 100 keys or elements that share one hash code and that Java cannot order with an `IllegalArgumentException`, and `mergeToMap` returns an error result for it.
+- `migrate` and `validate` print each control character in the names of files, and in the messages of errors that name files, as their codes, a backslash, `u` and four hexadecimal digits in upper case, such as `\u001B` for an escape character: the C0 and C1 controls, DEL, the line and paragraph separators and the controls of the direction of text. This holds for their lines of output, the report of `migrate`, the stack traces of `--verbose` and errors in the arguments. Exit codes are unchanged.
+
+---
+
 ## [0.5.2] - 2026-12-30
 
 ### Security
