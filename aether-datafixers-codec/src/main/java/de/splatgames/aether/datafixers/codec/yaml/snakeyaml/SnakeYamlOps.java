@@ -23,6 +23,7 @@
 package de.splatgames.aether.datafixers.codec.yaml.snakeyaml;
 
 import com.google.common.base.Preconditions;
+import com.google.common.collect.Iterables;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
@@ -186,6 +187,11 @@ import java.util.stream.Stream;
  * {@link #MAX_REPEATED_VALUES} and {@link #MAX_REPEAT_FACTOR}, deeper than {@link #MAX_DEPTH}, or for a list or map
  * that contains itself, as a conversion into Gson or Jackson refuses such data. The counts of the reads of one
  * parse, such as the fields of a record, add up.</p>
+ * <p>A map with more than 100 keys, or a set with more than 100 elements, that share one hash code while Java cannot
+ * order them, because they are of different types or of a type without an order, is refused with an
+ * {@link IllegalArgumentException} by {@link #wrap(Object)}, {@link #unwrap(Object)}, the copies of the modification
+ * operations and a conversion of SnakeYAML data into SnakeYAML; the methods that return a {@link DataResult} return
+ * an error.</p>
  *
  * <h2>Error Handling</h2>
  * <p>Operations that may fail return {@link DataResult} instead of throwing exceptions:</p>
@@ -1020,8 +1026,10 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
         if (!(key instanceof String)) {
             return DataResult.error("Key is not a string: " + kindOf(key));
         }
-        final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) map);
+        final Map<String, Object> result;
         try {
+            Conversions.checkMixedKeys(((Map<?, ?>) map).keySet(), ((Map<?, ?>) map).size(), false);
+            result = new LinkedHashMap<>((Map<String, Object>) map);
             result.put((String) key, deepCopy(value));
         } catch (final IllegalArgumentException e) {
             return DataResult.error(e.getMessage());
@@ -1075,9 +1083,17 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
         if (!(other instanceof Map)) {
             return DataResult.error("Second argument is not a map: " + kindOf(other));
         }
-        final Map<Object, Object> result = new LinkedHashMap<>((Map<Object, Object>) map);
+        final Map<Object, Object> result;
         final Copier copier = new Copier(UnaryOperator.identity(), other);
         try {
+            // The keys of both maps go into the result; the first map alone first, so that looking up its keys is quick
+            final Map<?, ?> first = (Map<?, ?>) map;
+            final Map<?, ?> second = (Map<?, ?>) other;
+            Conversions.checkMixedKeys(first.keySet(), first.size(), false);
+            Conversions.checkMixedKeys(Iterables.concat(first.keySet(),
+                    Iterables.filter(second.keySet(), key -> !first.containsKey(key))),
+                    (long) first.size() + second.size(), false);
+            result = new LinkedHashMap<>((Map<Object, Object>) map);
             for (final Map.Entry<Object, Object> entry : ((Map<Object, Object>) other).entrySet()) {
                 result.put(copier.copyKey(entry.getKey()), copier.copy(entry.getValue(), 0));
             }
@@ -1161,6 +1177,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
         Preconditions.checkNotNull(newValue, "newValue must not be null");
         final Map<String, Object> result;
         if (input instanceof Map) {
+            Conversions.checkMixedKeys(((Map<?, ?>) input).keySet(), ((Map<?, ?>) input).size(), false);
             result = new LinkedHashMap<>((Map<String, Object>) input);
         } else {
             result = new LinkedHashMap<>();
@@ -1201,6 +1218,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
         if (!(input instanceof Map)) {
             return input;
         }
+        Conversions.checkMixedKeys(((Map<?, ?>) input).keySet(), ((Map<?, ?>) input).size(), false);
         final Map<String, Object> result = new LinkedHashMap<>((Map<String, Object>) input);
         result.remove(key);
         return result;
@@ -1733,7 +1751,9 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
             Conversions.checkDepth(depth);
             final Object target;
             if (source instanceof Map) {
-                target = new LinkedHashMap<>(capacity(((Map<Object, Object>) source).size()));
+                final Map<Object, Object> map = (Map<Object, Object>) source;
+                Conversions.checkMixedKeys(map.keySet(), map.size(), false);
+                target = new LinkedHashMap<>(capacity(map.size()));
             } else {
                 target = new ArrayList<>(((List<Object>) source).size());
             }
@@ -1883,6 +1903,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
             final Iterator<?> children;
             if (source instanceof Map) {
                 final Map<Object, Object> map = (Map<Object, Object>) source;
+                Conversions.checkMixedKeys(map.keySet(), map.size(), false);
                 target = new LinkedHashMap<>();
                 children = map.entrySet().iterator();
             } else {

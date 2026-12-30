@@ -67,6 +67,12 @@ public final class Conversions {
     public static final int MAX_DEPTH = 65_536;
 
     /**
+     * The most keys of one map, or elements of one set, that a copy or conversion of SnakeYAML data accepts with the
+     * same hash code when Java cannot order them: {@value}. See {@link #checkMixedKeys(Iterable, long, boolean)}.
+     */
+    public static final int MAX_MIXED_KEYS = 100;
+
+    /**
      * The deepest nesting of lists and maps inside a key of a map. A key is put into its map only when it is complete,
      * and the map then asks it for its hash code, which Java collections compute by calling themselves for each
      * level, so a key has a lower limit than the data around it.
@@ -175,6 +181,56 @@ public final class Conversions {
             throw new IllegalArgumentException("A key of a map holds lists and maps nested deeper than "
                     + MAX_KEY_DEPTH + " levels");
         }
+    }
+
+    /**
+     * Refuses the keys of a map, or the elements of a set, if more than {@link #MAX_MIXED_KEYS} of them share one
+     * hash code while Java cannot order them, because they are of different types or of a type without an order.
+     * Keys that are all of one type with an order, such as texts, cost one pass and no hash codes.
+     *
+     * @param keys  the keys or elements, of one map or set or of the maps that go into one copy; must not be
+     *              {@code null}
+     * @param size  the number of the keys or elements
+     * @param inSet whether the keys are the elements of a set, for the message
+     * @throws IllegalArgumentException if more than {@link #MAX_MIXED_KEYS} keys that Java cannot order share a
+     *                                  hash code
+     */
+    public static void checkMixedKeys(@NotNull final Iterable<?> keys, final long size, final boolean inSet) {
+        if (size <= MAX_MIXED_KEYS || ofOneOrderedType(keys)) {
+            return;
+        }
+        // For each hash code: the type of its first key, the number of its keys, and whether Java cannot order them
+        final Map<Integer, Object[]> byHash = new java.util.HashMap<>();
+        for (final Object key : keys) {
+            final Class<?> type = key == null ? Void.class : key.getClass();
+            final Object[] group = byHash.computeIfAbsent(java.util.Objects.hashCode(key),
+                    hash -> new Object[] {type, 0, false});
+            group[1] = (int) group[1] + 1;
+            if (group[0] != type || key != null && !(key instanceof Comparable<?>)) {
+                group[2] = true;
+            }
+            if ((boolean) group[2] && (int) group[1] > MAX_MIXED_KEYS) {
+                throw new IllegalArgumentException(inSet
+                        ? "A set has more than " + MAX_MIXED_KEYS
+                        + " elements with the same hash code that Java cannot keep apart quickly"
+                        : "A map has more than " + MAX_MIXED_KEYS
+                        + " keys with the same hash code that Java cannot keep apart quickly");
+            }
+        }
+    }
+
+    /**
+     * Tells whether all keys are of one type that Java can order, and none is {@code null}.
+     */
+    private static boolean ofOneOrderedType(@NotNull final Iterable<?> keys) {
+        Class<?> type = null;
+        for (final Object key : keys) {
+            if (!(key instanceof Comparable<?>) || type != null && key.getClass() != type) {
+                return false;
+            }
+            type = key.getClass();
+        }
+        return true;
     }
 
     /**
@@ -457,6 +513,7 @@ public final class Conversions {
                 return open(value, map.result().orElseThrow().iterator(), true, false);
             }
             if (this.keepSets && value instanceof java.util.Set<?> set) {
+                checkMixedKeys(set, set.size(), true);
                 // A null element is null of SnakeYAML in the set, as wrap leaves sets as they are
                 final U empty = this.source.empty();
                 @SuppressWarnings("unchecked")
