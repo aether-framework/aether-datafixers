@@ -4,6 +4,12 @@ History of documentation updates. For code changes, see the main [CHANGELOG.md](
 
 ---
 
+## Version 0.5.3
+
+- **Versions** — Installation guides and CLI examples name version 0.5.3.
+
+---
+
 ## Version 0.5.2
 
 - **Versions** — Installation guides and CLI examples name version 0.5.2.
