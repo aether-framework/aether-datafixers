@@ -12,7 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 This release bounds two more ways in which a small YAML file made the `yaml-snakeyaml` format of the command-line tool use far more memory or time than its size suggests: merge keys such as `<<: *defaults`, and keys of maps that are lists, maps or sets. The limits are listed under Fixed below. In addition, `migrate` and `validate` go on with the next file when one file needs more memory or stack than the JVM has.
 
-All users of the command-line tool of 0.5.1 and earlier versions should upgrade to 0.5.2, in particular when they migrate or validate YAML from sources they do not control. 0.5.2 changes no public API. The library modules are unchanged.
+All users of the command-line tool of 0.5.1 and earlier versions should upgrade to 0.5.2, in particular when they migrate or validate YAML from sources they do not control. 0.5.2 changes no public API. Of the library modules, only `aether-datafixers-codec` changes, in the conversion of SnakeYAML data described under Fixed.
 
 ### Fixed
 
@@ -20,6 +20,8 @@ All users of the command-line tool of 0.5.1 and earlier versions should upgrade 
 - The `yaml-snakeyaml` format of the command-line tool refuses a document in which the keys of maps and the elements of sets that are lists, maps or sets hold more than 1,000 values together, these lists, maps and sets included. This holds at any depth, for the elements of a `!!set` and for the keys of an `!!omap`. Reading many such keys, or long ones, took far longer than reading other data of the same size. Keys and elements that are texts, numbers, booleans, dates or null are not counted.
 - Both limits are checked before any value of the document is built, and their messages name the limit, but no content of the file.
 - `migrate` and `validate` report an `OutOfMemoryError` or a `StackOverflowError` that one file causes as the error of this file, for example `Not enough memory to process the file (Java heap space)`, and go on with the files after it. Until now, such a file ended the run without a summary, and the files after it were not processed.
+- `convertTo` of `SnakeYamlOps` into `SnakeYamlOps` keeps a set, such as SnakeYAML reads for a `!!set`, as a set of the converted elements, null elements included. Until now, it became `null`. A migration converts the data that a fix leaves as it is, so the `yaml-snakeyaml` format of the command-line tool wrote every `!!set`, empty or not, as an empty object with the name of a Java class, and the elements were lost.
+- The `yaml-snakeyaml` format of the command-line tool writes the null of `SnakeYamlOps`, which a migration puts where the data held `null`, as `null`. Until now, it wrote it as an empty object with the name of a Java class, which it could not read again.
 
 ---
 

@@ -347,7 +347,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * Serializes a Java object to a compact YAML string.
      *
      * <p>The output uses flow style (inline maps and lists) for compact representation. Long texts and binary
-     * values that occur in several places are written once, see the class description.</p>
+     * values that occur in several places are written once, see the class description.
+     * {@link SnakeYamlOps#NULL} is written as {@code null}.</p>
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the compact YAML string representation
@@ -364,7 +365,8 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
      * Serializes a Java object to a pretty-printed YAML string.
      *
      * <p>The output uses block style with proper indentation for human readability. Long texts and binary
-     * values that occur in several places are written once, see the class description.</p>
+     * values that occur in several places are written once, see the class description.
+     * {@link SnakeYamlOps#NULL} is written as {@code null}.</p>
      *
      * @param data the Java object to serialize, must not be {@code null}
      * @return the formatted YAML string representation
@@ -679,6 +681,9 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
          */
         SharingRepresenter(@NotNull final DumperOptions options, @NotNull final Plan plan) {
             super(options);
+            // The null of SnakeYamlOps, which a migration puts where the data held null, is written as null, not as
+            // an object of its class
+            this.representers.put(SnakeYamlOps.NULL.getClass(), data -> representScalar(Tag.NULL, "null"));
             this.shared = plan.shared();
             if (plan.expand()) {
                 // SnakeYAML remembers each list and map it wrote and refers to it at further places; forget it instead

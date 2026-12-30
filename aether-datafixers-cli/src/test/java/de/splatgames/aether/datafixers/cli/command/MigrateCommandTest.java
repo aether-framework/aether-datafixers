@@ -22,12 +22,22 @@
 
 package de.splatgames.aether.datafixers.cli.command;
 
+import de.splatgames.aether.datafixers.api.DataVersion;
 import de.splatgames.aether.datafixers.api.TypeReference;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
+import de.splatgames.aether.datafixers.api.dsl.DSL;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
+import de.splatgames.aether.datafixers.api.rewrite.Rules;
+import de.splatgames.aether.datafixers.api.rewrite.TypeRewriteRule;
+import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.api.type.TypeRegistry;
+import de.splatgames.aether.datafixers.cli.format.YamlSnakeYamlFormatHandler;
 import de.splatgames.aether.datafixers.cli.testsupport.FailingFormatHandler;
 import de.splatgames.aether.datafixers.codec.json.gson.GsonOps;
+import de.splatgames.aether.datafixers.codec.yaml.snakeyaml.SnakeYamlOps;
+import de.splatgames.aether.datafixers.core.fix.SchemaDataFix;
+import de.splatgames.aether.datafixers.core.type.SimpleTypeRegistry;
 import de.splatgames.aether.datafixers.testkit.factory.MockSchemas;
 import de.splatgames.aether.datafixers.testkit.factory.QuickFix;
 import org.jetbrains.annotations.NotNull;
@@ -46,6 +56,11 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -765,6 +780,135 @@ class MigrateCommandTest {
         void compact() throws IOException {
             assertThat(migrate("--no-pretty")).doesNotContain("\n").contains("\"displayName\"");
             assertThat(migrate("--pretty=false")).doesNotContain("\n").contains("\"displayName\"");
+        }
+    }
+
+    @Nested
+    @DisplayName("Sets of yaml-snakeyaml")
+    class YamlSets {
+
+        @Test
+        @DisplayName("writes each !!set so that it reads back to the same set, null elements included")
+        void keepsSets() throws IOException {
+            final Path file = createTestFile("""
+                    dataVersion: 1
+                    name: x
+                    tags: !!set {a, b}
+                    none: !!set {}
+                    inner: {s: !!set {~, b}}
+                    """, "sets.yaml");
+            final CommandLine cmd = new CommandLine(new MigrateCommand());
+
+            final int exitCode = cmd.execute(
+                    file.toString(),
+                    "--type", "player",
+                    "--bootstrap", YamlMigrateTestBootstrap.class.getName(),
+                    "--to", "2",
+                    "--format", "yaml-snakeyaml",
+                    "-o", file.toString(),
+                    "--backup=false");
+
+            assertThat(exitCode).isEqualTo(0);
+            assertThat(file).hasContent("""
+                    dataVersion: 1
+                    tags: !!set
+                      a: null
+                      b: null
+                    none: !!set {
+                      }
+                    inner:
+                      s: !!set
+                        null: null
+                        b: null
+                    displayName: x
+                    """);
+            final Map<?, ?> reread = (Map<?, ?>) new YamlSnakeYamlFormatHandler().parse(Files.readString(file));
+            assertThat(reread.get("tags")).isEqualTo(new LinkedHashSet<>(List.of("a", "b")));
+            assertThat(reread.get("none")).isEqualTo(Set.of());
+            assertThat(((Map<?, ?>) reread.get("inner")).get("s"))
+                    .isEqualTo(new LinkedHashSet<>(Arrays.asList(null, "b")));
+        }
+
+        @Test
+        @DisplayName("writes null values of maps as null")
+        void keepsNullValues() throws IOException {
+            final Path file = createTestFile("""
+                    dataVersion: 1
+                    name: x
+                    n: ~
+                    m: {k: ~}
+                    """, "nulls.yaml");
+            final CommandLine cmd = new CommandLine(new MigrateCommand());
+
+            final int exitCode = cmd.execute(
+                    file.toString(),
+                    "--type", "player",
+                    "--bootstrap", YamlMigrateTestBootstrap.class.getName(),
+                    "--to", "2",
+                    "--format", "yaml-snakeyaml",
+                    "-o", file.toString(),
+                    "--backup=false");
+
+            assertThat(exitCode).isEqualTo(0);
+            assertThat(file).hasContent("""
+                    dataVersion: 1
+                    n: null
+                    m:
+                      k: null
+                    displayName: x
+                    """);
+        }
+    }
+
+    /**
+     * Renames {@code name} to {@code displayName} with a fix on a schema whose type keeps all other fields, so that
+     * the data that the fix leaves as it is goes through the conversion of the type, as in real migrations.
+     */
+    public static class YamlMigrateTestBootstrap implements DataFixerBootstrap {
+
+        private SchemaRegistry schemas;
+
+        public YamlMigrateTestBootstrap() {
+            // Public no-arg constructor required
+        }
+
+        @Override
+        public void registerSchemas(@NotNull final SchemaRegistry schemas) {
+            this.schemas = schemas;
+            final Schema first = new PlayerSchema(1, null);
+            schemas.register(first);
+            schemas.register(new PlayerSchema(2, first));
+        }
+
+        @Override
+        public void registerFixes(@NotNull final FixRegistrar fixes) {
+            fixes.register(MigrateTestBootstrap.PLAYER, new SchemaDataFix("rename_name_to_displayName",
+                    new DataVersion(1), new DataVersion(2), this.schemas) {
+                @Override
+                @NotNull
+                protected TypeRewriteRule makeRule(@NotNull final Schema inputSchema,
+                                                   @NotNull final Schema outputSchema) {
+                    return Rules.renameField(SnakeYamlOps.INSTANCE, "name", "displayName");
+                }
+            });
+        }
+
+        private static final class PlayerSchema extends Schema {
+
+            PlayerSchema(final int version, final Schema parent) {
+                super(version, parent);
+            }
+
+            @Override
+            @NotNull
+            protected TypeRegistry createTypeRegistry() {
+                return new SimpleTypeRegistry();
+            }
+
+            @Override
+            protected void registerTypes() {
+                registerType(MigrateTestBootstrap.PLAYER, DSL.remainder());
+            }
         }
     }
 

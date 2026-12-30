@@ -585,7 +585,7 @@ mvn test
   - **Robustness fixes** — Bounded handling of shared lists and maps, deep nesting and repeated values in the codecs and the CLI; see the [CHANGELOG](CHANGELOG.md)
 
 - **v0.5.2** (current, patch release)
-  - **CLI fixes** — Bounded reading of YAML merge keys and of map keys that are lists or maps in the `yaml-snakeyaml` format; `migrate` and `validate` go on after a file that does not fit into memory; see the [CHANGELOG](CHANGELOG.md)
+  - **CLI fixes** — Bounded reading of YAML merge keys and of map keys that are lists or maps in the `yaml-snakeyaml` format; `migrate` and `validate` go on after a file that does not fit into memory; `!!set` and `null` survive a migration; see the [CHANGELOG](CHANGELOG.md)
 
 - **v1.0.0** (next)
   - Stable API surface with semantic versioning guarantees

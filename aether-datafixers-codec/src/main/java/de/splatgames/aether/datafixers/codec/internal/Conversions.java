@@ -231,7 +231,9 @@ public final class Conversions {
      * Converts a value of one format into another format.
      *
      * <p>The kind of each value is found in this order: boolean, number, string, list, map. A value of none of these
-     * kinds becomes {@link DynamicOps#empty()} of the target. A boolean is asked for first, so that 0 and 1 of a
+     * kinds becomes {@link DynamicOps#empty()} of the target, except a {@link java.util.Set} of SnakeYAML, which
+     * SnakeYAML makes of a {@code !!set}: converted from SnakeYAML into SnakeYAML, it becomes a set of the converted
+     * elements, null elements included. A boolean is asked for first, so that 0 and 1 of a
      * format without booleans stay numbers. Entries of a map with a {@code null} key are left out, and a
      * {@code null} value of an entry becomes {@link DynamicOps#empty()}.</p>
      *
@@ -340,6 +342,13 @@ public final class Conversions {
          */
         private final boolean shareResults;
 
+        /**
+         * Whether a {@link java.util.Set}, which SnakeYAML makes of a {@code !!set}, is converted into a set: only
+         * from SnakeYAML into SnakeYAML. For other formats, a set is none of the kinds of values that the conversion
+         * knows.
+         */
+        private final boolean keepSets;
+
 
 
         /**
@@ -349,6 +358,8 @@ public final class Conversions {
             this.target = target;
             this.source = source;
             this.shareResults = share;
+            this.keepSets = SNAKE_YAML_OPS.equals(source.getClass().getName())
+                    && SNAKE_YAML_OPS.equals(target.getClass().getName());
             // Without sharing, a list or map is converted at each place, and the walk finds one that contains itself
             this.copies = share || sharesByParsing(source) && !SNAKE_YAML_OPS.equals(target.getClass().getName())
                     ? new Copies() : null;
@@ -439,11 +450,19 @@ public final class Conversions {
             }
             final DataResult<Stream<U>> list = this.source.getList(value);
             if (list.isSuccess()) {
-                return open(value, list.result().orElseThrow().iterator(), false);
+                return open(value, list.result().orElseThrow().iterator(), false, false);
             }
             final DataResult<Stream<Pair<U, U>>> map = this.source.getMapEntries(value);
             if (map.isSuccess()) {
-                return open(value, map.result().orElseThrow().iterator(), true);
+                return open(value, map.result().orElseThrow().iterator(), true, false);
+            }
+            if (this.keepSets && value instanceof java.util.Set<?> set) {
+                // A null element is null of SnakeYAML in the set, as wrap leaves sets as they are
+                final U empty = this.source.empty();
+                @SuppressWarnings("unchecked")
+                final Iterator<U> elements = set.stream().map(element -> element != null ? (U) element : empty)
+                        .iterator();
+                return open(value, elements, false, true);
             }
             return this.target.empty();
         }
@@ -459,7 +478,8 @@ public final class Conversions {
          */
         @Nullable
         @SuppressWarnings("unchecked")
-        private T open(@NotNull final U value, @NotNull final Iterator<?> children, final boolean map) {
+        private T open(@NotNull final U value, @NotNull final Iterator<?> children, final boolean map,
+                       final boolean set) {
             final Level<T, U> parent = this.open.peek();
             final int keyDepth = keyDepth(parent);
             Copies.Copy copy = null;
@@ -479,7 +499,7 @@ public final class Conversions {
                     }
                 }
             }
-            this.open.push(new Level<>(value, children, map, copy, keyDepth));
+            this.open.push(new Level<>(value, children, map, set, copy, keyDepth));
             return null;
         }
 
@@ -591,6 +611,11 @@ public final class Conversions {
         final List<Pair<T, T>> entries;
 
         /**
+         * Whether the result is a set of SnakeYAML rather than a list.
+         */
+        final boolean set;
+
+        /**
          * The value of the current entry, while its key is converted; may be {@code null}.
          */
         U value;
@@ -613,7 +638,7 @@ public final class Conversions {
         /**
          * Opens a list or map.
          */
-        Level(@NotNull final U input, @NotNull final Iterator<?> children, final boolean map,
+        Level(@NotNull final U input, @NotNull final Iterator<?> children, final boolean map, final boolean set,
               @Nullable final Copies.Copy copy, final int keyDepth) {
             this.input = input;
             this.children = children;
@@ -621,6 +646,7 @@ public final class Conversions {
             this.keyDepth = keyDepth;
             this.elements = map ? null : new ArrayList<>();
             this.entries = map ? new ArrayList<>() : null;
+            this.set = set;
         }
 
         @NotNull
@@ -654,7 +680,17 @@ public final class Conversions {
          * Builds the converted list or map.
          */
         @NotNull
+        @SuppressWarnings("unchecked")
         T finish(@NotNull final DynamicOps<T> target) {
+            if (this.set) {
+                // Only for SnakeYAML, whose values are Objects; null of SnakeYAML becomes null in the set again
+                final T empty = target.empty();
+                final java.util.Set<Object> result = new java.util.LinkedHashSet<>();
+                for (final T element : this.elements) {
+                    result.add(element == empty ? null : element);
+                }
+                return (T) result;
+            }
             return this.elements != null ? target.createList(this.elements.stream())
                     : target.createMap(this.entries.stream());
         }

@@ -735,6 +735,30 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("The null of SnakeYamlOps")
+    class NullSentinel {
+
+        @Test
+        @DisplayName("is written as null, also in several places and in lists")
+        void writtenAsNull() {
+            final Map<String, Object> data = new LinkedHashMap<>();
+            data.put("n", SnakeYamlOps.NULL);
+            data.put("m", new LinkedHashMap<>(Map.of("k", SnakeYamlOps.NULL)));
+            data.put("l", List.of(1, SnakeYamlOps.NULL));
+
+            assertThat(handler.serializePretty(data)).isEqualTo("""
+                    n: null
+                    m:
+                      k: null
+                    l:
+                    - 1
+                    - null
+                    """);
+            assertThat(handler.serialize(data)).isEqualTo("{n: null, m: {k: null}, l: [1, null]}\n");
+        }
+    }
+
+    @Nested
     @DisplayName("Merge keys")
     class MergeKeys {
 
