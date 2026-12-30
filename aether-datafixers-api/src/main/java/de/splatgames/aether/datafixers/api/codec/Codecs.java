@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
 import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
@@ -658,6 +659,17 @@ public final class Codecs {
      *       without a parse counts its own input, and the reads inside it count nothing. A codec of the application
      *       that reads the elements of a list itself is counted in full only when it is called with
      *       {@code parse}: with {@code decode}, each element it reads is counted on its own</li>
+     *   <li>Lists and maps nested more than 128 levels inside each other, in any format, counting the lists of this
+     *       codec and the fields of {@link Codec#fieldOf(String)} and {@link Codec#optionalFieldOf(String)}, are not
+     *       read: the result is an error. The default stack of a thread holds this depth with room to spare, also
+     *       for a codec of the application that refers to itself through several combinators per level. On a thread
+     *       with a smaller stack that ends before the depth, the outermost of these reads returns an error in place
+     *       of the {@link StackOverflowError}; this is a last resort, as the stack can also end in other code that
+     *       runs at that moment. Give threads that read untrusted data at least the default stack</li>
+     *   <li>A refusal for one of these limits is final until the outermost read of the thread ends: every later list
+     *       or field of the same read returns it, {@link #either(Codec, Codec)} and {@link Codec#orElse(Codec)} return
+     *       it instead of trying their other codec, and {@link #optional(Codec)} returns it, so such data never
+     *       decodes to another value</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -724,32 +736,47 @@ public final class Codecs {
                                                            @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final SharedReads reads = SharedReads.enter(ops, input);
+                final ReadDepth.Scope read = ReadDepth.enter();
                 try {
-                    final String refusal = reads.refusal();
-                    if (refusal != null) {
-                        return DataResult.error(refusal);
-                    }
-                    return ops.getList(input).flatMap(stream -> {
-                        final List<A> result = new ArrayList<>();
-                        final List<String> errors = new ArrayList<>();
-
-                        stream.forEach(element -> {
-                            final DataResult<A> decoded = elementCodec.parse(ops, element);
-                            if (decoded.isSuccess()) {
-                                result.add(decoded.result().orElseThrow());
-                            } else {
-                                errors.add(decoded.error().orElse("Unknown error"));
-                            }
-                        });
-
-                        if (!errors.isEmpty()) {
-                            return DataResult.error(listErrors(errors), Pair.of(result, ops.empty()));
+                    final SharedReads reads = SharedReads.enter(ops, input);
+                    try {
+                        final String refusal = reads.refusal();
+                        if (refusal != null) {
+                            return DataResult.error(refusal);
                         }
-                        return DataResult.success(Pair.of(result, ops.empty()));
-                    });
+                        final String limit = ReadDepth.check(read);
+                        if (limit != null) {
+                            return DataResult.error(limit);
+                        }
+                        return ops.getList(input).flatMap(stream -> {
+                            final List<A> result = new ArrayList<>();
+                            final List<String> errors = new ArrayList<>();
+
+                            stream.forEach(element -> {
+                                final DataResult<A> decoded = elementCodec.parse(ops, element);
+                                if (decoded.isSuccess()) {
+                                    result.add(decoded.result().orElseThrow());
+                                } else {
+                                    errors.add(decoded.error().orElse("Unknown error"));
+                                }
+                            });
+
+                            if (!errors.isEmpty()) {
+                                return DataResult.error(listErrors(errors), Pair.of(result, ops.empty()));
+                            }
+                            return DataResult.success(Pair.of(result, ops.empty()));
+                        });
+                    } finally {
+                        reads.leave();
+                    }
+                } catch (final StackOverflowError e) {
+                    if (read.depth() > 1) {
+                        throw e; // Only the outermost read has the stack to return a result
+                    }
+                    return DataResult.error(ReadDepth.recover());
                 } finally {
-                    reads.leave();
+                    read.ended = true; // First: a field write needs no stack, see ReadDepth
+                    ReadDepth.leave(read);
                 }
             }
         };
@@ -845,17 +872,23 @@ public final class Codecs {
                                                                @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                // Only the missing value is empty; any other value has to fit, so that nothing is lost on writing
-                if (input.equals(ops.empty())) {
-                    return DataResult.success(Pair.of(Optional.empty(), input));
-                }
-                return codec.decode(ops, input).flatMap(p -> {
-                    final A value = p.first();
-                    if (value == null) {
-                        return DataResult.error(() -> "Decoded value is null (expected non-null).");
+                final ReadDepth.Scope held = ReadDepth.hold();
+                try {
+                    // Only the missing value is empty; any other value has to fit, so that nothing is lost on writing
+                    if (input.equals(ops.empty())) {
+                        return DataResult.success(Pair.of(Optional.empty(), input));
                     }
-                    return DataResult.success(Pair.of(Optional.of(value), p.second()));
-                });
+                    return codec.decode(ops, input).flatMap(p -> {
+                        final A value = p.first();
+                        if (value == null) {
+                            return DataResult.error(() -> "Decoded value is null (expected non-null).");
+                        }
+                        return DataResult.success(Pair.of(Optional.of(value), p.second()));
+                    });
+                } finally {
+                    held.ended = true;
+                    ReadDepth.release(held);
+                }
             }
         };
     }
@@ -870,7 +903,10 @@ public final class Codecs {
      *       the right codec for {@link Either#right(Object)} values</li>
      *   <li><b>Decoding:</b> Attempts the left codec first; if it fails, attempts
      *       the right codec; if both fail, returns an error with both messages, each one cut after
-     *       {@link #MAX_NESTED_MESSAGE_LENGTH} characters</li>
+     *       {@link #MAX_NESTED_MESSAGE_LENGTH} characters. If a limit of reading refused the input in the left
+     *       codec, such as the depth or the count of SnakeYAML data described for {@link #list(Codec)}, the right
+     *       codec is not tried and the result is the error of the left one, so that such data never decodes to the
+     *       right value</li>
      * </ul>
      *
      * <p><b>Running time:</b> both codecs read the same input. If both of them contain this codec again, such as two
@@ -949,30 +985,40 @@ public final class Codecs {
                                                                 @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<L, T>> leftResult = left.decode(ops, input);
-                if (leftResult.isSuccess()) {
-                    return leftResult.flatMap(p -> {
-                        final L l = p.first();
-                        if (l == null) {
-                            return DataResult.error(() -> "Left codec decoded null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Either.left(l), p.second()));
-                    });
-                }
+                final ReadDepth.Scope held = ReadDepth.hold();
+                try {
+                    final DataResult<Pair<L, T>> leftResult = left.decode(ops, input);
+                    if (leftResult.isSuccess()) {
+                        return leftResult.flatMap(p -> {
+                            final L l = p.first();
+                            if (l == null) {
+                                return DataResult.error(() -> "Left codec decoded null (expected non-null).");
+                            }
+                            return DataResult.success(Pair.of(Either.left(l), p.second()));
+                        });
+                    }
 
-                final DataResult<Pair<R, T>> rightResult = right.decode(ops, input);
-                if (rightResult.isSuccess()) {
-                    return rightResult.flatMap(p -> {
-                        final R r = p.first();
-                        if (r == null) {
-                            return DataResult.error(() -> "Right codec decoded null (expected non-null).");
-                        }
-                        return DataResult.success(Pair.of(Either.right(r), p.second()));
-                    });
-                }
+                    final String limit = ReadDepth.refusal();
+                    if (limit != null) {
+                        return DataResult.error(limit); // A limit refused the data: no other value from the right codec
+                    }
+                    final DataResult<Pair<R, T>> rightResult = right.decode(ops, input);
+                    if (rightResult.isSuccess()) {
+                        return rightResult.flatMap(p -> {
+                            final R r = p.first();
+                            if (r == null) {
+                                return DataResult.error(() -> "Right codec decoded null (expected non-null).");
+                            }
+                            return DataResult.success(Pair.of(Either.right(r), p.second()));
+                        });
+                    }
 
-                return DataResult.error("Neither left nor right codec matched: "
-                        + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
+                    return DataResult.error("Neither left nor right codec matched: "
+                            + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
+                } finally {
+                    held.ended = true;
+                    ReadDepth.release(held);
+                }
             }
         };
     }
@@ -1065,17 +1111,23 @@ public final class Codecs {
                                                               @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                return first.decode(ops, input).flatMap(p1 ->
-                        second.decode(ops, Preconditions.checkNotNull(p1.second(), "first decode remainder must not be null")).map(p2 ->
-                                Pair.of(
-                                        Pair.of(
-                                                Preconditions.checkNotNull(p1.first(), "first decode value must not be null"),
-                                                Preconditions.checkNotNull(p2.first(), "second decode value must not be null")
-                                        ),
-                                        Preconditions.checkNotNull(p2.second(), "second decode remainder must not be null")
-                                )
-                        )
-                );
+                final ReadDepth.Scope held = ReadDepth.hold();
+                try {
+                    return first.decode(ops, input).flatMap(p1 ->
+                            second.decode(ops, Preconditions.checkNotNull(p1.second(), "first decode remainder must not be null")).map(p2 ->
+                                    Pair.of(
+                                            Pair.of(
+                                                    Preconditions.checkNotNull(p1.first(), "first decode value must not be null"),
+                                                    Preconditions.checkNotNull(p2.first(), "second decode value must not be null")
+                                            ),
+                                            Preconditions.checkNotNull(p2.second(), "second decode remainder must not be null")
+                                    )
+                            )
+                    );
+                } finally {
+                    held.ended = true;
+                    ReadDepth.release(held);
+                }
             }
         };
     }

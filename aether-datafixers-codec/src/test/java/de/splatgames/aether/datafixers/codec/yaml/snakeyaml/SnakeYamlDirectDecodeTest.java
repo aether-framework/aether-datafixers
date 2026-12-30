@@ -121,6 +121,10 @@ class SnakeYamlDirectDecodeTest {
         assertRefused(LIST_CODEC.optionalOf().decode(OPS, lists));
         assertRefused(Codecs.either(LIST_CODEC, Codecs.list(Codecs.STRING)).decode(OPS, lists));
         assertRefused(LIST_CODEC.orElse(LIST_CODEC).decode(OPS, lists));
+        // A refusal is final: a second codec that takes any value does not decode the data instead
+        assertRefused(LIST_CODEC.orElse(anyValue()).decode(OPS, lists));
+        assertRefused(LIST_CODEC.orElse(anyValue()).parse(OPS, lists));
+        assertRefused(Codecs.either(LIST_CODEC, anyValue()).decode(OPS, lists));
         assertRefused(LIST_CODEC.xmap(l -> l, l -> l).decode(OPS, lists));
         assertRefused(LIST_CODEC.flatXmap(DataResult::success, DataResult::success).decode(OPS, lists));
         assertRefused(LIST_CODEC.withErrorContext("lists").decode(OPS, lists));
@@ -157,6 +161,33 @@ class SnakeYamlDirectDecodeTest {
             assertRefused(type.codec().decode(OPS, tree));
             assertRefused(type.read(new Dynamic(OPS, tree)));
         }
+    }
+
+    /**
+     * A codec that decodes any value to an empty list without reading it.
+     */
+    @NotNull
+    private static Codec<List<List<List<Integer>>>> anyValue() {
+        return Codec.of(
+                new de.splatgames.aether.datafixers.api.codec.Encoder<>() {
+                    @NotNull
+                    @Override
+                    public <T> DataResult<T> encode(@NotNull final List<List<List<Integer>>> input,
+                                                    @NotNull final de.splatgames.aether.datafixers.api.dynamic
+                                                            .DynamicOps<T> ops,
+                                                    @NotNull final T prefix) {
+                        return DataResult.success(prefix);
+                    }
+                },
+                new de.splatgames.aether.datafixers.api.codec.Decoder<>() {
+                    @NotNull
+                    @Override
+                    public <T> DataResult<de.splatgames.aether.datafixers.api.util.Pair<List<List<List<Integer>>>, T>>
+                    decode(@NotNull final de.splatgames.aether.datafixers.api.dynamic.DynamicOps<T> ops,
+                           @NotNull final T input) {
+                        return DataResult.success(de.splatgames.aether.datafixers.api.util.Pair.of(List.of(), input));
+                    }
+                });
     }
 
     /**

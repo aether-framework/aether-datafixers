@@ -43,6 +43,10 @@ import org.jetbrains.annotations.Nullable;
  * again; it costs a look at the scope and two counters. Reads that follow each other without an enclosing parse are
  * each counted: a direct {@code decode} of a record codec counts its map once for each field.</p>
  *
+ * <p>Each call of {@link #enter(DynamicOps, Object)} runs inside a scope of {@link ReadDepth}. The start of a new
+ * outermost scope there, and its end, also end the scope here ({@link #reset()}): counts that a
+ * {@link StackOverflowError} left without their cleanup never reach the next read of the thread.</p>
+ *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
  * <h2>Thread Safety</h2>
@@ -62,7 +66,7 @@ public final class SharedReads {
     /**
      * The read or parse for operations whose data never shares a list or map: it checks nothing.
      */
-    private static final SharedReads NONE = new SharedReads(null, null, false);
+    private static final SharedReads NONE = new SharedReads(null, null, false, false);
 
     /**
      * The scope that this read or parse belongs to, or {@code null} for {@link #NONE}.
@@ -81,16 +85,24 @@ public final class SharedReads {
      */
     private final boolean reading;
 
-    private SharedReads(@Nullable final Scope scope, @Nullable final String refusal, final boolean reading) {
+    /**
+     * Whether this is the outermost read or parse of its scope, whose end ends the scope.
+     */
+    private final boolean outermost;
+
+    private SharedReads(@Nullable final Scope scope, @Nullable final String refusal, final boolean reading,
+                        final boolean outermost) {
         this.scope = scope;
         this.refusal = refusal;
         this.reading = reading;
+        this.outermost = outermost;
     }
 
     /**
      * Starts a parse or the read of a list or map by a codec, and counts the input if the operations can share lists
-     * and maps and the read is not inside another read or parse that was not refused. Each call must be followed by
-     * {@link #leave()} on the returned object, in a {@code finally} block.
+     * and maps and the read is not inside another read or parse that was not refused. Each call must run inside a
+     * scope of {@link ReadDepth} and be followed by {@link #leave()} on the returned object, in a {@code finally}
+     * block.
      *
      * @param ops   the operations of the input's format, must not be {@code null}
      * @param input the value that the codec reads, must not be {@code null}
@@ -122,14 +134,15 @@ public final class SharedReads {
         try {
             refusal = ((Source<T>) ops).refuseRead(input);
         } catch (final RuntimeException | Error e) {
-            scope.end(); // No leave follows a failed enter
+            scope.clear(); // No leave follows a failed enter
             throw e;
         }
         if (refusal != null) {
-            return new SharedReads(scope, refusal, false);
+            // Kept while a read or hold runs, so that no other way of an either decodes the data
+            return new SharedReads(scope, ReadDepth.refuse(refusal), false, true);
         }
         scope.reading++;
-        return scope.inner;
+        return new SharedReads(scope, null, true, true);
     }
 
     /**
@@ -143,10 +156,36 @@ public final class SharedReads {
     }
 
     /**
+     * Returns whether a read or parse of data that can share lists and maps runs on this thread.
+     *
+     * @return {@code true} while a scope is open
+     */
+    public static boolean active() {
+        return CURRENT.get() != null;
+    }
+
+    /**
+     * Ends the scope of this thread, whatever its counters say. {@link ReadDepth} calls this when a new outermost
+     * scope starts and when the outermost scope ends.
+     */
+    static void reset() {
+        CURRENT.remove();
+    }
+
+    /**
      * Ends this read or parse; the scope ends with the outermost one.
+     *
+     * <p>The outermost one ends the scope whatever its counters say. A {@link StackOverflowError} can stop the
+     * {@code finally} block of an inner read before it ends that read; the outermost read, which has the stack again
+     * after the error unwound, then still leaves the thread without a scope, so that the next read counts its input
+     * in full.</p>
      */
     public void leave() {
         if (this.scope == null) {
+            return;
+        }
+        if (this.outermost) {
+            this.scope.clear();
             return;
         }
         if (this.reading) {
@@ -163,7 +202,7 @@ public final class SharedReads {
         /**
          * The read or parse that was not refused, shared by all of them in this scope: it holds no state of its own.
          */
-        private final SharedReads inner = new SharedReads(this, null, true);
+        private final SharedReads inner = new SharedReads(this, null, true, false);
 
         /**
          * The reads and parses of this scope that have not ended.
@@ -180,9 +219,17 @@ public final class SharedReads {
          */
         void end() {
             if (--this.open == 0) {
-                this.reading = 0;
-                CURRENT.remove();
+                clear();
             }
+        }
+
+        /**
+         * Ends the scope at once, whatever reads have not ended: the outermost read or parse has ended.
+         */
+        void clear() {
+            this.open = 0;
+            this.reading = 0;
+            CURRENT.remove();
         }
     }
 

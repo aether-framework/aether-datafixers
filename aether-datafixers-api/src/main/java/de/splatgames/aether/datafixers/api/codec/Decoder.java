@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
 import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -112,15 +113,21 @@ public interface Decoder<A> {
     default <T> DataResult<A> parse(@NotNull final DynamicOps<T> ops, @NotNull final T input) {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
-        final SharedReads parse = SharedReads.enter(ops, input);
+        final ReadDepth.Scope held = ReadDepth.hold();
         try {
-            final String refusal = parse.refusal();
-            if (refusal != null) {
-                return DataResult.error(refusal);
+            final SharedReads parse = SharedReads.enter(ops, input);
+            try {
+                final String refusal = parse.refusal();
+                if (refusal != null) {
+                    return DataResult.error(refusal);
+                }
+                return decode(ops, input).map(Pair::first);
+            } finally {
+                parse.leave();
             }
-            return decode(ops, input).map(Pair::first);
         } finally {
-            parse.leave();
+            held.ended = true;
+            ReadDepth.release(held);
         }
     }
 

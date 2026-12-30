@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
 import de.splatgames.aether.datafixers.api.internal.ValueText;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -397,10 +398,16 @@ public interface MapCodec<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                if (!ops.isMap(input)) {
-                    return DataResult.error("Expected an object, but found: " + ValueText.kindOf(ops, input));
+                final ReadDepth.Scope held = ReadDepth.hold();
+                try {
+                    if (!ops.isMap(input)) {
+                        return DataResult.error("Expected an object, but found: " + ValueText.kindOf(ops, input));
+                    }
+                    return self.decode(ops, input).map(a -> Pair.of(a, input));
+                } finally {
+                    held.ended = true;
+                    ReadDepth.release(held);
                 }
-                return self.decode(ops, input).map(a -> Pair.of(a, input));
             }
         };
     }

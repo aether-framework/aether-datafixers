@@ -78,6 +78,12 @@ class RecursiveTypeTest {
      */
     private static final long SMALL_STACK = 64 * 1024;
 
+    /**
+     * The most levels of {@link #HEAVY} within the depth of the codecs of lists and fields, 128: each level reads an
+     * optional field, a list and a field.
+     */
+    private static final int HEAVY_LEVELS = 42;
+
     @SuppressWarnings("unchecked")
     private static <T> void assertRoundTrip(final Type<?> type, final Dynamic<T> data) {
         final Object value = type.read(data).getOrThrow(AssertionError::new);
@@ -235,11 +241,13 @@ class RecursiveTypeTest {
     }
 
     @Test
-    @DisplayName("data that refers to itself MAX_RECURSION_DEPTH times is read and written")
+    @DisplayName("data that refers to itself as often as the codecs of fields read, MAX_RECURSION_DEPTH - 1 times, is "
+            + "read and written")
     @SuppressWarnings("unchecked")
     void atTheRecursionLimit() {
         final Type<Object> type = (Type<Object>) NODE.apply(TypeFamily.empty());
-        final Dynamic<JsonElement> data = chain(TypeFamily.MAX_RECURSION_DEPTH);
+        // 127 optional fields next and the field value of the last node: 128 levels of fields
+        final Dynamic<JsonElement> data = chain(TypeFamily.MAX_RECURSION_DEPTH - 1);
 
         final Object value = type.read(data).getOrThrow(AssertionError::new);
 
@@ -248,12 +256,15 @@ class RecursiveTypeTest {
     }
 
     @Test
-    @DisplayName("one self reference more than MAX_RECURSION_DEPTH is an error of the result")
+    @DisplayName("one level more is an error of the result")
     void aboveTheRecursionLimit() {
-        final DataResult<?> result = NODE.apply(TypeFamily.empty()).read(chain(TypeFamily.MAX_RECURSION_DEPTH + 1));
+        final DataResult<?> result = NODE.apply(TypeFamily.empty()).read(chain(TypeFamily.MAX_RECURSION_DEPTH));
+        final DataResult<?> beyond = NODE.apply(TypeFamily.empty()).read(chain(TypeFamily.MAX_RECURSION_DEPTH + 1));
 
-        assertThat(result.error()).contains("Recursive type 'node' is nested deeper than "
-                + TypeFamily.MAX_RECURSION_DEPTH + " levels");
+        assertThat(result.error()).hasValueSatisfying(error -> assertThat(error).endsWith(
+                "Codecs read lists and maps nested deeper than 128 levels"));
+        assertThat(beyond.error()).hasValueSatisfying(error -> assertThat(error).endsWith(
+                "nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH + " levels"));
     }
 
     @Test
@@ -272,17 +283,17 @@ class RecursiveTypeTest {
         final Type<?> type = NODE.apply(TypeFamily.empty());
 
         assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH + 1)).isError()).isTrue();
-        assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH)).isSuccess()).isTrue();
+        assertThat(type.read(chain(TypeFamily.MAX_RECURSION_DEPTH - 1)).isSuccess()).isTrue();
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("heavyFormats")
-    @DisplayName("a template with several combinators per level reads and writes MAX_RECURSION_DEPTH levels with the "
-            + "default stack")
+    @DisplayName("a template with several combinators per level reads and writes as many levels as the codecs of lists "
+            + "and fields read, with the default stack")
     @SuppressWarnings("unchecked")
     void heavyTemplateAtTheLimit(final String format, final DynamicOps<Object> ops) throws InterruptedException {
         final Type<Object> type = (Type<Object>) HEAVY.apply(TypeFamily.empty());
-        final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, TypeFamily.MAX_RECURSION_DEPTH));
+        final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, HEAVY_LEVELS));
 
         onNewThread(DEFAULT_STACK, () -> {
             final Object value = type.read(data).getOrThrow(AssertionError::new);
@@ -296,13 +307,16 @@ class RecursiveTypeTest {
     @SuppressWarnings("unchecked")
     void stackTooSmall(final String format, final DynamicOps<Object> ops) throws InterruptedException {
         final Type<Object> type = (Type<Object>) HEAVY.apply(TypeFamily.empty());
-        final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, TypeFamily.MAX_RECURSION_DEPTH));
+        final Dynamic<Object> data = new Dynamic<>(ops, heavy(ops, HEAVY_LEVELS));
         final AtomicReference<Object> value = new AtomicReference<>();
         onNewThread(DEFAULT_STACK, () -> value.set(type.read(data).getOrThrow(AssertionError::new)));
         final String message = "Recursive type 'heavy' is nested too deeply for the stack of this thread";
+        final String readMessage = "Codecs read lists and maps nested deeper than the stack of the thread can hold";
 
         onNewThread(SMALL_STACK, () -> {
-            assertThat(type.read(data).error()).hasValueSatisfying(error -> assertThat(error).contains(message));
+            // The outermost self reference or the outermost read of a list or field turns the overflow into an error
+            assertThat(type.read(data).error()).hasValueSatisfying(error -> assertThat(error)
+                    .containsAnyOf(message, readMessage));
             assertThat(type.write(value.get(), ops).error())
                     .hasValueSatisfying(error -> assertThat(error).contains(message));
             assertThat(type.read(new Dynamic<>(ops, heavy(ops, 2))).isSuccess()).as("the count starts at 0 again")
@@ -321,10 +335,8 @@ class RecursiveTypeTest {
         final Type<?> heavy = HEAVY.apply(TypeFamily.empty());
         final Object chain = linked(ops, levels);
         final Object heavyData = heavy(ops, levels);
-        final String nodeTooDeep = "Recursive type 'node' is nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH
-                + " levels";
-        final String heavyTooDeep = "Recursive type 'heavy' is nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH
-                + " levels";
+        final String nodeTooDeep = "nested deeper than " + TypeFamily.MAX_RECURSION_DEPTH + " levels";
+        final String heavyTooDeep = "Codecs read lists and maps nested deeper than 128 levels"; // 3 for each level
 
         onNewThread(DEFAULT_STACK, () -> {
             assertThat(node.read(new Dynamic<>(ops, chain)).error()).hasValueSatisfying(
