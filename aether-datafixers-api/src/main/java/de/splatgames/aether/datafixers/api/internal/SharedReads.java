@@ -48,6 +48,11 @@ import java.util.Map;
  * refused together once their sum exceeds the limits. Only reads that code of an application starts one after another
  * without any of them each have a scope and a tally of their own.</p>
  *
+ * <p>Each codec sets {@link #ended} of its read or parse before it calls {@link #leave()} in its {@code finally}
+ * block. When the stack has run out so far that the {@code leave()} of the outermost read cannot run, the next read
+ * or parse of the thread finds the outermost one ended, forgets its scope and state through {@link ReadDepth}, and
+ * starts as the outermost one of a new read.</p>
+ *
  * <p><b>Internal:</b> this class is no API and can change in every release.</p>
  *
  * <h2>Thread Safety</h2>
@@ -67,7 +72,7 @@ public final class SharedReads {
     /**
      * The read for operations whose data never shares a list or map: it checks nothing.
      */
-    private static final SharedReads NONE = new SharedReads(null, null, false);
+    private static final SharedReads NONE = new SharedReads(null, null, false, false);
 
     /**
      * The scope that this read belongs to, or {@code null} for {@link #NONE}.
@@ -86,10 +91,24 @@ public final class SharedReads {
      */
     private final boolean reading;
 
-    private SharedReads(@Nullable final Scope scope, @Nullable final String refusal, final boolean reading) {
+    /**
+     * Whether this is the outermost scope of the thread, whose end empties the state of the thread.
+     */
+    private final boolean outermost;
+
+    /**
+     * Whether the codec that opened this scope has ended it. The codec sets it first in its {@code finally} block, by
+     * a field write that needs no frame of the stack, so that it holds also when the stack has no room left for
+     * {@link #leave()}; the next scope of the thread then finds the ended outermost scope and starts a new read.
+     */
+    public boolean ended;
+
+    private SharedReads(@Nullable final Scope scope, @Nullable final String refusal, final boolean reading,
+                        final boolean outermost) {
         this.scope = scope;
         this.refusal = refusal;
         this.reading = reading;
+        this.outermost = outermost;
     }
 
     /**
@@ -109,30 +128,46 @@ public final class SharedReads {
     public static <T> SharedReads enter(@NotNull final DynamicOps<T> ops, @NotNull final T input) {
         Preconditions.checkNotNull(ops, "ops must not be null");
         Preconditions.checkNotNull(input, "input must not be null");
+        final boolean outermost = ReadDepth.startsRead();
         if (!(ops instanceof Source<?>)) {
-            return NONE;
+            return outermost ? outermost() : NONE;
         }
-        final Scope scope = Scope.current();
+        final Scope scope = Scope.current(outermost);
+        final SharedReads read;
         if (scope.reading == 0) {
             final String refusal;
             try {
                 refusal = scope.tally((Source<T>) ops).refuseRead(input);
             } catch (final RuntimeException | Error e) {
-                scope.end(); // No leave follows a failed enter
+                // No leave follows a failed enter
+                scope.end(outermost);
+                if (outermost) {
+                    ReadDepth.endRead();
+                }
                 throw e;
             }
             if (refusal != null) {
-                return new SharedReads(scope, refusal, false);
+                ReadDepth.refuse(refusal);
+                read = new SharedReads(scope, refusal, false, outermost);
+            } else {
+                scope.reading++;
+                read = new SharedReads(scope, null, true, outermost);
             }
+        } else {
+            scope.reading++;
+            read = new SharedReads(scope, null, true, outermost);
         }
-        scope.reading++;
-        return new SharedReads(scope, null, true);
+        if (outermost) {
+            ReadDepth.markOutermost(read); // The last step: only a scope that its codec can end is recorded
+        }
+        return read;
     }
 
     /**
      * Starts a parse, or the decode of a codec of this library that reads other codecs: opens the scope of the thread,
-     * or joins the open one, without counting anything, so that the reads inside it add up in one tally. Each call must be followed by {@link #leave()} on the returned object,
-     * in a {@code finally} block.
+     * or joins the open one, without counting anything, so that the reads inside it add up in one tally. Each call
+     * must be followed by {@link #leave()} on the returned object, in a {@code finally} block that first sets
+     * {@link #ended}.
      *
      * @param ops the operations of the input's format, must not be {@code null}
      * @param <T> the type of the data
@@ -142,10 +177,27 @@ public final class SharedReads {
     @NotNull
     public static <T> SharedReads parse(@NotNull final DynamicOps<T> ops) {
         Preconditions.checkNotNull(ops, "ops must not be null");
+        final boolean outermost = ReadDepth.startsRead();
         if (!(ops instanceof Source<?>)) {
-            return NONE;
+            return outermost ? outermost() : NONE;
         }
-        return new SharedReads(Scope.current(), null, false);
+        final SharedReads parse = new SharedReads(Scope.current(outermost), null, false, outermost);
+        if (outermost) {
+            ReadDepth.markOutermost(parse); // The last step: only a scope that its codec can end is recorded
+        }
+        return parse;
+    }
+
+    /**
+     * Opens the outermost scope of a read for operations that are no {@link Source}, and forgets a scope of counts
+     * that an earlier read could not end.
+     */
+    @NotNull
+    private static SharedReads outermost() {
+        CURRENT.remove();
+        final SharedReads outer = new SharedReads(null, null, false, true);
+        ReadDepth.markOutermost(outer);
+        return outer;
     }
 
     /**
@@ -163,13 +215,18 @@ public final class SharedReads {
      * outermost one of the thread ends the scope and forgets what it counted.
      */
     public void leave() {
-        if (this.scope == null) {
-            return;
+        this.ended = true;
+        if (this.scope != null) {
+            if (this.reading) {
+                this.scope.reading--;
+            }
+            this.scope.end(this.outermost);
+        } else if (this.outermost) {
+            CURRENT.remove(); // A scope that an inner read opened for other operations ends with the outermost one
         }
-        if (this.reading) {
-            this.scope.reading--;
+        if (this.outermost) {
+            ReadDepth.endRead();
         }
-        this.scope.end();
     }
 
     /**
@@ -194,10 +251,13 @@ public final class SharedReads {
 
         /**
          * Returns the scope of this thread, opened for one more read or parse, and creates it if there is none.
+         *
+         * @param outermost whether this is the outermost scope of the thread, which starts a new scope
+         * @return the scope
          */
         @NotNull
-        static Scope current() {
-            Scope scope = CURRENT.get();
+        static Scope current(final boolean outermost) {
+            Scope scope = outermost ? null : CURRENT.get(); // The outermost scope starts afresh
             if (scope == null) {
                 scope = new Scope();
                 CURRENT.set(scope);
@@ -216,15 +276,29 @@ public final class SharedReads {
         }
 
         /**
-         * Ends one read or parse, and the scope with the last of them.
+         * Ends one read or parse, and the scope with the last of them or with the outermost one.
+         *
+         * @param outermost whether this is the outermost scope of the thread, which ends the scope also when an inner
+         *                  read could not end it, as the stack of the thread ran out
          */
-        void end() {
-            if (--this.open == 0) {
+        void end(final boolean outermost) {
+            if (--this.open == 0 || outermost) {
+                this.open = 0;
                 this.reading = 0;
                 this.tallies.clear();
                 CURRENT.remove();
             }
         }
+    }
+
+    /**
+     * Returns the scope of this thread, for {@link ReadDepth}.
+     *
+     * @return the scope, or {@code null} if none is open
+     */
+    @Nullable
+    static Object currentScope() {
+        return CURRENT.get();
     }
 
     /**

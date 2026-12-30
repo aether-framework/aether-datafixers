@@ -25,6 +25,7 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
 import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
@@ -147,6 +148,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                 try {
                     return decoder.decode(ops, input);
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -338,6 +340,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
         try {
             return decode(ops, input).map(Pair::first);
         } finally {
+            parse.ended = true; // Before leave, which needs a frame of the stack
             parse.leave();
         }
     }
@@ -442,6 +445,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                 try {
                     return self.decode(ops, input).map(p -> Pair.of(to.apply(p.first()), p.second()));
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -508,6 +512,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                             to.apply(p.first()).map(b -> Pair.of(b, p.second()))
                     );
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -556,6 +561,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                             to.apply(p.first()).map(b -> Pair.of(b, p.second()))
                     );
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -602,6 +608,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                 try {
                     return self.decode(ops, input).map(p -> Pair.of(to.apply(p.first()), p.second()));
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -646,7 +653,11 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      *
      * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the value of the
      * field is counted before it is read, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an
-     * error. The same holds for {@link #optionalFieldOf(String)}.</p>
+     * error. A field whose value lies more than 128 levels of lists and fields deep is not read either; the result is
+     * an error. The default stack of a thread holds that depth with a wide margin, also for the codecs of this library
+     * nested inside each other at each level. On a thread with a smaller stack, or with codecs of an application that
+     * wrap each level in many more codecs, the read can end before that depth, and then the result is an error too,
+     * but the stack can also run out in other code. The same holds for {@link #optionalFieldOf(String)}.</p>
      *
      * <pre>{@code
      * MapCodec<String> nameField = Codecs.STRING.fieldOf("name");
@@ -699,11 +710,27 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                         if (refusal != null) {
                             return DataResult.error(refusal);
                         }
-                        return self.parse(ops, field);
+                        final int depth = ReadDepth.enter();
+                        try {
+                            final String limit = ReadDepth.check(depth);
+                            if (limit != null) {
+                                return DataResult.error(limit);
+                            }
+                            return self.parse(ops, field);
+                        } catch (final StackOverflowError e) {
+                            if (depth > 1) {
+                                throw e;
+                            }
+                            return DataResult.error(ReadDepth.recover());
+                        } finally {
+                            ReadDepth.leave(depth);
+                        }
                     } finally {
+                        reads.ended = true; // Before leave, which needs a frame of the stack
                         reads.leave();
                     }
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -762,11 +789,27 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                         if (refusal != null) {
                             return DataResult.error(refusal);
                         }
-                        return self.parse(ops, field).map(Optional::of);
+                        final int depth = ReadDepth.enter();
+                        try {
+                            final String limit = ReadDepth.check(depth);
+                            if (limit != null) {
+                                return DataResult.error(limit);
+                            }
+                            return self.parse(ops, field).map(Optional::of);
+                        } catch (final StackOverflowError e) {
+                            if (depth > 1) {
+                                throw e;
+                            }
+                            return DataResult.error(ReadDepth.recover());
+                        } finally {
+                            ReadDepth.leave(depth);
+                        }
                     } finally {
+                        reads.ended = true; // Before leave, which needs a frame of the stack
                         reads.leave();
                     }
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -841,6 +884,7 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                 try {
                     return self.decode(ops, input).mapError(e -> name + ": " + e);
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -851,6 +895,9 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * Creates a codec that tries this codec first, falling back to another codec on failure.
      *
      * <p>This is useful for supporting multiple data formats or providing fallback parsing strategies.</p>
+     *
+     * <p>When this codec reaches a limit of the reads of this library, such as the depth of nested data or the count
+     * of SnakeYAML data with aliases, the other codec is not tried: the result is the error of the limit.</p>
      *
      * <pre>{@code
      * // Try parsing as ISO date, fall back to timestamp
@@ -893,8 +940,13 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                     if (result.isSuccess()) {
                         return result;
                     }
+                    final String limit = ReadDepth.refusal();
+                    if (limit != null) {
+                        return DataResult.error(limit); // A limit is no reason to try the other codec
+                    }
                     return other.decode(ops, input);
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }

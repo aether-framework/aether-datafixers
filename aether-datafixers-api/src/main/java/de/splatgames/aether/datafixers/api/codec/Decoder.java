@@ -114,6 +114,7 @@ public interface Decoder<A> {
         try {
             return decode(ops, input).map(Pair::first);
         } finally {
+            parse.ended = true; // Before leave, which needs a frame of the stack
             parse.leave();
         }
     }

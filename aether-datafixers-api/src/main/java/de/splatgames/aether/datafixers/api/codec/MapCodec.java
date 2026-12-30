@@ -132,6 +132,7 @@ public interface MapCodec<A> {
                 try {
                     return decoder.decode(ops, input);
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -207,6 +208,7 @@ public interface MapCodec<A> {
                 try {
                     return self.decode(ops, input).map(to);
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -254,6 +256,7 @@ public interface MapCodec<A> {
                 try {
                     return self.decode(ops, input).flatMap(a -> (DataResult<B>) to.apply(a));
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -348,6 +351,7 @@ public interface MapCodec<A> {
                 try {
                     return self.decode(ops, input).map(a -> Pair.of(a, input));
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }

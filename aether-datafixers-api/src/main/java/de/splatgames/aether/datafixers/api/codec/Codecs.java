@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
 import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
@@ -487,6 +488,17 @@ public final class Codecs {
      *       counted before anything is read: if reading it at all its places would make more values than
      *       {@code SnakeYamlOps.MAX_REPEATED_VALUES} and {@code MAX_REPEAT_FACTOR} allow, the result is an error, as
      *       for a conversion into Gson or Jackson</li>
+     *   <li>Lists and maps nested more than 128 levels inside each other, counting the lists of this codec and the
+     *       fields of {@link Codec#fieldOf(String)} and {@link Codec#optionalFieldOf(String)}, are not read: the result
+     *       is an error. The default stack of a thread holds that depth with a wide margin, also for the codecs of
+     *       this library nested inside each other at each level. On a thread with a smaller stack, or with codecs of
+     *       an application that wrap each level in many more codecs, the read can end before that depth with an
+     *       error result as well, but the stack can also run out in other code, so such threads and codecs should not
+     *       read untrusted data that deep</li>
+     *   <li>After such a refusal every later read of a list or field of the same parse or decode returns that
+     *       error, and alternatives such as
+     *       {@link #either(Codec, Codec)}, {@link #optional(Codec)} and {@link Codec#orElse(Codec)} return the error
+     *       of the limit instead of trying another way</li>
      * </ul>
      *
      * <h4>Example</h4>
@@ -546,28 +558,44 @@ public final class Codecs {
                         if (refusal != null) {
                             return DataResult.error(refusal);
                         }
-                        return ops.getList(input).flatMap(stream -> {
-                            final List<A> result = new ArrayList<>();
-                            final ListErrors errors = new ListErrors();
-
-                            stream.forEach(element -> {
-                                final DataResult<A> decoded = elementCodec.parse(ops, element);
-                                if (decoded.isSuccess()) {
-                                    result.add(decoded.result().orElseThrow());
-                                } else {
-                                    errors.add(decoded.error().orElse("Unknown error"));
-                                }
-                            });
-
-                            if (errors.any()) {
-                                return DataResult.error(errors.message(), Pair.of(result, ops.empty()));
+                        final int depth = ReadDepth.enter();
+                        try {
+                            final String limit = ReadDepth.check(depth);
+                            if (limit != null) {
+                                return DataResult.error(limit);
                             }
-                            return DataResult.success(Pair.of(result, ops.empty()));
-                        });
+                            return ops.getList(input).flatMap(stream -> {
+                                final List<A> result = new ArrayList<>();
+                                final ListErrors errors = new ListErrors();
+
+                                stream.forEach(element -> {
+                                    final DataResult<A> decoded = elementCodec.parse(ops, element);
+                                    if (decoded.isSuccess()) {
+                                        result.add(decoded.result().orElseThrow());
+                                    } else {
+                                        errors.add(decoded.error().orElse("Unknown error"));
+                                    }
+                                });
+
+                                if (errors.any()) {
+                                    return DataResult.error(errors.message(), Pair.of(result, ops.empty()));
+                                }
+                                return DataResult.success(Pair.of(result, ops.empty()));
+                            });
+                        } catch (final StackOverflowError e) {
+                            if (depth > 1) {
+                                throw e;
+                            }
+                            return DataResult.error(ReadDepth.recover());
+                        } finally {
+                            ReadDepth.leave(depth);
+                        }
                     } finally {
+                        reads.ended = true; // Before leave, which needs a frame of the stack
                         reads.leave();
                     }
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -600,7 +628,8 @@ public final class Codecs {
      *     GsonOps.INSTANCE, Optional.empty());
      * // Result: JsonNull
      *
-     * // Decode - returns Optional.empty() if base codec fails
+     * // Decode - returns Optional.empty() if base codec fails, but the error if it reached a limit of the reads
+     * // of this library, such as the depth of nested data
      * DataResult<Optional<String>> decoded = optionalStringCodec.parse(
      *     GsonOps.INSTANCE, jsonElement);
      * }</pre>
@@ -646,8 +675,13 @@ public final class Codecs {
                             return DataResult.success(Pair.of(Optional.of(value), p.second()));
                         });
                     }
+                    final String limit = ReadDepth.refusal();
+                    if (limit != null) {
+                        return DataResult.error(limit); // A limit is no reason to read nothing
+                    }
                     return DataResult.success(Pair.of(Optional.empty(), input));
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -683,7 +717,8 @@ public final class Codecs {
      *     GsonOps.INSTANCE, Either.right(42));
      * // Result: 42
      *
-     * // Decode - tries left first, then right
+     * // Decode - tries left first, then right; not right if left reached a limit of the reads of this library,
+     * // such as the depth of nested data: then the result is the error of the limit
      * DataResult<Either<String, Integer>> decoded = stringOrInt.parse(
      *     GsonOps.INSTANCE, jsonElement);
      * }</pre>
@@ -736,6 +771,10 @@ public final class Codecs {
                         });
                     }
 
+                    final String limit = ReadDepth.refusal();
+                    if (limit != null) {
+                        return DataResult.error(limit); // A limit is no reason to try the right codec
+                    }
                     final DataResult<Pair<R, T>> rightResult = right.decode(ops, input);
                     if (rightResult.isSuccess()) {
                         return rightResult.flatMap(p -> {
@@ -750,6 +789,7 @@ public final class Codecs {
                     return DataResult.error("Neither left nor right codec matched: "
                             + shorten(leftResult.error().orElse("?")) + " / " + shorten(rightResult.error().orElse("?")));
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }
@@ -834,6 +874,7 @@ public final class Codecs {
                             )
                     );
                 } finally {
+                    scope.ended = true; // Before leave, which needs a frame of the stack
                     scope.leave();
                 }
             }

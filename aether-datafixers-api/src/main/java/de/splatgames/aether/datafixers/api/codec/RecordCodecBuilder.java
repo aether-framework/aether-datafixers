@@ -581,6 +581,7 @@ public final class RecordCodecBuilder {
                     try {
                         return f1.codec.decode(ops, input).map(constructor);
                     } finally {
+                        scope.ended = true; // Before leave, which needs a frame of the stack
                         scope.leave();
                     }
                 }
@@ -645,6 +646,7 @@ public final class RecordCodecBuilder {
                         return f1.codec.decode(ops, input)
                                 .apply2(f2.codec.decode(ops, input), constructor);
                     } finally {
+                        scope.ended = true; // Before leave, which needs a frame of the stack
                         scope.leave();
                     }
                 }
@@ -718,6 +720,7 @@ public final class RecordCodecBuilder {
                         final DataResult<C> c = f3.codec.decode(ops, input);
                         return a.apply2(b, Pair::of).apply2(c, (ab, cv) -> constructor.apply(ab.first(), ab.second(), cv));
                     } finally {
+                        scope.ended = true; // Before leave, which needs a frame of the stack
                         scope.leave();
                     }
                 }
@@ -797,6 +800,7 @@ public final class RecordCodecBuilder {
                                 .apply2(c, (ab, cv) -> new Tuple3<>(ab.first(), ab.second(), cv))
                                 .apply2(d, (abc, dv) -> constructor.apply(abc.a, abc.b, abc.c, dv));
                     } finally {
+                        scope.ended = true; // Before leave, which needs a frame of the stack
                         scope.leave();
                     }
                 }
@@ -883,6 +887,7 @@ public final class RecordCodecBuilder {
                                 .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
                                 .apply2(e, (abcd, ev) -> constructor.apply(abcd.a, abcd.b, abcd.c, abcd.d, ev));
                     } finally {
+                        scope.ended = true; // Before leave, which needs a frame of the stack
                         scope.leave();
                     }
                 }
@@ -976,6 +981,7 @@ public final class RecordCodecBuilder {
                                 .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
                                 .apply2(f, (abcde, fv) -> constructor.apply(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv));
                     } finally {
+                        scope.ended = true; // Before leave, which needs a frame of the stack
                         scope.leave();
                     }
                 }
