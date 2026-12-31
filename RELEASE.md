@@ -89,13 +89,13 @@ dependencies {
 
 ### 🧱 Bounded Codec Depth
 
-`Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels inside each other, in any format. A deeper read returns an error result that names the limit. For the common codecs of the library, the default stack of a thread holds this depth with room to spare; codecs that wrap each level in many more codecs can run out of stack before it, and then get an error result. On a thread with a smaller stack, the outermost read returns an error result in place of a `StackOverflowError`.
+`Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels inside each other, in any format. A deeper read returns an error result that names the limit. For the common codecs of the library, the default stack of a thread holds this depth. On a thread with a smaller stack, or with codecs that wrap each level in many more codecs, the stack can end before it; then the read returns an error result where the library can catch the overflow, as a last resort, and otherwise the `StackOverflowError` reaches the caller (see `SECURITY.md`).
 
 Such a refusal is final until the outermost read ends, so the data never decodes to another value:
 
-- every later list or field of the same read returns it
+- every later read of a list, or of a field that is present, inside the same read returns it
 - `Codecs.either`, `Codec.either`, `Codec.orElse` and the types of `DSL.or` return it instead of trying another way
-- `Codecs.optional` returns it instead of an empty value
+- `Codecs.optional` returns the error of its codec instead of an empty value
 - the recursive types of `DSL` keep their refusals the same way
 
 The next read on the thread starts without this state, also after a read that ended with a `StackOverflowError`.
@@ -112,7 +112,7 @@ The `yaml-snakeyaml` format of the command-line tool limits the keys of one map,
 
 ### 🖥️ Safe Terminal Output
 
-The command-line tool writes control characters in the names of files, in the messages of parsers and in the values of options as their codes, such as `\u001B` for an escape character, wherever it prints them: the lines of `validate`, the errors, `--verbose` lines, stack traces, the text report of `migrate`, and the messages about files and options. This covers the C0 and C1 control characters, DEL, U+2028, U+2029, and the characters that change the direction of text.
+The command-line tool writes control characters as their codes, such as `\u001B` for an escape character, in the text it prints that can come from files: the names of files, and the messages of parsers and of errors, in the lines of `validate`, the errors, `--verbose` lines, stack traces, the text report of `migrate`, and the messages about files. It does the same in the errors in the arguments that picocli prints and for option values in the error messages about them. Other values that the operator types are printed as given. This covers the C0 and C1 control characters, DEL, U+2028, U+2029, and the characters that change the direction of text.
 
 The warning of a rule that replaces an existing value writes the name of the field the same way, also for the names that `Rules.flattenField` writes, and names a very long field by its start and its length.
 
@@ -133,7 +133,7 @@ No public API was added, removed or changed. Some results change without a compi
 - Codecs on SnakeYAML data beyond the limits of `SnakeYamlOps` return an error result instead of a value.
 - `SnakeYamlOps.MAX_KEY_TEXT` counts all keys of one call together instead of each key on its own.
 - `SnakeYamlOps.wrap`, `unwrap` and its copies throw an `IllegalArgumentException` for a set beyond the new limit, and `yaml-snakeyaml` refuses such a map or set.
-- The output of the command-line tool shows control characters as codes such as `\u001B`. Rule warnings show them the same way.
+- The messages of the command-line tool show control characters as codes such as `\u001B`. Rule warnings show them the same way.
 - `migrate` and `validate` refuse inputs that are not regular files, such as a named pipe or a device, with `Not a file`.
 
 ---
@@ -146,10 +146,11 @@ No public API was added, removed or changed. Some results change without a compi
 - Codecs and types on SnakeYAML data follow the limits of a conversion into Gson or Jackson
 - `SnakeYamlOps.MAX_KEY_TEXT` applies to all keys of one call together
 - `yaml-snakeyaml` and `SnakeYamlOps` limit the keys and set elements that Java cannot keep apart quickly
-- The command-line tool writes control characters as their codes wherever it prints text from files, parsers or options
+- The command-line tool writes control characters as their codes in the text it prints from files and parsers, and in the errors about arguments and options
 - Rule warnings write control characters in field names as their codes and shorten very long names
 - `migrate` and `validate` read only regular files and stop one byte after the size limit
 - The help of `--pretty` says how much larger indented output of nested data can be
+- `SECURITY.md` describes the security model: untrusted inputs, protected entry points, their limits, and how reports are judged
 
 See [CHANGELOG.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.3/CHANGELOG.md) for the full list of changes.
 
