@@ -53,12 +53,12 @@ You need Java 17 or later. For JSON with Gson, add three dependencies:
     <dependency>
         <groupId>de.splatgames.aether.datafixers</groupId>
         <artifactId>aether-datafixers-core</artifactId>
-        <version>1.0.0-rc.2</version>
+        <version>1.0.0-rc.3</version>
     </dependency>
     <dependency>
         <groupId>de.splatgames.aether.datafixers</groupId>
         <artifactId>aether-datafixers-codec</artifactId>
-        <version>1.0.0-rc.2</version>
+        <version>1.0.0-rc.3</version>
     </dependency>
     <dependency>
         <groupId>com.google.code.gson</groupId>
@@ -72,8 +72,8 @@ With Gradle:
 
 ```kotlin
 dependencies {
-    implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.2")
-    implementation("de.splatgames.aether.datafixers:aether-datafixers-codec:1.0.0-rc.2")
+    implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.3")
+    implementation("de.splatgames.aether.datafixers:aether-datafixers-codec:1.0.0-rc.3")
     implementation("com.google.code.gson:gson:2.13.2")
 }
 ```
