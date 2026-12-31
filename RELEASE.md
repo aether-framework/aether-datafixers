@@ -1,25 +1,21 @@
-# 🚀 **Aether Datafixers v1.0.0-rc.1 - First Release Candidate**
+# 🚀 **Aether Datafixers v1.0.0-rc.3 - Third Release Candidate**
 
-The first **release candidate** for the upcoming 1.0.0 GA. Public API is frozen since v0.5.0 and now hardened with field-level diagnostics, modernized Javadoc, comprehensive null-safety annotations, and a stress/chaos testing framework. Deprecated APIs from the 0.5.0 line have been removed.
+The third **release candidate** for the upcoming 1.0.0 GA. It changes how codecs and the command-line tool handle data from sources you do not control: codecs read nested lists and maps to a fixed depth, decoding SnakeYAML data follows the limits of the format adapters, and the command-line tool writes control characters as their codes and reads only regular files. The public API is unchanged.
 
 > [!IMPORTANT]
 > This is a **release candidate** intended for evaluation and integration testing. The public API is considered stable, but until 1.0.0 GA we reserve the right to apply corrective changes in response to RC feedback.
 
+All users of 1.0.0-rc.2 and earlier versions should upgrade to 1.0.0-rc.3, in particular applications that decode data or run the command-line tool on files from sources they do not control.
+
 ---
 
-## 🎯 Highlights since v0.5.0
+## 🎯 Highlights since v1.0.0-rc.2
 
-- ✅ **API Hardening** - Public API surface frozen since 0.5.0; deprecated wrappers from the 0.5.0 line removed
-- ✅ **Field-Level Diagnostics** - New `FieldOperation` / `FieldAwareRule` model surfaces per-field metadata in `MigrationReport`
-- ✅ **Modernized Javadoc** - Comprehensive Javadoc overhaul across every module for 1.0.0 readiness
-- ✅ **Pervasive Null-Safety** - `@NotNull` / `@Nullable` annotations applied across the public API and internals
-- ✅ **JMH Benchmark Suite** - New `aether-datafixers-benchmarks` module with reproducible performance benchmarks
-- ✅ **Stress & Chaos Testing** - High-concurrency, sustained-load, memory-pressure, and chaos injection ITs
-- ✅ **Migration Guide** - Detailed v0.5.x → 1.0.0 migration documentation including automated patterns
-- ✅ **Operational Runbook** - Production troubleshooting guide and operational documentation
-- ✅ **Aether Style Guard** - CI-enforced style guard ensures consistent code style across all modules
-- ✅ **DCO & Contributor Recognition** - Developer Certificate of Origin and `CONTRIBUTORS.md` added
-- ✅ **Bug Fix Sweep** - 100+ issues addressed across API, codec, core, CLI, testkit, schema-tools, and Spring Boot starter
+- ✅ **Bounded Codec Depth** - `Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels, in any format; deeper data is an error result
+- ✅ **SnakeYAML Limits for Codecs** - Decoding SnakeYAML data with codecs and types follows the limits of a conversion into Gson or Jackson
+- ✅ **Keys of Maps and Sets** - The `yaml-snakeyaml` format and `SnakeYamlOps` limit the keys and set elements that Java cannot keep apart quickly
+- ✅ **Safe Terminal Output** - The command-line tool and the warnings of rules write control characters as their codes
+- ✅ **Regular Files Only** - `migrate` and `validate` read only regular files, and stop reading one byte after the size limit
 
 ---
 
@@ -37,7 +33,7 @@ The first **release candidate** for the upcoming 1.0.0 GA. Public API is frozen 
 <dependency>
   <groupId>de.splatgames.aether.datafixers</groupId>
   <artifactId>aether-datafixers-core</artifactId>
-  <version>1.0.0-rc.1</version>
+  <version>1.0.0-rc.3</version>
 </dependency>
 ```
 
@@ -49,7 +45,7 @@ The first **release candidate** for the upcoming 1.0.0 GA. Public API is frozen 
     <dependency>
       <groupId>de.splatgames.aether.datafixers</groupId>
       <artifactId>aether-datafixers-bom</artifactId>
-      <version>1.0.0-rc.1</version>
+      <version>1.0.0-rc.3</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -69,9 +65,9 @@ The first **release candidate** for the upcoming 1.0.0 GA. Public API is frozen 
 
 ```groovy
 dependencies {
-  implementation 'de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1'
+  implementation 'de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.3'
   // Or with BOM:
-  implementation platform('de.splatgames.aether.datafixers:aether-datafixers-bom:1.0.0-rc.1')
+  implementation platform('de.splatgames.aether.datafixers:aether-datafixers-bom:1.0.0-rc.3')
   implementation 'de.splatgames.aether.datafixers:aether-datafixers-core'
 }
 ```
@@ -80,9 +76,9 @@ dependencies {
 
 ```kotlin
 dependencies {
-  implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.1")
+  implementation("de.splatgames.aether.datafixers:aether-datafixers-core:1.0.0-rc.3")
   // Or with BOM:
-  implementation(platform("de.splatgames.aether.datafixers:aether-datafixers-bom:1.0.0-rc.1"))
+  implementation(platform("de.splatgames.aether.datafixers:aether-datafixers-bom:1.0.0-rc.3"))
   implementation("de.splatgames.aether.datafixers:aether-datafixers-core")
 }
 ```
@@ -91,195 +87,91 @@ dependencies {
 
 ## 🆕 What's New
 
-### 🔬 Field-Level Diagnostics
+### 🧱 Bounded Codec Depth
 
-`TypeRewriteRule` instances now carry structured `FieldOperation` metadata, enabling field-aware diagnostics throughout the migration pipeline.
+`Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels inside each other, in any format. A deeper read returns an error result that names the limit. For the common codecs of the library, the default stack of a thread holds this depth with room to spare; codecs that wrap each level in many more codecs can run out of stack before it, and then get an error result. On a thread with a smaller stack, the outermost read returns an error result in place of a `StackOverflowError`.
 
-```java
-DiagnosticContext context = DiagnosticContext.create();
-fixer.update(typeRef, dynamic, fromVersion, toVersion, context);
+Such a refusal is final until the outermost read ends, so the data never decodes to another value:
 
-for (FixExecution exec : context.getReport().fixExecutions()) {
-    for (FieldOperation op : exec.allFieldOperations()) {
-        System.out.printf("%s on field '%s'%n",
-            op.operationType(),      // FieldOperationType: RENAME, ADD, REMOVE, TRANSFORM, ...
-            op.fieldPathString());
-    }
-}
-```
+- every later list or field of the same read returns it
+- `Codecs.either`, `Codec.either`, `Codec.orElse` and the types of `DSL.or` return it instead of trying another way
+- `Codecs.optional` returns it instead of an empty value
+- the recursive types of `DSL` keep their refusals the same way
 
-**Features:**
+The next read on the thread starts without this state, also after a read that ended with a `StackOverflowError`.
 
-- `FieldAwareRule` interface implemented by all field operations and compositions in `Rules`
-- Field operations bubble up through `seq`, `seqAll`, `choice`, `batch`, `topDown`, `bottomUp`
-- CLI exposes field-level details via the `--diagnostics` flag (`aether-datafixers-cli`)
-- Spring Boot Actuator `/actuator/datafixers` endpoint reports field operations per execution
-- Static field-level coverage analysis available via `MigrationAnalyzer`
+### 📄 SnakeYAML Limits for Codecs
 
-### 📚 Modernized Javadoc
+Decoding SnakeYAML data with codecs and types, wrapped by `SnakeYamlOps.wrap` or not, bounds the values it reads with the limits of a conversion into Gson or Jackson (`SnakeYamlOps.MAX_REPEATED_VALUES`, `MAX_REPEAT_FACTOR` and `MAX_DEPTH`). Beyond them, `Codecs.list`, `fieldOf`, `optionalFieldOf`, record codecs and the codecs of types return an error result, with the message of the conversion, before they build anything. Data within the limits decodes as before.
 
-Every public type in every module received a Javadoc pass focused on the 1.0.0 audience:
+Map keys that are lists, maps or sets share `SnakeYamlOps.MAX_KEY_TEXT` for all keys of one call of `SnakeYamlOps`, such as `getMapEntries` or `createMap`, also on data that did not pass through `SnakeYamlOps.wrap`.
 
-- Consistent voice and structure across modules
-- Explicit thread-safety contracts on every public type
-- Behavioral guarantees, ordering invariants, and failure modes documented
-- `{@inheritDoc}` with explicit `@param` / `@return` to satisfy the Aether Style Guard
-- Cross-references (`{@link}`) between related types repaired and expanded
+### 🔑 Keys of Maps and Sets
 
-### 🛡️ Pervasive Null-Safety
+The `yaml-snakeyaml` format of the command-line tool limits the keys of one map, and the elements of one set, that Java cannot keep apart quickly. A file beyond the limit is refused before the map or set is built; the message names its line and column, but no content of the file. `SnakeYamlOps.wrap`, `unwrap` and the copies of `SnakeYamlOps` apply the same limit to the elements of one set and refuse a set beyond it with an `IllegalArgumentException`.
 
-`@NotNull` and `@Nullable` annotations now cover the public API and internals, providing static null-safety guarantees for callers using nullability-aware tooling (IntelliJ, Checker Framework, NullAway).
+### 🖥️ Safe Terminal Output
 
-```java
-// API contracts are now explicit at compile time
-@NotNull Dynamic<T> apply(@NotNull TypeReference type,
-                          @NotNull Dynamic<T> input,
-                          @NotNull DataFixerContext context);
-```
+The command-line tool writes control characters in the names of files, in the messages of parsers and in the values of options as their codes, such as `\u001B` for an escape character, wherever it prints them: the lines of `validate`, the errors, `--verbose` lines, stack traces, the text report of `migrate`, and the messages about files and options. This covers the C0 and C1 control characters, DEL, U+2028, U+2029, and the characters that change the direction of text.
 
-### ⚡ JMH Benchmark Suite
+The warning of a rule that replaces an existing value writes the name of the field the same way, also for the names that `Rules.flattenField` writes, and names a very long field by its start and its length.
 
-The new `aether-datafixers-benchmarks` module provides reproducible JMH benchmarks for the core migration paths:
+### 📂 Regular Files Only
 
-```bash
-# Build the shaded benchmark JAR and run the suite
-./run-benchmarks.sh
-```
+`migrate` and `validate` read only regular files, also through a link. A device, a named pipe, or a link to one of them is reported as `Not a file` before anything is read, and the files after it are processed. The read of a file stops one byte after the size limit, so a file that grows while it is read is refused as well.
 
-The baselines that came with this release have been withdrawn: most of the measured fixes found no field to change.
-
-### 🧪 Stress & Chaos Testing
-
-New stress / chaos integration tests under `aether-datafixers-functional-tests`:
-
-| Test                                  | Focus                                          |
-|---------------------------------------|------------------------------------------------|
-| `HighConcurrencyMigrationStressIT`    | 100+ concurrent migration threads              |
-| `SustainedLoadMigrationStressIT`      | Minutes-long sustained throughput              |
-| `MixedRegistryAccessStressIT`         | Concurrent registry read/write workloads       |
-| `MemoryPressureStressIT`              | GC pressure and memory-leak detection          |
-| `RandomDelaysChaosIT`                 | Random delays injected into fix execution      |
-| `RandomFailuresChaosIT`               | Random failure injection in fix execution      |
-
-Run with:
-
-```bash
-mvn verify -Pstress -pl aether-datafixers-functional-tests
-mvn verify -Pit    -pl aether-datafixers-functional-tests -Dgroups=chaos
-```
-
-### 🎨 Aether Style Guard
-
-Code style is now enforced in CI via the Aether Style Guard. The opt-in `styleguard` profile is wired up on every module and validated by `.github/workflows/ci-pr.yml` and `ci-push.yml`.
-
-### 📖 Migration Guide & Runbook
-
-- **v0.5.x → 1.0.0 Migration Guide** — step-by-step migration patterns, breaking changes, and troubleshooting ([`docs/migration/`](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md))
-- **Operational Runbook** — production debugging, error scenarios, monitoring, and recovery procedures ([`docs/operations/`](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/operations/index.md))
-- **Troubleshooting Guide** — common errors and debugging tips ([`docs/troubleshooting/`](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/troubleshooting/index.md))
-
-### 🤝 DCO & Contributor Recognition
-
-- `DCO` file added; PRs now sign off under the Developer Certificate of Origin
-- `CONTRIBUTORS.md` recognizes every contributor to the project
+The options of the command-line tool also say how much larger indented output of deeply nested data can be, and that `--no-pretty` writes it compact.
 
 ---
 
-## 💥 Breaking Changes from v0.5.0
+## 💥 Behaviour Changes from v1.0.0-rc.2
 
-The deprecated wrappers announced in v0.5.0 have been **removed** in 1.0.0:
+No public API was added, removed or changed. Some results change without a compiler error:
 
-| Removed                                                           | Replacement                                                                                                          |
-|-------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
-| `de.splatgames.aether.datafixers.codec.gson.GsonOps`              | `de.splatgames.aether.datafixers.codec.json.gson.GsonOps`                                                            |
-| `de.splatgames.aether.datafixers.codec.jackson.JacksonOps`        | `codec.json.jackson.JacksonJsonOps` (JSON) or the format-specific classes (`JacksonYamlOps`, `JacksonTomlOps`, `JacksonXmlOps`) |
-| `TestData.jackson()`                                              | `TestData.jacksonJson()`                                                                                             |
-
-These changes need changes in code that uses them:
-
-| Changed | What to do |
-|---------|------------|
-| `Fixes.fixTypeEverywhere(String, Type, Function)` is now `fixTypeEverywhere(String, DynamicOps<T>, Type, Function)` | Pass the ops of your format as the second argument |
-| `new DiagnosticOptions(boolean, boolean, int, boolean)` has the fifth parameter `captureFieldDetails` | Use `DiagnosticOptions.builder()`, or pass the fifth value |
-| `new RuleApplication(...)` has one more parameter, the list of field operations | Use `RuleApplication.of(...)`, or pass the list |
-| `ReportFormatter` (CLI) has the new abstract method `formatDiagnostic(String, String, MigrationReport)` | Implement it in your own report formats |
-| `MigrationService.MigrationRequestBuilder` (Spring) has the new abstract method `withDiagnostics(DiagnosticOptions)` | Implement it in your own builders |
-| `DataFixerEndpoint.DomainSummary` and `DomainDetails` (Spring) have more constructor parameters | Pass the new values; the JSON has the new fields `error` and, for a single domain, `lastDiagnostics` |
-
-Some results change without a compiler error:
-
-- `DataFixerContext.info` and `warn` fill `{}` only. In 0.5.0, `context.info("moved %s", x)` printed the value; now the message has no value. Replace `%s` with `{}`.
-- The metric tag `error_type` holds one of `fix_error`, `decode_error`, `encode_error`, `registry_error`, `datafixer_error`, and `unknown_error` instead of the class name of the exception.
-- The status of a failing domain in the actuator endpoint is `DOWN` instead of `DOWN: <message>`. The message is in the new field `error`.
-- Backup files of the CLI are named `<file>.bak.<time>` instead of `<file>.bak`, so a new backup no longer replaces the old one.
-
-See [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md) for the full migration guide.
-
----
-
-## 📋 Module Overview
-
-| Module                                  | Description                                                  |
-|-----------------------------------------|--------------------------------------------------------------|
-| `aether-datafixers-api`                 | Core interfaces and API contracts (stable, frozen)           |
-| `aether-datafixers-core`                | Default implementations                                      |
-| `aether-datafixers-codec`               | DynamicOps for JSON, YAML, TOML, XML                         |
-| `aether-datafixers-testkit`             | Testing utilities with fluent API + multi-format support     |
-| `aether-datafixers-cli`                 | Command-line interface with multi-format handlers            |
-| `aether-datafixers-schema-tools`        | Schema analysis, validation, and diffing                     |
-| `aether-datafixers-spring-boot-starter` | Spring Boot 3.x auto-configuration                           |
-| `aether-datafixers-examples`            | Practical usage examples                                     |
-| `aether-datafixers-functional-tests`    | E2E, integration, stress, and chaos tests                    |
-| `aether-datafixers-benchmarks`          | JMH benchmark suite                                          |
-| `aether-datafixers-bom`                 | Bill of Materials for version management                     |
+- A codec read of lists and maps nested deeper than 128 levels returns an error result instead of a value.
+- After such a refusal, `Codecs.either`, `Codec.either`, `Codec.orElse` and `DSL.or` no longer try their other way, and `Codecs.optional` returns the error instead of an empty value.
+- Codecs on SnakeYAML data beyond the limits of `SnakeYamlOps` return an error result instead of a value.
+- `SnakeYamlOps.MAX_KEY_TEXT` counts all keys of one call together instead of each key on its own.
+- `SnakeYamlOps.wrap`, `unwrap` and its copies throw an `IllegalArgumentException` for a set beyond the new limit, and `yaml-snakeyaml` refuses such a map or set.
+- The output of the command-line tool shows control characters as codes such as `\u001B`. Rule warnings show them the same way.
+- `migrate` and `validate` refuse inputs that are not regular files, such as a named pipe or a device, with `Not a file`.
 
 ---
 
 ## 📝 Changelog
 
-**New in 1.0.0-rc.1**
+**New in 1.0.0-rc.3**
 
-- Introduced field-level diagnostics: `FieldOperation`, `FieldOperationType`, and `FieldAwareRule` propagated through every combinator in `Rules`
-- Static field-level coverage analysis added to `MigrationAnalyzer`
-- CLI `--diagnostics` flag and Spring Boot Actuator endpoint surface field-level details
-- New `aether-datafixers-benchmarks` module with JMH benchmark suite
-- Stress and chaos integration tests: `HighConcurrencyMigrationStressIT`, `SustainedLoadMigrationStressIT`, `MixedRegistryAccessStressIT`, `MemoryPressureStressIT`, `RandomDelaysChaosIT`, `RandomFailuresChaosIT`
-- Comprehensive Javadoc modernization across all modules
-- Pervasive `@NotNull` / `@Nullable` annotations across the public API and internals
-- Aether Style Guard integrated into PR and push CI workflows
-- Migration guide (v0.5.x → 1.0.0), benchmark guide, and operational runbook added
-- Developer Certificate of Origin (DCO) and `CONTRIBUTORS.md` introduced
-- `MigrationResult` now implements `equals` / `hashCode`
-- `Finder.index()` validates non-negative indices at construction
-- `Typed.getAt` returns a `DataResult` error for a missing path instead of a success with `null`
-- 100+ targeted bug fixes across API, codec, core, CLI, testkit, schema-tools, and the Spring Boot starter
-- Hardened devcontainer for Java / Python / Claude Code sandboxing
+- `Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels; a refusal is final for the rest of the read and is never replaced by another way or an empty value
+- Codecs and types on SnakeYAML data follow the limits of a conversion into Gson or Jackson
+- `SnakeYamlOps.MAX_KEY_TEXT` applies to all keys of one call together
+- `yaml-snakeyaml` and `SnakeYamlOps` limit the keys and set elements that Java cannot keep apart quickly
+- The command-line tool writes control characters as their codes wherever it prints text from files, parsers or options
+- Rule warnings write control characters in field names as their codes and shorten very long names
+- `migrate` and `validate` read only regular files and stop one byte after the size limit
+- The help of `--pretty` says how much larger indented output of nested data can be
 
-**Removed (previously deprecated in 0.5.0)**
+See [CHANGELOG.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.3/CHANGELOG.md) for the full list of changes.
 
-- `de.splatgames.aether.datafixers.codec.gson.GsonOps` wrapper
-- `de.splatgames.aether.datafixers.codec.jackson.JacksonOps` wrapper
-- `TestData.jackson()` factory method
-
-**Full Changelog:** [v0.5.0...v1.0.0-rc.1](https://github.com/aether-framework/aether-datafixers/compare/v0.5.0...v1.0.0-rc.1)
+**Full Changelog:** [v1.0.0-rc.2...v1.0.0-rc.3](https://github.com/aether-framework/aether-datafixers/compare/v1.0.0-rc.2...v1.0.0-rc.3)
 
 ---
 
-## 🔄 Migration from v0.5.0
+## 🔄 Migration from v1.0.0-rc.2
 
 ### Breaking Changes
 
-See [Breaking Changes from v0.5.0](#-breaking-changes-from-v050): three removed wrappers, changed signatures, and results that change without a compiler error.
+None in the API. See [Behaviour Changes from v1.0.0-rc.2](#-behaviour-changes-from-v100-rc2) for results that change without a compiler error.
 
 ### Recommended Steps
 
-1. Update Maven / Gradle coordinates to `1.0.0-rc.1`
-2. Replace any remaining imports of the removed wrappers with their replacements
-3. Re-run `mvn verify` against your project; the compiler reports removed and changed API
-4. Go through the results that change without a compiler error, and replace `%s` in the messages of your fixes with `{}`
-5. Optional: pass a `DiagnosticContext` to `update` and read `FixExecution#allFieldOperations` from its `MigrationReport`
+1. Update Maven / Gradle coordinates to `1.0.0-rc.3`
+2. If you rely on `Codecs.either`, `Codec.orElse` or `DSL.or` to try another way for deeply nested data, handle the error result instead
+3. Pass the command-line tool regular files instead of named pipes or devices
+4. Adapt scripts that read the output of the command-line tool if file names or values can contain control characters
+5. If your own data nests lists and maps deeper than 128 levels, please tell us in the RC feedback
 
-Detailed walkthrough in [docs/migration/v0.5-to-v1.0.md](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.1/docs/migration/v0.5-to-v1.0.md).
+Coming from 1.0.0-rc.1? Read the [1.0.0-rc.2 section of the CHANGELOG](https://github.com/aether-framework/aether-datafixers/blob/v1.0.0-rc.3/CHANGELOG.md#100-rc2---2026-12-29) first: it lists breaking changes in the Spring Boot starter, the command-line tool and the BOM.
 
 ---
 
@@ -293,7 +185,7 @@ Please file RC feedback as GitHub issues against the [aether-datafixers reposito
 
 ### v1.0.0 (GA)
 
-- Promote `1.0.0-rc.1` to `1.0.0` after the RC feedback window
+- Promote the last release candidate to `1.0.0` after the RC feedback window
 - Final documentation polish and tutorial coverage
 - Semantic-versioning guarantees activated for the 1.0.x line
 
