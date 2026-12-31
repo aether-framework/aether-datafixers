@@ -118,9 +118,10 @@ public interface TypeFamily {
      * the {@link de.splatgames.aether.datafixers.api.result.DataResult}. The count is kept per thread and covers all
      * recursive types that a value passes through.</p>
      *
-     * <p>The limit leaves room for templates with several combinators per level on a thread with the default stack
-     * of the JVM. A thread whose stack runs out before the limit gets an error of the result as well, and no
-     * {@link StackOverflowError}: the outermost self-reference of a read or write turns it into an error.</p>
+     * <p>On a thread with the default stack of the JVM, the limit leaves room for the common templates of the
+     * library; templates that wrap each level in many more combinators can run out of stack before it. A thread
+     * whose stack runs out before the limit gets an error of the result as well, and no {@link StackOverflowError}:
+     * the outermost self-reference of a read or write turns it into an error.</p>
      *
      * <p>Reading also stops at the depth that the codecs of lists and fields read, 128 levels, as described for
      * {@link de.splatgames.aether.datafixers.api.codec.Codecs#list(de.splatgames.aether.datafixers.api.codec.Codec)}:

@@ -661,11 +661,12 @@ public final class Codecs {
      *       {@code parse}: with {@code decode}, each element it reads is counted on its own</li>
      *   <li>Lists and maps nested more than 128 levels inside each other, in any format, counting the lists of this
      *       codec and the fields of {@link Codec#fieldOf(String)} and {@link Codec#optionalFieldOf(String)}, are not
-     *       read: the result is an error. The default stack of a thread holds this depth with room to spare, also
-     *       for a codec of the application that refers to itself through several combinators per level. On a thread
-     *       with a smaller stack that ends before the depth, the outermost of these reads returns an error in place
-     *       of the {@link StackOverflowError}; this is a last resort, as the stack can also end in other code that
-     *       runs at that moment. Give threads that read untrusted data at least the default stack</li>
+     *       read: the result is an error. For the common codecs of the library, the default stack of a thread holds
+     *       this depth with room to spare; codecs that wrap each level in many more codecs can run out of stack
+     *       before it, and then get an error. On a thread with a smaller stack that ends before the depth, the
+     *       outermost of these reads returns an error in place of the {@link StackOverflowError}; this is a last
+     *       resort, as the stack can also end in other code that runs at that moment. Give threads that read
+     *       untrusted data at least the default stack</li>
      *   <li>A refusal for one of these limits is final until the outermost read of the thread ends: every later list
      *       or field of the same read returns it, {@link #either(Codec, Codec)} and {@link Codec#orElse(Codec)} return
      *       it instead of trying their other codec, and {@link #optional(Codec)} returns it, so such data never

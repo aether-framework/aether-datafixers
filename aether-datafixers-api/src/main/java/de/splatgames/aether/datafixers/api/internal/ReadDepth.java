@@ -34,8 +34,9 @@ import org.jetbrains.annotations.Nullable;
  * uses frames of the stack of the thread. The codecs of this library that read the elements of a list or the value of
  * a field call {@link #enter()} and {@link #check(Scope)} before they read and {@link #leave(Scope)} after it. A read
  * deeper than {@link #MAX_DEPTH} levels returns an error result instead of reading further. The limit lies well below
- * the depth at which the default stack of a thread ends for codecs that refer to themselves through several
- * combinators per level.</p>
+ * the depth at which the default stack of a thread ends for the common codecs of the library. Codecs that wrap each
+ * level in many more codecs can run out of stack before it, and then get an error result, as the next paragraph
+ * describes.</p>
  *
  * <p>If the stack of the thread still ends before that depth, because the thread has a smaller stack than the
  * default or the codecs use many frames for each level, the outermost read returns an error result in place of the
