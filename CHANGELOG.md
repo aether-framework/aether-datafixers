@@ -14,9 +14,10 @@ This release fixes several ways in which input from sources an application does 
 
 - reading SnakeYAML data with codecs and types, and reading deeply nested data of any format with codecs;
 - reading keys of maps and elements of sets with the `yaml-snakeyaml` format of the command-line tool, and copying them and writing them as text with `SnakeYamlOps`;
-- file names in the output of the command-line tool.
+- file names in the output of the command-line tool;
+- the Jackson libraries that the command-line tool bundles, which are updated for two vulnerabilities fixed upstream (see Dependencies below).
 
-All users of 0.5.2 and earlier versions should upgrade to 0.5.3, in particular when they read YAML from sources they do not control, or run the command-line tool on files that others made. 0.5.3 changes no public API. It adds only parts that are no API and are marked `@ApiStatus.Internal`: the package `api.internal`, the method `SnakeYamlOps.newTally` with the interface `SharedReads.Source` that `SnakeYamlOps` now implements, and the class `TerminalText` of the command-line tool. Of the library modules, `aether-datafixers-api` and `aether-datafixers-codec` change.
+All users of 0.5.2 and earlier versions should upgrade to 0.5.3, in particular when they read YAML from sources they do not control, or run the command-line tool on files that others made. 0.5.3 changes no public API. It adds only parts that are no API and are marked `@ApiStatus.Internal`: the package `api.internal`, the method `SnakeYamlOps.newTally` with the interface `SharedReads.Source` that `SnakeYamlOps` now implements, and the class `TerminalText` of the command-line tool. Of the library modules, the code of `aether-datafixers-api` and `aether-datafixers-codec` changes; the POMs of the modules that declare Jackson name the new version (see Dependencies below).
 
 ### Fixed
 
@@ -26,6 +27,11 @@ All users of 0.5.2 and earlier versions should upgrade to 0.5.3, in particular w
 - The `yaml-snakeyaml` format of the command-line tool refuses a map or set with more than 100 keys or elements that share one hash code and that Java cannot order. The keys that merge keys bring into a map count for that map. The limit is checked before the map or set is built, and the message names its line and column, but no content of the file.
 - `SnakeYamlOps.wrap`, `unwrap`, `set`, `remove` and a conversion of SnakeYAML data into SnakeYAML refuse a map or set with more than 100 keys or elements that share one hash code and that Java cannot order with an `IllegalArgumentException`, and `mergeToMap` returns an error result for it.
 - `migrate` and `validate` print each control character in the names of files, and in the messages of errors that name files, as their codes, a backslash, `u` and four hexadecimal digits in upper case, such as `\u001B` for an escape character: the C0 and C1 controls, DEL, the line and paragraph separators and the controls of the direction of text. This holds for their lines of output, the report of `migrate`, the stack traces of `--verbose` and errors in the arguments. Exit codes are unchanged.
+
+### Dependencies
+
+- Jackson is updated from 2.19.0 to 2.22.4. The `fat` jar of the command-line tool contains Jackson, and two vulnerabilities that Jackson has fixed reach the tool: CVE-2026-85278 (GHSA-7vh9-hpf2-3qw2) in `jackson-dataformat-toml`, through the `toml-jackson` format, and CVE-2026-68498 (GHSA-649p-m576-vr99) in `jackson-core`, through the `json-jackson` format. `aether-datafixers-codec` and the Spring Boot starter declare Jackson as optional, so applications that use them choose their own Jackson version. `aether-datafixers-testkit` declares Jackson at compile scope, so its users get Jackson 2.22.4 on their test classpath unless they choose another version.
+- With this update, the `toml-jackson` format of the command-line tool refuses a key longer than 50,000 characters. It refuses TOML nested deeper than 256 levels, the parts of dotted keys and table headers included, already in the parser, with the message of Jackson; the limit is still 256 levels. Keys of `yaml-jackson`, and the names of elements and attributes of `xml-jackson`, are read as before; `json-jackson` already refused names longer than 50,000 characters.
 
 ---
 

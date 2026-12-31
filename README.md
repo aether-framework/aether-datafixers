@@ -588,7 +588,7 @@ mvn test
   - **CLI fixes** — Bounded reading of YAML merge keys and of map keys that are lists or maps in the `yaml-snakeyaml` format; `migrate` and `validate` go on after a file that does not fit into memory; `!!set` and `null` survive a migration; see the [CHANGELOG](CHANGELOG.md)
 
 - **v0.5.3** (current, patch release)
-  - **Security fixes** — Limits for SnakeYAML data with aliases read by codecs and types, for the depth of nested data read by codecs, and for keys of one hash code in SnakeYAML maps and sets in the CLI and `SnakeYamlOps`; control characters in file names printed by the CLI are written as their codes; see the [CHANGELOG](CHANGELOG.md)
+  - **Security fixes** — Limits for SnakeYAML data with aliases read by codecs and types, for the depth of nested data read by codecs, and for keys of one hash code in SnakeYAML maps and sets in the CLI and `SnakeYamlOps`; control characters in file names printed by the CLI are written as their codes; Jackson 2.22.4 for two vulnerabilities fixed upstream that reach the CLI; see the [CHANGELOG](CHANGELOG.md)
 
 - **v1.0.0** (next)
   - Stable API surface with semantic versioning guarantees

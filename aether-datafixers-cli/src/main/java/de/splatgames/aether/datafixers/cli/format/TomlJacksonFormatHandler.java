@@ -111,9 +111,10 @@ public class TomlJacksonFormatHandler implements FormatHandler<JsonNode> {
      * Refuses a tree whose tables and arrays are nested deeper than {@link #MAX_NESTING_DEPTH} levels, the root
      * table counted as one.
      *
-     * <p>The parser counts only arrays and inline tables. Tables nested by dotted keys, such as {@code a.b.c = 1} or
-     * {@code [a.b.c]}, are counted here, after reading, without recursion; the writer of Jackson calls itself for
-     * each level of the tree.</p>
+     * <p>Jackson's parser counts dotted keys and table headers, such as {@code a.b.c = 1} or {@code [a.b.c]}, as
+     * well only from the fix of CVE-2026-85278 (2.22.4, which the tool depends on, has it). The tree is counted here
+     * as well, after reading, without recursion, so the limit also holds with an older Jackson; the writer of Jackson
+     * calls itself for each level of the tree.</p>
      *
      * @param root the tree
      * @throws FormatParseException if it is nested too deep
