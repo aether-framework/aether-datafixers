@@ -10,6 +10,7 @@ History of documentation updates. For code changes, see the main [CHANGELOG.md](
 - **SnakeYAML** — The SnakeYAML page says that codecs and types count data with aliases before they read it, and
   that the copies of `SnakeYamlOps` refuse maps and sets with many keys of one hash code that Java cannot order.
 - **Codecs** — The codec page says how deep codecs read nested lists and maps.
+- **Security policy** — `SECURITY.md` has a section *Security Model* that says what is protected and how reports are judged.
 
 ---
 
