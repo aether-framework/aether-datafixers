@@ -1596,7 +1596,7 @@ public final class SnakeYamlOps implements DynamicOps<Object>, SharedReads.Sourc
      */
     @NotNull
     private static String keyText(@Nullable final Object key, @Nullable final Repeats repeats,
-                                  final long @NotNull [] spent) {
+                                  @NotNull final long[] spent) {
         if (repeats != null) {
             return keyText(key, repeats);
         }

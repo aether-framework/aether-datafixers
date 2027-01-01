@@ -252,6 +252,6 @@ public final class SharedReads {
          * @return the message for the error result if the input must not be read, or {@code null}
          */
         @Nullable
-        String refuseRead(@NotNull T input);
+        String refuseRead(@NotNull final T input);
     }
 }
