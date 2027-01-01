@@ -60,7 +60,7 @@ class ErrorMessageSmallHeapTest {
     }
 
     @Test
-    @DisplayName("a message about nested lists names the kind of the value and not its content")
+    @DisplayName("a message about nested lists names the limit and not the content of the value")
     void nestedListsAroundLongText() {
         final Type<?> type = DSL.recursive("n", self -> DSL.or(DSL.list(self), DSL.field("v", DSL.string())))
                 .apply(TypeFamily.empty());
@@ -74,7 +74,7 @@ class ErrorMessageSmallHeapTest {
         final DataResult<?> result = type.read(new Dynamic<>(GsonOps.INSTANCE, value));
 
         assertThat(result.error()).hasValueSatisfying(message -> assertThat(message)
-                .contains("Expected an object, but found: a list").doesNotContain("xxxxxxxxxx"));
+                .contains("nested deeper than 128 levels").doesNotContain("xxxxxxxxxx"));
     }
 
     @Test

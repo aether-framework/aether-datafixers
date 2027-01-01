@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.api.codec;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Pair;
 import org.jetbrains.annotations.NotNull;
@@ -791,7 +792,13 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    return construct(f1.codec.decode(ops, input).map(a -> () -> constructor.apply(a)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        return construct(f1.codec.decode(ops, input).map(a -> () -> constructor.apply(a)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -866,8 +873,14 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    return construct(f1.codec.decode(ops, input)
-                            .apply2(f2.codec.decode(ops, input), (a, b) -> () -> constructor.apply(a, b)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        return construct(f1.codec.decode(ops, input)
+                                .apply2(f2.codec.decode(ops, input), (a, b) -> () -> constructor.apply(a, b)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -948,13 +961,19 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    return construct(a.apply2(b, Pair::of).apply2(c, (ab, cv) -> () -> constructor.apply(
-                            Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
-                            Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
-                            cv)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        return construct(a.apply2(b, Pair::of).apply2(c, (ab, cv) -> () -> constructor.apply(
+                                Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
+                                Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
+                                cv)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -1041,20 +1060,26 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    return construct(a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(
-                                    Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
-                                    Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
-                                    cv))
-                            .apply2(d, (abc, dv) -> () -> constructor.apply(
-                                    Preconditions.checkNotNull(abc.a),
-                                    Preconditions.checkNotNull(abc.b),
-                                    abc.c,
-                                    dv)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        return construct(a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(
+                                        Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
+                                        Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
+                                        cv))
+                                .apply2(d, (abc, dv) -> () -> constructor.apply(
+                                        Preconditions.checkNotNull(abc.a),
+                                        Preconditions.checkNotNull(abc.b),
+                                        abc.c,
+                                        dv)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -1147,23 +1172,29 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    final DataResult<E> e = f5.codec.decode(ops, input);
-                    return construct(a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(
-                                    Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
-                                    Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
-                                    cv))
-                            .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
-                            .apply2(e, (abcd, ev) -> () -> constructor.apply(
-                                    Preconditions.checkNotNull(abcd.a),
-                                    Preconditions.checkNotNull(abcd.b),
-                                    abcd.c,
-                                    abcd.d,
-                                    ev)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        final DataResult<E> e = f5.codec.decode(ops, input);
+                        return construct(a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(
+                                        Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
+                                        Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
+                                        cv))
+                                .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
+                                .apply2(e, (abcd, ev) -> () -> constructor.apply(
+                                        Preconditions.checkNotNull(abcd.a),
+                                        Preconditions.checkNotNull(abcd.b),
+                                        abcd.c,
+                                        abcd.d,
+                                        ev)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -1262,22 +1293,28 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    final DataResult<E> e = f5.codec.decode(ops, input);
-                    final DataResult<F> f = f6.codec.decode(ops, input);
-                    return construct(a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(
-                                    Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
-                                    Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
-                                    cv))
-                            .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
-                            .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
-                            .apply2(f, (abcde, fv) -> () -> constructor.apply(
-                                    Preconditions.checkNotNull(abcde.a),
-                                    Preconditions.checkNotNull(abcde.b), abcde.c, abcde.d, abcde.e, fv)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        final DataResult<E> e = f5.codec.decode(ops, input);
+                        final DataResult<F> f = f6.codec.decode(ops, input);
+                        return construct(a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(
+                                        Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
+                                        Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
+                                        cv))
+                                .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
+                                .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
+                                .apply2(f, (abcde, fv) -> () -> constructor.apply(
+                                        Preconditions.checkNotNull(abcde.a),
+                                        Preconditions.checkNotNull(abcde.b), abcde.c, abcde.d, abcde.e, fv)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -1454,29 +1491,35 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    final DataResult<E> e = f5.codec.decode(ops, input);
-                    final DataResult<F> f = f6.codec.decode(ops, input);
-                    final DataResult<G> g = f7.codec.decode(ops, input);
-                    return construct(a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(
-                                    Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
-                                    Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
-                                    cv))
-                            .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
-                            .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
-                            .apply2(f, (abcde, fv) -> new Tuple6<>(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv))
-                            .apply2(g, (abcdef, gv) -> () -> constructor.apply(
-                                    Preconditions.checkNotNull(abcdef.a),
-                                    Preconditions.checkNotNull(abcdef.b),
-                                    abcdef.c,
-                                    abcdef.d,
-                                    abcdef.e,
-                                    abcdef.f,
-                                    gv)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        final DataResult<E> e = f5.codec.decode(ops, input);
+                        final DataResult<F> f = f6.codec.decode(ops, input);
+                        final DataResult<G> g = f7.codec.decode(ops, input);
+                        return construct(a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(
+                                        Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
+                                        Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
+                                        cv))
+                                .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
+                                .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
+                                .apply2(f, (abcde, fv) -> new Tuple6<>(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv))
+                                .apply2(g, (abcdef, gv) -> () -> constructor.apply(
+                                        Preconditions.checkNotNull(abcdef.a),
+                                        Preconditions.checkNotNull(abcdef.b),
+                                        abcdef.c,
+                                        abcdef.d,
+                                        abcdef.e,
+                                        abcdef.f,
+                                        gv)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }
@@ -1590,32 +1633,38 @@ public final class RecordCodecBuilder {
                                                 @NotNull final T input) {
                     Preconditions.checkNotNull(ops, "ops must not be null");
                     Preconditions.checkNotNull(input, "input must not be null");
-                    final DataResult<A> a = f1.codec.decode(ops, input);
-                    final DataResult<B> b = f2.codec.decode(ops, input);
-                    final DataResult<C> c = f3.codec.decode(ops, input);
-                    final DataResult<D> d = f4.codec.decode(ops, input);
-                    final DataResult<E> e = f5.codec.decode(ops, input);
-                    final DataResult<F> f = f6.codec.decode(ops, input);
-                    final DataResult<G> g = f7.codec.decode(ops, input);
-                    final DataResult<H> h = f8.codec.decode(ops, input);
-                    return construct(a.apply2(b, Pair::of)
-                            .apply2(c, (ab, cv) -> new Tuple3<>(
-                                    Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
-                                    Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
-                                    cv))
-                            .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
-                            .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
-                            .apply2(f, (abcde, fv) -> new Tuple6<>(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv))
-                            .apply2(g, (abcdef, gv) -> new Tuple7<>(abcdef.a, abcdef.b, abcdef.c, abcdef.d, abcdef.e, abcdef.f, gv))
-                            .apply2(h, (abcdefg, hv) -> () -> constructor.apply(
-                                    Preconditions.checkNotNull(abcdefg.a),
-                                    Preconditions.checkNotNull(abcdefg.b),
-                                    abcdefg.c,
-                                    abcdefg.d,
-                                    abcdefg.e,
-                                    abcdefg.f,
-                                    abcdefg.g,
-                                    hv)));
+                    final ReadDepth.Scope held = ReadDepth.hold();
+                    try {
+                        final DataResult<A> a = f1.codec.decode(ops, input);
+                        final DataResult<B> b = f2.codec.decode(ops, input);
+                        final DataResult<C> c = f3.codec.decode(ops, input);
+                        final DataResult<D> d = f4.codec.decode(ops, input);
+                        final DataResult<E> e = f5.codec.decode(ops, input);
+                        final DataResult<F> f = f6.codec.decode(ops, input);
+                        final DataResult<G> g = f7.codec.decode(ops, input);
+                        final DataResult<H> h = f8.codec.decode(ops, input);
+                        return construct(a.apply2(b, Pair::of)
+                                .apply2(c, (ab, cv) -> new Tuple3<>(
+                                        Objects.requireNonNull(ab.first(), "decoded first field must not be null"),
+                                        Objects.requireNonNull(ab.second(), "decoded second field must not be null"),
+                                        cv))
+                                .apply2(d, (abc, dv) -> new Tuple4<>(abc.a, abc.b, abc.c, dv))
+                                .apply2(e, (abcd, ev) -> new Tuple5<>(abcd.a, abcd.b, abcd.c, abcd.d, ev))
+                                .apply2(f, (abcde, fv) -> new Tuple6<>(abcde.a, abcde.b, abcde.c, abcde.d, abcde.e, fv))
+                                .apply2(g, (abcdef, gv) -> new Tuple7<>(abcdef.a, abcdef.b, abcdef.c, abcdef.d, abcdef.e, abcdef.f, gv))
+                                .apply2(h, (abcdefg, hv) -> () -> constructor.apply(
+                                        Preconditions.checkNotNull(abcdefg.a),
+                                        Preconditions.checkNotNull(abcdefg.b),
+                                        abcdefg.c,
+                                        abcdefg.d,
+                                        abcdefg.e,
+                                        abcdefg.f,
+                                        abcdefg.g,
+                                        hv)));
+                    } finally {
+                        held.ended = true;
+                        ReadDepth.release(held);
+                    }
                 }
             };
         }

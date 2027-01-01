@@ -261,6 +261,33 @@ class SnakeYamlCopyLimitsTest {
         }
 
         @Test
+        @DisplayName("the keys of one call on data without wrap share MAX_KEY_TEXT, each within it on its own")
+        void keysOfOneCallShareTheLimit() {
+            Object nested = List.of(1);
+            for (int i = 0; i < 20; i++) {
+                nested = List.of(nested, nested); // A text of about 7.3 million characters from a few lists
+            }
+            final Object list = nested;
+            final Object other = List.of(list);
+            final Map<Object, Object> map = new LinkedHashMap<>();
+            map.put(list, "x");
+            map.put(other, "y");
+            final String tooLong = "Map keys that are no text make more than " + SnakeYamlOps.MAX_KEY_TEXT
+                    + " characters of text";
+
+            final Map<?, ?> one = (Map<?, ?>) OPS.createMap(java.util.stream.Stream.of(
+                    de.splatgames.aether.datafixers.api.util.Pair.of(list, "x")));
+
+            assertThat(one).hasSize(1);
+            assertThatThrownBy(() -> OPS.createMap(java.util.stream.Stream.of(
+                    de.splatgames.aether.datafixers.api.util.Pair.of(list, "x"),
+                    de.splatgames.aether.datafixers.api.util.Pair.of(other, "y"))))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessage(tooLong);
+            assertThat(OPS.getMapEntries(map).error()).contains(tooLong);
+            assertThat(OPS.mergeToMap(map, "k", "v").error()).contains(tooLong);
+        }
+
+        @Test
         @DisplayName("a key of a map that contains itself is an IllegalArgumentException")
         void keyThatContainsItself() {
             final List<Object> outer = new ArrayList<>();

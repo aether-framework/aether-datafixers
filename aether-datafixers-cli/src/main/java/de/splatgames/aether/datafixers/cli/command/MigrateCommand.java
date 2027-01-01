@@ -36,6 +36,7 @@ import de.splatgames.aether.datafixers.cli.format.FormatHandler;
 import de.splatgames.aether.datafixers.cli.format.FormatRegistry;
 import de.splatgames.aether.datafixers.cli.report.ReportFormatter;
 import de.splatgames.aether.datafixers.cli.util.CliVersionProvider;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import de.splatgames.aether.datafixers.cli.util.VersionExtractor;
 import de.splatgames.aether.datafixers.cli.util.VersionWriter;
 import de.splatgames.aether.datafixers.core.AetherDataFixer;
@@ -545,7 +546,7 @@ public class MigrateCommand implements Callable<Integer> {
                 formatter = ReportFormatter.forFormat(
                         Objects.requireNonNull(this.reportFormat, "--report-format has a default"));
             } catch (final IllegalArgumentException e) {
-                System.err.println(e.getMessage());
+                System.err.println(TerminalText.neutralize(e.getMessage()));
                 System.err.println("Available report formats: "
                         + String.join(", ", ReportFormatter.availableFormats()));
                 return 1;
@@ -553,7 +554,7 @@ public class MigrateCommand implements Callable<Integer> {
             final FormatHandler<?> handler = FormatRegistry.get(
                     Objects.requireNonNull(this.format, "--format has a default"));
             if (handler == null) {
-                System.err.println("Unknown format: " + this.format);
+                System.err.println("Unknown format: " + TerminalText.neutralize(this.format));
                 System.err.println("Available formats: " + FormatRegistry.availableFormats());
                 return 1;
             }
@@ -604,9 +605,9 @@ public class MigrateCommand implements Callable<Integer> {
                     // A file that is too large or nested too deeply for this JVM is the error of this file. What
                     // it needed is free again here, so the files after it are still migrated
                     errorCount++;
-                    System.err.println("Error processing " + inputFile + ": " + ErrorMessages.of(e));
+                    System.err.println("Error processing " + TerminalText.neutralize(inputFile) + ": " + ErrorMessages.of(e));
                     if (this.verbose) {
-                        e.printStackTrace(System.err);
+                        TerminalText.printStackTrace(e, System.err);
                     }
                     if (this.failFast) {
                         break;
@@ -620,9 +621,9 @@ public class MigrateCommand implements Callable<Integer> {
                 writeReports(reportBuilder.toString(), diagnosticBuilder.toString());
             } catch (final IOException e) {
                 reportsWritten = false;
-                System.err.println("Error writing report " + this.reportFile + ": " + ErrorMessages.of(e));
+                System.err.println("Error writing report " + TerminalText.neutralize(this.reportFile) + ": " + ErrorMessages.of(e));
                 if (this.verbose) {
-                    e.printStackTrace(System.err);
+                    TerminalText.printStackTrace(e, System.err);
                 }
             }
             if (files.size() > 1 || this.verbose) {
@@ -635,7 +636,7 @@ public class MigrateCommand implements Callable<Integer> {
         } catch (final Exception e) {
             System.err.println("Fatal error: " + ErrorMessages.of(e));
             if (this.verbose) {
-                e.printStackTrace(System.err);
+                TerminalText.printStackTrace(e, System.err);
             }
             return 1;
         }
@@ -691,7 +692,7 @@ public class MigrateCommand implements Callable<Integer> {
             }
             final Path parent = this.output.toPath().getParent();
             return parent != null && !Files.isDirectory(parent)
-                    ? "Output directory does not exist: " + parent
+                    ? "Output directory does not exist: " + TerminalText.neutralize(parent)
                     : null;
         }
 
@@ -706,7 +707,7 @@ public class MigrateCommand implements Callable<Integer> {
             // The real path also finds two spellings or links of one file
             final Path key = Files.exists(target) ? target.toRealPath() : target.toAbsolutePath().normalize();
             if (!targets.add(key)) {
-                return "Several input files would be written to " + target;
+                return "Several input files would be written to " + TerminalText.neutralize(target);
             }
         }
         return null;
@@ -778,7 +779,7 @@ public class MigrateCommand implements Callable<Integer> {
         if (sourceVersion.getVersion() >= targetVersion.getVersion()) {
             writeUnchanged(inputFile, original);
             if (this.verbose) {
-                System.err.println("Skipping " + inputFile + " (already at v"
+                System.err.println("Skipping " + TerminalText.neutralize(inputFile) + " (already at v"
                         + sourceVersion.getVersion() + ")");
             }
             return new MigrationResult(true, "", "");
@@ -817,21 +818,21 @@ public class MigrateCommand implements Callable<Integer> {
         final Duration duration = Duration.between(startTime, Instant.now());
 
         if (this.verbose) {
-            System.err.println("Migrated: " + inputFile
+            System.err.println("Migrated: " + TerminalText.neutralize(inputFile)
                     + " (v" + sourceVersion.getVersion() + " -> v" + targetVersion.getVersion()
                     + " in " + duration.toMillis() + "ms)");
         }
 
         final String report = this.generateReport
                 ? formatter.formatSimple(
-                        inputFile.getName(),
+                        TerminalText.neutralize(inputFile.getName()),
                         typeRef.getId(),
                         sourceVersion.getVersion(),
                         targetVersion.getVersion(),
                         duration)
                 : "";
         final String diagnosticOutput = diagCtx != null
-                ? formatter.formatDiagnostic(inputFile.getName(), typeRef.getId(), diagCtx.getReport())
+                ? formatter.formatDiagnostic(TerminalText.neutralize(inputFile.getName()), typeRef.getId(), diagCtx.getReport())
                 : "";
         return new MigrationResult(false, report, diagnosticOutput);
     }
@@ -943,7 +944,7 @@ public class MigrateCommand implements Callable<Integer> {
     private void writeFile(@NotNull final Path target, @NotNull final String content) throws IOException {
         if (Files.isRegularFile(target)) {
             if (this.writtenFiles.contains(target.toRealPath())) {
-                throw new IOException("Several input files would be written to " + target);
+                throw new IOException("Several input files would be written to " + TerminalText.neutralize(target));
             }
             if (!Files.isWritable(target)) {
                 throw new AccessDeniedException(target.toString(), null, "The file is not writable");

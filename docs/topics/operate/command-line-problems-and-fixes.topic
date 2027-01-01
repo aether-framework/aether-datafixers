@@ -130,6 +130,8 @@ Known types: [settings]</code-block>
     <chapter title="Not a file" id="not-a-file">
         <p>You passed a folder. The tool reads files only. Let the shell list them, for example with
             <code>users/*.json</code>.</p>
+        <p>A device, a named pipe, or a link to one of them gets the same message. A link to a file is read. To pass only
+            files, list them with <code>find users -type f -name '*.json'</code>.</p>
         <p>The message <code>No such file or folder: ann.json</code> means a wrong name or path. A pattern that matches no
             file appears there unchanged.</p>
     </chapter>

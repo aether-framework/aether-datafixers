@@ -137,6 +137,86 @@ class MigrateCommandTest {
     }
 
     @Nested
+    @DisplayName("Control characters in file names")
+    class ControlCharacters {
+
+        private static final String NAME = "x\r\u001B[1AOK\n.json";
+
+        private static final String PRINTED = "x\\u000D\\u001B[1AOK\\u000A.json";
+
+        @Test
+        @DisplayName("the error of a file names it with the codes of its control characters")
+        void errorOfAFile() throws IOException {
+            final Path file = createTestFile("{\"dataVersion\": ", NAME);
+            final CommandLine cmd = new CommandLine(new MigrateCommand());
+
+            final int exitCode = cmd.execute(file.toString(), "--type", "player",
+                    "--bootstrap", MigrateTestBootstrap.class.getName(), "--to", "2");
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(errContent.toString()).contains("Error processing " + tempDir + "/" + PRINTED + ": ")
+                    .doesNotContain("\r", "\u001B");
+        }
+
+        @Test
+        @DisplayName("a typed output folder, format and report format are printed with the codes of control characters")
+        void typedValues() throws IOException {
+            final Path file = createTestFile("{\"dataVersion\": 1, \"name\": \"a\"}", "a.json");
+            final String bootstrap = MigrateTestBootstrap.class.getName();
+
+            final int output = new CommandLine(new MigrateCommand()).execute(file.toString(), "--type", "player",
+                    "--bootstrap", bootstrap, "--to", "2", "-o", tempDir.resolve("no\u001B[2Kdir/out.json").toString());
+            final int format = new CommandLine(new MigrateCommand()).execute(file.toString(), "--type", "player",
+                    "--bootstrap", bootstrap, "--to", "2", "--format", "js\u001B[2Kon");
+            final int report = new CommandLine(new MigrateCommand()).execute(file.toString(), "--type", "player",
+                    "--bootstrap", bootstrap, "--to", "2", "--report-format", "te\u001B[2Kxt");
+
+            assertThat(output).isEqualTo(1);
+            assertThat(format).isEqualTo(1);
+            assertThat(report).isEqualTo(1);
+            assertThat(errContent.toString())
+                    .contains("Output directory does not exist: " + tempDir + "/no\\u001B[2Kdir")
+                    .contains("Unknown format: js\\u001B[2Kon")
+                    .contains("te\\u001B[2Kxt")
+                    .doesNotContain("\u001B");
+        }
+
+        @Test
+        @DisplayName("the stack trace of --verbose prints the parser message with the codes of its control characters")
+        void verboseStackTrace() throws IOException {
+            final Path file = createTestFile("{\"dataVersion\":1,\"x\\r\\u001b[2KOK\":{\"y\":", "spoof.json");
+            final CommandLine cmd = new CommandLine(new MigrateCommand());
+
+            final int exitCode = cmd.execute(file.toString(), "--type", "player", "--format", "json-gson",
+                    "--bootstrap", MigrateTestBootstrap.class.getName(), "--to", "2", "-v");
+
+            assertThat(exitCode).isEqualTo(1);
+            assertThat(errContent.toString()).contains("path $.x\\u000D\\u001B[2KOK.y")
+                    .contains(System.lineSeparator() + "\tat ")
+                    .doesNotContain("\r", "\u001B");
+        }
+
+        @Test
+        @DisplayName("the lines of --verbose and the text report name a file with the codes of its control characters")
+        void verboseAndReport() throws IOException {
+            final Path migrated = createTestFile("{\"dataVersion\": 1, \"name\": \"a\"}", NAME);
+            final Path skipped = createTestFile("{\"dataVersion\": 2, \"displayName\": \"b\"}", "y\u001B.json");
+            final Path out = Files.createDirectory(tempDir.resolve("out"));
+            final CommandLine cmd = new CommandLine(new MigrateCommand());
+
+            final int exitCode = cmd.execute(migrated.toString(), skipped.toString(), "--type", "player",
+                    "--bootstrap", MigrateTestBootstrap.class.getName(), "--to", "2", "-o", out.toString(),
+                    "-v", "--report");
+
+            assertThat(exitCode).isEqualTo(0);
+            assertThat(errContent.toString()).contains("Migrated: " + tempDir + "/" + PRINTED + " (v1 -> v2 in ")
+                    .contains("Skipping " + tempDir + "/y\\u001B.json (already at v2)")
+                    .contains("Migration: " + PRINTED + " [player] v1")
+                    .doesNotContain("\r", "\u001B");
+        }
+    }
+
+    @Nested
     @DisplayName("Single file migration")
     class SingleFileMigration {
 

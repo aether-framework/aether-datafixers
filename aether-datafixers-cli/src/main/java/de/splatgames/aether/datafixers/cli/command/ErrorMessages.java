@@ -22,6 +22,7 @@
 
 package de.splatgames.aether.datafixers.cli.command;
 import com.google.common.base.Preconditions;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import org.jetbrains.annotations.NotNull;
 
 import java.nio.charset.CharacterCodingException;
@@ -53,13 +54,26 @@ final class ErrorMessages {
      * a reason here. An {@link OutOfMemoryError} and a {@link StackOverflowError} say what the file needs more
      * of.</p>
      *
+     * <p>Paths and messages can hold text from the files, so control characters in the result are written as their
+     * codes, see {@link TerminalText}.</p>
+     *
      * @param e the exception or error, must not be {@code null}
      * @return its message with a reason, or its class name if it has no message, never {@code null}
      */
     @NotNull
     static String of(@NotNull final Throwable e) {
         Preconditions.checkNotNull(e, "e must not be null");
+        return TerminalText.neutralize(describe(e));
+    }
 
+    /**
+     * Returns the text that describes an exception or an error, as it is.
+     *
+     * @param e the exception or error
+     * @return its message with a reason, or its class name if it has no message
+     */
+    @NotNull
+    private static String describe(@NotNull final Throwable e) {
         if (e instanceof OutOfMemoryError) {
             final String detail = e.getMessage();
             return "Not enough memory to process the file" + (detail != null ? " (" + detail + ")" : "");

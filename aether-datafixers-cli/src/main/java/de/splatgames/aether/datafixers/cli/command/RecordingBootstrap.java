@@ -30,6 +30,7 @@ import de.splatgames.aether.datafixers.api.fix.DataFix;
 import de.splatgames.aether.datafixers.api.fix.FixRegistrar;
 import de.splatgames.aether.datafixers.api.schema.Schema;
 import de.splatgames.aether.datafixers.api.schema.SchemaRegistry;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -162,7 +163,8 @@ final class RecordingBootstrap implements DataFixerBootstrap {
                 }
             }
             if (!knownTypes.contains(typeId)) {
-                return "Unknown type: " + typeId + System.lineSeparator() + "Known types: " + knownTypes;
+                return "Unknown type: " + TerminalText.neutralize(typeId) + System.lineSeparator()
+                        + "Known types: " + knownTypes;
             }
         }
 

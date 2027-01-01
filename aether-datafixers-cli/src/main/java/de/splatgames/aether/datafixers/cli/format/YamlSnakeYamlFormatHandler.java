@@ -200,6 +200,20 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
     public static final int MAX_KEY_COLLECTION_VALUES = 1_000;
 
     /**
+     * The most keys of one map, or elements of one set, that may share their hash code when Java cannot order them:
+     * {@value}. SnakeYAML puts every key into a {@link HashMap}, which orders keys with the same hash code by
+     * comparing them. Keys of two types, such as texts and whole numbers, cannot be compared, nor can keys of a type
+     * without an order, such as lists; then each new key is compared with all the others, and reading many of them
+     * takes the square of their number. A map or set with more of them is refused with a
+     * {@link FormatParseException}. Keys of one type with an order and the same hash code, such as texts, and keys
+     * that share their hash code with a few others, are read as before. The keys that merge keys bring into a map
+     * count for that map.
+     *
+     * <p>Package-private: the limit is documented, not part of the API.</p>
+     */
+    static final int MAX_MIXED_KEYS = 100;
+
+    /**
      * The entries that the merge keys of one document, such as {@code <<: *defaults}, may bring into its maps in any
      * case. A merge key copies every entry of the merged map into the merging map, so a few merge keys of a large
      * map make a document many times as large as its text. An entry is written with at least four characters, so
@@ -1193,7 +1207,61 @@ public class YamlSnakeYamlFormatHandler implements FormatHandler<Object> {
                         + " entries and more than " + MAX_MERGE_GROWTH + " times the " + this.ownEntries
                         + " entries that it holds without them");
             }
+            checkMixedKeys(node, maps, "map");
             super.flattenMapping(node, forceStringKeys);
+        }
+
+        /**
+         * Refuses a set whose elements break {@link #MAX_MIXED_KEYS}, before SnakeYAML puts them into the set.
+         *
+         * @param node the set, a map without values for SnakeYAML
+         * @param set  the set to fill
+         * @throws YAMLException if more than {@link #MAX_MIXED_KEYS} elements that Java cannot order share a hash code
+         */
+        @Override
+        protected void constructSet2ndStep(@NotNull final MappingNode node, @NotNull final Set<Object> set) {
+            checkMixedKeys(node, List.of(node), "set");
+            super.constructSet2ndStep(node, set);
+        }
+
+        /**
+         * Builds the keys of a map or the elements of a set, and refuses them if more than {@link #MAX_MIXED_KEYS}
+         * of them share one hash code while they are not all of one type, or of a type without an order. SnakeYAML
+         * builds the keys itself right after this check, takes the values built here, and puts them into a
+         * {@link HashMap}: such keys with one hash code cannot be ordered there, so each put compares the new key
+         * with all the others.
+         *
+         * @param node  the map or set, for the position in the message
+         * @param maps  the maps whose keys go into it: the map itself and the maps that its merge keys name
+         * @param kind  {@code "map"} or {@code "set"}, for the message
+         * @throws YAMLException if more than {@link #MAX_MIXED_KEYS} keys that Java cannot order share a hash code
+         */
+        private void checkMixedKeys(@NotNull final MappingNode node, @NotNull final Collection<? extends Node> maps,
+                                    @NotNull final String kind) {
+            // For each hash code: the type of its first key, the number of its keys, and whether Java cannot order them
+            final Map<Integer, Object[]> byHash = new HashMap<>();
+            for (final Node map : maps) {
+                for (final NodeTuple tuple : ((MappingNode) map).getValue()) {
+                    final Node keyNode = tuple.getKeyNode();
+                    if (Tag.MERGE.equals(keyNode.getTag())) {
+                        continue;
+                    }
+                    final Object key = constructObject(keyNode);
+                    final Class<?> type = key == null ? Void.class : key.getClass();
+                    final Object[] group = byHash.computeIfAbsent(key == null ? 0 : key.hashCode(),
+                            hash -> new Object[] {type, 0, false});
+                    group[1] = (int) group[1] + 1;
+                    if (group[0] != type || key != null && !(key instanceof Comparable<?>)) {
+                        group[2] = true;
+                    }
+                    if ((boolean) group[2] && (int) group[1] > MAX_MIXED_KEYS) {
+                        throw new YAMLException("The " + kind + " at line " + (node.getStartMark().getLine() + 1)
+                                + ", column " + (node.getStartMark().getColumn() + 1) + " has more than "
+                                + MAX_MIXED_KEYS + ("set".equals(kind) ? " elements" : " keys")
+                                + " with the same hash code that Java cannot keep apart quickly");
+                    }
+                }
+            }
         }
 
         /**

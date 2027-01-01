@@ -24,6 +24,7 @@ package de.splatgames.aether.datafixers.cli.bootstrap;
 
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.bootstrap.DataFixerBootstrap;
+import de.splatgames.aether.datafixers.cli.util.TerminalText;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -119,7 +120,7 @@ public final class BootstrapLoader {
         // Security note: Class.forName() will load and instantiate any class on the classpath
         // that implements DataFixerBootstrap. Only use bootstrap classes from trusted sources.
         LOG.warn("Loading bootstrap class '{}' via reflection. "
-                + "Ensure this class is from a trusted source.", className);
+                + "Ensure this class is from a trusted source.", TerminalText.neutralize(className));
 
         try {
             final Class<?> clazz = Class.forName(className);

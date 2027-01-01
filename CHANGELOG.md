@@ -6,6 +6,31 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ---
 
+## [1.0.0-rc.3] - 2026-12-31
+
+### Security
+
+- Decoding SnakeYAML data with codecs and types, wrapped by `SnakeYamlOps.wrap` or not, bounds the values it reads with the limits of a conversion into Gson or Jackson (`SnakeYamlOps.MAX_REPEATED_VALUES`, `MAX_REPEAT_FACTOR` and `MAX_DEPTH`). Beyond them, `Codecs.list`, `fieldOf`, `optionalFieldOf`, record codecs and the codecs of types return an error result, with the message of the conversion, before they build anything. Data within the limits decodes as before.
+- Map keys that are lists, maps or sets share `SnakeYamlOps.MAX_KEY_TEXT` for all keys of one call of `SnakeYamlOps`, such as `getMapEntries` or `createMap`, also on data that did not pass through `SnakeYamlOps.wrap`. Until now, the limit applied to each key of such a call on its own.
+- `Codecs.list`, `fieldOf` and `optionalFieldOf` read lists and maps nested up to 128 levels inside each other, in any format. A deeper read returns an error result that names the limit. For the common codecs of the library, the default stack of a thread holds this depth. On a thread with a smaller stack, or with codecs that wrap each level in many more codecs, the stack can end before it; then the read returns an error result where the library can catch the overflow, as a last resort, and otherwise the `StackOverflowError` reaches the caller (see `SECURITY.md`). A refusal for this limit, the stack or the count of SnakeYAML data is final until the outermost read ends: every later read of a list, or of a field that is present, inside the same read returns it; `Codecs.either`, `Codec.either`, `Codec.orElse` and the types of `DSL.or` return it instead of trying another way; `Codecs.optional` returns the error of its codec instead of an empty value; and the recursive types of `DSL` keep their refusals the same way, so such data never decodes to another value. The next read on the thread starts without this state, also after a read that ended with a `StackOverflowError`.
+- The `yaml-snakeyaml` format of the command-line tool limits the keys of one map, and the elements of one set, that Java cannot keep apart quickly, to the number on the limits page. A file beyond it is refused before the map or set is built; the message names its line and column, but no content of the file.
+- `SnakeYamlOps.wrap`, `unwrap`, and the copies of `SnakeYamlOps` limit the elements of one set that Java cannot keep apart quickly in the same way, and refuse a set beyond it with an `IllegalArgumentException`.
+- The command-line tool writes control characters as their codes, such as `\u001B` for an escape character, in the text it prints that can come from files: the names of files, and the messages of parsers and of errors, which can quote the content of a file, in the lines of `validate`, the errors, `--verbose` lines, stack traces and the text report of `migrate`, and the messages about input and output files. It does the same in the errors in the arguments that picocli prints and for option values in the error messages about them, such as an unknown format or type. Other values that the operator types, such as the bootstrap class that `info` prints, are printed as given. This covers the C0 and C1 control characters, DEL, U+2028, U+2029, and the characters that change the direction of text. Until now, such characters reached the terminal or log as they were, and could change what the output showed.
+- The warning of a rule that replaces an existing value writes the name of the field with each control character as its code, and names a field of more than 100 characters by its start and its length. This holds for the names that `Rules.flattenField` writes. The same characters are written as codes as in the command-line tool.
+
+### Fixed
+
+#### Command-line tool (`aether-datafixers-cli`)
+
+- `migrate` and `validate` read only regular files, also through a link. A device, a named pipe, or a link to one of them is reported as `Not a file` before anything is read, and the files after it are processed. Until now, such an input was read without the size limit of 100 MB, or the tool waited for it without end. The read of a file also stops one byte after the limit, so a file that grows while it is read is refused as well.
+
+### Documentation
+
+- The options of the command-line tool say how much larger indented output of deeply nested data can be, and that `--no-pretty` writes it compact.
+- `SECURITY.md` has a new section *Security Model*. It says which inputs are untrusted, which entry points protect against them, which limits hold there and what stays with the application, and that reports are judged against it. The table of supported versions lists the latest release candidate of 1.0.0.
+
+---
+
 ## [1.0.0-rc.2] - 2026-12-29
 
 ### Security

@@ -327,6 +327,28 @@ class RulesDataSafetyTest {
         }
 
         @Test
+        @DisplayName("flattenField writes control characters of a field name from the data as their codes")
+        void flattenFieldNameWithControlCharacters() {
+            final String key = "x\\r\\n2026-12-29 INFO started\\u001b[2K\\u202e";
+
+            assertThat(check("{'" + key + "':2,'pos':{'" + key + "':1}}", "{'" + key + "':1}",
+                    (ops, seven) -> Rules.flattenField(ops, "pos")))
+                    .containsExactly("flattenField(pos): 'x\\u000D\\u000A2026-12-29 INFO started\\u001B[2K\\u202E'"
+                            + " already had another value, which was replaced and is lost");
+        }
+
+        @Test
+        @DisplayName("flattenField names a long field name from the data by its start and its length")
+        void flattenFieldLongName() {
+            final String key = "k".repeat(5_000);
+
+            assertThat(check("{'" + key + "':2,'pos':{'" + key + "':1}}", "{'" + key + "':1}",
+                    (ops, seven) -> Rules.flattenField(ops, "pos")))
+                    .containsExactly("flattenField(pos): '" + "k".repeat(100) + "...' (a name of 5000 characters)"
+                            + " already had another value, which was replaced and is lost");
+        }
+
+        @Test
         void isNoLossIfNothingDifferentIsThere() {
             checkQuiet("{'old':1,'new':1}", "{'new':1}", (ops, seven) -> Rules.renameField(ops, "old", "new"));
             checkQuiet("{'old':1,'new':null}", "{'new':1}", (ops, seven) -> Rules.renameField(ops, "old", "new"));

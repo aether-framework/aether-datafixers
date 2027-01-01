@@ -25,6 +25,8 @@ package de.splatgames.aether.datafixers.api.codec;
 import com.google.common.base.Preconditions;
 import de.splatgames.aether.datafixers.api.dynamic.Dynamic;
 import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
+import de.splatgames.aether.datafixers.api.internal.ReadDepth;
+import de.splatgames.aether.datafixers.api.internal.SharedReads;
 import de.splatgames.aether.datafixers.api.result.DataResult;
 import de.splatgames.aether.datafixers.api.util.Either;
 import de.splatgames.aether.datafixers.api.util.Pair;
@@ -348,17 +350,20 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * // result = Success[42]
      * }</pre>
      *
+     * <p>For data of SnakeYAML, whose lists and maps can occur in several places through aliases, the input is
+     * counted once before it is decoded, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an
+     * error and nothing is decoded.</p>
+     *
      * @param ops   the dynamic operations for the source format, must not be {@code null}
      * @param input the input to decode, must not be {@code null}
      * @param <T>   the type of the dynamic representation
      * @return a {@link DataResult} containing the decoded value or an error message
      */
     @NotNull
+    @Override
     default <T> DataResult<A> parse(@NotNull final DynamicOps<T> ops,
                                     @NotNull final T input) {
-        Preconditions.checkNotNull(ops, "ops must not be null");
-        Preconditions.checkNotNull(input, "input must not be null");
-        return decode(ops, input).map(Pair::first);
+        return Decoder.super.parse(ops, input);
     }
 
     /**
@@ -705,6 +710,11 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * <p>This is the primary way to build record codecs. The resulting MapCodec
      * encodes/decodes the value as a field within an object/map structure.</p>
      *
+     * <p>Data of SnakeYAML, whose lists and maps can occur in several places through aliases, is counted before a
+     * field is read, as {@link Codecs#list(Codec)} describes; beyond the limits the result is an error. A field whose
+     * value lies more than 128 levels of lists and fields deep is not read either; the result is an error, also when
+     * the stack of the thread ends before that depth. The same holds for {@link #optionalFieldOf(String)}.</p>
+     *
      * <pre>{@code
      * MapCodec<String> nameField = Codecs.STRING.fieldOf("name");
      *
@@ -759,11 +769,35 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                             @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final T field = ops.get(input, name);
-                if (field == null) {
-                    return DataResult.error("Missing field: " + name);
+                final ReadDepth.Scope read = ReadDepth.enter();
+                try {
+                    final SharedReads reads = SharedReads.enter(ops, input);
+                    try {
+                        final String refusal = reads.refusal();
+                        if (refusal != null) {
+                            return DataResult.error(refusal);
+                        }
+                        final T field = ops.get(input, name);
+                        if (field == null) {
+                            return DataResult.error("Missing field: " + name);
+                        }
+                        final String limit = ReadDepth.check(read);
+                        if (limit != null) {
+                            return DataResult.error(limit);
+                        }
+                        return self.parse(ops, field);
+                    } finally {
+                        reads.leave();
+                    }
+                } catch (final StackOverflowError e) {
+                    if (read.depth() > 1) {
+                        throw e; // Only the outermost read has the stack to return a result
+                    }
+                    return DataResult.error(ReadDepth.recover());
+                } finally {
+                    read.ended = true; // First: a field write needs no stack, see ReadDepth
+                    ReadDepth.leave(read);
                 }
-                return self.parse(ops, field);
             }
         };
     }
@@ -826,11 +860,35 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                       @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final T field = ops.get(input, name);
-                if (field == null) {
-                    return DataResult.success(Optional.empty());
+                final ReadDepth.Scope read = ReadDepth.enter();
+                try {
+                    final SharedReads reads = SharedReads.enter(ops, input);
+                    try {
+                        final String refusal = reads.refusal();
+                        if (refusal != null) {
+                            return DataResult.error(refusal);
+                        }
+                        final T field = ops.get(input, name);
+                        if (field == null) {
+                            return DataResult.success(Optional.empty());
+                        }
+                        final String limit = ReadDepth.check(read);
+                        if (limit != null) {
+                            return DataResult.error(limit);
+                        }
+                        return self.parse(ops, field).map(Optional::of);
+                    } finally {
+                        reads.leave();
+                    }
+                } catch (final StackOverflowError e) {
+                    if (read.depth() > 1) {
+                        throw e; // Only the outermost read has the stack to return a result
+                    }
+                    return DataResult.error(ReadDepth.recover());
+                } finally {
+                    read.ended = true; // First: a field write needs no stack, see ReadDepth
+                    ReadDepth.leave(read);
                 }
-                return self.parse(ops, field).map(Optional::of);
             }
         };
     }
@@ -936,6 +994,10 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
      * {@link Codecs#either(Codec, Codec)}. Let the first codec fail fast, for example by checking the kind of the
      * value before it reads nested values.</p>
      *
+     * <p>If a limit of reading refused the input in this codec, such as the depth or the count of SnakeYAML data
+     * described for {@link Codecs#list(Codec)}, the other codec does not decode it: the result is the error of this
+     * codec.</p>
+     *
      * @param other the fallback codec to try if this codec fails
      * @return a codec that tries this codec first, then the other, never {@code null}
      * @throws NullPointerException if {@code other} is {@code null}
@@ -981,11 +1043,21 @@ public interface Codec<A> extends Encoder<A>, Decoder<A> {
                                                      @NotNull final T input) {
                 Preconditions.checkNotNull(ops, "ops must not be null");
                 Preconditions.checkNotNull(input, "input must not be null");
-                final DataResult<Pair<A, T>> result = self.decode(ops, input);
-                if (result.isSuccess()) {
-                    return result;
+                final ReadDepth.Scope held = ReadDepth.hold();
+                try {
+                    final DataResult<Pair<A, T>> result = self.decode(ops, input);
+                    if (result.isSuccess()) {
+                        return result;
+                    }
+                    final String limit = ReadDepth.refusal();
+                    if (limit != null) {
+                        return DataResult.error(limit); // Data that a limit refused must not decode to another value
+                    }
+                    return other.decode(ops, input);
+                } finally {
+                    held.ended = true;
+                    ReadDepth.release(held);
                 }
-                return other.decode(ops, input);
             }
         };
     }

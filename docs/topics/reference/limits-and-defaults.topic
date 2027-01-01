@@ -32,13 +32,22 @@
             <tr><td>Data before and after a fix in a report</td><td>10,000 characters each</td></tr>
             <tr><td>Depth of lists and maps that a conversion or a change follows</td><td>1,000 levels
                 (<code>MAX_DEPTH</code> of each adapter), deeper data makes the fix fail</td></tr>
+            <tr><td>Depth of lists and maps that <code>Codecs.list</code>, <code>fieldOf</code> and
+                <code>optionalFieldOf</code> read inside each other, also through a codec that refers to itself</td>
+                <td>128 levels, deeper data or a stack that ends first is an error result</td></tr>
             <tr><td>Values copied again for shared lists and maps, such as YAML aliases, when SnakeYAML data becomes
                 Gson or Jackson (<code>SnakeYamlOps.MAX_REPEATED_VALUES</code>, <code>MAX_REPEAT_FACTOR</code>)</td>
                 <td>10,000,000, or 4 times the values that occur once if that is more</td></tr>
+            <tr><td>Values that a codec or a type reads again for shared lists and maps of SnakeYAML data, with or
+                without <code>wrap</code></td>
+                <td>The same limits, beyond them an error result</td></tr>
             <tr><td>Values that <code>SnakeYamlOps.unwrap</code> copies again for shared lists and maps</td>
                 <td>The same limits, beyond them one copy for all places</td></tr>
-            <tr><td>Text of YAML map keys that are lists, maps or sets (<code>SnakeYamlOps.MAX_KEY_TEXT</code>)</td>
+            <tr><td>Text of YAML map keys that are lists, maps or sets, for all keys of one copy, conversion or call
+                (<code>SnakeYamlOps.MAX_KEY_TEXT</code>)</td>
                 <td>10,000,000 characters</td></tr>
+            <tr><td>Elements of one set that <code>SnakeYamlOps.wrap</code>, <code>unwrap</code> and the copies of
+                <code>SnakeYamlOps</code> copy with one hash code that Java cannot order</td><td>100</td></tr>
             <tr><td>Characters of a whole number marked with <code>!!int</code> in a file that the command-line tool reads
                 as <code>yaml-snakeyaml</code> (<code>YamlSnakeYamlFormatHandler.MAX_INTEGER_LENGTH</code>)</td>
                 <td>10,000</td></tr>
@@ -50,6 +59,9 @@
             <tr><td>Values in the keys of maps and the elements of sets of such a file that are lists, maps or sets,
                 these included (<code>YamlSnakeYamlFormatHandler.MAX_KEY_COLLECTION_VALUES</code>)</td>
                 <td>1,000</td></tr>
+            <tr><td>Keys of one map or elements of one set of such a file with one hash code that Java cannot
+                order</td>
+                <td>100</td></tr>
             <tr><td>Nesting of a TOML text read by <code>JacksonTomlOps.INSTANCE</code></td><td>128 levels, the table of the document
                 and the parts of dotted keys and table headers included</td></tr>
             <tr><td>Nesting that the command-line tool writes with indentation

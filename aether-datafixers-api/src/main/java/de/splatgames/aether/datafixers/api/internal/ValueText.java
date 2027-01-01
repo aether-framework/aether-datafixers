@@ -27,6 +27,8 @@ import de.splatgames.aether.datafixers.api.dynamic.DynamicOps;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Locale;
+
 /**
  * The text of a data value in an error message.
  *
@@ -105,5 +107,59 @@ public final class ValueText {
             return "null";
         }
         return "a value of " + value.getClass().getName();
+    }
+
+    /**
+     * The most characters of a name from the data that {@link #quotedName(String)} writes.
+     */
+    private static final int MAX_NAME_LENGTH = 100;
+
+    /**
+     * Returns a name that can come from the data, such as the key of a map, in single quotes for a message that can
+     * reach a log.
+     *
+     * <p>Each control character is written as its code in the form {@code \}{@code uXXXX}, so that the name cannot
+     * start a new line or steer a terminal: the characters of {@link Character#isISOControl(char)}, U+2028, U+2029,
+     * and the controls of the direction of text (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069). A name
+     * of more than 100 characters is cut after that many and followed by its length.</p>
+     *
+     * @param name the name, must not be {@code null}
+     * @return the name in quotes, such as {@code 'x\}{@code u000D'}, or {@code 'abc...' (a name of 5000 characters)}
+     * @throws NullPointerException if {@code name} is {@code null}
+     */
+    @NotNull
+    public static String quotedName(@NotNull final String name) {
+        Preconditions.checkNotNull(name, "name must not be null");
+        int end = Math.min(name.length(), MAX_NAME_LENGTH);
+        if (end < name.length() && Character.isHighSurrogate(name.charAt(end - 1))) {
+            end--;
+        }
+        final StringBuilder text = new StringBuilder(end + 2).append('\'');
+        for (int i = 0; i < end; i++) {
+            final char c = name.charAt(i);
+            if (isControl(c)) {
+                text.append(String.format(Locale.ROOT, "\\u%04X", (int) c));
+            } else {
+                text.append(c);
+            }
+        }
+        if (end < name.length()) {
+            return text.append("...' (a name of ").append(name.length()).append(" characters)").toString();
+        }
+        return text.append('\'').toString();
+    }
+
+    /**
+     * Tells whether a character steers a terminal, breaks a line, or turns the direction of text.
+     *
+     * @param c the character
+     * @return {@code true} if {@link #quotedName(String)} writes it as its code
+     */
+    private static boolean isControl(final char c) {
+        return Character.isISOControl(c)
+                || c == '\u2028' || c == '\u2029'
+                || c == '\u061C' || c == '\u200E' || c == '\u200F'
+                || c >= '\u202A' && c <= '\u202E'
+                || c >= '\u2066' && c <= '\u2069';
     }
 }

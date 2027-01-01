@@ -928,6 +928,130 @@ class YamlSnakeYamlFormatHandlerTest {
     }
 
     @Nested
+    @DisplayName("Keys and set elements with the same hash code that Java cannot order")
+    class MixedKeys {
+
+        /**
+         * Writes {@code texts} keys made of "Aa" and "BB", which all have the same hash code, and {@code numbers}
+         * whole numbers whose {@code Long.hashCode} is that hash code too, each line from the pattern with the key in
+         * place of {@code #}.
+         */
+        @NotNull
+        private static String colliding(@NotNull final String pattern, final int texts, final int numbers) {
+            final int bits = 16;
+            final int hash = collidingText(0, bits).hashCode();
+            final StringBuilder yaml = new StringBuilder();
+            for (int i = 0; i < Math.max(texts, numbers); i++) {
+                if (i < texts) {
+                    yaml.append(pattern.replace("#", collidingText(i, bits)));
+                }
+                if (i < numbers) {
+                    final long high = 0x10000000L + i;
+                    final long number = high << 32 | ((hash ^ (int) high) & 0xFFFFFFFFL);
+                    yaml.append(pattern.replace("#", Long.toString(number)));
+                }
+            }
+            return yaml.toString();
+        }
+
+        @NotNull
+        private static String collidingText(final int index, final int bits) {
+            final StringBuilder text = new StringBuilder();
+            for (int bit = 0; bit < bits; bit++) {
+                text.append((index >> bit & 1) == 0 ? "Aa" : "BB");
+            }
+            return text.toString();
+        }
+
+        @Test
+        @DisplayName("the keys of the helper have the hash codes that the tests need")
+        void helperKeysCollide() {
+            final Map<?, ?> parsed = (Map<?, ?>) new Yaml().load(colliding("#: 1\n", 3, 3));
+
+            assertThat(parsed.keySet()).extracting(Object::hashCode).containsOnly(2_067_858_432);
+            assertThat(parsed.keySet()).extracting(key -> key.getClass().getSimpleName())
+                    .containsExactly("String", "Long", "String", "Long", "String", "Long");
+        }
+
+        @Test
+        @DisplayName("reads a map with 100 keys of two types and one hash code")
+        void mapAtTheLimit() {
+            final Object parsed = handler.parse("m:\n" + colliding("  #: 1\n", 50, 50));
+
+            assertThat(YamlSnakeYamlFormatHandler.MAX_MIXED_KEYS).isEqualTo(100);
+            assertThat(((Map<?, ?>) parsed).get("m")).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(100);
+        }
+
+        @Test
+        @DisplayName("refuses a map with 101 keys of two types and one hash code, and names where it starts")
+        void mapBeyondTheLimit() {
+            assertThatThrownBy(() -> handler.parse("m:\n" + colliding("  #: 1\n", 51, 50)))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The map at line 2, column 3 has more than 100 keys with the same"
+                            + " hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("refuses a set with 101 elements of two types and one hash code")
+        void setBeyondTheLimit() {
+            assertThatThrownBy(() -> handler.parse("s: !!set\n" + colliding("  ? #\n", 50, 51)))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The set at line 1, column 4 has more than 100 elements with the"
+                            + " same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("counts the keys that a merge key brings into a map")
+        void mergedKeysCount() {
+            final String yaml = "base: &base\n" + colliding("  #: 1\n", 0, 60) + "m:\n  <<: *base\n"
+                    + colliding("  #: 1\n", 60, 0);
+
+            assertThatThrownBy(() -> handler.parse(yaml))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The map at line 63, column 3 has more than 100 keys with the"
+                            + " same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("refuses a large map of texts and numbers with one hash code at once")
+        @Timeout(10)
+        void largeMapIsRefusedAtOnce() {
+            final String yaml = "dataVersion: 1\nm:\n" + colliding("  #: 1\n", 20_000, 20_000);
+
+            assertThatThrownBy(() -> handler.parse(yaml)).isInstanceOf(FormatParseException.class)
+                    .hasMessageEndingWith("has more than 100 keys with the same hash code that Java cannot keep apart"
+                            + " quickly");
+        }
+
+        @Test
+        @DisplayName("refuses a map with 101 keys that are lists of one hash code, which Java cannot order")
+        void listKeysWithoutOrder() {
+            final Object atTheLimit = handler.parse(colliding("? [#]\n: 1\n", 100, 0));
+
+            assertThat(atTheLimit).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(100);
+            assertThatThrownBy(() -> handler.parse(colliding("? [#]\n: 1\n", 101, 0)))
+                    .isInstanceOf(FormatParseException.class)
+                    .hasMessage("Failed to parse YAML: The map at line 1, column 1 has more than 100 keys with the"
+                            + " same hash code that Java cannot keep apart quickly");
+        }
+
+        @Test
+        @DisplayName("reads many keys of one type with one hash code, and many pairs of types with their own hash code")
+        void oneTypeOrPairsAreRead() {
+            final StringBuilder pairs = new StringBuilder("p:\n");
+            for (int i = 0; i < 2_000; i++) { // "k<i>" and the number of its hash code
+                pairs.append("  k").append(i).append(": 1\n  ").append(("k" + i).hashCode()).append(": 2\n");
+            }
+
+            final Object texts = handler.parse("m:\n" + colliding("  #: 1\n", 5_000, 0));
+            final Object mixed = handler.parse(pairs.toString());
+
+            assertThat(((Map<?, ?>) texts).get("m")).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(5_000);
+            assertThat(((Map<?, ?>) mixed).get("p")).asInstanceOf(InstanceOfAssertFactories.MAP).hasSize(4_000);
+        }
+    }
+
+    @Nested
     @DisplayName("Lists, maps and sets as keys of maps and elements of sets")
     class CollectionKeys {
 

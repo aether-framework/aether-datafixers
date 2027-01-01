@@ -55,6 +55,8 @@
                 <td>Print one line per file, the summary, and stack traces with the full parser messages, which can
                     quote the file</td></tr>
         </table>
+        <p>Indentation repeats spaces on each line. Deeply nested data can come out about 35 times as large as in the
+            compact form, which <code>--no-pretty</code> writes.</p>
         <p>Where the result goes depends on the number of files and on <code>-o</code>:</p>
         <table>
             <tr><td>Input</td><td>Without <code>-o</code></td><td><code>-o</code> is a folder</td>

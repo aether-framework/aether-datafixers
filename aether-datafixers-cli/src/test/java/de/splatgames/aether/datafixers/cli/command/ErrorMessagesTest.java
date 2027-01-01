@@ -52,6 +52,15 @@ class ErrorMessagesTest {
     }
 
     @Test
+    @DisplayName("control characters in a file name and in a message are written as their code")
+    void controlCharactersAreWrittenAsCodes() {
+        assertThat(ErrorMessages.of(new NoSuchFileException("a\r\u001B[1A.json")))
+                .isEqualTo("No such file or folder: a\\u000D\\u001B[1A.json");
+        assertThat(ErrorMessages.of(new IllegalArgumentException("x\nOK: b.json\u202E")))
+                .isEqualTo("x\\u000AOK: b.json\\u202E");
+    }
+
+    @Test
     @DisplayName("a file that cannot be read gets Access denied")
     void accessDenied() {
         assertThat(ErrorMessages.of(new AccessDeniedException("a.json"))).isEqualTo("Access denied: a.json");
